@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 // The console: the dense renderer, as a Solid component. A sidebar with the hub, Sparrow's own screens and the places
-// modules register (nav.sidebar(), spec/ui.md 5.12); a head with the history arrows, the trail and search; and the
+// modules register (nav.sidebar(), docs/ui.md 5.12); a head with the history arrows, the trail and search; and the
 // open screen or place. Hubs are switched and added in Settings, nowhere else. The logic that decides what it shows stays in hub-ui.ts and kit/nav.ts.
 
 import { Show, createComponent, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
@@ -114,7 +114,7 @@ export function Console(props: ConsoleProps): JSX.Element {
     };
   });
   const wrapEntries = (e: { entries?: NavRow[] }) => (e.entries ? { entries: e.entries.map(wrapRow) } : {});
-  /** Sparrow's screens, each with the places that extend it under it (spec/ui.md 5.6). */
+  /** Sparrow's screens, each with the places that extend it under it (docs/ui.md 5.6). */
   const top = createMemo((): NavSection[] => [
     {
       id: 'sparrow',
@@ -144,7 +144,7 @@ export function Console(props: ConsoleProps): JSX.Element {
   ]);
 
   /**
-   * Where the person is (spec/ui.md 5.11), drawn in the head for every place: the screen a place extends (5.6), then
+   * Where the person is (docs/ui.md 5.11), drawn in the head for every place: the screen a place extends (5.6), then
    * the place and each thing drilled into.
    */
   const crumbs = createMemo((): Crumb[] => {
@@ -173,12 +173,12 @@ export function Console(props: ConsoleProps): JSX.Element {
   onCleanup(() => stopPerf?.());
 
   // ---------- keys ----------
-  // History and lenses (spec/ui.md 5.10), and the palette on Ctrl+K and Ctrl+Shift+P. In a text field or editable,
+  // History and lenses (docs/ui.md 5.10), and the palette on Ctrl+K and Ctrl+Shift+P. In a text field or editable,
   // Ctrl+K is the field's; Ctrl+Shift+P works everywhere (5.14). What the console opens beside the view goes on the Esc stack, so Escape closes the newest first and
   // leaves a dialog's own Escape alone.
   const [palette, setPalette] = createSignal(false);
   onCleanup(bindNavKeys(nav));
-  // Right-click and long press open the kit's menus, never the browser's (spec/ui.md 3.4).
+  // Right-click and long press open the kit's menus, never the browser's (docs/ui.md 3.4).
   onCleanup(bindContextMenus());
   const onKey = (e: KeyboardEvent) => {
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey;

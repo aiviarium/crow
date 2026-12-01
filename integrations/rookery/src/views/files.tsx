@@ -835,7 +835,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     )
   }
 
-  /** What a panel shows: the target it is given, else the one the panel has drilled to (spec/ui.md 5.13). */
+  /** What a panel shows: the target it is given, else the one the panel has drilled to (docs/ui.md 5.13). */
   const panelTarget = (p: { target?: Ref }) => {
     const t = p.target ?? ctx.ui.nav.panelTarget()
     return t?.params?.host ? t : undefined

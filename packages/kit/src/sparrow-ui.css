@@ -394,7 +394,7 @@
 }
 :where(.sp-ui) :where(.sp-field > .sp-seg) { align-self: flex-start; }
 
-/* ---------- Kit: the fallback for the sparrow.* parts (spec/ui.md) ---------- */
+/* ---------- Kit: the fallback for the sparrow.* parts (docs/ui.md) ---------- */
 :where(.sp-ui) :where(.sp-spinner--sm) { width: 12px; height: 12px; border-width: 2px; }
 :where(.sp-ui) :where(.sp-badge--warn) { background: var(--sp-warn-soft); color: var(--sp-warn); }
 :where(.sp-ui) :where(.sp-note--warn) { background: var(--sp-warn-soft); }
@@ -1085,7 +1085,7 @@
   :where(.sp-ui) :where(.sp-table-scroll[data-layout="list"] > .sp-list) { overflow: visible; border: 0; border-radius: 0; }
   :where(.sp-ui) :where(.sp-table-scroll[data-layout="list"] .sp-table-list__sub) { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
 
-  /* Lists and tables as one system (spec/ui.md 3.5). The head sticks to the top of whatever scrolls the table, so
+  /* Lists and tables as one system (docs/ui.md 3.5). The head sticks to the top of whatever scrolls the table, so
      it is opaque; the faint fill is laid over the surface. */
   :where(.sp-ui) :where(.sp-table thead th) { position: sticky; top: 0; z-index: 1; border-bottom: 0; background-color: var(--sp-surface); background-image: linear-gradient(var(--sp-fill-faint), var(--sp-fill-faint)); box-shadow: inset 0 -1px 0 var(--sp-line); }
   :where(.sp-ui) :where(.sp-table[data-fixed]) { table-layout: fixed; }
@@ -1521,7 +1521,7 @@
   :root[data-phone] :where(.sp-ui) :where(.sp-tabset__more .sp-icon-btn) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
 }
 
-/* The immersive shell's records are the kit's list layout (spec/ui.md 3.5) in its own look, after the list's rules. */
+/* The immersive shell's records are the kit's list layout (docs/ui.md 3.5) in its own look, after the list's rules. */
 @layer components {
   :where(.sp-ui) :where(.sp-imm-rows > .sp-list) { gap: 2px; }
   :where(.sp-ui) :where(.sp-imm-rows .sp-list__row) { gap: 12px; min-height: 56px; padding: 8px 12px 8px 10px; border-radius: var(--sp-radius-xl); color: var(--sp-text-3); transition: background-color 100ms; }

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The immersive renderer: Sparrow's default look, a quiet full-screen home layer in the manner of a TV's. One stage
 // shows one thing at a time and depth replaces navigation: home, a place, a thing's card, then a lens or the dense
-// sheet. It draws the same places, views and commands as the console (spec/ui.md section 5), which stays the
+// sheet. It draws the same places, views and commands as the console (docs/ui.md section 5), which stays the
 // fallback for screens that are not used this way; Ctrl+B swaps between the two.
 
 import { For, Show, createComponent, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
@@ -242,7 +242,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
     if (s) remember({ key: `h:${id}`, label: s.title, icon: s.icon, place: `hub:${id}` });
   };
 
-  // Places that extend one of Sparrow's own screens (spec/ui.md 5.6) are tabs of it, not apps of their own.
+  // Places that extend one of Sparrow's own screens (docs/ui.md 5.6) are tabs of it, not apps of their own.
   const screenKey = (id: string): HubScreenId => (id === 'secrets' ? 'access' : (id as HubScreenId));
   type Member = { kind: 'hub'; id: string; label: string } | { kind: 'place'; id: string; label: string };
   /** A screen of Sparrow's and the places that extend it, in the order their tabs show. */
@@ -458,7 +458,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
     }
   };
   window.addEventListener('keydown', onKey);
-  // History and lenses (spec/ui.md 5.10), as in the console.
+  // History and lenses (docs/ui.md 5.10), as in the console.
   onCleanup(bindNavKeys(nav));
   // Marks the area that scrolls for a moment, so its scrollbar shows only then.
   const scrolling = new Map<Element, ReturnType<typeof setTimeout>>();
@@ -598,7 +598,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
   };
   const paletteSearchFn = paletteSearch(hooks);
 
-  /** The console's sidebar as the phone's drawer: Sparrow's screens, then the places (spec/ui.md 5.12). */
+  /** The console's sidebar as the phone's drawer: Sparrow's screens, then the places (docs/ui.md 5.12). */
   const toNav = (r: NavRow): NavRow => ({
     ...r,
     open: () => {
@@ -625,7 +625,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
     if ((e.target as Element).closest('.sp-side__open, .sp-side__heading-open, .sp-side__up')) setDrawer(false);
   };
 
-  // A panel opens as a sheet: from the bottom on a phone, at the end elsewhere (spec/ui.md 5.13).
+  // A panel opens as a sheet: from the bottom on a phone, at the end elsewhere (docs/ui.md 5.13).
   const openPanel = createMemo(() => {
     const id = nav.panel();
     return id ? c.panels.get(id) : undefined;
@@ -1033,7 +1033,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
   function PlaceStage(): JSX.Element {
     const p = () => place();
     const actions = () => p()?.actions?.() ?? [];
-    // A place whose root has several views shows them, with its lenses over them (spec/ui.md 5.9).
+    // A place whose root has several views shows them, with its lenses over them (docs/ui.md 5.9).
     const lensed = () => !!p() && nav.placeViews(p()!.id).length > 0;
     const rows = () => (lensed() ? [] : records());
     return (
@@ -1073,7 +1073,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
     );
   }
 
-  /** A place's records in the kit's list layout (spec/ui.md 3.5): its keys, its virtual window, its menus. */
+  /** A place's records in the kit's list layout (docs/ui.md 3.5): its keys, its virtual window, its menus. */
   function RecordRows(p: { records: PlaceRecord[]; place: string }): JSX.Element {
     return (
       <Rows

@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// sparrow.terminal@1 (spec/ui.md section 3): a terminal any module can show, over herdr core's attach semantics
+// sparrow.terminal@1 (docs/ui.md section 3): a terminal any module can show, over herdr core's attach semantics
 // (terminal-stream.ts). It draws with an emulator loaded on first use (terminal-xterm.ts), takes every key while
 // focused, fits its pane, and keeps the stream's flow control: credit only for bytes it has drawn.
 
@@ -185,7 +185,7 @@ export const Terminal = def('sparrow.terminal@1', (p) => {
   });
 
   // Every key typed into the terminal is the program's, Esc included: none reaches the shell's bindings or the
-  // Esc stack (spec/ui.md 5.14).
+  // Esc stack (docs/ui.md 5.14).
   const keys = (e: KeyboardEvent) => e.stopPropagation();
 
   const menu = (): MenuItem[] => [

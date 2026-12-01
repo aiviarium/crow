@@ -1,6 +1,6 @@
 // The code editor in headless Chromium, from the module as it ships (dist/code.js: run
 // make web-bundle first): open a file, type, highlighting, the theme from Sparrow's tokens in dark and light, and
-// the keys the shell owns, which Monaco must leave to the window's bubble-phase listener (spec/ui.md 5.14).
+// the keys the shell owns, which Monaco must leave to the window's bubble-phase listener (docs/ui.md 5.14).
 //
 // bun e2e/code.ts [--shots]   (from web/; make web-code-e2e). PLAYWRIGHT_CHROMIUM names Chromium.
 

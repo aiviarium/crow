@@ -18,7 +18,7 @@ export interface LayerChoice extends SettingLayerRef {
 
 const LOCKABLE: SettingScope[] = ["default", "global", "host", "space"]
 
-/** One of the client's own settings (spec/ui.md 5.5, sparrow.app.settings). */
+/** One of the client's own settings (docs/ui.md 5.5, sparrow.app.settings). */
 export interface AppSetting {
   key: string
   title: string

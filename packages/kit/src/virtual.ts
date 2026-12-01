@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// The rows of a long list that are in view, for a list that draws only those (spec/ui.md 3.5): tables, the list
+// The rows of a long list that are in view, for a list that draws only those (docs/ui.md 3.5): tables, the list
 // layout, trees, logs and the immersive rows. The maths is pure (`offsetsOf`, `windowAt`, `revealDelta`); `windowed`
 // ties it to a scrolling element. Rows of one kind are taken to be one height, measured from the first one drawn;
 // group headings may have a height of their own.

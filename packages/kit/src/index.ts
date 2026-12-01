@@ -116,7 +116,7 @@ const byHost = new WeakMap<ModuleHost, Ui>();
 export const namespaceOf = (facet: string): string => facet.replace(/^[^/]*\//, '');
 
 /**
- * The UI handle for a module (spec/ui.md 1). Everything it registers is removed when the module is disposed. It
+ * The UI handle for a module (docs/ui.md 1). Everything it registers is removed when the module is disposed. It
  * has shell rank when the schema's top-level `web.ui.shell` names the module (section 6).
  */
 export function uiFor(host: ModuleHost): Ui {
@@ -136,7 +136,7 @@ export function shellUi(owner = 'shell'): Ui {
   return withKit(new UiHandle(root, { owner, shell: true }));
 }
 
-/** A reactive list keyed by `key`, for a table fed by a stream (spec/ui.md 3.1). */
+/** A reactive list keyed by `key`, for a table fed by a stream (docs/ui.md 3.1). */
 export function keyedRows<R>(key: (row: R) => string, initial: readonly R[] = []) {
   const rows = cell<readonly R[]>(initial);
   return {

@@ -1,5 +1,5 @@
 // What the console adds to the hub's UI: its places, the views of its refs, and commands. Every id is under the
-// module's namespace, its facet's name (spec/ui.md 1.2).
+// module's namespace, its facet's name (docs/ui.md 1.2).
 
 import type { Ui } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
@@ -47,7 +47,7 @@ export const placeIds = (ns: string) => ({
 })
 
 type PlaceSpec = Parameters<Ui["place"]>[0]
-/** Sparrow's own screens a place can extend (spec/ui.md 5.6). */
+/** Sparrow's own screens a place can extend (docs/ui.md 5.6). */
 type Screen = "overview" | "nodes" | "access" | "settings"
 /**
  * A place that belongs to one of Sparrow's own screens, or is listed with them: Rookery adds to what Sparrow has
@@ -178,7 +178,7 @@ export function registerConsole(
     noun: "project",
     enters: true,
   })
-  // People and Activity are each several screens, which the shell draws as the place's lenses (spec/ui.md 5.9).
+  // People and Activity are each several screens, which the shell draws as the place's lenses (docs/ui.md 5.9).
   const users = () => api.has("rookery.users")
   ui.place({
     id: ids.people,
@@ -230,7 +230,7 @@ export function registerConsole(
     ),
   )
 
-  // The client's own settings page points here, where they show as the app's level (spec/ui.md 5.5). Only the
+  // The client's own settings page points here, where they show as the app's level (docs/ui.md 5.5). Only the
   // hub's own Rookery offers it, as only it names the hub.
   const appView =
     nameHub && caps && api.has("rookery.settings")
@@ -240,7 +240,7 @@ export function registerConsole(
         })
       : undefined
 
-  // The shell shows the person by name (spec/ui.md 5.7). Only the hub's own Rookery describes them: one linked in
+  // The shell shows the person by name (docs/ui.md 5.7). Only the hub's own Rookery describes them: one linked in
   // through a peer serves people of its own.
   let described: (() => void) | undefined
   let asked = 0

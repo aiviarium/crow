@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// The fallback: a default for every sparrow.*@1 part (spec/ui.md section 3), on the sp-* stylesheet.
+// The fallback: a default for every sparrow.*@1 part (docs/ui.md section 3), on the sp-* stylesheet.
 
 import { For, Show, createComponent, createEffect, createMemo, onCleanup, createSignal, createUniqueId, untrack, type Component } from 'solid-js';
 import { Dynamic, Portal, type JSX } from '@solidjs/web';

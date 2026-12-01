@@ -3280,7 +3280,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "persist",
         "type": "string",
         "optional": true,
-        "doc": "Remembers the sort and the column widths across reloads under this id, through the nav store (spec/ui.md 3.5): one id per view, such as \"rookery.machines\"."
+        "doc": "Remembers the sort and the column widths across reloads under this id, through the nav store (docs/ui.md 3.5): one id per view, such as \"rookery.machines\"."
       },
       {
         "name": "resizable",

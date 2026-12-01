@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Primitives (spec/ui.md section 3): tooltips, avatars, identicons, counts, chips, dots, keys, truncation and
+// Primitives (docs/ui.md section 3): tooltips, avatars, identicons, counts, chips, dots, keys, truncation and
 // loading marks. Behaviour that ui-sdk ships (tooltip, avatar, progress) comes from it; these draw Sparrow's look.
 
 import { For, Show, createUniqueId } from 'solid-js';

@@ -25,7 +25,7 @@ import { Console, SwitcherPill } from './console.js';
 import { phone } from '@crow/kit/phone.js';
 
 export { BRAND, STYLESHEET, ensureStyles, esc, icon } from '@crow/kit/common.js';
-// The UI contract for web modules (spec/ui.md): parts, the kit, fields, places and navigation.
+// The UI contract for web modules (docs/ui.md): parts, the kit, fields, places and navigation.
 export * from '@crow/kit';
 export { openSignIn, friendlyError, type SignInOptions } from './sign-in.js';
 export { mountTrustNotice, trustQuestions, trustFor, noticeText, type TrustQuestion } from './trust-notice.js';
@@ -73,7 +73,7 @@ export interface ModuleRejection {
   error?: unknown;
 }
 
-/** The person signed in to the hub (spec/ui.md 5.7). */
+/** The person signed in to the hub (docs/ui.md 5.7). */
 export interface HubUser {
   readonly principal: string;
   readonly name?: string;
@@ -373,7 +373,7 @@ export interface Workspace {
 
 /**
  * The whole workspace: brand, hub switcher and views in a sidebar, and the current view. Places that modules
- * register (spec/ui.md 5) are listed under Apps, and the open one is drawn by PlaceArea.
+ * register (docs/ui.md 5) are listed under Apps, and the open one is drawn by PlaceArea.
  */
 export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmersive?: () => void; app?: { name: string; back: () => void } } = {}): Workspace {
   ensureStyles();
@@ -500,7 +500,7 @@ export function mountShell(el: HTMLElement, ctx: HubContext, opts: { mode?: Shel
   // The immersive renderer takes Ctrl+B itself; the console's comes from here.
   const onKey = (e: KeyboardEvent) => {
     if (mode !== 'console' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'b') return;
-    // Ctrl+B in a text field or editable is the field's (bold), as is a key an editor took (spec/ui.md 5.14).
+    // Ctrl+B in a text field or editable is the field's (bold), as is a key an editor took (docs/ui.md 5.14).
     if (keyTaken(e) || typingIn(keyTarget(e))) return;
     const a = document.activeElement;
     if (a && a !== document.body && !el.contains(a)) return;
@@ -598,7 +598,7 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
     shown.set(false);
     show('immersive');
   };
-  // Keys a field, an editor, a menu or a dialog took are theirs (spec/ui.md 5.14). Escape closes the app's window
+  // Keys a field, an editor, a menu or a dialog took are theirs (docs/ui.md 5.14). Escape closes the app's window
   // only from the console itself: not from a text field, and not while the console has a panel or the side open,
   // which Escape closes first.
   const onKey = (e: KeyboardEvent) => {

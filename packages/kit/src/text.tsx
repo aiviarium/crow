@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Text and code (spec/ui.md section 3): code blocks with colours, a log viewer for streams, a JSON tree and a
+// Text and code (docs/ui.md section 3): code blocks with colours, a log viewer for streams, a JSON tree and a
 // block of text to copy.
 
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';

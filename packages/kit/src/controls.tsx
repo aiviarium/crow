@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Controls (spec/ui.md section 3): text, numbers, switches, choices, tags, dates and times. Each is a ui-sdk
+// Controls (docs/ui.md section 3): text, numbers, switches, choices, tags, dates and times. Each is a ui-sdk
 // control with Sparrow's look; ui-sdk owns the behaviour, the keyboard and the ARIA. The field kinds (kit.tsx)
 // are built from these.
 

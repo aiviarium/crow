@@ -1,4 +1,4 @@
-// Keys (spec/ui.md 5.14): the shell listens on the window in the bubble phase, and an editor that handles a key
+// Keys (docs/ui.md 5.14): the shell listens on the window in the bubble phase, and an editor that handles a key
 // claims it, as Monaco does: it prevents the default and stops the event. A key the shell owns must therefore be
 // one Monaco doesn't handle, so these bindings are removed from Monaco's table:
 //   - Ctrl/Cmd+Shift+P and F1, Monaco's command palette: Sparrow's palette opens instead

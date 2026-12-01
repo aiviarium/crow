@@ -335,7 +335,7 @@ export function registerFakeHub(): void {
     },
   });
 
-  // A place whose root has several views: the shell draws them as its lenses (spec/ui.md 5.9). Groups lists records
+  // A place whose root has several views: the shell draws them as its lenses (docs/ui.md 5.9). Groups lists records
   // that drill in, so the trail and the history have something to walk.
   const openGroup = (g: (typeof GROUPS)[number]) => ui.nav.open({ kind: 'group', id: g.id, label: g.name });
   ui.place({

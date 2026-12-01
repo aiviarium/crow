@@ -1,9 +1,9 @@
-// FieldSpecs, their validation, and FieldSpecs from a facet's struct types (spec/ui.md section 4).
+// FieldSpecs, their validation, and FieldSpecs from a facet's struct types (docs/ui.md section 4).
 
 import { schema, T, type Facet, type TypeRef } from '@aiviarium/sparrow';
 import type { Tone } from './nav.js';
 
-/** The kinds the fallback draws (spec/ui.md 4.2). Shells may add more. */
+/** The kinds the fallback draws (docs/ui.md 4.2). Shells may add more. */
 export const FIELD_KINDS = ['text', 'longtext', 'richtext', 'number', 'currency', 'bytes', 'boolean', 'enum', 'secret', 'date', 'datetime', 'tags', 'ref', 'blob', 'vector', 'json'] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
@@ -166,7 +166,7 @@ export interface FieldsForOptions {
 }
 
 /**
- * FieldSpecs for a struct type of a facet, by name or ID (spec/ui.md 4.3): one per field that is not removed or
+ * FieldSpecs for a struct type of a facet, by name or ID (docs/ui.md 4.3): one per field that is not removed or
  * hidden, in tag order. Throws when the type is not a struct (or an alias of one).
  */
 export function fieldsFor(facet: Facet, type: string | number, options: FieldsForOptions = {}): FieldSpec[] {

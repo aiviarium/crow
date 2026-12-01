@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Tabs (spec/ui.md 3): a strip of tabs on ui-sdk's Tabs, with the chosen tab's panel under it, or the strip alone
+// Tabs (docs/ui.md 3): a strip of tabs on ui-sdk's Tabs, with the chosen tab's panel under it, or the strip alone
 // for a caller that draws what the tab shows itself. When the tabs don't fit, the strip scrolls sideways with the
 // chosen tab kept in view, and a menu at its end lists the tabs that are out of sight.
 

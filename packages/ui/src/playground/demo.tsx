@@ -1,5 +1,5 @@
 // What a Crow playground page is drawn with: a title and a sentence, then demos, each a titled box with an optional
-// note. Pages are parts named crow.playground.<page>@1, which Sparrow's playground lists under Modules (spec/ui.md 8.2).
+// note. Pages are parts named crow.playground.<page>@1, which Sparrow's playground lists under Modules (docs/ui.md 8.2).
 
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"

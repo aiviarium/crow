@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Forms (spec/ui.md sections 3 and 4): a form from a struct type's annotations, an editor for a list of rows
+// Forms (docs/ui.md sections 3 and 4): a form from a struct type's annotations, an editor for a list of rows
 // (environment variables, ports), and a settings row.
 
 import { For, Show, createMemo, createUniqueId } from 'solid-js';

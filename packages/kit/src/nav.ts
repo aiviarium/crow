@@ -1,4 +1,4 @@
-// Places, views, panels, commands, status items, widgets and navigation (spec/ui.md section 5).
+// Places, views, panels, commands, status items, widgets and navigation (docs/ui.md section 5).
 
 import type { Component } from 'solid-js';
 import { cell, once, type Cell } from './cell.js';
@@ -27,11 +27,11 @@ export interface Segment {
   place: string;
   ref?: Ref;
   view?: string;
-  /** The lens the segment is seen through, when its kind has lenses (spec/ui.md 5.9). */
+  /** The lens the segment is seen through, when its kind has lenses (docs/ui.md 5.9). */
   lens?: string;
 }
 
-/** How a place or a view lists its records in the sidebar (spec/ui.md 5.12). */
+/** How a place or a view lists its records in the sidebar (docs/ui.md 5.12). */
 export interface Entries {
   /** How many show before the rest fold into "Show N more". Default 8. The current one always shows. */
   limit?: number;
@@ -61,7 +61,7 @@ export interface Place {
   view?: Component;
   /**
    * The screens of the place's root, when it has several (People, Groups, Grants): a shell draws them as the root's
-   * lenses, one lens each, with the trail, the history and ⌘1 to ⌘9 (spec/ui.md 5.9). The first shown opens first,
+   * lenses, one lens each, with the trail, the history and ⌘1 to ⌘9 (docs/ui.md 5.9). The first shown opens first,
    * then the one the person last chose.
    */
   views?: PlaceView[];
@@ -72,7 +72,7 @@ export interface Place {
   /** Drawn while the place is shown, by any renderer: where the dialogs its actions and records' menus open live. */
   layer?: Component;
   /**
-   * A screen of Sparrow's own the place belongs to (spec/ui.md 5.6): a shell shows it as a tab of that screen rather
+   * A screen of Sparrow's own the place belongs to (docs/ui.md 5.6): a shell shows it as a tab of that screen rather
    * than as an app of its own. `order` below 0 puts it before the screen's own content, which then opens first.
    */
   extends?: HubScreenId;
@@ -86,7 +86,7 @@ export interface Place {
   enters?: boolean;
 }
 
-/** One screen of a place's root, which a shell draws as a lens of the place (spec/ui.md 5.9). */
+/** One screen of a place's root, which a shell draws as a lens of the place (docs/ui.md 5.9). */
 export interface PlaceView {
   /** In the module's namespace, unique among the place's views. */
   id: string;
@@ -138,7 +138,7 @@ export interface View {
   covers?: string[];
 }
 
-/** A way of looking at a kind of thing: some of its views, under a name and a hue (spec/ui.md 5.9). */
+/** A way of looking at a kind of thing: some of its views, under a name and a hue (docs/ui.md 5.9). */
 export interface Lens {
   id: string;
   /** The ref kind it is for. */
@@ -158,7 +158,7 @@ export interface LensPrefs {
   hidden: string[];
 }
 
-/** What a list or table remembers per view (spec/ui.md 3.5): its sort and the widths the person dragged its columns to. */
+/** What a list or table remembers per view (docs/ui.md 3.5): its sort and the widths the person dragged its columns to. */
 export interface ListPrefs {
   /** The sort; null is the rows' own order, chosen. */
   sort?: { key: string; dir: 'asc' | 'desc' } | null;
@@ -171,7 +171,7 @@ export interface Panel {
   label: string;
   icon?: string;
   side?: 'right' | 'bottom';
-  /** `target` is the ref the panel has drilled to, if any (spec/ui.md 5.13). */
+  /** `target` is the ref the panel has drilled to, if any (docs/ui.md 5.13). */
   render: Component<{ target?: Ref }>;
 }
 
@@ -292,7 +292,7 @@ export interface LensChoice {
   put: () => void;
 }
 
-/** What a shell's sidebar shows: the places, or the scope the person has entered (spec/ui.md 5.12). */
+/** What a shell's sidebar shows: the places, or the scope the person has entered (docs/ui.md 5.12). */
 export interface Sidebar {
   /** Changes with the scope: what folded lists and a filter are kept by. */
   key: string;
@@ -306,7 +306,7 @@ export interface Sidebar {
   sections: NavSection[];
 }
 
-/** One step of the trail (spec/ui.md 5.11). */
+/** One step of the trail (docs/ui.md 5.11). */
 export interface Crumb {
   depth: number;
   label: string;
@@ -362,7 +362,7 @@ export interface ResolvedView {
   render: Component<{ target?: Ref }>;
 }
 
-/** Navigation state, shared by every module and the shell (spec/ui.md 5.3). */
+/** Navigation state, shared by every module and the shell (docs/ui.md 5.3). */
 export class Nav {
   private readonly history = cell<{ entries: readonly Location[]; index: number }>({ entries: [], index: -1 });
   private readonly sideSeg = cell<Segment | undefined>(undefined);
@@ -494,7 +494,7 @@ export class Nav {
     this.sideSeg.set(undefined);
   }
 
-  /** Opens a panel, about `target` when given (spec/ui.md 5.13). */
+  /** Opens a panel, about `target` when given (docs/ui.md 5.13). */
   openPanel(id: string, target?: Ref): void {
     this.panelId.set(id);
     this.panelRefs.set(target ? [target] : []);
@@ -1199,7 +1199,7 @@ function recordRow(r: PlaceRecord, current: boolean, within: boolean, open: () =
 const NOT_TEXT = /^(checkbox|radio|range|color|file|button|submit|reset|image|hidden)$/;
 
 /**
- * Whether a key event's target is a text field, a select or an editable (spec/ui.md 5.14). There a shell takes only
+ * Whether a key event's target is a text field, a select or an editable (docs/ui.md 5.14). There a shell takes only
  * the keys a field does not use, and leaves the rest (Ctrl+K, Ctrl+B, Ctrl+1, Ctrl+[ and the like) to the field.
  */
 export function typingIn(t: EventTarget | null): boolean {
@@ -1218,7 +1218,7 @@ const LAYER = '[role="menu"], [role="dialog"], [role="alertdialog"], [aria-modal
 const OPEN_LAYER = '[aria-modal="true"], [role="menu"][data-open], [role="dialog"][data-open], [role="alertdialog"][data-open]';
 
 /**
- * Whether a key event is someone else's, so a shell takes no action on it (spec/ui.md 5.14): a handler took it
+ * Whether a key event is someone else's, so a shell takes no action on it (docs/ui.md 5.14): a handler took it
  * (`defaultPrevented`), it is part of a composition, it started inside a menu or dialog, or a menu, sheet or modal
  * dialog is open. A shell checks this before any key of its own, Escape included.
  */
@@ -1230,9 +1230,9 @@ export function keyTaken(e: KeyboardEvent): boolean {
 }
 
 /**
- * Binds the history and lens keys (spec/ui.md 5.10, 5.9) on a window or element: ⌘[ and ⌘] (Ctrl elsewhere),
+ * Binds the history and lens keys (docs/ui.md 5.10, 5.9) on a window or element: ⌘[ and ⌘] (Ctrl elsewhere),
  * Alt+← and Alt+→, the mouse's back and forward buttons, and ⌘1 to ⌘9 for the lenses. It listens in the bubble phase and leaves alone a key that something else took (`keyTaken`: handled, or in
- * or under an open menu or dialog) and any key typed into a text field or editable (spec/ui.md 5.14). Returns the disposer.
+ * or under an open menu or dialog) and any key typed into a text field or editable (docs/ui.md 5.14). Returns the disposer.
  */
 export function bindNavKeys(nav: Nav, target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window): () => void {
   const key = (ev: Event) => {

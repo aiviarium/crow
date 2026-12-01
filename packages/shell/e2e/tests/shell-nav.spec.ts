@@ -1,4 +1,4 @@
-// Navigation in the shells (spec/ui.md 5): the shell draws the trail, the lenses and the history for every module
+// Navigation in the shells (docs/ui.md 5): the shell draws the trail, the lenses and the history for every module
 // place, from the nav model; a module's view draws none of it. The fake hub's People place has three root views and
 // its Hosts place enters hosts, whose views sit under three lenses.
 import { expect, test, type Page } from '@playwright/test';

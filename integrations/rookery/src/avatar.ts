@@ -1,4 +1,4 @@
-// People's pictures: blobs, drawn from blob: URLs, which Sparrow's shell accepts for sparrow.hub.user (spec/ui.md
+// People's pictures: blobs, drawn from blob: URLs, which Sparrow's shell accepts for sparrow.hub.user (docs/ui.md
 // 5.7) and which need no route of their own to the blob. A data: URL would do too, but the shell cuts URLs at 2048
 // characters.
 

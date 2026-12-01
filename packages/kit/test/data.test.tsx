@@ -224,7 +224,7 @@ describe('data', () => {
     expect(tree.querySelectorAll('[role="treeitem"]').length).toBe(3);
   });
 
-  // ---------- lists and tables as one system (spec/ui.md 3.5) ----------
+  // ---------- lists and tables as one system (docs/ui.md 3.5) ----------
 
   const key = (target: Element, k: string, more: KeyboardEventInit = {}) => {
     const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more });

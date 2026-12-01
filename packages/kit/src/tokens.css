@@ -1,4 +1,4 @@
-/* Sparrow's tokens (spec/ui.md section 8): the colours of each theme, the accent, and the scales every part is
+/* Sparrow's tokens (docs/ui.md section 8): the colours of each theme, the accent, and the scales every part is
    drawn with. sparrow-ui.css imports this file into the `tokens` layer.
 
    Themes are token sets, chosen with data-theme on any element: dark is the default, light is the other set. The

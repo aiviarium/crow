@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-// Data (spec/ui.md section 3): the table, lists of rows, property lists, the filter and selection bars and the tree.
-// Lists and tables are one system (spec/ui.md 3.5): the same rows model, list layout, keys, selection, virtual
+// Data (docs/ui.md section 3): the table, lists of rows, property lists, the filter and selection bars and the tree.
+// Lists and tables are one system (docs/ui.md 3.5): the same rows model, list layout, keys, selection, virtual
 // window and states, from kit/lists.ts and kit/virtual.ts. The table sorts on any column (saved per view), resizes
 // its columns, holds its head at the top, and lays itself out as the list on a phone.
 
@@ -233,7 +233,7 @@ interface ListLayoutProps<R> {
   draw: (row: () => R, key: string) => JSX.Element;
 }
 
-/** The kit's one list layout: Rows draws it, and so does a table on a phone (spec/ui.md 3.5). */
+/** The kit's one list layout: Rows draws it, and so does a table on a phone (docs/ui.md 3.5). */
 function ListLayout<R>(q: ListLayoutProps<R>): JSX.Element {
   const range = () => q.eng.win.range();
   const list = (
@@ -1005,7 +1005,7 @@ export const Tree = def('sparrow.tree@1', (p) => {
     walk(p.items);
     return m;
   });
-  // A node's actions are the tree's context menu where the node is (spec/ui.md 3.4).
+  // A node's actions are the tree's context menu where the node is (docs/ui.md 3.4).
   const nodeMenu = (target: Element): MenuItem[] => {
     const id = target.closest<HTMLElement>('[data-slot="tree-item"]')?.dataset.value;
     const node = id ? byId().get(id) : undefined;
@@ -1047,7 +1047,7 @@ export const Tree = def('sparrow.tree@1', (p) => {
     return conv(p.items);
   });
 
-  // A long tree draws only the open nodes in view, flat, each placed at its row (spec/ui.md 3.5). The tree needs
+  // A long tree draws only the open nodes in view, flat, each placed at its row (docs/ui.md 3.5). The tree needs
   // to know which branches are open to list them, so it keeps them itself while the caller does not.
   const ownOpen = cell<string[]>(untrack(() => p.expanded ?? []));
   const expanded = () => p.expanded ?? ownOpen.get();

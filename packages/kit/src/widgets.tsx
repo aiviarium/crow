@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Widgets (spec/ui.md section 3): a small card (WidgetCard, since Widget is the registry's type in nav.ts) with one live reading, and the live parts that go in it (a
+// Widgets (docs/ui.md section 3): a small card (WidgetCard, since Widget is the registry's type in nav.ts) with one live reading, and the live parts that go in it (a
 // sparkline, a gauge, a ring, an uptime strip, meters). Ported from Nocturne's Widget family. A widget board is
 // the shell's, not the kit's.
 

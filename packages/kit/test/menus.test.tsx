@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Context menus (kit/menus.tsx, spec/ui.md 3.4): items declare their actions once and get the menu on a right-click,
+// Context menus (kit/menus.tsx, docs/ui.md 3.4): items declare their actions once and get the menu on a right-click,
 // the menu key and a long press; under a shell the browser's menu is suppressed and text gets the kit's text menu.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createComponent, flush, type Component } from 'solid-js';

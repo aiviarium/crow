@@ -1,4 +1,4 @@
-// The page's one UI root, and the handles modules and the shell use it through (spec/ui.md sections 2.3 and 6).
+// The page's one UI root, and the handles modules and the shell use it through (docs/ui.md sections 2.3 and 6).
 
 import { createComponent, type Component } from 'solid-js';
 import { cell, once } from './cell.js';
@@ -61,7 +61,7 @@ export class UiRoot {
   readonly overlays = new Overlays();
   /** Extra namespaces by module id, granted by the shell. */
   readonly grants = new Map<string, Set<string>>();
-  /** Which renderer draws the places now: views may lay themselves out for it (spec/ui.md section 5). */
+  /** Which renderer draws the places now: views may lay themselves out for it (docs/ui.md section 5). */
   readonly renderer = cell<Renderer>('console');
   /** Where a view's own rail buttons go (ViewRail), while the immersive renderer shows a thing. */
   readonly railEnd = cell<HTMLElement | undefined>(undefined);
@@ -81,7 +81,7 @@ export interface HandleOptions {
   shell?: boolean;
 }
 
-/** What a module or the shell draws and registers through (spec/ui.md). Created by uiFor() or shellUi(). */
+/** What a module or the shell draws and registers through (docs/ui.md). Created by uiFor() or shellUi(). */
 export class UiHandle {
   readonly owner: string;
   readonly rank: Exclude<Rank, 'default'>;
@@ -109,7 +109,7 @@ export class UiHandle {
   }
 
   /**
-   * A part's component. With a default, adds it as the part's default layer (spec/ui.md 2.2); without, draws
+   * A part's component. With a default, adds it as the part's default layer (docs/ui.md 2.2); without, draws
    * whatever is registered under the name, and nothing while nothing is.
    */
   part<N extends keyof KitParts>(name: N): Component<KitParts[N]>;
@@ -163,7 +163,7 @@ export class UiHandle {
     return this.keep(this.r.contributions.views.add(v));
   }
 
-  /** A lens over a kind's views (spec/ui.md 5.9). The kind may be another module's. */
+  /** A lens over a kind's views (docs/ui.md 5.9). The kind may be another module's. */
   lens(l: Lens): () => void {
     this.check(l.id, 'register a lens as');
     return this.keep(this.r.contributions.lenses.add(l));

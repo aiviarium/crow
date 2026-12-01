@@ -1,4 +1,4 @@
-// A host's views (spec/ui.md 5.2): its overview, actions, sessions, files, units, logs and access. All but the
+// A host's views (docs/ui.md 5.2): its overview, actions, sessions, files, units, logs and access. All but the
 // overview talk to the host's own facet, host.<id>, through the hub: Rookery is not in the path.
 
 import type { Ref } from "@crow/kit"
@@ -314,7 +314,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
     )
   }
 
-  /** What a panel shows: the target it is given, else the one the panel has drilled to (spec/ui.md 5.13). */
+  /** What a panel shows: the target it is given, else the one the panel has drilled to (docs/ui.md 5.13). */
   const panelTarget = (p: { target?: Ref }) => {
     const t = p.target ?? ctx.ui.nav.panelTarget()
     return t?.params?.host ? t : undefined

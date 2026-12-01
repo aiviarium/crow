@@ -17,9 +17,9 @@ export interface Ctx {
   ui: Ui
   /** The namespace of every id the console registers: its facet's name. */
   ns: string
-  /** The client's capability bus (spec/ui.md 5.4, 5.5), when the console runs in one. */
+  /** The client's capability bus (docs/ui.md 5.4, 5.5), when the console runs in one. */
   caps?: Caps
-  /** Tells the shell again who the person is, after they changed their profile (spec/ui.md 5.7). */
+  /** Tells the shell again who the person is, after they changed their profile (docs/ui.md 5.7). */
   describeMe?: () => void
   /** Loads the rich-text editor's module, which is lazy; absent where the client can't load it. */
   editor?: () => Promise<EditorModule>
@@ -36,7 +36,7 @@ export interface Caps {
   provide<T>(key: string, v: T): () => void
 }
 
-/** Kinds of the refs the console opens (spec/ui.md 5.1). */
+/** Kinds of the refs the console opens (docs/ui.md 5.1). */
 /**
  * Whether Sparrow's immersive renderer draws the views now: they fill the stage and leave out the console's detail.
  * A hub whose kit has no renderer() is the console.

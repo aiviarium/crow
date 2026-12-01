@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Lists and tables as one system (spec/ui.md 3.5): sorting, selection, keyboard movement and column widths as pure
+// Lists and tables as one system (docs/ui.md 3.5): sorting, selection, keyboard movement and column widths as pure
 // functions, and `rowKeys`, the controller every list layout and table shares, so they move, select and open alike.
 
 import { createMemo, flush } from 'solid-js';
@@ -243,7 +243,7 @@ export interface RowKeys {
 const rowOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? t.closest<HTMLElement>('[data-row-key]') : null);
 
 /**
- * Focus, keys and selection of a list or table (spec/ui.md 3.5). Rows are one tab stop; the arrows, Home, End, Page
+ * Focus, keys and selection of a list or table (docs/ui.md 3.5). Rows are one tab stop; the arrows, Home, End, Page
  * Up and Down move; typing jumps to a row by its text; Enter opens. With selection: Space toggles, Shift and an arrow
  * extends, Cmd or Ctrl+A takes all, Escape clears; Cmd or Ctrl and a click toggles, Shift and a click selects the
  * range. Rows carry `data-row-key`.

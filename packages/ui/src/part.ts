@@ -1,5 +1,5 @@
 // Crow's handle on the page's UI root, and the helper every part is defined with. Parts are named crow.<name>@1
-// (spec/ui.md 2.1): a shell may override any of them, as it may the kit's.
+// (docs/ui.md 2.1): a shell may override any of them, as it may the kit's.
 
 import { root, UiHandle } from "@crow/kit"
 import type { Component } from "solid-js"

@@ -613,7 +613,7 @@ export function AppSettingsScreen(props: ScreenProps): JSX.Element {
 }
 
 /**
- * The one place hubs are switched, added and removed (spec/ui.md 5.12): this computer's hub and the saved ones. The
+ * The one place hubs are switched, added and removed (docs/ui.md 5.12): this computer's hub and the saved ones. The
  * shells point here when a hub can't be reached or none is linked.
  */
 function HubsSection(p: { ctx: HubContext; reload: () => void }): JSX.Element {

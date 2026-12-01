@@ -192,7 +192,7 @@ export function renderAppSettings(el: HTMLElement, ctx: HubContext): Promise<voi
 
 export { adminReadable };
 
-/** One of this app's own settings, as a hub's settings view shows it (spec/ui.md, sparrow.app.settings). */
+/** One of this app's own settings, as a hub's settings view shows it (docs/ui.md, sparrow.app.settings). */
 export interface AppSetting {
   key: string;
   title: string;

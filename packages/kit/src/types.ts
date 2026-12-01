@@ -1,4 +1,4 @@
-// Props of the sparrow.*@1 parts (spec/ui.md section 3).
+// Props of the sparrow.*@1 parts (docs/ui.md section 3).
 
 import type { Appearance } from './appearance.js';
 import type { JSX } from '@solidjs/web';
@@ -244,7 +244,7 @@ export interface TableProps<R = any> {
   /** Whether column titles sort. Default true; a column's own `sortable` wins. */
   sortable?: boolean;
   /**
-   * Remembers the sort and the column widths across reloads under this id, through the nav store (spec/ui.md 3.5):
+   * Remembers the sort and the column widths across reloads under this id, through the nav store (docs/ui.md 3.5):
    * one id per view, such as "rookery.machines".
    */
   persist?: string;

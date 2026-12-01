@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// The place area (spec/ui.md 5): the current segment's view, a tab per view when a thing has several, the side
+// The place area (docs/ui.md 5): the current segment's view, a tab per view when a thing has several, the side
 // segment and an open panel next to it, and status items under it. The shell around it draws the trail.
 
 import { Errored, For, Show, createMemo, type Component } from 'solid-js';
@@ -66,7 +66,7 @@ export function PlaceLayer(props: { seg: Segment | undefined }): JSX.Element {
 
 /**
  * The current place: its view, the side segment, an open panel and the status items. The shell draws where the
- * person is around it (spec/ui.md 5): the trail, the lenses and the history arrows come from the nav model, and
+ * person is around it (docs/ui.md 5): the trail, the lenses and the history arrows come from the nav model, and
  * commands are in the palette. A thing with several views gets a tab per view over it, unless it is the scope the
  * person entered, whose views the sidebar lists. Draws nothing until a place is open.
  */

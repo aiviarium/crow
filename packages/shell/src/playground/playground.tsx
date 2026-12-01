@@ -351,7 +351,7 @@ export function mountPlayground(el: HTMLElement): () => void {
   const frame = new URLSearchParams(location.search).has('frame');
   if (frame) forcePhone(true);
   watchPhone();
-  // The playground is a shell: the browser's own context menu never shows, as in the console (spec/ui.md 3.4).
+  // The playground is a shell: the browser's own context menu never shows, as in the console (docs/ui.md 3.4).
   const unbind = bindContextMenus();
   const unmount = mount(el, () => <Playground frame={frame} />);
   return () => {

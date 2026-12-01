@@ -1,4 +1,4 @@
-// The hub's name in Sparrow, kept in the setting rookery.name. Sparrow shows it in place of "Sparrow" (spec/ui.md 5.4).
+// The hub's name in Sparrow, kept in the setting rookery.name. Sparrow shows it in place of "Sparrow" (docs/ui.md 5.4).
 
 import { createSignal } from "solid-js"
 import type { Value } from "../api"

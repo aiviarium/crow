@@ -1,4 +1,4 @@
-// Keys a menu handled are the menu's (spec/ui.md 5.14), in a real browser: a menu opened from a text field or an
+// Keys a menu handled are the menu's (docs/ui.md 5.14), in a real browser: a menu opened from a text field or an
 // editor takes focus, so the arrows and Escape reach it, gives focus back when it closes, and Escape stops at the
 // menu. Escape in a row's menu in the immersive shell closes the menu and does not also go back. A menu opened from
 // an entry of the last one shows on screen, as a sheet on a phone too.

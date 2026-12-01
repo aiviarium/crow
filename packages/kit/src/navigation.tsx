@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Navigation parts (spec/ui.md 5.8 to 5.13): the trail, the lens switch, the sidebar and the history
+// Navigation parts (docs/ui.md 5.8 to 5.13): the trail, the lens switch, the sidebar and the history
 // arrows. Each draws what Nav computes (nav.trail(), nav.lenses(), nav.sidebar(), nav.stops()) and moves through
 // the callbacks in it, so a shell passes the model and a playground can pass a made-up one.
 

@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// The playground page for context menus (spec/ui.md 3.4): sparrow.context-menu@1 on an area, and the kit-wide
+// The playground page for context menus (docs/ui.md 3.4): sparrow.context-menu@1 on an area, and the kit-wide
 // menus every item, text field and selection gets, with the browser's own menu suppressed everywhere else.
 
 import { createSignal } from 'solid-js';

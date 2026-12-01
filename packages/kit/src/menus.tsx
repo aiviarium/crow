@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Context menus (spec/ui.md 3.4): an item declares its actions once, with `itemMenu` or a part's `menu` prop, and
+// Context menus (docs/ui.md 3.4): an item declares its actions once, with `itemMenu` or a part's `menu` prop, and
 // a right-click, a long press, Shift+F10 or the menu key on it opens them in the kit's menu. Under a shell
 // (`bindContextMenus`) the browser's own menu never shows: text fields and selected text get a kit menu with Cut,
 // Copy, Paste and Select all, links one with Open and Copy link, and anything else nothing. A handler that called
@@ -105,7 +105,7 @@ export interface ItemMenuOptions {
 }
 
 /**
- * Gives an element an item's actions (spec/ui.md 3.4): a right-click, a long press on a touch screen, Shift+F10 or
+ * Gives an element an item's actions (docs/ui.md 3.4): a right-click, a long press on a touch screen, Shift+F10 or
  * the menu key on it or on anything focused inside it opens them in the kit's menu. Use it as a ref:
  * `<div ref={itemMenu(() => actions(row))}>`. The list is read when the menu opens, so it is always current, and a
  * function gets the element the menu was opened on (for a list that finds its row itself); an empty list opens
@@ -485,7 +485,7 @@ function listen(): void {
 }
 
 /**
- * Makes the page a shell's (spec/ui.md 3.4): the browser's context menu no longer shows, text fields and selected
+ * Makes the page a shell's (docs/ui.md 3.4): the browser's context menu no longer shows, text fields and selected
  * text get the kit's text menu, and links one of their own. Items' menus work without it. Both shells and the
  * playground call it; returns the disposer.
  */
