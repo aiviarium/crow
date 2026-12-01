@@ -49,6 +49,7 @@ export {
   type CollectionEntry,
   type CollectionNode,
   type CollectionOps,
+  type CollectionError,
   type CollectionState,
   type Command,
   type Crumb,

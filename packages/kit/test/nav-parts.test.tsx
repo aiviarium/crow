@@ -211,4 +211,33 @@ describe('sparrow.collection@1', () => {
     flush();
     expect(el.textContent).not.toContain('Chat 2');
   });
+
+  it('draws why its items could not be loaded, with a retry, in each form', () => {
+    const c = new Contributions();
+    const nav = new Nav(c);
+    const retry = vi.fn();
+    c.nodes.add({ kind: 'collection', id: 'acme.hosts', label: 'Hosts', noun: 'host', show: 'own', items: () => [], error: () => ({ title: 'Hosts could not be loaded', detail: 'offline', retry }) });
+    const s = nav.collection('acme.hosts')!;
+    expect(s.error()?.title).toBe('Hosts could not be loaded');
+    for (const form of ['list', 'table', 'tiles'] as const) {
+      const el = mount(() => <Collection state={s} form={form} />);
+      expect(el.textContent).toContain('Hosts could not be loaded');
+      expect(el.textContent).not.toContain('No hosts yet');
+      const again = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => /retry/i.test(text(b)));
+      if (again) again.click();
+    }
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it('keeps drawing a removed collection until its view goes', () => {
+    const c = new Contributions();
+    const nav = new Nav(c);
+    const drop = c.nodes.add({ kind: 'collection', id: 'acme.chats', label: 'Chats', noun: 'chat', show: 'own', search: true, items: () => [{ id: '1', label: 'Chat 1' }], filters: [{ kind: 'folder', id: 'all', label: 'All' }] });
+    const s = nav.collection('acme.chats')!;
+    const el = mount(() => <Collection state={s} form="list" />);
+    drop();
+    expect(() => flush()).not.toThrow();
+    expect(s.node().noun).toBe('chat');
+    void el;
+  });
 });

@@ -1,13 +1,13 @@
 // Hosts: the list, adding one (the flow in addhost.tsx), and a host's record (rename, labels, apply, remove).
 
-import { type ActionItem, Actions, Badge, Button, Callout, Empty, Props, State, Table } from "@crow/kit"
+import { type ActionItem, Actions, Badge, Button, Callout, type Column, type Filter, type Item, type MenuItem, Props, State } from "@crow/kit"
 import { createSignal, Show } from "solid-js"
 import type { HostEvent, HostInfo, Release } from "../api"
 import { ago, atLeast, byProblems, hostTone, labelsText, parseLabels, when } from "../format"
 import { type Loaded, loaded } from "../load"
 import type { Call } from "../rpc"
 import { AddHostFlow } from "./addhost"
-import { type Ctx, jobStarted, kinds, Loading, Missing, Page, Section, useAction } from "./common"
+import { type Ctx, jobStarted, kinds, Section, useAction } from "./common"
 import { RolloutFlow } from "./rollout"
 
 /** How long the watch waits before it starts again after it ended or failed. */
@@ -92,13 +92,19 @@ export function updateRookeryd(ctx: Ctx, act: ReturnType<typeof useAction>, host
   )
 }
 
-/** The hosts place: its view, the actions it offers outside the view, and the layer their dialogs live in. */
+/**
+ * The hosts as a navigation collection (docs/ui.md 5.3): its items with their columns and filters, its actions, and
+ * the layer their dialogs live in. The shell draws the list, its search and filters, and the actions.
+ */
 export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
   const k = kinds(ctx.ns)
   const [adding, setAdding] = createSignal(false)
   const [rollingOut, setRollingOut] = createSignal(false)
+  const [release, setRelease] = createSignal<Release | undefined>()
   const rowAct = useAction(ctx)
-  const open = (h: HostInfo) => ctx.ui.nav.open({ kind: k.host, id: h.id, label: h.name })
+  const act = useAction(ctx)
+  const auto = useAction(ctx)
+  const has = () => ctx.api.has("rookery.hosts")
   /** What can be done to a host from its row, besides opening it. */
   const menu = (h: HostInfo) =>
     updatable(h) && (h.behind || !h.build)
@@ -110,14 +116,77 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
           },
         ]
       : []
-  const actions = () =>
-    ctx.api.has("rookery.hosts")
-      ? [
-          { label: "Add host", icon: "plus", run: () => setAdding(true) },
-          { label: "Roll out", icon: "refresh", run: () => setRollingOut(true) },
-        ]
-      : []
+  const behind = () => (store.value() ?? []).filter((h) => h.behind && updatable(h))
+  const toggleAuto = (on: boolean) =>
+    auto.run(
+      "Changing updates",
+      async () => setRelease(await ctx.api.release.setAutoUpdate(on)),
+      on ? "Hosts update as they link" : "Hosts no longer update as they link",
+    )
+  const actions = (): MenuItem[] => {
+    if (!has()) return []
+    const r = release()
+    return [
+      { label: "Add host", icon: "plus", primary: true, run: () => setAdding(true) },
+      { label: "Roll out", icon: "refresh", run: () => setRollingOut(true) },
+      ...(behind().length
+        ? [{ label: "Update rookeryd everywhere", icon: "download", run: () => void updateRookeryd(ctx, act, [], `Updating rookeryd on ${behind().length} hosts`) }]
+        : []),
+      ...(r ? [{ label: r.autoUpdate ? "Stop updating as hosts link" : "Update as hosts link", icon: "zap", run: () => void toggleAuto(!r.autoUpdate) }] : []),
+    ]
+  }
+  const items = (): Item[] =>
+    (store.value() ?? []).map((h) => ({
+      id: h.id,
+      label: h.name,
+      icon: "nodes",
+      meta: h.state,
+      ...(hostTone(h.state) === "danger" ? { status: { tone: "danger" as const, label: h.state } } : {}),
+      ref: { kind: k.host, id: h.id, label: h.name },
+      menu: menu(h),
+      fields: {
+        state: h.state,
+        type: h.type,
+        labels: labelsText(h.labels),
+        version: h.version ?? "unknown",
+        behind: !!h.behind,
+        seen: h.state === "online" ? Date.now() : (h.lastSeenAt?.getTime() ?? 0),
+        lastSeen: h.state === "online" ? "now" : ago(h.lastSeenAt),
+      },
+    }))
+  const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
+  const columns: Column<Item>[] = [
+    { key: "name", title: "Name", value: (it) => it.label },
+    { key: "state", title: "State", sortValue: (it) => field(it, "state"), render: (it) => <State tone={hostTone(field(it, "state") as HostInfo["state"])}>{field(it, "state")}</State> },
+    { key: "type", title: "Type", value: (it) => field(it, "type") },
+    { key: "labels", title: "Labels", value: (it) => field(it, "labels") },
+    {
+      key: "version",
+      title: "rookeryd",
+      sortValue: (it) => field(it, "version"),
+      render: (it) => (
+        <span>
+          {field(it, "version")}{" "}
+          <Show when={it.fields?.behind}>
+            <Badge tone="warn">out of date</Badge>
+          </Show>
+        </span>
+      ),
+    },
+    { key: "lastSeen", title: "Last seen", value: (it) => field(it, "lastSeen"), sortValue: (it) => it.fields?.seen },
+  ]
+  const filters: Filter[] = [
+    { kind: "facet", id: "state", label: "State", field: "state" },
+    { kind: "facet", id: "type", label: "Type", field: "type" },
+  ]
+  const error = () => {
+    const e = store.error()
+    return e ? { title: "Could not load the hosts", detail: e, retry: () => void store.reload() } : undefined
+  }
   function Layer() {
+    // Drawn while the hosts are shown: the watch runs, and the release says whether hosts update as they link.
+    if (has()) void store.reload()
+    if (ctx.api.has("rookery.release")) ctx.api.release.current().then(setRelease, () => setRelease(undefined))
     return (
       <>
         <AddHostFlow
@@ -131,92 +200,7 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
       </>
     )
   }
-  function Hosts() {
-    if (!ctx.api.has("rookery.hosts")) return <Missing facet="rookery.hosts" what="Hosts" />
-    void store.reload()
-    const [release, setRelease] = createSignal<Release | undefined>()
-    const act = useAction(ctx)
-    const auto = useAction(ctx)
-    if (ctx.api.has("rookery.release")) {
-      ctx.api.release.current().then(setRelease, () => setRelease(undefined))
-    }
-    const behind = () => (store.value() ?? []).filter((h) => h.behind && updatable(h))
-    const toggleAuto = (on: boolean) =>
-      auto.run(
-        "Changing updates",
-        async () => setRelease(await ctx.api.release.setAutoUpdate(on)),
-        on ? "Hosts update as they link" : "Hosts no longer update as they link",
-      )
-    return (
-      <Page label="Hosts">
-        <Section
-          title="Hosts"
-          end={
-            <>
-              <Show when={release()}>
-                {(r) => (
-                  <Button size="sm" busy={auto.busy()} onClick={() => void toggleAuto(!r().autoUpdate)}>
-                    {r().autoUpdate ? "Auto-update: on" : "Auto-update: off"}
-                  </Button>
-                )}
-              </Show>
-              <Show when={behind().length > 0}>
-                <Button
-                  size="sm"
-                  busy={act.busy()}
-                  onClick={() => void updateRookeryd(ctx, act, [], `Updating rookeryd on ${behind().length} hosts`)}
-                >
-                  Update all
-                </Button>
-              </Show>
-              <Button icon="refresh" onClick={() => setRollingOut(true)}>
-                Roll out
-              </Button>
-              <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
-                Add host
-              </Button>
-            </>
-          }
-        >
-          <Loading data={store} what="the hosts">
-            {(hosts) => (
-              <Table
-                rows={hosts}
-                key={(h: HostInfo) => h.id}
-                onOpen={open}
-                columns={[
-                  { key: "name", title: "Name", sortable: true },
-                  { key: "state", title: "State", render: (h: HostInfo) => <State tone={hostTone(h.state)}>{h.state}</State> },
-                  { key: "type", title: "Type", sortable: true },
-                  { key: "labels", title: "Labels", value: (h: HostInfo) => labelsText(h.labels) },
-                  {
-                    key: "version",
-                    title: "rookeryd",
-                    render: (h: HostInfo) => (
-                      <span>
-                        {h.version ?? "unknown"}{" "}
-                        <Show when={h.behind}>
-                          <Badge tone="warn">out of date</Badge>
-                        </Show>
-                      </span>
-                    ),
-                  },
-                  {
-                    key: "lastSeenAt",
-                    title: "Last seen",
-                    value: (h: HostInfo) => (h.state === "online" ? "now" : ago(h.lastSeenAt)),
-                  },
-                ]}
-                menu={(h: HostInfo) => [{ label: "Open", run: () => open(h) }, ...menu(h)]}
-                empty={<Empty icon="nodes" title="No hosts yet" />}
-              />
-            )}
-          </Loading>
-        </Section>
-      </Page>
-    )
-  }
-  return { view: Hosts, layer: Layer, actions, menu }
+  return { items, columns, filters, actions, layer: Layer, menu, has, loading: store.loading, error }
 }
 
 /** A host's record: what Rookery knows of it, and what can be done to the record. */

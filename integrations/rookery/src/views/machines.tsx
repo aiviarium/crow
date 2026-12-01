@@ -9,8 +9,12 @@ import {
   Callout,
   CodeBlock,
   Control,
+  type Column,
   createSteps,
+  Dialog,
   Empty,
+  type Filter,
+  type Item,
   Field,
   Flow,
   Props,
@@ -614,89 +618,84 @@ export function machinesPlace(ctx: Ctx) {
     },
     { label: "Delete", icon: "trash", danger: true, disabled: !atLeast(r.level, "manage"), run: () => void destroy(r) },
   ]
-  const records = () =>
-    (machines.value() ?? []).map((r) => ({
-      id: r.id,
-      label: r.name,
-      icon: "overview",
-      tone: machineTone(r.state) as Tone,
-      meta: [r.state, provName(r.provisioner), r.problem?.message].filter(Boolean).join(" · "),
-      ref: r.host ? { kind: k.host, id: r.host, label: r.name } : { kind: k.machine, id: r.id, label: r.name },
-      menu: menu(r),
-    }))
-  // The provisioners are read when the flow opens: the place is made before the hub has said what it offers.
+  const items = (): Item[] =>
+    (machines.value() ?? []).map((r) => {
+      const tone = machineTone(r.state) as Tone
+      return {
+        id: r.id,
+        label: r.name,
+        icon: "overview",
+        meta: [r.state, provName(r.provisioner), r.problem?.message].filter(Boolean).join(" · "),
+        ...(tone === "danger" || tone === "warn" ? { status: { tone, label: r.state } } : {}),
+        // A machine opens as its host; one with no host yet has nothing to open.
+        ...(r.host ? { ref: { kind: k.host, id: r.host, label: r.name } } : {}),
+        menu: menu(r),
+        fields: {
+          state: r.state,
+          provisioner: provName(r.provisioner),
+          address: r.address ?? "",
+          host: r.host ? "yes" : "no",
+          problem: r.problem?.message ?? "",
+          made: r.createdAt?.getTime() ?? 0,
+          madeAgo: ago(r.createdAt),
+        },
+      }
+    })
+  const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
+  const columns: Column<Item>[] = [
+    { key: "name", title: "Name", value: (it) => it.label },
+    {
+      key: "state",
+      title: "State",
+      sortValue: (it) => field(it, "state"),
+      render: (it) => <State tone={machineTone(field(it, "state") as MachineState)}>{field(it, "state")}</State>,
+    },
+    { key: "provisioner", title: "Provisioner", value: (it) => field(it, "provisioner") },
+    { key: "address", title: "Address", sortValue: (it) => field(it, "address"), render: (it) => <span class="sp-mono">{field(it, "address")}</span> },
+    { key: "host", title: "Host", value: (it) => field(it, "host") },
+    {
+      key: "problem",
+      title: "",
+      sortable: false,
+      render: (it) => (it.fields?.problem ? <Badge tone="danger">{field(it, "problem")}</Badge> : <span />),
+    },
+    { key: "made", title: "Made", value: (it) => field(it, "madeAgo"), sortValue: (it) => it.fields?.made },
+  ]
+  const filters: Filter[] = [
+    { kind: "facet", id: "state", label: "State", field: "state" },
+    { kind: "facet", id: "provisioner", label: "Provisioner", field: "provisioner" },
+  ]
+  const error = () => {
+    const e = machines.error()
+    return e ? { title: "Could not load the machines", detail: e, retry: () => void machines.reload() } : undefined
+  }
+  // The provisioners are read when the flow opens: the collection is made before the hub has said what it offers.
   const make = () => {
     void provs.reload()
     setMaking(true)
   }
-  const actions = () => (has() ? [{ label: "Make a machine", icon: "plus", run: make }] : [])
+  const actions = () => (has() ? [{ label: "Make a machine", icon: "plus", primary: true, run: make }] : [])
   function Layer() {
+    // Drawn while the machines are shown: they are read again every few seconds.
     watch()
     return (
-      <MakeMachine
-        ctx={ctx}
-        provisioners={provs.value() ?? []}
-        loading={provs.loading()}
-        loadError={provs.error()}
-        open={making()}
-        onClose={() => setMaking(false)}
-        onMade={() => void machines.reload()}
-      />
+      <>
+        <MakeMachine
+          ctx={ctx}
+          provisioners={provs.value() ?? []}
+          loading={provs.loading()}
+          loadError={provs.error()}
+          open={making()}
+          onClose={() => setMaking(false)}
+          onMade={() => void machines.reload()}
+        />
+        <Dialog open={!!output()} onClose={() => setOutput(undefined)} title={`Output of ${output()?.name ?? ""}`} size="lg">
+          <CodeBlock code={output()?.text ?? ""} bare lineNumbers={false} wrap />
+        </Dialog>
+      </>
     )
   }
-  function Machines() {
-    if (!has()) return <Missing facet="rookery.machines" what="Machines" />
-    watch()
-    return (
-      <Page label="Machines">
-        <Section
-          title="Machines"
-          end={
-            <Button variant="primary" icon="plus" onClick={make}>
-              Make a machine
-            </Button>
-          }
-        >
-          <Loading data={machines} what="the machines">
-            {(list) => (
-              <Table
-                rows={list}
-                key={(r: Machine) => r.id}
-                onOpen={openHost}
-                columns={[
-                  { key: "name", title: "Name", sortable: true },
-                  {
-                    key: "state",
-                    title: "State",
-                    render: (r: Machine) => <State tone={machineTone(r.state)}>{r.state}</State>,
-                  },
-                  { key: "provisioner", title: "Provisioner", value: (r: Machine) => provName(r.provisioner) },
-                  { key: "address", title: "Address", render: (r: Machine) => <span class="sp-mono">{r.address ?? ""}</span> },
-                  { key: "host", title: "Host", value: (r: Machine) => (r.host ? "yes" : "no") },
-                  {
-                    key: "problem",
-                    title: "",
-                    render: (r: Machine) => (r.problem ? <Badge tone="danger">{r.problem.message}</Badge> : <span />),
-                  },
-                  { key: "createdAt", title: "Made", value: (r: Machine) => ago(r.createdAt) },
-                ]}
-                menu={(r: Machine) => [{ label: "Open its host", disabled: !r.host, run: () => openHost(r) }, ...menu(r)]}
-                empty={<Empty icon="nodes" title="No machines yet" />}
-              />
-            )}
-          </Loading>
-        </Section>
-        <Show when={output()}>
-          {(o) => (
-            <Section title={`Output of ${o().name}`}>
-              <CodeBlock code={o().text} bare lineNumbers={false} wrap />
-            </Section>
-          )}
-        </Show>
-      </Page>
-    )
-  }
-  return { view: Machines, layer: Layer, actions, records, count: () => machines.value()?.length }
+  return { items, columns, filters, actions, layer: Layer, has, loading: machines.loading, error }
 }
 
 export function provisionersPlace(ctx: Ctx) {

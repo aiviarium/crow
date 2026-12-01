@@ -12,7 +12,7 @@ import { facetOptions, flatten, folderOf, type Item, type ItemGroup } from './co
 import { Segmented } from './controls.js';
 import { FilterBar, Rows, SelectionBar, Table } from './data.js';
 import { def } from './def.js';
-import { Button, Empty, Icon, IconButton, Menu } from './kit.js';
+import { Button, Callout, Empty, Icon, IconButton, Menu } from './kit.js';
 import { itemMenu } from './menus.js';
 import type { Badge as BadgeValue, CollectionEntry, CollectionState, Entry, MenuItem, PageEntry, SectionEntry, SetEntry } from './nav.js';
 import { phone, sheetOr } from './phone.js';
@@ -347,7 +347,7 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
         )}
       </Show>
       <Show when={s().items().length === 0 && !s().loading()}>
-        <p class="sp-side__empty">{s().query().text ? `No ${node().noun} matches` : `No ${node().noun}s yet`}</p>
+        <p class="sp-side__empty">{s().error()?.title ?? (s().query().text ? `No ${node().noun} matches` : `No ${node().noun}s yet`)}</p>
       </Show>
     </section>
   );
@@ -848,15 +848,28 @@ export const Collection = def('sparrow.collection@1', (p) => {
     menu: s().itemMenu(it),
   });
   const Tiles = (t: { items: Item[] }) => (
-    <div class="sp-imm-tiles" role="list" aria-label={p.label ?? node().label}>
-      <For each={t.items}>{(it) => <NavItem item={it} state={s()} form="home" />}</For>
-    </div>
+    <Show
+      when={s().error()}
+      fallback={
+        <Show when={t.items.length || s().loading()} fallback={empty()}>
+          <div class="sp-imm-tiles" role="list" aria-label={p.label ?? node().label}>
+            <For each={t.items}>{(it) => <NavItem item={it} state={s()} form="home" />}</For>
+          </div>
+        </Show>
+      }
+    >
+      {(e) => (
+        <Callout tone="danger" title={e().title} actions={e().retry ? <Button size="sm" onClick={() => e().retry!()}>Retry</Button> : undefined}>
+          {e().detail}
+        </Callout>
+      )}
+    </Show>
   );
   const Body = (b: { items: Item[]; group?: ItemGroup }) => (
     <Show
       when={p.form === 'table'}
       fallback={
-        <Show when={p.form === 'tiles' || p.form === 'board'} fallback={<Rows items={b.items.map(rowItem)} label={b.group?.label ?? p.label ?? node().label} selected={selectable() && sel()} onSelect={selectable() && ((ids: string[]) => s().select(ids))} empty={empty()} loading={s().loading()} />}>
+        <Show when={p.form === 'tiles' || p.form === 'board'} fallback={<Rows items={b.items.map(rowItem)} label={b.group?.label ?? p.label ?? node().label} selected={selectable() && sel()} onSelect={selectable() && ((ids: string[]) => s().select(ids))} empty={empty()} loading={s().loading()} error={s().error()} />}>
           <Tiles items={b.items} />
         </Show>
       }
@@ -871,6 +884,7 @@ export const Collection = def('sparrow.collection@1', (p) => {
         persist={p.persist ?? node().id}
         empty={empty()}
         loading={s().loading()}
+        error={s().error()}
         {...(selectable() ? { selected: sel(), onSelect: (ids: string[]) => s().select(ids) } : {})}
         {...(s().reorder && !s().query().sort ? { onReorder: (ids: string[]) => s().reorder!(ids) } : {})}
       />

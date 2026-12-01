@@ -2,7 +2,7 @@
 // and panels. Every id is under the
 // module's namespace, its facet's name (docs/ui.md 1.2).
 
-import type { Item, MenuItem, Ref, Tone, Ui } from "@crow/kit"
+import type { Ui } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import type { Api } from "./api"
 import { avatarUrl } from "./avatar"
@@ -50,19 +50,6 @@ export const placeIds = (ns: string) => ({
   activity: `${ns}.jobs`,
 })
 
-/** A row the console's lists hand out, as an item of a navigation collection. */
-type Rec = { id: string; label: string; icon?: string; tone?: Tone; meta?: string; ref?: Ref; menu?: MenuItem[] }
-const toItem = (r: Rec): Item => ({
-  id: r.id,
-  label: r.label,
-  ...(r.icon ? { icon: r.icon } : {}),
-  ...(r.meta ? { meta: r.meta } : {}),
-  ...(r.ref ? { ref: r.ref } : {}),
-  ...(r.menu ? { menu: r.menu } : {}),
-  // Only the unusual is marked: a host that is down, a machine that failed.
-  ...(r.tone === "danger" || r.tone === "warn" ? { status: { tone: r.tone } } : {}),
-})
-
 export const GROUP = "Rookery"
 export const TEAM = "Team"
 export const ACTIVITY = "Activity"
@@ -95,9 +82,9 @@ export function registerConsole(
     render: overviewPlace(ctx, ids, name),
     actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
   })
-  // Hosts and the infrastructure they run are in Nodes & peers, under Rookery.
+  // Hosts and the infrastructure they run are in Nodes & peers, under Rookery. Each list is a collection: the shell
+  // draws it with its search, filters and actions; the module gives the items, columns and dialogs.
   const hp = hostsPlace(ctx, hosts)
-  const HostsPage = hp.view
   ui.node({
     kind: "collection",
     id: ids.hosts,
@@ -108,28 +95,22 @@ export function registerConsole(
     order: 1,
     noun: "host",
     show: "own",
-    items: () =>
-      (hosts.value() ?? []).map((h) =>
-        toItem({
-          id: h.id,
-          label: h.name,
-          icon: "nodes",
-          tone: h.state === "online" ? "ok" : h.state === "pending" ? "neutral" : "danger",
-          meta: h.state,
-          ref: { kind: k.host, id: h.id, label: h.name },
-          menu: hp.menu(h),
-        }),
-      ),
+    search: { placeholder: "Find a host" },
+    when: hp.has,
+    items: hp.items,
+    columns: hp.columns,
+    filters: hp.filters,
+    actions: hp.actions,
+    layer: hp.layer,
+    loading: hp.loading,
+    error: hp.error,
     badge: () => {
       const down = (hosts.value() ?? []).filter((h) => h.state !== "online" && h.state !== "pending").length
       return down ? { tone: "danger", label: down === 1 ? "A host is down" : `${down} hosts are down` } : undefined
     },
-    actions: hp.actions,
-    layer: hp.layer,
-    page: () => <HostsPage />,
   })
   const services = servicesStore(ctx)
-  const ServicesPage = servicesPlace(ctx, services)
+  const sp = servicesPlace(ctx, services)
   ui.node({
     kind: "collection",
     id: ids.services,
@@ -140,10 +121,15 @@ export function registerConsole(
     order: 2,
     noun: "service",
     show: "own",
-    when: () => api.has("rookery.services"),
-    items: () =>
-      (services.list() ?? []).map((v) => toItem({ id: v.id, label: v.name, icon: "box", meta: v.state, ref: { kind: k.service, id: v.id, label: v.name } })),
-    page: () => <ServicesPage />,
+    search: { placeholder: "Find a service" },
+    when: sp.has,
+    items: sp.items,
+    columns: sp.columns,
+    filters: sp.filters,
+    actions: sp.actions,
+    layer: sp.layer,
+    loading: sp.loading,
+    error: sp.error,
   })
   const infra: [string, string, string, string, () => JSX.Element][] = [
     [ids.provisioners, "Provisioners", "server", "rookery.provisioners", provisionersPlace(ctx)],
@@ -153,7 +139,6 @@ export function registerConsole(
     ui.node({ kind: "page", id, label, icon, in: "nodes", group: GROUP, order: 3 + i, when: () => api.has(facet), render }),
   )
   const mp = machinesPlace(ctx)
-  const MachinesPage = mp.view
   ui.node({
     kind: "collection",
     id: ids.machines,
@@ -163,13 +148,17 @@ export function registerConsole(
     order: 2,
     noun: "machine",
     show: "own",
-    items: () => mp.records().map(toItem),
+    search: { placeholder: "Find a machine" },
+    when: mp.has,
+    items: mp.items,
+    columns: mp.columns,
+    filters: mp.filters,
     actions: mp.actions,
     layer: mp.layer,
-    page: () => <MachinesPage />,
+    loading: mp.loading,
+    error: mp.error,
   })
   const pp = projectsPlace(ctx)
-  const ProjectsPage = pp.view
   ui.node({
     kind: "collection",
     id: ids.projects,
@@ -179,10 +168,15 @@ export function registerConsole(
     order: 3,
     noun: "project",
     show: "own",
-    items: () => pp.records().map(toItem),
+    search: { placeholder: "Find a team or project" },
+    when: pp.has,
+    items: pp.items,
+    columns: pp.columns,
+    filters: pp.filters,
     actions: pp.actions,
     layer: pp.layer,
-    page: () => <ProjectsPage />,
+    loading: pp.loading,
+    error: pp.error,
   })
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
   const users = () => api.has("rookery.users")

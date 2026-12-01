@@ -145,6 +145,15 @@ export interface CollectionNode extends NodeBase, QueryShape {
   layer?: Component;
   /** Whether it is still loading its items, for the empty and loading states. */
   loading?: () => boolean;
+  /** Why its items could not be loaded, drawn in place of them. */
+  error?: () => CollectionError | undefined;
+}
+
+/** Why a collection could not load its items: a title, one line of what failed, and how to try again. */
+export interface CollectionError {
+  title: string;
+  detail?: string;
+  retry?: () => void;
 }
 
 export interface SetNode extends NodeBase {
@@ -363,6 +372,7 @@ export interface CollectionState {
   counts(): Record<string, number>;
   total(): number;
   loading(): boolean;
+  error(): CollectionError | undefined;
   selected(): readonly string[];
   select(ids: readonly string[]): void;
   /** The item shown, if any. */
@@ -1060,7 +1070,9 @@ export class Nav {
 
   private makeState(id: string, key: string, target: Ref | undefined): CollectionState {
     const nav = this;
-    const node = () => nav.c.nodes.get(id) as CollectionNode;
+    // The last node seen under the id, so parts still drawing it while it is removed read what they drew.
+    let last: CollectionNode | undefined;
+    const node = () => (last = (nav.c.nodes.get(id) as CollectionNode | undefined) ?? last) as CollectionNode;
     const selected = cell<readonly string[]>([]);
     const renaming = cell<string | undefined>(undefined);
     // The query: the one in the location while this collection is shown, else the one kept for it.
@@ -1106,6 +1118,7 @@ export class Nav {
       counts: () => folderCounts(all(), node() ?? {}, query()),
       total: () => flatten(all()).length,
       loading: () => node()?.loading?.() ?? false,
+      error: () => node()?.error?.(),
       selected: () => selected.get(),
       select: (ids) => selected.set([...ids]),
       current() {
@@ -1137,7 +1150,9 @@ export class Nav {
         const n = node();
         const list = n?.actions?.() ?? [];
         const create = n?.ops?.create;
-        return create ? [{ label: `New ${n.noun}`, icon: 'plus', primary: true, run: create }, ...list] : list;
+        if (create) return [{ label: `New ${n.noun}`, icon: 'plus', primary: true, run: create }, ...list];
+        // With no New, its first action is its primary one unless it names one.
+        return list.length && !list.some((a) => a.primary) ? [{ ...list[0]!, primary: true }, ...list.slice(1)] : list;
       },
       bulk() {
         const n = node();
