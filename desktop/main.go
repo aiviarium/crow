@@ -66,7 +66,7 @@ func (s *wailsShell) ShowWindow() {
 
 func main() {
 	var flags core.CLIFlags
-	flag.StringVar(&flags.ConfigPath, "config", "", "path to desktop config JSON (default: ~/.config/sparrow-desktop/config.json)")
+	flag.StringVar(&flags.ConfigPath, "config", "", "path to desktop config JSON (default: ~/.config/crow-desktop/config.json)")
 	flag.StringVar(&flags.HubURL, "hub", "", "connect directly to a remote Sparrow hub HTTP base URL (e.g. https://hub.example.com)")
 	flag.StringVar(&flags.Token, "token", "", "bearer token for -hub")
 	flag.StringVar(&flags.RootKey, "root-key", "", "hex-encoded 32-byte Ed25519 root public key for signed web.modules")
@@ -82,8 +82,8 @@ func main() {
 	shell := &wailsShell{}
 	files := application.BundledAssetFileServer(webdist.FS())
 	app := application.New(application.Options{
-		Name:        "Sparrow",
-		Description: "Sparrow desktop",
+		Name:        "Crow",
+		Description: "Crow desktop",
 		LogLevel:    slog.LevelWarn, // Wails logs every asset request at info
 		Services:    []application.Service{application.NewService(a)},
 		Assets: application.AssetOptions{
@@ -103,7 +103,7 @@ func main() {
 		},
 		// A sparrow:// link opened while the app runs goes to the window that is already open.
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "dev.aiviarium.sparrow.desktop",
+			UniqueID: "dev.aiviarium.crow.desktop",
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
 				a.ctl.OpenLink(connectURIArg(d.Args))
 			},
@@ -115,7 +115,7 @@ func main() {
 	})
 
 	shell.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Sparrow",
+		Title:            "Crow",
 		Width:            1280,
 		Height:           800,
 		BackgroundColour: application.NewRGB(12, 12, 12), // matches the page background, so the window opens dark

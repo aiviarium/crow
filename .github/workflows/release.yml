@@ -28,9 +28,9 @@ jobs:
         run: |
           mkdir -p ../dist
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -tags purego,production -ldflags "-s -w" -o ../dist/sparrow-desktop_linux_$arch .
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -tags purego,production -ldflags "-s -w" -o ../dist/crow-desktop_linux_$arch .
           done
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags production -ldflags "-s -w -H windowsgui" -o ../dist/sparrow-desktop_windows_amd64.exe .
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags production -ldflags "-s -w -H windowsgui" -o ../dist/crow-desktop_windows_amd64.exe .
       - uses: actions/upload-artifact@v4
         with:
           name: desktop
@@ -53,13 +53,13 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           for arch in amd64 arm64; do
-            CGO_ENABLED=1 GOARCH=$arch go build -trimpath -tags production -ldflags "-s -w" -o build/sparrow-desktop-$arch .
+            CGO_ENABLED=1 GOARCH=$arch go build -trimpath -tags production -ldflags "-s -w" -o build/crow-desktop-$arch .
           done
-          app=build/Sparrow.app
+          app=build/Crow.app
           mkdir -p "$app/Contents/MacOS" ../dist
-          lipo -create -output "$app/Contents/MacOS/sparrow-desktop" build/sparrow-desktop-amd64 build/sparrow-desktop-arm64
+          lipo -create -output "$app/Contents/MacOS/crow-desktop" build/crow-desktop-amd64 build/crow-desktop-arm64
           sed "s/VERSION/${TAG#v}/g" darwin/Info.plist > "$app/Contents/Info.plist"
-          (cd build && zip -qry ../../dist/sparrow-desktop_darwin_universal.zip Sparrow.app)
+          (cd build && zip -qry ../../dist/crow-desktop_darwin_universal.zip Crow.app)
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-macos

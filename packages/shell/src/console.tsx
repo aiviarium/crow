@@ -288,30 +288,30 @@ export function Console(props: ConsoleProps): JSX.Element {
 function HubMark(p: { live: () => HubContext }): JSX.Element {
   const hub = () => p.live().hub;
   return (
-    <div class="sp-sidebar__hub" title={`${hub()?.name ?? 'Sparrow'}: ${p.live().status}`}>
+    <div class="sp-sidebar__hub" title={`${hub()?.name ?? 'Crow'}: ${p.live().status}`}>
       <span class="sp-hub__mark">
         <img src={BRAND.icon} alt="" />
         <span class={['sp-dot', dotFor(p.live().status)]} />
       </span>
-      <span class="sp-sidebar__hub-name">{hub()?.name ?? 'Sparrow'}</span>
+      <span class="sp-sidebar__hub-name">{hub()?.name ?? 'Crow'}</span>
     </div>
   );
 }
 
 export interface PillProps {
   status: () => string;
-  /** While Sparrow is in front. */
+  /** While the shell is in front. */
   hidden?: () => boolean;
   onOpen: () => void;
 }
 
-/** The corner pill of an app that owns the window: Sparrow, its status, and Ctrl+. to tab out. */
+/** The corner pill of an app that owns the window: Crow, its status, and Ctrl+. to tab out. */
 export function SwitcherPill(p: PillProps): JSX.Element {
   return (
-    <button type="button" class="sp-ui sp-fab" title="Sparrow (Ctrl+.)" hidden={p.hidden?.()} onClick={() => p.onOpen()}>
+    <button type="button" class="sp-ui sp-fab" title="Crow (Ctrl+.)" hidden={p.hidden?.()} onClick={() => p.onOpen()}>
       <img src={BRAND.pixel} alt="" />
       <span class={['sp-dot', dotFor(p.status())]} />
-      <span>Sparrow</span>
+      <span>Crow</span>
       <Kbd keys="mod+." />
     </button>
   );

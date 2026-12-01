@@ -175,9 +175,9 @@ function words(step: Step, opts: SignInOptions): { heading: string; text?: strin
     case 'key':
       return { heading: 'Enter your access key' };
     case 'waiting':
-      return { heading: 'Finish signing in in your browser', text: 'Sparrow continues when you’re done' };
+      return { heading: 'Finish signing in in your browser', text: 'Crow continues when you’re done' };
     case 'route':
-      return { heading: 'How should Sparrow connect?' };
+      return { heading: 'How should Crow connect?' };
     case 'link':
       return { heading: 'Link this hub to your computer?' };
     case 'done':
@@ -219,7 +219,7 @@ function SignIn(p: { ctx: HubContext; opts: SignInOptions; flow: SignInFlow; ste
       onClose={() => p.flow.close()}
       required={p.opts.required}
       closeLabel="Close"
-      title={<img class="sp-immersive__brand" src={BRAND.lockup} alt="Sparrow" />}
+      title={<img class="sp-immersive__brand" src={BRAND.lockup} alt="Crow" />}
       heading={w().heading}
       description={w().text}
       size="sm"
@@ -245,7 +245,7 @@ function SignIn(p: { ctx: HubContext; opts: SignInOptions; flow: SignInFlow; ste
                     Continue in browser
                   </Button>
                   <button type="button" class="sp-link" onClick={() => p.flow.signIn(s.target, 'local')}>
-                    Sign in inside Sparrow instead
+                    Sign in inside Crow instead
                   </button>
                   <Show when={s.keyAllowed}>
                     <button type="button" class="sp-link" onClick={() => p.flow.askKey(s.target)}>

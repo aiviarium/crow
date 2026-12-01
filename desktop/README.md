@@ -33,7 +33,7 @@ Runs the immutable `@aiviarium/sparrow-client` empty hull inside a native Wails 
 go test -v ./...
 
 # 3. Build the desktop binary. On Linux it needs no cgo: it loads GTK 4 and WebKitGTK 6.0 at run time.
-CGO_ENABLED=0 go build -tags purego,production -o sparrow-desktop .
+CGO_ENABLED=0 go build -tags purego,production -o crow-desktop .
 # Windows: go build -tags production -ldflags -H=windowsgui
 # macOS (cgo): go build -tags production, then bundle with darwin/Info.plist (see .github/workflows/release.yml)
 # Without the production tag the window has the web inspector.
@@ -46,15 +46,15 @@ that binds it as `main.App`. `../desktop-electron` runs the same `core.App` behi
 
 1. **Quick Connect (`sparrow://` URI):** Pass as a positional CLI argument, or paste into **Connect a hub** (Ctrl+Shift+K). A link given at startup opens the sign-in flow once the local hub is up. When a saved remote hub answers 401 or 403 at startup, the flow opens and asks to sign in again:
    ```sh
-   ./sparrow-desktop "sparrow://connect?url=https://hub.example.com&name=Prod&auth=oidc&rk=<64-char-hex>"
+   ./crow-desktop "sparrow://connect?url=https://hub.example.com&name=Prod&auth=oidc&rk=<64-char-hex>"
    ```
 2. **Direct mode via CLI flags:**
    ```sh
-   ./sparrow-desktop -hub https://hub.example.com -token <token> -root-key <64-char-hex>
+   ./crow-desktop -hub https://hub.example.com -token <token> -root-key <64-char-hex>
    ```
 3. **Federated local-hub mode:** Add one or more peer hubs in the UI (or in `config.json` below) to federate remote facets (`<peer-id>/<facet>`) alongside local Go services.
 
-## Optional Config (`SPARROW_DESKTOP_CONFIG` or `~/.config/sparrow-desktop/config.json`)
+## Optional Config (`CROW_DESKTOP_CONFIG` or `~/.config/crow-desktop/config.json`)
 
 ```json
 {

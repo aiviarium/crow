@@ -1,17 +1,17 @@
 {
-  "name": "sparrow-desktop-electron",
-  "productName": "Sparrow",
+  "name": "crow-desktop-electron",
+  "productName": "Crow",
   "version": "0.1.0",
   "private": true,
   "description": "Crow's desktop app: the Electron app, with the Go side as a sidecar",
   "main": "main.js",
   "license": "Apache-2.0",
-  "sparrowProduction": false,
+  "crowProduction": false,
   "scripts": {
     "build:sidecar": "node scripts/build-sidecar.mjs",
     "start": "npm run build:sidecar && electron .",
     "dev": "node scripts/dev.mjs",
-    "start:prod": "npm run build:sidecar && SPARROW_ELECTRON_PRODUCTION=1 electron .",
+    "start:prod": "npm run build:sidecar && CROW_ELECTRON_PRODUCTION=1 electron .",
     "test:go": "cd sidecar && go test -count=1 ./...",
     "test:unit": "node --test test/unit.test.mjs",
     "test:smoke": "npm run build:sidecar && node --test test/smoke.test.mjs",
@@ -27,9 +27,9 @@
     "playwright-core": "1.65.1"
   },
   "build": {
-    "appId": "dev.aiviarium.sparrow.desktop.electron",
-    "productName": "Sparrow",
-    "executableName": "sparrow-desktop-electron",
+    "appId": "dev.aiviarium.crow.desktop.electron",
+    "productName": "Crow",
+    "executableName": "crow-desktop-electron",
     "directories": {
       "output": "dist",
       "buildResources": "build-res"
@@ -45,16 +45,16 @@
         "from": "build/${os}-${arch}/",
         "to": ".",
         "filter": [
-          "sparrow-electron-sidecar*"
+          "crow-electron-sidecar*"
         ]
       }
     ],
     "extraMetadata": {
-      "sparrowProduction": true
+      "crowProduction": true
     },
     "protocols": [
       {
-        "name": "Sparrow",
+        "name": "Crow",
         "schemes": [
           "sparrow"
         ]
@@ -63,7 +63,7 @@
     "linux": {
       "category": "Network",
       "maintainer": "Aiviarium",
-      "synopsis": "Sparrow desktop",
+      "synopsis": "Crow desktop",
       "target": [
         "AppImage",
         "deb",
@@ -72,7 +72,7 @@
       "syncDesktopName": true
     },
     "icon": "build-res/icon.png",
-    "artifactName": "sparrow-desktop-${version}-${os}-${arch}.${ext}",
+    "artifactName": "crow-desktop-${version}-${os}-${arch}.${ext}",
     "publish": [
       {
         "provider": "github",
@@ -110,5 +110,5 @@
     "name": "Aiviarium",
     "url": "https://github.com/aiviarium"
   },
-  "desktopName": "sparrow-desktop-electron.desktop"
+  "desktopName": "crow-desktop-electron.desktop"
 }

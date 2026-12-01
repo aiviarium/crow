@@ -2,7 +2,7 @@
 // bridge (Electron IPC to the main process, then the sidecar's stdin). The Wails app serves desktop/host.js and a
 // page serves packages/web/page/host.js in plain browsers; all three give the page the same methods.
 const bridge = window.sparrowElectron;
-if (!bridge) throw new Error('Sparrow: the Electron bridge is missing (preload did not run)');
+if (!bridge) throw new Error('Crow: the Electron bridge is missing (preload did not run)');
 
 const host = { desktop: true, shell: 'electron', on: (name, fn) => bridge.on(name, fn) };
 for (const m of bridge.methods) {

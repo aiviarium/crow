@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// The immersive renderer: Sparrow's default look, a quiet full-screen home layer in the manner of a TV's. One stage
+// The immersive renderer: Crow's default look, a quiet full-screen home layer in the manner of a TV's. One stage
 // shows one thing at a time and depth replaces navigation: home, a place, a thing's card, then a lens or the dense
 // sheet. It draws the same places, views and commands as the console (docs/ui.md section 5), which stays the
 // fallback for screens that are not used this way; Ctrl+B swaps between the two.
@@ -677,7 +677,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
           </Show>
           <Show when={screen().kind === 'home'}>
             <span class="sp-imm__logo">
-              <img src={BRAND.icon} alt="Sparrow" />
+              <img src={BRAND.icon} alt="Crow" />
             </span>
           </Show>
           <Show when={!picker()}>
@@ -785,7 +785,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
         </nav>
       </Show>
       <CommandPalette open={palette()} onClose={() => setPalette(false)} search={paletteSearchFn} actions={paletteActions(hooks)} lenses={paletteLenses()} placeholder="Go to or search" label="Search" />
-      <Sheet open={drawer()} onClose={() => setDrawer(false)} side="start" title={hub()?.name ?? 'Sparrow'}>
+      <Sheet open={drawer()} onClose={() => setDrawer(false)} side="start" title={hub()?.name ?? 'Crow'}>
         <div class="sp-imm-drawer" onClick={closeDrawerOnPick}>
           <NavSidebar sidebar={drawerSidebar()} top={drawerTop()} label="Navigation" />
         </div>
@@ -824,7 +824,7 @@ export function Immersive(props: ImmersiveOptions & { handle: (h: ImmersiveHandl
       <div class="sp-imm-home">
         <div class="sp-imm-hero">
           <img class="sp-imm-hero__mark" src={BRAND.icon} alt="" />
-          <h1>{hub()?.name ?? 'Sparrow'}</h1>
+          <h1>{hub()?.name ?? 'Crow'}</h1>
           <p>
             <span class={dotClass(statusTone(status()))} />
             {status()}

@@ -8,11 +8,11 @@ export const asset = (path: string): string => new URL(path, import.meta.url).hr
 /** URL of sparrow-ui.css. */
 export const STYLESHEET = asset('./sparrow-ui.css');
 
-/** URLs of Sparrow's marks (from aiviarium/.github brand/). */
+/** URLs of Crow's marks (from aiviarium/.github brand/). */
 export const BRAND = {
-  icon: asset('./brand/sparrow-icon.svg'),
-  pixel: asset('./brand/sparrow-16.svg'),
-  lockup: asset('./brand/lockup-sparrow-text.svg'),
+  icon: asset('./brand/crow-icon.svg'),
+  pixel: asset('./brand/crow-16.svg'),
+  lockup: asset('./brand/lockup-crow-text.svg'),
 } as const;
 
 /** Loads sparrow-ui.css into the document once. A shell that brings its own styles can skip it. */

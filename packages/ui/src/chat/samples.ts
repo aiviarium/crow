@@ -39,7 +39,7 @@ export function sampleScreenshot(): string {
       `<rect x="320" y="12" width="640" height="24" rx="12" fill="#2e2e2e"/>` + // lint-tokens-ignore
       `<rect y="48" width="260" height="752" fill="#1c1c1c"/>` + // lint-tokens-ignore
       nav +
-      `<rect x="300" y="72" width="320" height="20" rx="10" fill="#b5d94c"/>` + // lint-tokens-ignore
+      `<rect x="300" y="72" width="320" height="20" rx="10" fill="#8f8ffa"/>` + // lint-tokens-ignore
       rows +
       "</svg>",
   )

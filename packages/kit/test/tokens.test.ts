@@ -81,7 +81,7 @@ describe('tokens', () => {
   it('keeps the accent out of the theme sets, so an override survives a theme change', () => {
     expect(block(':root, [data-theme="dark"]').has('--sp-accent')).toBe(false);
     expect(block('[data-theme="light"]').has('--sp-accent')).toBe(false);
-    expect(block(':root').get('--sp-accent')).toBe('#b5d94c');
+    expect(block(':root').get('--sp-accent')).toBe('#8f8ffa');
   });
 
   it('makes accent text readable on the light theme, for the default accent and light ones a user might pick', () => {

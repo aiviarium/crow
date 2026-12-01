@@ -106,7 +106,7 @@ run(process.execPath, [path.join(here, 'scripts', 'build-sidecar.mjs')], here);
 const electron = spawn(require('electron'), ['.', ...process.argv.slice(2)], {
   cwd: here,
   stdio: 'inherit',
-  env: { ...process.env, SPARROW_ELECTRON_WEB_DIR: webDir },
+  env: { ...process.env, CROW_ELECTRON_WEB_DIR: webDir },
 });
 children.add(electron);
 electron.on('exit', (code) => {

@@ -417,7 +417,7 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
 }
 
 /**
- * The immersive layer (immersive.tsx) in an element: Sparrow's default look. `onConsole` swaps it for the console;
+ * The immersive layer (immersive.tsx) in an element: Crow's default look. `onConsole` swaps it for the console;
  * `app` puts it over an app that owns the window, with a way back.
  */
 export function mountImmersive(el: HTMLElement, ctx: HubContext, opts: { onConsole: () => void; app?: { name: string; back: () => void } }): Workspace {
@@ -527,14 +527,14 @@ export function mountShell(el: HTMLElement, ctx: HubContext, opts: { mode?: Shel
 }
 
 export interface SwitcherOptions {
-  /** The app's element, which steps back while Sparrow is in front. Default: #sparrow-root. */
+  /** The app's element, which steps back while the shell is in front. Default: #sparrow-root. */
   app?: HTMLElement;
   /** The app's name, for "Back to …". */
   name?: string;
 }
 
 /**
- * For when a shell module owns the window: a pill in the corner, and Ctrl+. to tab out of the app into Sparrow's
+ * For when a shell module owns the window: a pill in the corner, and Ctrl+. to tab out of the app into the shell's
  * immersive layer over it (Esc, Ctrl+. or Back returns). Ctrl+B there shows the console. Needs ctx.connections for
  * switching hubs. Returns a function that removes it.
  */

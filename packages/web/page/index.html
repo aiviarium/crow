@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <title>Crow</title>
-    <link rel="icon" type="image/svg+xml" href="/lib/crow/kit/brand/sparrow-16.svg" />
+    <link rel="icon" type="image/svg+xml" href="/lib/crow/kit/brand/crow-16.svg" />
     <link rel="stylesheet" href="/lib/crow/kit/sparrow-ui.css" data-sparrow-ui />
     <!-- The only global style: the window's own background, matching the Wails window colour, until something
          mounts. Everything else is scoped to .sp-ui, so a shell module starts from a clean page. -->
@@ -36,7 +36,7 @@
     <div id="sparrow-root">
       <div class="sp-ui sp-boot">
         <div class="sp-boot__inner">
-          <img class="sp-boot__mark" src="/lib/crow/kit/brand/sparrow-icon.svg" alt="" />
+          <img class="sp-boot__mark" src="/lib/crow/kit/brand/crow-icon.svg" alt="" />
           <div class="sp-boot__text">Starting the local hub…</div>
         </div>
       </div>
@@ -167,8 +167,8 @@
         get error() { return lastError; },
         get hub() {
           const remote = isRemote();
-          // The hub's own name when it gives one (docs/ui.md 1.3), else the saved hub's name, else "Sparrow".
-          const name = hubName() || (remote ? (activeCfg.remote.name || hostOf(activeCfg.remote.baseUrl)) : 'Sparrow');
+          // The hub's own name when it gives one (docs/ui.md 1.3), else the saved hub's name, else "Crow".
+          const name = hubName() || (remote ? (activeCfg.remote.name || hostOf(activeCfg.remote.baseUrl)) : 'Crow');
           const user = hubUser();
           return {
             remote,
@@ -330,7 +330,7 @@
             frame.innerHTML = `
               <div class="sp-recovery" role="status">
                 ${ui.icon('shield', 'sp-icon--sm')}
-                <span class="sp-recovery__text"><strong>Recovery mode.</strong> Sparrow runs its built-in screens on this computer’s hub, and no hub apps are loaded. Your saved hubs are unchanged.</span>
+                <span class="sp-recovery__text"><strong>Recovery mode.</strong> Crow runs its built-in screens on this computer’s hub, and no hub apps are loaded. Your saved hubs are unchanged.</span>
                 <button type="button" class="sp-btn sp-btn--sm" data-leave-local>Restart on this computer</button>
                 <button type="button" class="sp-btn sp-btn--sm sp-btn--primary" data-leave>Restart normally</button>
               </div>`;
@@ -392,7 +392,7 @@
 
       async function boot() {
         let cfg = await App().HubConfig();
-        if (!cfg?.local?.baseUrl) throw new Error('The local Sparrow hub did not start.');
+        if (!cfg?.local?.baseUrl) throw new Error('The local hub did not start.');
         // Finish an in-window OIDC sign-in that just redirected back to the app.
         const pendingRaw = localStorage.getItem('sparrow.pendingOidc');
         if (pendingRaw) {
@@ -428,12 +428,12 @@
       }
 
       boot().catch((err) => {
-        console.error('Sparrow desktop boot failed:', err);
+        console.error('Crow desktop boot failed:', err);
         rootEl.innerHTML = `
           <div class="sp-ui sp-boot">
             <div class="sp-boot__inner">
-              <img class="sp-boot__mark" src="/lib/crow/kit/brand/sparrow-icon.svg" alt="" style="animation:none" />
-              <div class="sp-section__title">Sparrow could not start</div>
+              <img class="sp-boot__mark" src="/lib/crow/kit/brand/crow-icon.svg" alt="" style="animation:none" />
+              <div class="sp-section__title">Crow could not start</div>
               <div class="sp-note sp-note--danger"><div class="sp-note__body sp-mono">${ui.esc(String(err) + (err?.stack ? '\n' + err.stack : ''))}</div></div>
             </div>
           </div>`;

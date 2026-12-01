@@ -321,7 +321,7 @@ func (l *UserLink) connectUp(force bool) (connected bool, err error) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	c, err := client.Connect(cctx, client.Options{
 		Base: l.cfg.BaseURL, Tokens: src, HTTP: l.http, Logger: l.log,
-		Client: web.ClientInfo{Name: "sparrow-desktop-user-link", Version: "1", HostAPI: "3.2.0"},
+		Client: web.ClientInfo{Name: "crow-desktop-user-link", Version: "1", HostAPI: "3.2.0"},
 		Session: session.Config{
 			OnPeerSchemaUpdate: func(_ context.Context, s *session.Session, u *session.PeerSchemaUpdate) error {
 				l.publish(u.New.Schema())

@@ -191,12 +191,12 @@ describe('console', () => {
     await tick();
   });
 
-  it('shows the pill, and Sparrow over the app with Ctrl+.', async () => {
+  it('shows the pill, and the shell over the app with Ctrl+.', async () => {
     const stop = mountSwitcher(FAKE_CONTEXT, { name: 'Notes' });
     cleanups.push(stop);
     await tick();
     const pill = document.querySelector<HTMLButtonElement>('.sp-fab')!;
-    expect(pill.textContent).toContain('Sparrow');
+    expect(pill.textContent).toContain('Crow');
     pill.click();
     await tick();
     expect(pill.hidden).toBe(true);

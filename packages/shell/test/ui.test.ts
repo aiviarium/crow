@@ -38,7 +38,7 @@ describe('hub UI', () => {
 
   it('resolves its stylesheet and marks next to the module', () => {
     expect(STYLESHEET).toBe(new URL('../../kit/src/sparrow-ui.css', import.meta.url).href);
-    expect(BRAND.icon).toBe(new URL('../../kit/src/brand/sparrow-icon.svg', import.meta.url).href);
+    expect(BRAND.icon).toBe(new URL('../../kit/src/brand/crow-icon.svg', import.meta.url).href);
   });
 
   it('turns sign-in errors into plain words', () => {

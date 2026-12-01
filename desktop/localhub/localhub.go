@@ -239,7 +239,7 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 	tempDir := false
 	dataDir := cfg.DataDir
 	if dataDir == "" {
-		d, err := os.MkdirTemp("", "sparrow-desktop-hub-*")
+		d, err := os.MkdirTemp("", "crow-desktop-hub-*")
 		if err != nil {
 			return nil, fmt.Errorf("localhub: temp dir: %w", err)
 		}

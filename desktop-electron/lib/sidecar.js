@@ -35,7 +35,7 @@ class Sidecar extends EventEmitter {
       proc.on('exit', (code, signal) => {
         this.exited = true;
         clearTimeout(timer);
-        for (const { resolve: res } of this.pending.values()) res({ error: 'the Sparrow sidecar stopped' });
+        for (const { resolve: res } of this.pending.values()) res({ error: 'the Crow sidecar stopped' });
         this.pending.clear();
         if (!ready) reject(new Error(`sidecar exited before it was ready (code ${code}, signal ${signal})`));
         this.emit('exit', code, signal);
@@ -80,7 +80,7 @@ class Sidecar extends EventEmitter {
       this.pending.set(id, { resolve });
       if (!this.send({ type: 'call', id, method, args: Array.isArray(args) ? args : [] })) {
         this.pending.delete(id);
-        resolve({ error: 'the Sparrow sidecar is not running' });
+        resolve({ error: 'the Crow sidecar is not running' });
       }
     });
   }

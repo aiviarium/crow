@@ -1,4 +1,4 @@
-/* Sparrow's UI: the kit's parts, the shells (immersive and console), the hub views and the connect dialog.
+/* Crow's UI: the kit's parts, the shells (immersive and console), the hub views and the connect dialog.
 
    The cascade has named layers, in this order: ui-sdk, reset, tokens, components, app, theme, user. Sparrow's own
    rules are in reset, tokens and components. A shell or app puts its rules in app or theme, or leaves them
@@ -9,7 +9,7 @@
    around it, through the data-part and state attributes the parts carry, or with its own rules for the sp-*
    classes.
 
-   The look is a flat neutral dark. Sparrow's brand colour is the accent and is used sparingly: the primary action,
+   The look is a flat neutral dark. Crow's brand colour is the accent and is used sparingly: the primary action,
    focus, and the live dot. */
 
 @layer ui-sdk, reset, tokens, components, app, theme, user;
@@ -537,7 +537,7 @@
 }
 
 /* ---------- Immersive (immersive.tsx) ----------
-   Sparrow's default look: a full-screen stage with one thing on it, corners for where you are and the way out, and
+   Crow's default look: a full-screen stage with one thing on it, corners for where you are and the way out, and
    a line of keys at the bottom. The console above is the dense fallback; both use the same --sp-* properties. */
 :where(.sp-ui.sp-imm-root) { height: 100%; }
 :where(.sp-ui) :where(.sp-imm) { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--sp-bg); isolation: isolate; }
@@ -685,7 +685,7 @@
 :root[data-phone] :where(.sp-ui) :where(.sp-imm-lenses > .sp-lenses) { display: flex; }
 :root[data-phone] :where(.sp-ui) :where(.sp-imm-lenses > .sp-lenses > .sp-segmented__item) { flex: 1; min-height: 44px; }
 
-/* Tab-out: Sparrow over an app that owns the window */
+/* Tab-out: the shell over an app that owns the window */
 .sp-tabbed { transition: filter 140ms; filter: brightness(0.5) saturate(0.8); transform-origin: 50% 45%; border-radius: var(--sp-radius-2xl); overflow: hidden; pointer-events: none; }
 :where(.sp-ui.sp-tabout) { position: fixed; inset: 0; z-index: 2147481000; background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--sp-bg) 35%, transparent), color-mix(in srgb, var(--sp-bg) 80%, transparent)); animation: sp-tabout-in 120ms ease-out; }
 :where(.sp-ui.sp-tabout--leaving) { opacity: 0; transition: opacity 150ms; }
