@@ -2,15 +2,15 @@
 // scheme when it is installed; a development run (electron .) leaves the system alone.
 //
 // - Windows and macOS: app.setAsDefaultProtocolClient. The NSIS installer and the app bundle declare the scheme too.
-// - Linux, deb and rpm: the package installs sparrow-desktop-electron.desktop with MimeType=x-scheme-handler/sparrow;
+// - Linux, deb and rpm: the package installs crow-desktop-electron.desktop with MimeType=x-scheme-handler/sparrow;
 //   xdg-mime makes it the default.
 // - Linux, AppImage: nothing is installed, so the app writes a desktop entry for the AppImage's path under
 //   ~/.local/share/applications and makes that the default. The entry is rewritten when the AppImage moves.
 'use strict';
 
 const SCHEME = 'sparrow';
-const DESKTOP = 'sparrow-desktop-electron.desktop';
-const APPIMAGE_DESKTOP = 'sparrow-desktop-electron-appimage.desktop';
+const DESKTOP = 'crow-desktop-electron.desktop';
+const APPIMAGE_DESKTOP = 'crow-desktop-electron-appimage.desktop';
 
 // A desktop entry that opens links with the AppImage at file.
 function appImageEntry(file, icon) {
@@ -18,15 +18,15 @@ function appImageEntry(file, icon) {
   return [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=Sparrow',
-    'Comment=Sparrow desktop',
+    'Name=Crow',
+    'Comment=Crow desktop',
     `Exec=${quoted} %U`,
     `TryExec=${file}`,
-    icon ? `Icon=${icon}` : 'Icon=sparrow-desktop-electron',
+    icon ? `Icon=${icon}` : 'Icon=crow-desktop-electron',
     'Terminal=false',
     'Categories=Network;',
     `MimeType=x-scheme-handler/${SCHEME};`,
-    'StartupWMClass=sparrow-desktop-electron',
+    'StartupWMClass=crow-desktop-electron',
     '',
   ].join('\n');
 }

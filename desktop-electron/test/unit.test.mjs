@@ -38,8 +38,8 @@ test('Windows and macOS use setAsDefaultProtocolClient', () => {
 test('deb and rpm make the installed desktop entry the default', () => {
   const ran = [];
   const did = registerProtocol({ app: fakeApp(), fs, path, execFile: (cmd, args) => ran.push([cmd, ...args]), env: {}, platform: 'linux', home: '/h' });
-  assert.equal(did, 'registered sparrow-desktop-electron.desktop');
-  assert.deepEqual(ran, [['xdg-mime', 'default', 'sparrow-desktop-electron.desktop', 'x-scheme-handler/sparrow']]);
+  assert.equal(did, 'registered crow-desktop-electron.desktop');
+  assert.deepEqual(ran, [['xdg-mime', 'default', 'crow-desktop-electron.desktop', 'x-scheme-handler/sparrow']]);
 });
 
 test('an AppImage writes its own desktop entry, once per location', (t) => {
@@ -47,11 +47,11 @@ test('an AppImage writes its own desktop entry, once per location', (t) => {
   t.after(() => fs.rmSync(data, { recursive: true, force: true }));
   const ran = [];
   const execFile = (cmd, args) => ran.push(cmd);
-  const env = { APPIMAGE: '/opt/apps/Sparrow "x".AppImage', XDG_DATA_HOME: data };
+  const env = { APPIMAGE: '/opt/apps/Crow "x".AppImage', XDG_DATA_HOME: data };
   registerProtocol({ app: fakeApp(), fs, path, execFile, env, platform: 'linux', home: '/h' });
-  const entry = fs.readFileSync(path.join(data, 'applications', 'sparrow-desktop-electron-appimage.desktop'), 'utf8');
+  const entry = fs.readFileSync(path.join(data, 'applications', 'crow-desktop-electron-appimage.desktop'), 'utf8');
   assert.equal(entry, appImageEntry(env.APPIMAGE));
-  assert.match(entry, /^Exec="\/opt\/apps\/Sparrow \\"x\\"\.AppImage" %U$/m);
+  assert.match(entry, /^Exec="\/opt\/apps\/Crow \\"x\\"\.AppImage" %U$/m);
   assert.match(entry, /^MimeType=x-scheme-handler\/sparrow;$/m);
   assert.deepEqual(ran, ['update-desktop-database', 'xdg-mime']);
   ran.length = 0;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates the Sparrow project, a native OIDC app for the desktop and a test user in the local Zitadel
+# Creates the Crow project, a native OIDC app for the desktop and a test user in the local Zitadel
 # (compose.yml). Writes state/zitadel.json (client ID, user ID) and state/test-login.txt (the test user's login).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -7,12 +7,12 @@ Z=http://127.0.0.1:8080
 PAT=$(cat state/setup.pat)
 api() { curl -sf -X "$1" "$Z$2" -H "Authorization: Bearer $PAT" -H 'Content-Type: application/json' ${3:+-d "$3"}; }
 
-project=$(api POST /management/v1/projects '{"name":"Sparrow","projectRoleAssertion":true}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+project=$(api POST /management/v1/projects '{"name":"Crow","projectRoleAssertion":true}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
 
 # Native app: authorization code + PKCE, no secret; JWT access tokens so the hub can verify them offline;
 # refresh tokens so the desktop stays signed in. devMode allows the http loopback redirect.
 app=$(api POST "/management/v1/projects/$project/apps/oidc" '{
-  "name": "Sparrow Desktop",
+  "name": "Crow Desktop",
   "redirectUris": ["http://127.0.0.1/callback", "http://localhost/callback"],
   "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
   "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"],

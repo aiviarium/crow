@@ -2,7 +2,7 @@
 // embedded hub's UI, makes a binding round trip (HubConfig), checks native WebTransport to the embedded hub, and
 // reports (without failing on) WebGPU.
 //
-// Display: Chromium's headless Ozone backend (--ozone-platform=headless). SPARROW_SMOKE_DISPLAY=1 uses the current
+// Display: Chromium's headless Ozone backend (--ozone-platform=headless). CROW_SMOKE_DISPLAY=1 uses the current
 // display with a hidden window instead (CI runs it under xvfb-run; Playwright puts its own flags first, so xvfb-run
 // can't be the executable).
 import { test } from 'node:test';
@@ -24,24 +24,24 @@ test('Electron window loads the hub UI and calls a binding', { timeout: 120000 }
 
   const env = {
     ...process.env,
-    SPARROW_ELECTRON_USER_DATA: path.join(tmp, 'user-data'),
-    SPARROW_ELECTRON_HIDDEN: '1',
+    CROW_ELECTRON_USER_DATA: path.join(tmp, 'user-data'),
+    CROW_ELECTRON_HIDDEN: '1',
     XDG_CONFIG_HOME: path.join(tmp, 'xdg'),
     XDG_DATA_HOME: path.join(tmp, 'xdg-data'),
     // A packaged build would claim sparrow:// links and look for updates.
-    SPARROW_ELECTRON_REGISTER: '0',
-    SPARROW_ELECTRON_AUTO_UPDATE: '0',
+    CROW_ELECTRON_REGISTER: '0',
+    CROW_ELECTRON_AUTO_UPDATE: '0',
   };
-  delete env.SPARROW_DESKTOP_CONFIG;
+  delete env.CROW_DESKTOP_CONFIG;
 
-  // SPARROW_SMOKE_APP runs a packaged build (npm run pack: dist/linux-unpacked/sparrow-desktop-electron) instead.
-  const packaged = process.env.SPARROW_SMOKE_APP || '';
+  // CROW_SMOKE_APP runs a packaged build (npm run pack: dist/linux-unpacked/crow-desktop-electron) instead.
+  const packaged = process.env.CROW_SMOKE_APP || '';
   const bin = packaged || electronPath;
   const appArgs = packaged ? [] : [root];
   const executablePath = bin;
   let args = appArgs;
   let mode;
-  if (process.env.SPARROW_SMOKE_DISPLAY === '1') {
+  if (process.env.CROW_SMOKE_DISPLAY === '1') {
     mode = 'current display, hidden window';
   } else {
     mode = 'headless ozone';

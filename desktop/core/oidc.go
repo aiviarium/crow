@@ -273,7 +273,7 @@ func StartOIDCLogin(ctx context.Context, opts OIDCLoginOptions) (*OIDCAuthSessio
 		if opts.OnComplete != nil {
 			opts.OnComplete(toks, nil)
 		}
-		writeOIDCCallbackPage(w, true, "Signed in to Sparrow. You may close this window.", opts.LocalDoneURL, mode)
+		writeOIDCCallbackPage(w, true, "Signed in to Crow. You may close this window.", opts.LocalDoneURL, mode)
 		sess.finish(toks, nil)
 	})
 
@@ -414,8 +414,8 @@ func writeOIDCCallbackPage(w http.ResponseWriter, ok bool, message, localDoneURL
 	if !ok {
 		w.WriteHeader(http.StatusBadRequest)
 	}
-	title := "Sparrow sign-in"
-	heading := "Signed in to Sparrow"
+	title := "Crow sign-in"
+	heading := "Signed in to Crow"
 	if !ok {
 		heading = "Sign-in failed"
 	}
@@ -429,8 +429,8 @@ func writeOIDCCallbackPage(w http.ResponseWriter, ok bool, message, localDoneURL
 .card{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:420px;padding:28px 32px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:#111;text-align:center;}
 h1{margin:0;font-size:17px;font-weight:600;}p{margin:0;color:#a8a8a8;}.failed h1{color:#ff6369;}</style></head>
 <body><div class="card%s">%s<h1>%s</h1><p>%s</p></div>%s</body></html>`,
-		title, map[bool]string{true: "", false: " failed"}[ok], sparrowIconSVG, heading, html.EscapeString(message), autoClose)
+		title, map[bool]string{true: "", false: " failed"}[ok], crowIconSVG, heading, html.EscapeString(message), autoClose)
 }
 
-// sparrowIconSVG is brand/icons/sparrow-icon.svg from aiviarium/.github, inlined for the callback page.
-const sparrowIconSVG = `<svg width="48" height="48" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#B5D94C" d="M4 35 L13 28 C10 21 6 12 8 4 C11 6 13 10 14 13 L15 9 C18 12 19 16 20 19 L21 15 C25 19 26 23 27 25 C28 18 31 15 36 15 C41 15 43 18 43 21 L47 23 L43 26 C40 34 34 39 26 40 C21 41 16 38 14 36 L7 40 L6 37 L3 37Z"/><path fill="#495720" d="M8 4 C11 12 11 22 24 29 C18 34 13 30 11 25 C8 18 6 9 8 4Z M28 21 C29 14 39 12 43 21 C37 18 33 21 31 24Z M43 21 L47 23 L43 26Z"/><path fill="#DDEC9C" d="M31 25 C34 22 39 23 41 26 C38 33 34 35 31 32Z M16 35 C21 38 27 37 31 34 C27 40 20 40 16 35Z"/><path fill="#18181B" d="M36 23 C36 21 39 21 39 23 C39 25 36 25 36 23Z"/></svg>`
+// crowIconSVG is brand/icons/crow-icon.svg from aiviarium/.github, inlined for the callback page.
+const crowIconSVG = `<svg width="48" height="48" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#8F8FFA" fill-rule="evenodd" d="M2 33C5 25 5 17 12 11C19 4 28 6 34 13Q44 16 47 23Q39 22 32 25Q30 32 24 36L25 33Q19 43 12 41Q6 39 2 33Z"/><path fill="#C0C0FF" fill-rule="evenodd" d="M11 17Q18 4 29 11L34 15Q29 13 25 13Q28 13 29 15Q21 12 16 18Q18 14 20 13Q15 14 11 17Z"/><path fill="#353564" fill-rule="evenodd" d="M30 16Q41 16 46 22Q37 20 32 23Q33 20 30 16Z"/><path fill="#C0C0FF" fill-rule="evenodd" d="M19 17.8C21 15 24.8 13.5 28.2 14.4C26.7 17.9 22.7 19.7 19 17.8Z"/><ellipse cx="24.4" cy="16.4" rx="1.95" ry="1.35" transform="rotate(-15 24.4 16.4)" fill="#353564"/></svg>`

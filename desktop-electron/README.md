@@ -25,9 +25,9 @@ It can run next to the Wails app:
 
 | | Electron (`desktop-electron/`, primary) | Wails (`desktop/`, slim) |
 |---|---|---|
-| Config and tokens | `~/.config/sparrow-desktop-electron/sparrow/` (`SPARROW_DESKTOP_CONFIG` is ignored) | `~/.config/sparrow-desktop/` (or `SPARROW_DESKTOP_CONFIG`) |
-| Browser profile | `~/.config/sparrow-desktop-electron/` | WebKit's |
-| Single instance | Electron's lock on its own data directory | `dev.aiviarium.sparrow.desktop` |
+| Config and tokens | `~/.config/crow-desktop-electron/sparrow/` (`CROW_DESKTOP_CONFIG` is ignored) | `~/.config/crow-desktop/` (or `CROW_DESKTOP_CONFIG`) |
+| Browser profile | `~/.config/crow-desktop-electron/` | WebKit's |
+| Single instance | Electron's lock on its own data directory | `dev.aiviarium.crow.desktop` |
 | Hub for local programs (`client.LocalHubPath`) | always published (`"app": "electron"`) | published only while no Electron app is running; takes over within 10 s once it quits |
 | `sparrow://` links | claimed when installed | declared only in its macOS bundle; not registered on Linux or Windows |
 
@@ -35,7 +35,7 @@ Saved hubs are not shared and nothing is imported from the Wails app: sign in ag
 `--no-publish` on the sidecar keeps its hub unpublished.
 
 Options: `--recovery`, `--hub=<url>`, `--token=<token>`, `--root-key=<hex>` and a `sparrow://` link, passed after
-`npm start --`. `SPARROW_ELECTRON_USER_DATA` moves the data directory.
+`npm start --`. `CROW_ELECTRON_USER_DATA` moves the data directory.
 
 ### Working on the web client
 
@@ -53,12 +53,12 @@ it reloads on its own, also after `bun run build` in an integration. Go changes 
 
 - `npm run start:prod`: as `start`, with devtools off.
 - `npm test`: the sidecar's Go tests, the unit tests, then the smoke test.
-- `npm run pack`: a directory build in `dist/linux-unpacked/` (run `dist/linux-unpacked/sparrow-desktop-electron`).
+- `npm run pack`: a directory build in `dist/linux-unpacked/` (run `dist/linux-unpacked/crow-desktop-electron`).
 - `npm run dist:linux`, `dist:mac`, `dist:win`: the installers, below.
 
 ## Packaging and updates
 
-electron-builder makes, in `dist/`, named `sparrow-desktop-<version>-<os>-<arch>.<ext>`:
+electron-builder makes, in `dist/`, named `crow-desktop-<version>-<os>-<arch>.<ext>`:
 
 - Linux: AppImage, deb and rpm, x64 and arm64 (`npm run dist:linux`; rpm needs `rpmbuild`)
 - macOS: dmg, x64 and arm64 (`npm run dist:mac`, on a Mac)
@@ -75,12 +75,12 @@ SmartScreen's warning and macOS needs right-click, Open.
 **Auto-update** (`lib/updates.js`, electron-updater): Windows and AppImage builds check the GitHub releases at start
 and every six hours, download a newer version and install it when the app quits. deb and rpm are updated by the
 package manager; macOS waits for signing, since Squirrel.Mac installs only signed updates. `"autoUpdate": false` in
-`electron-settings.json` (or `SPARROW_ELECTRON_AUTO_UPDATE=0`) turns it off.
+`electron-settings.json` (or `CROW_ELECTRON_AUTO_UPDATE=0`) turns it off.
 
 **`sparrow://` links** (`lib/protocol.js`): an installed build makes itself the handler once per version and
 location: `setAsDefaultProtocolClient` on Windows and macOS, `xdg-mime` with the package's
-`sparrow-desktop-electron.desktop` for deb and rpm, and for an AppImage a desktop entry for its path under
-`~/.local/share/applications`. A development run (`electron .`) never registers. `SPARROW_ELECTRON_REGISTER=0`
+`crow-desktop-electron.desktop` for deb and rpm, and for an AppImage a desktop entry for its path under
+`~/.local/share/applications`. A development run (`electron .`) never registers. `CROW_ELECTRON_REGISTER=0`
 skips it.
 
 ## How the bindings travel
@@ -129,8 +129,8 @@ same between launches when the port is free.
 
   `"disableGpuSandbox": true` adds `--disable-gpu-sandbox`. It is off by default because it weakens the GPU
   process's isolation; some NVIDIA setups need it for WebGPU, as the Vivaldi on the machine this was written on
-  runs with it. Both settings are in `~/.config/sparrow-desktop-electron/electron-settings.json`;
-  `SPARROW_ELECTRON_WEBGPU` and `SPARROW_ELECTRON_DISABLE_GPU_SANDBOX` (`0` or `1`) override them. Chromium logs
+  runs with it. Both settings are in `~/.config/crow-desktop-electron/electron-settings.json`;
+  `CROW_ELECTRON_WEBGPU` and `CROW_ELECTRON_DISABLE_GPU_SANDBOX` (`0` or `1`) override them. Chromium logs
   "'--ozone-platform=wayland' is not compatible with Vulkan" when its GPU process starts on Wayland whatever the
   switches are; it does not mean WebGPU is off. `node test/gpu-check.mjs [--ozone-platform=x11]` prints the
   platform, the switches, the GPU status and the adapter.
@@ -156,7 +156,7 @@ same between launches when the port is free.
   `base-uri 'none'`, `frame-ancestors 'none'`.
 - Permissions: the app origin gets clipboard, notifications, fullscreen and pointer or keyboard lock; everything else
   is refused.
-- Production: a packaged build (`sparrowProduction` in its `package.json`) or `SPARROW_ELECTRON_PRODUCTION=1` turns
+- Production: a packaged build (`crowProduction` in its `package.json`) or `CROW_ELECTRON_PRODUCTION=1` turns
   devtools off, like the Wails `production` tag.
 - The sidecar serves on `127.0.0.1` only and refuses any other address.
 
@@ -171,8 +171,8 @@ same between launches when the port is free.
   has no Node globals, `HubConfig` and an error round trip, the hub UI rendering without CSP violations, the workspace
   connected over native WebTransport, the hub published for local programs, a direct WebTransport session to the embedded hub, and a second launch handing
   over a `sparrow://` link. It reports WebGPU without failing on it: headless gets no adapter.
-  `SPARROW_SMOKE_DISPLAY=1` uses the current display with a hidden window (a real GPU adapter);
-  `SPARROW_SMOKE_APP=dist/linux-unpacked/sparrow-desktop-electron` runs a packaged build and also checks that
+  `CROW_SMOKE_DISPLAY=1` uses the current display with a hidden window (a real GPU adapter);
+  `CROW_SMOKE_APP=dist/linux-unpacked/crow-desktop-electron` runs a packaged build and also checks that
   devtools stay closed.
 - `node test/visible-shot.mjs out.png`: opens the window on the display, saves a screenshot and prints Chromium's
   GPU feature status.

@@ -165,7 +165,7 @@ function Index(p: { modulePages: string[] }): JSX.Element {
   return (
     <article class="pg-page">
       <header class="pg-page__head">
-        <h1>Sparrow UI</h1>
+        <h1>Crow UI</h1>
       </header>
       <section class="pg-demo">
         <h2>In context</h2>

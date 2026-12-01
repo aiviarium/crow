@@ -1,4 +1,4 @@
-// Command sparrow-electron-sidecar is the Go side of the Electron shell for Sparrow desktop. It runs the same
+// Command crow-electron-sidecar is the Go side of the Electron shell for Crow desktop. It runs the same
 // core.App as the Wails app (embedded hub, peers, OIDC, saved hubs, settings, connect links), serves the web client
 // on loopback and speaks newline-delimited JSON with the Electron main process on stdin and stdout:
 //
@@ -40,7 +40,7 @@ import (
 var shippedRoutes = "direct,local"
 
 // configDirName is this shell's directory under the user's config directory. It is never the Wails app's.
-const configDirName = "sparrow-desktop-electron"
+const configDirName = "crow-desktop-electron"
 
 type inMsg struct {
 	Type   string            `json:"type"`
@@ -94,7 +94,7 @@ func main() {
 	flag.Parse()
 	flags.ConnectURI = connectURIArg(flag.Args())
 	if flags.ConfigPath == "" {
-		// Never fall back to SPARROW_DESKTOP_CONFIG or ~/.config/sparrow-desktop: that is the Wails app's.
+		// Never fall back to CROW_DESKTOP_CONFIG or ~/.config/crow-desktop: that is the Wails app's.
 		dir, err := os.UserConfigDir()
 		if err != nil {
 			fatal("no config directory: %v", err)
@@ -208,6 +208,6 @@ func connectURIArg(args []string) string {
 }
 
 func fatal(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "sparrow-electron-sidecar: "+format+"\n", args...)
+	fmt.Fprintf(os.Stderr, "crow-electron-sidecar: "+format+"\n", args...)
 	os.Exit(1)
 }

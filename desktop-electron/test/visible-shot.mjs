@@ -11,8 +11,8 @@ const require = createRequire(import.meta.url);
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const out = process.argv[2] || path.join(os.tmpdir(), 'sparrow-electron.png');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sparrow-electron-shot-'));
-const env = { ...process.env, SPARROW_ELECTRON_USER_DATA: path.join(tmp, 'user-data'), XDG_CONFIG_HOME: path.join(tmp, 'xdg') };
-delete env.SPARROW_DESKTOP_CONFIG;
+const env = { ...process.env, CROW_ELECTRON_USER_DATA: path.join(tmp, 'user-data'), XDG_CONFIG_HOME: path.join(tmp, 'xdg') };
+delete env.CROW_DESKTOP_CONFIG;
 const app = await electron.launch({ executablePath: require('electron'), args: [root], env });
 try {
   const page = await app.firstWindow();

@@ -1,4 +1,4 @@
-/* Sparrow's tokens (docs/ui.md section 8): the colours of each theme, the accent, and the scales every part is
+/* The kit's tokens (docs/ui.md section 8): the colours of each theme, the accent, and the scales every part is
    drawn with. sparrow-ui.css imports this file into the `tokens` layer.
 
    Themes are token sets, chosen with data-theme on any element: dark is the default, light is the other set. The
@@ -6,7 +6,7 @@
    from them (the accent's family, the focus ring, the soft tones) are worked out again on every .sp-ui element, so
    an override of --sp-accent or a tone on any element around a part reaches everything made from it.
 
-   A hub, shell or app restyles Sparrow by setting these properties: surfaces, text, lines and tones; the accent;
+   A hub, shell or app restyles the kit by setting these properties: surfaces, text, lines and tones; the accent;
    radius, density (row and control heights) and type. lint-tokens (client/scripts) keeps literal colours, radii and
    font sizes out of everything else. */
 
@@ -124,9 +124,9 @@
 
 /* ---------- The accent and the scales (the same in every theme) ---------- */
 :root {
-  /* Sparrow's brand colour (aiviarium/.github brand/README.md), used sparingly: the primary action, focus, the
+  /* Crow's brand colour (aiviarium/.github brand/README.md), used sparingly: the primary action, focus, the
      live dot and checked controls. Set --sp-accent anywhere to change it below that element. */
-  --sp-accent: #b5d94c;
+  --sp-accent: #8f8ffa;
 
   /* Radius */
   --sp-radius-2xs: 2px;

@@ -72,7 +72,7 @@ export function paletteActions(h: PaletteHooks): PaletteSection[] {
       })),
     },
     {
-      title: 'Sparrow',
+      title: 'Crow',
       commands: [
         ...(h.swap ? [{ id: 's:swap', label: h.swap.label, icon: h.swap.icon, shortcut: 'mod+b', run: h.swap.run }] : []),
         ...(h.ctx.connections && settings ? [{ id: 's:hubs', label: 'Hubs', icon: 'globe', keywords: ['switch', 'add', 'connect', 'link'], run: () => h.openScreen('settings') }] : []),

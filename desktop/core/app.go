@@ -23,7 +23,7 @@ import (
 	"github.com/aiviarium/sparrow/go/web"
 )
 
-// CLIFlags holds optional command-line overrides for launching sparrow-desktop.
+// CLIFlags holds optional command-line overrides for launching crow-desktop.
 type CLIFlags struct {
 	ConfigPath string
 	HubURL     string
@@ -33,7 +33,7 @@ type CLIFlags struct {
 	// Recovery starts on the embedded hub with the stock UI and no shell modules.
 	Recovery bool
 	// DefaultConfigDir is the directory under the user's config directory used when neither ConfigPath nor
-	// SPARROW_DESKTOP_CONFIG is set ("sparrow-desktop" when empty).
+	// CROW_DESKTOP_CONFIG is set ("crow-desktop" when empty).
 	DefaultConfigDir string
 	// NoPublish keeps the embedded hub out of client.LocalHubPath, so a second shell running next to the main app
 	// does not take over (and on exit remove) the description local programs use to find the main app's hub.
@@ -112,8 +112,8 @@ type SavedProfile struct {
 	ClientID     string    `json:"clientId,omitempty"`
 }
 
-// DesktopConfig is persisted at SPARROW_DESKTOP_CONFIG or
-// ~/.config/sparrow-desktop/config.json.
+// DesktopConfig is persisted at CROW_DESKTOP_CONFIG or
+// ~/.config/crow-desktop/config.json.
 type DesktopConfig struct {
 	DataDir          string                `json:"dataDir,omitempty"`
 	ModulesDir       string                `json:"modulesDir,omitempty"`
@@ -1055,13 +1055,13 @@ func (a *App) resolveConfigPath() string {
 	if a.flags.ConfigPath != "" {
 		return a.flags.ConfigPath
 	}
-	if p := os.Getenv("SPARROW_DESKTOP_CONFIG"); p != "" {
+	if p := os.Getenv("CROW_DESKTOP_CONFIG"); p != "" {
 		return p
 	}
 	if dir, err := os.UserConfigDir(); err == nil {
 		name := a.flags.DefaultConfigDir
 		if name == "" {
-			name = "sparrow-desktop"
+			name = "crow-desktop"
 		}
 		return filepath.Join(dir, name, "config.json")
 	}

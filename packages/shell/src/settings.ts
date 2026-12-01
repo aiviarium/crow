@@ -244,7 +244,7 @@ export function appSettings(ctx: HubContext): AppSettings {
         {
           key: 'display.performance',
           title: 'Show performance',
-          description: 'Frames per second, the longest frame, the round trip to the hub and the transport, under the Sparrow title.',
+          description: 'Frames per second, the longest frame, the round trip to the hub and the transport, under the title.',
           category: 'Display',
           kind: 'boolean',
           value: perfOn(),

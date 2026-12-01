@@ -102,7 +102,7 @@ func TestDesktopOIDCPKCEAndRefresh(t *testing.T) {
 	var openedURL string
 	sess, err := StartOIDCLogin(ctx, OIDCLoginOptions{
 		Issuer:         srv.URL,
-		ClientID:       "sparrow-desktop",
+		ClientID:       "crow-desktop",
 		Mode:           "system",
 		TokenStorePath: tokenFile,
 		OpenURL: func(u string) {
@@ -146,7 +146,7 @@ func TestDesktopOIDCPKCEAndRefresh(t *testing.T) {
 	// 2. Test "local" mode (does not auto-open; returns AuthURL for WebView to visit).
 	localSess, err := StartOIDCLogin(ctx, OIDCLoginOptions{
 		Issuer:   srv.URL,
-		ClientID: "sparrow-desktop",
+		ClientID: "crow-desktop",
 		Mode:     "local",
 		Prompt:   "login",
 	})
@@ -168,7 +168,7 @@ func TestDesktopOIDCPKCEAndRefresh(t *testing.T) {
 	}
 
 	// 3. Test refresh token flow.
-	refreshed, err := (&client.OIDC{Issuer: srv.URL, ClientID: "sparrow-desktop", HTTP: srv.Client()}).Refresh(ctx, &client.Tokens{RefreshToken: toks.RefreshToken})
+	refreshed, err := (&client.OIDC{Issuer: srv.URL, ClientID: "crow-desktop", HTTP: srv.Client()}).Refresh(ctx, &client.Tokens{RefreshToken: toks.RefreshToken})
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
 	}

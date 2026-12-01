@@ -23,11 +23,11 @@ function demoStream(observe = false): TerminalStream {
       for (let r = 0; r < 24; r++) s += `\x1b[48;2;${r * 10};${120 + r * 5};${200 - r * 8}m `;
       write(s + '\x1b[0m\r\n');
     } else if (cmd === 'box') {
-      write('┌──────────┐\r\n│ Sparrow  │\r\n└──────────┘\r\n');
+      write('┌──────────┐\r\n│ Crow     │\r\n└──────────┘\r\n');
     } else if (cmd === 'unicode') {
       write('wide: 你好 ｶﾀｶﾅ  emoji: 🐦 👩‍💻  combining: e\u0301\r\n');
     } else if (cmd === 'link') {
-      write('\x1b]8;;https://github.com/aiviarium/sparrow\x07Sparrow on GitHub\x1b]8;;\x07\r\n');
+      write('\x1b]8;;https://github.com/aiviarium/crow\x07Crow on GitHub\x1b]8;;\x07\r\n');
     } else if (cmd) {
       write(`${cmd}: try colors, box, unicode or link\r\n`);
     }

@@ -1,4 +1,4 @@
-// Electron main process for Sparrow desktop. The Go side (embedded hub, OIDC, saved hubs, settings) runs as a
+// Electron main process for Crow desktop. The Go side (embedded hub, OIDC, saved hubs, settings) runs as a
 // sidecar (sidecar/); this process owns the window, the system browser, single-instance and sparrow:// links, and
 // relays the page's binding calls and the sidecar's events over Electron IPC.
 'use strict';
@@ -13,16 +13,16 @@ const { registerProtocol } = require('./lib/protocol');
 const { startUpdates } = require('./lib/updates');
 const pkg = require('./package.json');
 
-// Production builds (electron-builder sets sparrowProduction) have no devtools, like the Wails production tag.
-const production = Boolean(pkg.sparrowProduction) || process.env.SPARROW_ELECTRON_PRODUCTION === '1';
+// Production builds (electron-builder sets crowProduction) have no devtools, like the Wails production tag.
+const production = Boolean(pkg.crowProduction) || process.env.CROW_ELECTRON_PRODUCTION === '1';
 // Tests run the window hidden.
-const hidden = process.env.SPARROW_ELECTRON_HIDDEN === '1';
+const hidden = process.env.CROW_ELECTRON_HIDDEN === '1';
 // npm run dev: the sidecar serves the web client from this directory, and the window reloads when it changes.
 // Never in a production or packaged build.
-const webDir = !production && !app.isPackaged && process.env.SPARROW_ELECTRON_WEB_DIR ? path.resolve(process.env.SPARROW_ELECTRON_WEB_DIR) : '';
+const webDir = !production && !app.isPackaged && process.env.CROW_ELECTRON_WEB_DIR ? path.resolve(process.env.CROW_ELECTRON_WEB_DIR) : '';
 
-// Our own data directory: never the Wails app's ~/.config/sparrow-desktop.
-app.setPath('userData', process.env.SPARROW_ELECTRON_USER_DATA || path.join(app.getPath('appData'), 'sparrow-desktop-electron'));
+// Our own data directory: never the Wails app's ~/.config/crow-desktop.
+app.setPath('userData', process.env.CROW_ELECTRON_USER_DATA || path.join(app.getPath('appData'), 'crow-desktop-electron'));
 const userData = app.getPath('userData');
 
 function readJSON(file, fallback) {
@@ -35,11 +35,11 @@ function writeJSON(file, value) {
 // Shell settings, separate from the Go side's config: electron-settings.json in the data directory.
 const settingsFile = path.join(userData, 'electron-settings.json');
 const settings = { webgpu: true, disableGpuSandbox: false, autoUpdate: true, ...readJSON(settingsFile, {}) };
-if (process.env.SPARROW_ELECTRON_WEBGPU === '0') settings.webgpu = false;
-if (process.env.SPARROW_ELECTRON_WEBGPU === '1') settings.webgpu = true;
-if (process.env.SPARROW_ELECTRON_DISABLE_GPU_SANDBOX === '1') settings.disableGpuSandbox = true;
-if (process.env.SPARROW_ELECTRON_DISABLE_GPU_SANDBOX === '0') settings.disableGpuSandbox = false;
-if (process.env.SPARROW_ELECTRON_AUTO_UPDATE === '0') settings.autoUpdate = false;
+if (process.env.CROW_ELECTRON_WEBGPU === '0') settings.webgpu = false;
+if (process.env.CROW_ELECTRON_WEBGPU === '1') settings.webgpu = true;
+if (process.env.CROW_ELECTRON_DISABLE_GPU_SANDBOX === '1') settings.disableGpuSandbox = true;
+if (process.env.CROW_ELECTRON_DISABLE_GPU_SANDBOX === '0') settings.disableGpuSandbox = false;
+if (process.env.CROW_ELECTRON_AUTO_UPDATE === '0') settings.autoUpdate = false;
 if (!fs.existsSync(settingsFile)) writeJSON(settingsFile, { webgpu: true, disableGpuSandbox: false, autoUpdate: true });
 
 // WebGPU is not on by default for every Linux GPU in Chromium. With the setting on (the default) it is forced on.
@@ -93,8 +93,8 @@ function sidecarArgs(argv) {
 }
 
 function sidecarBin() {
-  if (process.env.SPARROW_ELECTRON_SIDECAR) return process.env.SPARROW_ELECTRON_SIDECAR;
-  const exe = process.platform === 'win32' ? 'sparrow-electron-sidecar.exe' : 'sparrow-electron-sidecar';
+  if (process.env.CROW_ELECTRON_SIDECAR) return process.env.CROW_ELECTRON_SIDECAR;
+  const exe = process.platform === 'win32' ? 'crow-electron-sidecar.exe' : 'crow-electron-sidecar';
   if (app.isPackaged) return path.join(process.resourcesPath, exe);
   return path.join(__dirname, 'build', exe);
 }
@@ -201,7 +201,7 @@ function run() {
       width: 1280,
       height: 800,
       show: false,
-      title: 'Sparrow',
+      title: 'Crow',
       backgroundColor: '#0c0c0c', // the page background, so the window opens dark
       autoHideMenuBar: true,
       webPreferences: {
@@ -266,7 +266,7 @@ function run() {
     // The installed app handles sparrow:// links: once per version and location, so a handler the person picks
     // later stays until the next update.
     const stamp = `${app.getVersion()} ${process.env.APPIMAGE || process.execPath}`;
-    if (app.isPackaged && process.env.SPARROW_ELECTRON_REGISTER !== '0' && readJSON(stateFile, {}).protocolFor !== stamp) {
+    if (app.isPackaged && process.env.CROW_ELECTRON_REGISTER !== '0' && readJSON(stateFile, {}).protocolFor !== stamp) {
       const did = registerProtocol({ app, fs, path, execFile, env: process.env, platform: process.platform, home: os.homedir() });
       console.info(`sparrow:// links: ${did}`);
       writeJSON(stateFile, { ...readJSON(stateFile, {}), protocolFor: stamp });
@@ -274,7 +274,7 @@ function run() {
     startUpdates({ app, env: process.env, platform: process.platform, enabled: settings.autoUpdate });
 
     sidecar = new Sidecar(sidecarBin(), sidecarArgs(process.argv.slice(1)), {
-      env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'SPARROW_DESKTOP_CONFIG')),
+      env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CROW_DESKTOP_CONFIG')),
     });
     sidecar.on('event', (name, data) => {
       if (win && !win.isDestroyed()) win.webContents.send('sparrow:event', name, data);
@@ -286,7 +286,7 @@ function run() {
     });
     sidecar.on('exit', (code) => {
       if (!quitting) {
-        dialog.showErrorBox('Sparrow', `The Sparrow sidecar stopped (code ${code}).`);
+        dialog.showErrorBox('Crow', `The Crow sidecar stopped (code ${code}).`);
         app.quit();
       }
     });
@@ -295,7 +295,7 @@ function run() {
     try {
       ready = await sidecar.start();
     } catch (err) {
-      dialog.showErrorBox('Sparrow could not start', String(err?.message || err));
+      dialog.showErrorBox('Crow could not start', String(err?.message || err));
       quitting = true;
       app.quit();
       return;

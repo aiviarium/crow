@@ -147,7 +147,7 @@ export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: 
     else if (direct && local) go({ kind: 'route', target: t, viaKey });
     else if (local) go({ kind: 'link', target: t });
     else if (direct) await connect(t, mine, viaKey);
-    else go({ kind: 'error', error: { title: 'This invite doesn’t work here', text: 'This version of Sparrow can’t connect to the hub this way. Ask for a different invite link.' }, retry: () => go({ kind: 'address', value: t.typed }), back: () => go({ kind: 'address', value: t.typed }) });
+    else go({ kind: 'error', error: { title: 'This invite doesn’t work here', text: 'This version of Crow can’t connect to the hub this way. Ask for a different invite link.' }, retry: () => go({ kind: 'address', value: t.typed }), back: () => go({ kind: 'address', value: t.typed }) });
   }
 
   async function begin(raw: string): Promise<void> {
@@ -194,7 +194,7 @@ export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: 
         kind: 'error',
         error: {
           title: 'This hub’s publisher doesn’t match the invite',
-          text: 'The invite names a different app publisher than the hub does, so Sparrow won’t connect. Ask whoever runs the hub for a new invite.',
+          text: 'The invite names a different app publisher than the hub does, so Crow won’t connect. Ask whoever runs the hub for a new invite.',
           detail: `invite: ${invited.join(', ')}\nhub: ${advertised.join(', ')}`,
         },
         retry: () => go({ kind: 'address' }),

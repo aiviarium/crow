@@ -30,7 +30,7 @@ function startUpdates({ app, env, platform, enabled, load = () => require('elect
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
   updater.on('error', (e) => log.warn('update check failed:', e?.message || e));
-  updater.on('update-downloaded', (info) => log.info(`update ${info?.version} downloaded; it installs when Sparrow quits`));
+  updater.on('update-downloaded', (info) => log.info(`update ${info?.version} downloaded; it installs when Crow quits`));
   const check = () => updater.checkForUpdates().catch((e) => log.warn('update check failed:', e?.message || e));
   check();
   const timer = setInterval(check, 6 * 60 * 60 * 1000);

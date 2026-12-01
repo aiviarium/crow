@@ -1,6 +1,6 @@
 // Builds the Go sidecar.
 //
-//   node scripts/build-sidecar.mjs            this machine, to build/sparrow-electron-sidecar (npm start, tests)
+//   node scripts/build-sidecar.mjs            this machine, to build/crow-electron-sidecar (npm start, tests)
 //   node scripts/build-sidecar.mjs linux x64  one target, to build/<os>-<arch>/, where package.json's
 //                                             extraResources picks it up (os and arch as electron-builder names them)
 //   node scripts/build-sidecar.mjs all        every packaged target
@@ -25,10 +25,10 @@ function build(out, env = {}) {
 function target(os, arch) {
   if (!GOOS[os] || !GOARCH[arch]) throw new Error(`unknown target ${os} ${arch}`);
   const exe = os === 'win' ? '.exe' : '';
-  build(path.join(root, 'build', `${os}-${arch}`, `sparrow-electron-sidecar${exe}`), { GOOS: GOOS[os], GOARCH: GOARCH[arch] });
+  build(path.join(root, 'build', `${os}-${arch}`, `crow-electron-sidecar${exe}`), { GOOS: GOOS[os], GOARCH: GOARCH[arch] });
 }
 
 const [a, b] = process.argv.slice(2);
-if (!a) build(path.join(root, 'build', process.platform === 'win32' ? 'sparrow-electron-sidecar.exe' : 'sparrow-electron-sidecar'));
+if (!a) build(path.join(root, 'build', process.platform === 'win32' ? 'crow-electron-sidecar.exe' : 'crow-electron-sidecar'));
 else if (a === 'all') for (const [os, arch] of TARGETS) target(os, arch);
 else target(a, b);

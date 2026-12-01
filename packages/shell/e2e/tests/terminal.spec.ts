@@ -19,7 +19,7 @@ test('typed keys reach the program and its output is drawn', async ({ page }) =>
   await demo(page, 'Shell').getByRole('region', { name: 'Demo terminal' }).click();
   await page.keyboard.type('box');
   await page.keyboard.press('Enter');
-  await expect(screenText(page, 'Shell')).toContainText('│ Sparrow  │');
+  await expect(screenText(page, 'Shell')).toContainText('│ Crow     │');
 });
 
 test('Escape stays in the terminal, and Find from its menu takes focus', async ({ page }, info) => {
@@ -44,7 +44,7 @@ test('an observer sends nothing back', async ({ page }) => {
   await demo(page, 'Observer').getByRole('region', { name: 'Watched terminal' }).click();
   await page.keyboard.type('box');
   await page.keyboard.press('Enter');
-  await expect(screenText(page, 'Observer')).not.toContainText('Sparrow');
+  await expect(screenText(page, 'Observer')).not.toContainText('Crow');
 });
 
 test('a phone gets the key row, with 44px keys', async ({ page }, info) => {

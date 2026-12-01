@@ -25,7 +25,7 @@ add("rich", "Rich", { placeholder: "Markdown works", features: { formatting: tru
 add("readonly", "Read-only", { value: "Can't touch this", readOnly: true })
 
 // People to mention, found after a short wait as a hub would answer; Ada has a picture.
-const face = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="#b5d94c"/></svg>')}`
+const face = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="#8f8ffa"/></svg>')}`
 const people = [
   { uri: "user://0123456789abcdef0123456789abcdef", label: "Ada Lovelace", detail: "@ada", picture: async () => face },
   { uri: "user://fedcba9876543210fedcba9876543210", label: "Alan Turing", detail: "@alan" },
