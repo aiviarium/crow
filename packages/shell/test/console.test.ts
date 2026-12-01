@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The console as a Solid component (console.tsx), mounted by mountWorkspace: screens, places, the head, the hubs in
+// The console as a Solid component (console.tsx), mounted by mountWorkspace: screens, the navigation, the head, the hubs in
 // Settings and the pill.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flush } from 'solid-js';
@@ -8,6 +8,7 @@ import { FAKE_CONTEXT, registerFakeHub } from '../src/playground/fake-hub.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
+  root.nav.home();
   cleanups.splice(0).forEach((c) => c());
   document.body.innerHTML = '';
 });
@@ -30,99 +31,99 @@ function mounted() {
 }
 
 describe('console', () => {
-  it('lists the screens and the places, and opens them', async () => {
+  it('lists the screens and the destinations, and opens them', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    const side = el.querySelector('[data-part="nav-sidebar"]')!;
+    const side = el.querySelector('[data-part="nav-level"]')!;
     expect(row(side, 'Overview')).toBeDefined();
     expect(row(side, 'Nodes & peers')).toBeDefined();
     row(side, 'Nodes & peers')!.click();
     await tick();
+    // A subject with one page shows it, and the sidebar stays where it was with its entry marked.
     expect(title(el)).toBe('Nodes & peers');
     expect(row(side, 'Nodes & peers')!.getAttribute('aria-current')).toBe('page');
-    const place = root.contributions.places.list().find((p) => !p.extends && p.section !== 'manage')!;
-    row(side, place.label)!.click();
+    row(side, 'Machines')!.click();
     await tick();
-    expect(title(el)).toBe(place.label);
-    expect(el.querySelector('.sp-area')).not.toBeNull();
+    expect(title(el)).toBe('Machines');
+    expect(el.querySelector('[data-part="collection"]')).not.toBeNull();
     expect(row(side, 'Nodes & peers')!.getAttribute('aria-current')).toBeNull();
   });
 
-  it('draws the history and the trail in its head and lists a root’s views in the sidebar', async () => {
+  it('draws the history and the trail in its head and lists destinations by group', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    const side = el.querySelector('[data-part="nav-sidebar"]')!;
+    const side = el.querySelector('[data-part="nav-level"]')!;
     const head = el.querySelector('.sp-main__head')!;
     const crumbs = () => Array.from(head.querySelectorAll('.sp-trail__crumb')).map((c) => c.textContent?.trim());
-    const entries = () =>
-      Array.from(row(side, 'People')?.closest('li')?.querySelectorAll('.sp-side__rows[data-depth="1"] .sp-side__row') ?? []).map((r) => [(r as Element).textContent?.trim(), (r as Element).hasAttribute('data-current')]);
     row(side, 'Machines')!.click();
     await tick();
     expect(crumbs()).toEqual(['Machines']);
-    // The place's view draws no back button, trail or commands menu of its own.
+    // The view draws no back button, trail or commands menu of its own.
     expect(el.querySelector('.sp-area .sp-trail, .sp-area [aria-label="Back"], .sp-area [aria-label="Commands"]')).toBeNull();
-    // The head: history, trail, Search and Immersive; no lens switch, stepper, refresh or hub switch.
-    expect(head.querySelector('[data-part="lens-switch"], [data-part="stepper"], [aria-label="Refresh"]')).toBeNull();
+    // The head: history, trail, what can be done here, Search and Immersive; no stepper, refresh or hub switch.
+    expect(head.querySelector('[data-part="stepper"], [aria-label="Refresh"]')).toBeNull();
     expect(head.textContent).not.toContain('Switch hub');
-    expect(Array.from(head.querySelectorAll('.sp-main__end button')).map((b) => b.getAttribute('aria-label'))).toEqual(['Search', 'Immersive']);
+    const end = Array.from(head.querySelectorAll('.sp-main__end > button')).map((b) => b.getAttribute('aria-label'));
+    expect(end.slice(-2)).toEqual(['Search', 'Immersive']);
 
-    // People's root has three views, listed under its row; Ctrl+2 puts the second on, and it is remembered.
-    row(side, 'People')!.click();
-    await tick();
-    expect(entries()).toEqual([['People', true], ['Groups', false], ['Grants', false]]);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', ctrlKey: true, cancelable: true }));
-    await tick();
-    expect(entries()).toEqual([['People', false], ['Groups', true], ['Grants', false]]);
-    expect(crumbs()).toEqual(['PeopleGroups']);
-    expect(title(el)).toBe('People: Groups');
-    row(side, 'Grants')!.click();
-    await tick();
-    expect(title(el)).toBe('People: Grants');
+    // People, Groups and Grants are under their group's heading.
+    expect(Array.from(side.querySelectorAll('.sp-side__heading')).map((h) => h.textContent?.trim())).toContain('Team');
     row(side, 'Groups')!.click();
     await tick();
+    expect(crumbs()).toEqual(['Groups']);
+    expect(title(el)).toBe('Groups');
 
-    // A group drills in under the view: the trail grows, back returns to Groups, forward to the group.
+    // A group drills in: the trail grows, back returns to Groups, forward to the group.
     root.nav.open({ kind: 'group', id: 'ops', label: 'Operations' });
     await tick();
-    expect(crumbs()).toEqual(['PeopleGroups', 'Operations']);
-    expect(head.querySelector('.sp-trail__switch')).toBeNull();
-    expect(el.querySelectorAll('.sp-area__tabs [role="tab"]').length).toBe(2);
+    expect(crumbs().slice(0, 2)).toEqual(['Groups', 'Operations']);
     (head.querySelector('[aria-label="Back"]') as HTMLButtonElement).click();
     await tick();
-    expect(crumbs()).toEqual(['PeopleGroups']);
+    expect(crumbs()).toEqual(['Groups']);
     (head.querySelector('[aria-label="Forward"]') as HTMLButtonElement).click();
     await tick();
-    expect(crumbs()).toEqual(['PeopleGroups', 'Operations']);
-
-    // Leaving and coming back opens the view last chosen.
-    row(side, 'Machines')!.click();
-    await tick();
-    row(side, 'People')!.click();
-    await tick();
-    expect(entries()).toEqual([['People', false], ['Groups', true], ['Grants', false]]);
-    root.nav.setLens('people.people');
-    await tick();
+    expect(crumbs().slice(0, 2)).toEqual(['Groups', 'Operations']);
   });
 
-  it('lists only the scope in the sidebar, with its views under their lenses', async () => {
+  it('enters a screen with several pages and lists them, with no tabs', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const side = el.querySelector('[data-part="nav-level"]')!;
+    expect(row(side, 'Storage')).toBeUndefined();
+    row(side, 'Settings')!.click();
+    await tick();
+    expect(side.querySelector('.sp-side__name')?.textContent).toBe('Settings');
+    expect(row(side, 'This app')!.getAttribute('aria-current')).toBe('page');
+    expect(row(side, 'Storage')).toBeDefined();
+    expect(el.querySelector('[role="tab"]')).toBeNull();
+    row(side, 'Storage')!.click();
+    await tick();
+    expect(title(el)).toBe('Storage');
+    expect(row(side, 'Storage')!.getAttribute('aria-current')).toBe('page');
+    expect(row(side, 'This app')!.getAttribute('aria-current')).toBeNull();
+    (side.querySelector('.sp-side__up') as HTMLButtonElement).click();
+    await tick();
+    expect(row(side, 'Nodes & peers')).toBeDefined();
+  });
+
+  it('lists only the scope in the sidebar, with its pages by group', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
     root.nav.go('hosts');
     root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' });
     await tick();
-    const side = el.querySelector('[data-part="nav-sidebar"]')!;
+    const side = el.querySelector('[data-part="nav-level"]')!;
     expect(side.querySelector('.sp-side__name')?.textContent).toBe('atelier');
-    expect(Array.from(side.querySelectorAll('.sp-side__heading')).map((h) => h.textContent?.trim())).toEqual(['Use', 'Run', 'Set up']);
-    // Sparrow's screens and the other places are a step up, not beside the scope.
+    expect(Array.from(side.querySelectorAll('.sp-side__heading')).map((h) => h.textContent?.trim())).toEqual(expect.arrayContaining(['Use', 'Run', 'Set up']));
+    // The hub's screens and the other destinations are a step up, not beside the scope.
     expect(row(side, 'Nodes & peers')).toBeUndefined();
     row(side, 'Logs')!.click();
     await tick();
-    expect(root.nav.lenses().find((l) => l.current)?.id).toBe('host.lens.run');
-    expect(el.querySelector('.sp-main__head [data-part="lens-switch"]')).toBeNull();
-    root.nav.setLens('host.lens.use');
+    expect(root.nav.current()?.page).toBe('host.logs');
     (side.querySelector('.sp-side__up') as HTMLButtonElement).click();
     await tick();
     expect(row(side, 'Nodes & peers')).toBeDefined();
@@ -141,7 +142,7 @@ describe('console', () => {
     await tick();
     expect(ev.defaultPrevented).toBe(false);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    row(el.querySelector('[data-part="nav-sidebar"]')!, 'Settings')!.click();
+    row(el.querySelector('[data-part="nav-level"]')!, 'Settings')!.click();
     await tick();
     await tick();
     const hubs = el.querySelector('[data-screen="settings"]')!;
@@ -170,7 +171,7 @@ describe('console', () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    row(el.querySelector('[data-part="nav-sidebar"]')!, 'Machines')!.click();
+    row(el.querySelector('[data-part="nav-level"]')!, 'Machines')!.click();
     await tick();
     root.nav.open({ kind: 'machine', id: 'm1', label: 'build-01' });
     await tick();
@@ -187,7 +188,7 @@ describe('console', () => {
     await tick();
     expect(el.querySelector('.sp-area__side')?.textContent).toContain('About build-01');
     root.nav.closePanel();
-    root.nav.go(root.contributions.places.list()[0]!.id);
+    root.nav.go('overview');
     await tick();
   });
 

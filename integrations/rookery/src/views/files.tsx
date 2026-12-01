@@ -262,7 +262,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       const here = dir()
       const under = !!here && d !== here && (here === "/" ? d.startsWith("/") : d.startsWith(`${here}/`))
       if (!p.dir && !under && d !== here) return browse(d)
-      ctx.ui.nav.open(folderRef(id, d), { place: deps.places.hosts, as: under ? "push" : "replace" })
+      ctx.ui.nav.open(folderRef(id, d), { from: `${ctx.ns}.host.files`, as: under ? "push" : "replace" })
     }
     const roots = () => picked()?.roots ?? status.value()?.roots ?? []
     const rootHere = () => (dir() ? rootOf(roots(), dir()!) : undefined)
@@ -276,7 +276,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     }
 
     // ---- opening, and what can be done to a file
-    const openFile = (f: FileInfo) => ctx.ui.nav.open(fileRef(id, f.path, as()), { place: deps.places.hosts, as: "push" })
+    const openFile = (f: FileInfo) => ctx.ui.nav.open(fileRef(id, f.path, as()), { from: `${ctx.ns}.host.files`, as: "push" })
     const preview = (f: FileInfo) => ctx.ui.nav.openPanel(`${ctx.ns}.file`, fileRef(id, f.path, as()))
     /** Where a link points, as an absolute path: the host's read and list do not follow links themselves. */
     const linkTarget = (f: FileInfo) => {
@@ -857,7 +857,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                 label="Open"
                 size="sm"
                 variant="ghost"
-                onClick={() => ctx.ui.nav.open(t, { place: deps.places.hosts, as: "push" })}
+                onClick={() => ctx.ui.nav.open(t, { from: `${ctx.ns}.host.files`, as: "push" })}
               />
             </div>
             <div class="rk-filepanel__body">

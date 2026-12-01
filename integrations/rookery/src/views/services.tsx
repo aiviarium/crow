@@ -832,7 +832,7 @@ export function serviceViews(ctx: Ctx, places: { services: string }) {
   const k = kinds(ctx.ns)
   const volumesView = `${ctx.ns}.host.volumes`
   const openVolumes = (host: string, label?: string) =>
-    ctx.ui.nav.open({ kind: k.host, id: host, label: label ?? "Host" }, { view: volumesView })
+    ctx.ui.nav.open({ kind: k.host, id: host, label: label ?? "Host" }, { from: `${ctx.ns}.hosts`, page: volumesView })
 
   function ServiceOverview(p: Target) {
     const id = p.target.id

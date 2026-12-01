@@ -13,8 +13,8 @@ export const OVERVIEW_EVERY_MS = 10_000
 
 export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string }, hub?: ReturnType<typeof hubName>) {
   const k = kinds(ctx.ns)
-  const openHost = (h: HostSummary) => ctx.ui.nav.open({ kind: k.host, id: h.id, label: h.name }, { place: places.hosts })
-  const openJob = (j: JobRef) => ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind }, { place: places.jobs })
+  const openHost = (h: HostSummary) => ctx.ui.nav.open({ kind: k.host, id: h.id, label: h.name }, { from: places.hosts })
+  const openJob = (j: JobRef) => ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind }, { from: places.jobs })
   return function Overview() {
     if (!ctx.api.has("rookery.console")) return <Missing facet="rookery.console" what="Rookery's views" />
     const data = load(() => ctx.api.console.overview())

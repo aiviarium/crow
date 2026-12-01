@@ -96,12 +96,12 @@ export const menuOpen = (): boolean => opened.get();
 // Items
 // ---------------------------------------------------------------------------------------------------------------
 
-type Entry = { items: (target: Element) => readonly MenuItem[]; label?: string };
+type Entry = { items: (target: Element) => readonly MenuItem[]; label?: string | (() => string) };
 const entries = new WeakMap<Element, Entry>();
 
 export interface ItemMenuOptions {
-  /** The menu's accessible name. Default "Actions". */
-  label?: string;
+  /** The menu's accessible name. Default "Actions". A function is read when the menu opens. */
+  label?: string | (() => string);
 }
 
 /**
@@ -126,7 +126,8 @@ function itemAt(from: Element | null): { el: HTMLElement; items: readonly MenuIt
     const e = entries.get(el);
     if (!e) continue;
     const items = e.items(from!);
-    if (items.length) return { el: el as HTMLElement, items, ...(e.label ? { label: e.label } : {}) };
+    const label = typeof e.label === 'function' ? e.label() : e.label;
+    if (items.length) return { el: el as HTMLElement, items, ...(label ? { label } : {}) };
     // An item with nothing to offer now lets one around it answer.
   }
   return undefined;

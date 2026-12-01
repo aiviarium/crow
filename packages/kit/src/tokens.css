@@ -193,7 +193,6 @@
    preview can set them to a device's values. */
 :root {
   --sp-phone-bar: 44px;
-  --sp-phone-tabbar: 50px;
   --sp-phone-hit: 44px;
   --sp-phone-control: 32px;
   --sp-phone-row: 44px;
@@ -230,5 +229,5 @@
   --sp-lh-body: 22px;
 }
 @media (max-height: 500px) {
-  :root[data-phone] { --sp-phone-bar: 36px; --sp-phone-tabbar: 36px; }
+  :root[data-phone] { --sp-phone-bar: 36px; }
 }

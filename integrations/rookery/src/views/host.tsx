@@ -47,7 +47,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
   const openSession = (host: string, s: Session, as: "push" | "side" = "push") =>
     ctx.ui.nav.open(
       { kind: k.session, id: s.id, label: s.title || s.command.join(" ") || s.kind, params: { host } },
-      { place: places.hosts, as },
+      { from: `${ctx.ns}.host.sessions`, as },
     )
 
   const files = filesViews(ctx, { useHost, WhenReachable, places })

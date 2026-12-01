@@ -54,47 +54,55 @@ function submit(scope: ParentNode, label?: string) {
 }
 
 group("registration", () => {
-  test("places, views and commands under the module's namespace", () => {
+  test("nodes, pages and panels under the module's namespace", () => {
     const h = fakeHost()
     const { ui, dispose } = testUi()
     registerConsole(ui, new Api(new FakeRpc()), NS)
-    const placeIds = root.contributions.places.list().map((p) => p.id)
-    expect(placeIds).toEqual(
+    const nodes = root.contributions.nodes.list().filter((n) => n.id.startsWith(`${NS}.`))
+    const ids = nodes.map((n) => n.id)
+    expect(ids).toEqual(
       expect.arrayContaining(
-        ["overview", "hosts", "machines", "projects", "people", "activity", "settings", "plugins"].map((x) => `${NS}.${x}`),
+        ["overview", "hosts", "machines", "projects", "people", "jobs", "settings", "plugins"].map((x) => `${NS}.${x}`),
       ),
     )
-    const viewIds = root.contributions.views.list().map((v) => v.id)
-    expect(viewIds).toContain(`${NS}.host.sessions`)
-    expect(viewIds).toContain(`${NS}.session.terminal`)
-    expect(viewIds).toContain(`${NS}.space.settings`)
-    // Services, provisioners and the mesh come with their facets.
-    expect(placeIds.filter((p) => ![`${NS}.services`, `${NS}.provisioners`, `${NS}.mesh`].includes(p))).toHaveLength(8)
-    for (const v of root.contributions.views.list()) expect(v.for.startsWith(`${NS}.`)).toBe(true)
+    expect(ids).toContain(`${NS}.host.sessions`)
+    expect(ids).toContain(`${NS}.session.terminal`)
+    expect(ids).toContain(`${NS}.space.settings`)
+    // Every page of a thing is for one of the module's own kinds.
+    for (const n of nodes) if (n.for) expect(n.for.startsWith(`${NS}.`)).toBe(true)
+    // Its overview, hosts and settings join the hub's own screens.
+    const at = (id: string) => nodes.find((n) => n.id === `${NS}.${id}`)!
+    expect(at("overview").in).toBe("overview")
+    expect(at("hosts").in).toBe("nodes")
+    expect(at("settings").in).toBe("settings")
     h.dispose()
     dispose()
   })
-  test("the nav model: root lenses, scopes, a host's lenses, panels, and no commands to go to places", () => {
+  test("the nav model: collections, sections, a host's page groups, panels, and no commands to go places", () => {
     const { ui, dispose: h } = testUi()
     registerConsole(ui, new Api(new FakeRpc()), NS)
-    const place = (id: string) => root.contributions.places.list().find((p) => p.id === `${NS}.${id}`)!
-    // People and Activity are several screens, which the shell draws as the root's lenses.
-    expect(place("people").view).toBeUndefined()
-    expect(place("people").views!.map((v) => v.label)).toEqual(["People", "Groups", "Grants", "You"])
-    expect(place("activity").views!.map((v) => v.label)).toEqual(["Jobs", "Audit"])
-    // A host, a machine and a project are places to be in.
-    for (const id of ["hosts", "machines", "projects"]) expect(place(id).enters).toBe(true)
-    // Every host view is in one of its three lenses.
-    const lenses = root.contributions.lenses.list().filter((l) => l.for === `${NS}.host`)
-    expect(lenses.map((l) => l.label)).toEqual(["Use", "Run", "Set up"])
-    const hostViews = root.contributions.views
-      .list()
-      .filter((v) => v.for === `${NS}.host`)
-      .map((v) => v.id)
-    expect(lenses.flatMap((l) => l.views).sort()).toEqual([...hostViews].sort())
-    expect(root.contributions.views.list().some((v) => v.for === `${NS}.folder`)).toBe(true)
+    const nodes = () => root.contributions.nodes.list().filter((n) => n.id.startsWith(`${NS}.`))
+    const inGroup = (g: string) =>
+      nodes()
+        .filter((n) => n.group === g && !n.for)
+        .map((n) => n.label)
+    // Who may use the hub, and what happened on it, are sections.
+    expect(inGroup("Team")[0]).toBe("People")
+    expect(inGroup("Activity")[0]).toBe("Jobs")
+    // Hosts, machines and projects are collections whose items are things to be in.
+    for (const id of ["hosts", "machines", "projects"]) {
+      const n = nodes().find((x) => x.id === `${NS}.${id}`)!
+      expect(n.kind).toBe("collection")
+    }
+    // Every host page is in one of its three groups, each group's pages together.
+    const groups = nodes()
+      .filter((n) => n.for === `${NS}.host`)
+      .map((n) => n.group)
+    expect(groups.every(Boolean)).toBe(true)
+    expect([...new Set(groups)]).toEqual(["Use", "Run", "Set up"])
+    expect(nodes().some((n) => n.for === `${NS}.folder`)).toBe(true)
     expect(root.contributions.panels.list().map((p) => p.id)).toEqual(expect.arrayContaining([`${NS}.file`, `${NS}.unit`]))
-    // The palette lists places already.
+    // The palette lists destinations already.
     expect(root.contributions.commands.list().filter((c) => c.id.startsWith(`${NS}.go.`))).toEqual([])
     h()
   })

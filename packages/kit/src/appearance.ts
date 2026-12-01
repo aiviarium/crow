@@ -1,4 +1,4 @@
-// The person's appearance: theme, accent, corner radius and density. Applied to the document element (so overlays
+// The person's appearance: theme, accent, corner radius, density and icon labels. Applied to the document element (so overlays
 // take it too) as data-theme and token overrides scaled from the stylesheet's own values, and kept on the device.
 // The playground's controls and the client's Appearance settings both go through here.
 
@@ -16,9 +16,11 @@ export interface AppearanceChoice {
   radius: number;
   /** Multiplies the control, input and row heights. */
   density: number;
+  /** Names under the icons of the immersive rail, like desktop icons. Unset: left as the document has it. */
+  labels?: boolean;
 }
 
-export const APPEARANCE_DEFAULTS: AppearanceChoice = { accent: '', radius: 1, density: 1 };
+export const APPEARANCE_DEFAULTS: AppearanceChoice = { accent: '', radius: 1, density: 1, labels: false };
 
 const RADIUS = ['--sp-radius-2xs', '--sp-radius-xs', '--sp-radius-sm', '--sp-radius', '--sp-radius-md', '--sp-radius-lg', '--sp-radius-xl', '--sp-radius-2xl'];
 const DENSITY = ['--sp-control-sm', '--sp-control', '--sp-control-lg', '--sp-input', '--sp-input-lg', '--sp-row-sm', '--sp-row', '--sp-row-lg'];
@@ -33,10 +35,11 @@ export function resolveTheme(theme: ThemeChoice | undefined, doc: Document = doc
   return doc.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
-/** Writes a choice to a document: data-theme, and the accent, radius and density overrides on its root. */
+/** Writes a choice to a document: data-theme, data-icon-labels, and the accent, radius and density overrides on its root. */
 export function applyAppearance(s: AppearanceChoice, doc: Document = document): void {
   const el = doc.documentElement;
   if (s.theme) el.dataset.theme = resolveTheme(s.theme, doc);
+  if (s.labels !== undefined) el.toggleAttribute('data-icon-labels', s.labels);
   for (const t of ['--sp-accent', ...RADIUS, ...DENSITY]) el.style.removeProperty(t);
   if (s.accent) el.style.setProperty('--sp-accent', s.accent);
   const css = doc.defaultView?.getComputedStyle(el);

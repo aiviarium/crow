@@ -1,7 +1,26 @@
-// Places, views, panels, commands, status items, widgets and navigation (docs/ui.md section 5).
+// Navigation (docs/ui.md section 5): the typed tree of nodes modules contribute (pages, sections, subjects,
+// collections, working sets), the location in it with its history, the levels and the trail a shell draws, and each
+// collection's state. Panels, commands, status items and widgets are contributed here too.
 
-import type { Component } from 'solid-js';
+import { untrack, type Component } from 'solid-js';
 import { cell, once, type Cell } from './cell.js';
+import {
+  applyQuery,
+  cleanQuery,
+  flatten,
+  folderCounts,
+  groupItems,
+  type Filter,
+  type Grouping,
+  type Item,
+  type ItemGroup,
+  type Query,
+  type QueryShape,
+  type SortKey,
+} from './collection.js';
+import type { Column } from './types.js';
+
+export type { Filter, Grouping, Item, ItemGroup, Query, SortKey } from './collection.js';
 
 export type Tone = 'neutral' | 'info' | 'ok' | 'warn' | 'danger';
 
@@ -12,6 +31,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** Consecutive items with the same group sit together; a menu draws a line where the group changes. */
   group?: string;
+  /** Among actions: one of the one or two done most, shown as a button where there is room. */
+  primary?: boolean;
   run: () => void;
 }
 
@@ -23,155 +44,130 @@ export interface Ref {
   params?: Record<string, string>;
 }
 
+/**
+ * One step of a location (docs/ui.md 5.1): a top-level node, a subject in it, or a thing opened from the collection
+ * (or node) `node`. `page` is the child shown of a subject or thing, `q` the query of the collection shown.
+ */
 export interface Segment {
-  place: string;
+  node: string;
   ref?: Ref;
-  view?: string;
-  /** The lens the segment is seen through, when its kind has lenses (docs/ui.md 5.9). */
-  lens?: string;
-}
-
-/** How a place or a view lists its records in the sidebar (docs/ui.md 5.12). */
-export interface Entries {
-  /** How many show before the rest fold into "Show N more". Default 8. The current one always shows. */
-  limit?: number;
+  page?: string;
+  q?: Query;
 }
 
 export interface Location {
   stack: readonly Segment[];
 }
 
-export interface PlaceRecord {
-  id: string;
-  label: string;
-  icon?: string;
-  tone?: Tone;
-  meta?: string;
-  ref: Ref;
-  menu?: MenuItem[];
-}
+/** A count above zero, or a state that marks something unusual. */
+export type Badge = number | { tone: Tone; label: string };
 
-export interface Place {
+/** The root slots: what the hub offers, and its own screens and what manages it. */
+export type RootSlot = 'apps' | 'manage';
+const ROOT_SLOTS = new Set<string>(['apps', 'manage']);
+
+interface NodeBase {
   id: string;
   label: string;
   icon?: string;
+  /** The node it is a child of, or a root slot. Default "apps". */
+  in?: string;
+  /** A ref kind: the node is a child of every thing of that kind, and gets it as `target`. */
+  for?: string;
+  /** A heading among its siblings: shorthand for a section of that label. */
   group?: string;
   order?: number;
-  /** Draws the place's root. A place gives `view` or `views`. */
-  view?: Component;
-  /**
-   * The screens of the place's root, when it has several (People, Groups, Grants): a shell draws them as the root's
-   * lenses, one lens each, with the trail, the history and ⌘1 to ⌘9 (docs/ui.md 5.9). The first shown opens first,
-   * then the one the person last chose.
-   */
-  views?: PlaceView[];
-  count?: () => number | undefined;
-  records?: () => PlaceRecord[];
-  /** What can be done at the place itself (add one, roll out), for renderers that draw records without the view. */
-  actions?: () => MenuItem[];
-  /** Drawn while the place is shown, by any renderer: where the dialogs its actions and records' menus open live. */
-  layer?: Component;
-  /**
-   * A screen of Sparrow's own the place belongs to (docs/ui.md 5.6): a shell shows it as a tab of that screen rather
-   * than as an app of its own. `order` below 0 puts it before the screen's own content, which then opens first.
-   */
-  extends?: HubScreenId;
-  /** Where a shell lists the place: with the apps (the default) or with the hub's own screens. */
-  section?: 'apps' | 'manage';
-  /** What one record is called: "host" reads "Switch host", "Next host". Default "item". */
-  noun?: string;
-  /** The sidebar lists the place's records under it, so one opens without the place's view. */
-  entries?: true | Entries;
-  /** Opening one of the place's records enters it as a scope: the sidebar turns to the record's views (5.8). */
-  enters?: boolean;
-}
-
-/** One screen of a place's root, which a shell draws as a lens of the place (docs/ui.md 5.9). */
-export interface PlaceView {
-  /** In the module's namespace, unique among the place's views. */
-  id: string;
-  label: string;
-  icon?: string;
-  /** One of the hues: sky, teal, mint, amber, ember, rose or orchid. */
-  hue?: string;
-  /** It is one big thing that takes the whole stage. */
-  fill?: boolean;
-  /** Tracked; false leaves the view out for now (its facet is missing). */
+  /** Listed only while true. */
   when?: () => boolean;
-  render: Component;
-  /** The things the view lists, which drill in when opened. Default: the place's records. */
-  records?: () => PlaceRecord[];
-  /** What one of its records is called. Default: the place's noun. */
-  noun?: string;
-  /** Opening one of its records enters it as a scope. Default: the place's `enters`. */
-  enters?: boolean;
+  badge?: () => Badge | undefined;
 }
 
-/** Where `nav.go` opens a place. */
-export interface GoOptions {
-  /** One of the place's views (Place.views). Default: the one last shown, else the first. */
-  view?: string;
-}
-
-/** Sparrow's own screens, which a place may extend. */
-export type HubScreenId = 'overview' | 'nodes' | 'access' | 'settings';
-
-export interface View {
-  id: string;
-  /** The ref kind it draws. */
-  for: string;
-  label: string;
-  icon?: string;
-  order?: number;
-  /** It is one big thing that takes the whole stage (a desktop, a terminal); other views keep a readable column. */
+export interface PageNode extends NodeBase {
+  kind: 'page';
+  /** A page `for` a kind is always drawn with its thing as `target`. */
+  render: Component<{ target?: Ref }> | Component<{ target: Ref }>;
+  /** One big surface (a desktop, a terminal) that takes the whole stage. */
   fill?: boolean;
-  render: Component<{ target: Ref }>;
-  /** The things the view lists for its target, which drill in when opened: a host's jobs. */
-  records?: (target: Ref) => PlaceRecord[];
-  /** What one record is called. Default "item". */
-  noun?: string;
-  /** The sidebar lists the view's records under its row while its target is entered. */
-  entries?: true | Entries;
-  /** Opening one of its records enters it as a scope of its own. */
-  enters?: boolean;
-  /** Panels whose content the view already is: a shell does not offer them beside it. */
+  /** Panels whose content the page already is. */
   covers?: string[];
+  /** What can be done here; the shell draws them. */
+  actions?: () => MenuItem[];
+  /** Drawn while the page is shown: the dialogs its actions open. */
+  layer?: Component;
 }
 
-/** A way of looking at a kind of thing: some of its views, under a name and a hue (docs/ui.md 5.9). */
-export interface Lens {
-  id: string;
-  /** The ref kind it is for. */
-  for: string;
-  label: string;
-  icon?: string;
-  /** One of the hues: sky, teal, mint, amber, ember, rose or orchid. */
-  hue?: string;
-  order?: number;
-  /** The views it shows, by id, in order. The first opens when the lens is put on. */
-  views: string[];
+export interface SectionNode extends NodeBase {
+  kind: 'section';
+  fold?: 'never' | 'open' | 'closed';
 }
 
-/** The person's order of a kind's lenses, and the ones they hid. */
-export interface LensPrefs {
-  order: string[];
-  hidden: string[];
+export interface SubjectNode extends NodeBase {
+  kind: 'subject';
+  actions?: () => MenuItem[];
+  layer?: Component;
 }
 
-/** What a list or table remembers per view (docs/ui.md 3.5): its sort and the widths the person dragged its columns to. */
-export interface ListPrefs {
-  /** The sort; null is the rows' own order, chosen. */
-  sort?: { key: string; dir: 'asc' | 'desc' } | null;
-  /** Column widths in pixels, by column key. */
-  widths?: Record<string, number>;
+/** An action on the items selected. */
+export interface BulkAction extends Omit<MenuItem, 'run'> {
+  run: (items: Item[]) => void;
 }
+
+export interface CollectionOps {
+  create?: () => void;
+  rename?: (item: Item, label: string) => void | Promise<void>;
+  /** Removes; with `restore` the kit offers Undo instead of asking first. */
+  remove?: (items: Item[]) => void | Promise<void>;
+  restore?: (items: Item[]) => void | Promise<void>;
+  archive?: (items: Item[], on: boolean) => void | Promise<void>;
+  pin?: (item: Item, on: boolean) => void | Promise<void>;
+  reorder?: (ids: string[]) => void;
+}
+
+export interface CollectionNode extends NodeBase, QueryShape {
+  kind: 'collection';
+  /** What one item is called: "machine" reads "New machine", "Switch machine". */
+  noun: string;
+  show: 'inline' | 'own';
+  /** Tracked. With `remote`, already filtered and sorted for `q`. */
+  items: (q: Query, target?: Ref) => Item[];
+  remote?: boolean;
+  search?: true | { placeholder?: string };
+  layout?: 'list' | 'table' | 'tiles' | 'board';
+  columns?: Column<Item>[];
+  actions?: () => MenuItem[];
+  bulk?: () => BulkAction[];
+  groupActions?: (g: ItemGroup) => MenuItem[];
+  ops?: CollectionOps;
+  /** Inline: how many items show before "Show N more". Default 8. */
+  limit?: number;
+  /** Drawn as the collection's page in place of the default body. */
+  page?: Component<{ collection: CollectionState; target?: Ref }>;
+  layer?: Component;
+  /** Whether it is still loading its items, for the empty and loading states. */
+  loading?: () => boolean;
+}
+
+export interface SetNode extends NodeBase {
+  kind: 'set';
+  items: (target?: Ref) => Item[];
+  active: (target?: Ref) => string | undefined;
+  open: (item: Item) => void;
+  ops?: { close?: (item: Item) => void; reorder?: (ids: string[]) => void };
+}
+
+export type NavNode = PageNode | SectionNode | SubjectNode | CollectionNode | SetNode;
+/** A page of every thing of a kind, drawn with the thing as `target`. */
+export type ForPage = Omit<PageNode, 'for' | 'in' | 'render'> & { for: string; render: Component<{ target: Ref }> };
+/** A page in the tree, with no thing of its own. */
+export type TreePage = Omit<PageNode, 'for' | 'render'> & { for?: undefined; render: Component<{ target?: Ref }> };
+type Destination = PageNode | SubjectNode | CollectionNode;
 
 export interface Panel {
   id: string;
   label: string;
   icon?: string;
   side?: 'right' | 'bottom';
-  /** `target` is the ref the panel has drilled to, if any (docs/ui.md 5.13). */
+  /** `target` is the ref the panel has drilled to, if any (docs/ui.md 5.9). */
   render: Component<{ target?: Ref }>;
 }
 
@@ -203,9 +199,16 @@ export interface Widget {
 }
 
 export interface OpenOptions {
-  view?: string;
-  place?: string;
+  page?: string;
+  /** The collection or node it is opened from. Default: what is shown. */
+  from?: string;
   as?: 'push' | 'replace' | 'side';
+}
+
+/** What a list or table remembers per view (docs/ui.md 3.5): its sort and the widths the person dragged its columns to. */
+export interface ListPrefs {
+  sort?: { key: string; dir: 'asc' | 'desc' } | null;
+  widths?: Record<string, number>;
 }
 
 interface Owned {
@@ -215,7 +218,7 @@ interface Owned {
 }
 
 /** A reactive set of contributions with unique ids, listed by order and then label. */
-export class Collection<T extends Owned> {
+export class Registry<T extends Owned> {
   private readonly items: Cell<readonly T[]> = cell([]);
 
   constructor(private readonly what: string) {}
@@ -239,112 +242,163 @@ export class Collection<T extends Owned> {
 }
 
 export class Contributions {
-  readonly places = new Collection<Place>('place');
-  readonly views = new Collection<View>('view');
-  readonly panels = new Collection<Panel>('panel');
-  readonly commands = new Collection<Command>('command');
-  readonly status = new Collection<StatusItem>('status item');
-  readonly widgets = new Collection<Widget>('widget');
-  readonly lenses = new Collection<Lens>('lens');
+  readonly nodes = new Registry<NavNode>('node');
+  readonly panels = new Registry<Panel>('panel');
+  readonly commands = new Registry<Command>('command');
+  readonly status = new Registry<StatusItem>('status item');
+  readonly widgets = new Registry<Widget>('widget');
 }
 
-/** A row of the sidebar, a trail's switcher or a scope's switcher. */
-export interface NavRow {
+// ---------- what a shell draws ----------
+
+interface EntryBase {
   id: string;
   label: string;
   icon?: string;
-  tone?: Tone;
-  meta?: string;
-  count?: number;
+  badge?: Badge;
   /** It is what is shown. */
   current: boolean;
-  /** What is shown lies under it (a view whose record is open). */
-  within?: boolean;
+  /** What is shown lies under it. */
+  within: boolean;
+  /** Its ⌘ number on the level, 1 to 9. */
+  key?: number;
   open: () => void;
   menu?: MenuItem[];
-  /** Its records, listed under it. */
-  entries?: NavRow[];
-  /** How many entries show before the rest fold. */
-  limit?: number;
 }
 
-export interface NavSection {
+export interface PageEntry extends EntryBase {
+  kind: 'page' | 'subject';
+}
+
+export interface SectionEntry {
+  kind: 'section';
   id: string;
-  title?: string;
+  label?: string;
   icon?: string;
-  /** The heading opens the place it names. */
-  open?: () => void;
-  current?: boolean;
-  rows: NavRow[];
-  /** How many rows show before the rest fold. Unset: all. */
-  limit?: number;
+  fold: 'never' | 'open' | 'closed';
+  /** It holds the entry shown, so it does not fold. */
+  current: boolean;
+  entries: Entry[];
 }
 
-export interface LensChoice {
+export interface CollectionEntry extends EntryBase {
+  kind: 'collection';
+  show: 'inline' | 'own';
+  state: CollectionState;
+}
+
+export interface SetEntry {
+  kind: 'set';
   id: string;
   label: string;
   icon?: string;
-  hue?: string;
-  hidden: boolean;
-  current: boolean;
-  /** Its ⌘ number, 1 to 9, among the shown lenses. */
-  key?: number;
-  put: () => void;
+  items: Item[];
+  active?: string;
+  open: (item: Item) => void;
+  close?: (item: Item) => void;
+  reorder?: (ids: string[]) => void;
 }
 
-/** What a shell's sidebar shows: the places, or the scope the person has entered (docs/ui.md 5.12). */
-export interface Sidebar {
-  /** Changes with the scope: what folded lists and a filter are kept by. */
+export type Entry = PageEntry | SectionEntry | CollectionEntry | SetEntry;
+
+/** What the navigation shows: the root, or the deepest subject on the stack (docs/ui.md 5.6). */
+export interface Level {
+  /** Changes with the level: what folds and scroll are kept by. */
   key: string;
+  /** The segment it belongs to; -1 for the root. */
+  depth: number;
   title?: string;
   icon?: string;
-  /** Out of the scope, to the list it was entered from. */
   up?: { label: string; go: () => void };
-  /** The scope's siblings, for a switcher. */
-  switcher?: { noun: string; rows: NavRow[] };
-  lenses: LensChoice[];
-  sections: NavSection[];
+  switcher?: { noun: string; collection: CollectionState };
+  entries: Entry[];
 }
 
-/** One step of the trail (docs/ui.md 5.11). */
+/** One step of the trail (docs/ui.md 5.7). */
 export interface Crumb {
   depth: number;
   label: string;
   icon?: string;
   current: boolean;
-  /** Goes to it. Unset on the current one. */
   go?: () => void;
-  /** What one sibling is called. */
   noun?: string;
-  /** The things beside it, for its switcher. */
-  siblings?: () => NavRow[];
-  /** The view shown at a place's root, when the place has several (Place.views): "People" then "Groups". */
-  view?: string;
+  /** The collection it came from, for its switcher. */
+  siblings?: CollectionState;
 }
 
 /** A location in the history, for a back or forward menu. */
 export interface Stop {
   index: number;
   label: string;
-  /** The view a place's root showed there, when the place has several. */
-  view?: string;
   icon?: string;
   go: () => void;
 }
 
-/** Where a Nav keeps lens prefs. A shell passes localStorage; tests and the playground pass nothing. */
+/** The title a shell shows: the page, and what it is a page of. */
+export interface Here {
+  title: string;
+  sub?: string;
+  icon?: string;
+}
+
+/** What to draw for the current location. `key` changes when the content must be drawn anew. */
+export type Shown =
+  | { kind: 'page'; node: PageNode; target?: Ref; key: string }
+  | { kind: 'collection'; node: CollectionNode; state: CollectionState; target?: Ref; key: string }
+  | { kind: 'empty'; key: string };
+
+/** A collection's live state (docs/ui.md 5.3), read by the navigation parts and a collection's page. */
+export interface CollectionState {
+  readonly id: string;
+  readonly key: string;
+  readonly target?: Ref;
+  node(): CollectionNode;
+  query(): Query;
+  setQuery(patch: Partial<Query>): void;
+  /** Every item, before the query. */
+  all(): Item[];
+  /** The items the query shows, in order. */
+  items(): Item[];
+  groups(): ItemGroup[] | undefined;
+  counts(): Record<string, number>;
+  total(): number;
+  loading(): boolean;
+  selected(): readonly string[];
+  select(ids: readonly string[]): void;
+  /** The item shown, if any. */
+  current(): string | undefined;
+  open(item: Item): void;
+  itemMenu(item: Item): MenuItem[];
+  actions(): MenuItem[];
+  bulk(): MenuItem[];
+  groupMenu(g: ItemGroup): MenuItem[];
+  renaming(): string | undefined;
+  startRename(id: string): void;
+  commitRename(item: Item, label: string): void;
+  cancelRename(): void;
+  reorder?: (ids: string[]) => void;
+}
+
+/** What the kit asks the person through, set by the root. */
+export interface NavAsk {
+  toast: (o: { title: string; action?: { label: string; run: () => void } }) => void;
+  confirm: (o: { title: string; body?: string; confirm?: string; danger?: boolean }) => Promise<boolean>;
+}
+
+/** Where a Nav keeps list prefs and queries. A shell passes localStorage; tests and the playground pass nothing. */
 export interface NavStore {
   get(key: string): string | null;
   set(key: string, value: string): void;
 }
 
-const sameRef = (a: Ref | undefined, b: Ref | undefined): boolean =>
+export const sameRef = (a: Ref | undefined, b: Ref | undefined): boolean =>
   a === b ||
   (!!a && !!b && a.kind === b.kind && a.id === b.id && JSON.stringify(a.params ?? {}) === JSON.stringify(b.params ?? {}));
 
-const sameSeg = (a: Segment, b: Segment): boolean => a.place === b.place && sameRef(a.ref, b.ref);
+const refKey = (r: Ref | undefined) => (r ? `${r.kind}:${r.id}:${JSON.stringify(r.params ?? {})}` : '');
+const sameSeg = (a: Segment, b: Segment): boolean => a.node === b.node && sameRef(a.ref, b.ref);
 
-/** How many leading segments two stacks share, by place and ref (not view). */
+/** How many leading segments two stacks share, by node and ref (not page or query). */
 function commonPrefix(a: readonly Segment[], b: readonly Segment[]): number {
   let n = 0;
   while (n < a.length && n < b.length && sameSeg(a[n]!, b[n]!)) n++;
@@ -352,34 +406,129 @@ function commonPrefix(a: readonly Segment[], b: readonly Segment[]): number {
 }
 
 const samePath = (a: readonly Segment[], b: readonly Segment[]): boolean => a.length === b.length && commonPrefix(a, b) === a.length;
+const sameShow = (a: Segment, b: Segment) => a.page === b.page && JSON.stringify(a.q ?? {}) === JSON.stringify(b.q ?? {});
+const isDestination = (n: NavNode): n is Destination => n.kind === 'page' || n.kind === 'subject' || n.kind === 'collection';
 
-/** A place's root as a view, so a shell lists one kind of thing. */
-export interface ResolvedView {
-  id: string;
-  label: string;
-  icon?: string;
-  fill?: boolean;
-  render: Component<{ target?: Ref }>;
-}
-
-/** Navigation state, shared by every module and the shell (docs/ui.md 5.3). */
+/** Navigation state, shared by every module and the shell (docs/ui.md 5.5). */
 export class Nav {
   private readonly history = cell<{ entries: readonly Location[]; index: number }>({ entries: [], index: -1 });
   private readonly sideSeg = cell<Segment | undefined>(undefined);
   private readonly panelId = cell<string | undefined>(undefined);
-
   private readonly panelRefs = cell<readonly Ref[]>([]);
-  private readonly prefs = cell<Readonly<Record<string, LensPrefs>>>({});
   private readonly lists = cell<Readonly<Record<string, ListPrefs>>>({});
-  /** What each lens of a scope last showed: its view and the segments under it, by kind, ref and lens. */
-  private readonly lensMemory = new Map<string, { view?: string; tail: readonly Segment[] }>();
-  /** The view each place's root last showed, by place (Place.views). */
-  private readonly rootViews = cell<Readonly<Record<string, string>>>({});
+  private readonly queries = cell<Readonly<Record<string, Query>>>({});
+  private readonly states = new Map<string, CollectionState>();
+  private ask?: NavAsk;
 
   constructor(
     private readonly c: Contributions,
     private readonly store?: NavStore,
   ) {}
+
+  /** Lets collections ask for confirmation and show Undo (the root sets it). */
+  setAsk(ask: NavAsk): void {
+    this.ask = ask;
+  }
+
+  // ---------- the tree (5.2) ----------
+
+  node(id: string): NavNode | undefined {
+    return this.c.nodes.get(id);
+  }
+
+  /** The slot a node is in: its `in`, else "apps"; "manage" when its parent is not there. */
+  private parentId(n: NavNode): string | undefined {
+    if (n.for) return undefined;
+    const p = n.in ?? 'apps';
+    if (ROOT_SLOTS.has(p) || this.c.nodes.get(p)) return p;
+    return 'manage';
+  }
+
+  private visible(n: NavNode): boolean {
+    return !n.when || n.when();
+  }
+
+  /** The nodes in a slot or node, in order. */
+  childrenOf(slot: string): NavNode[] {
+    return this.c.nodes.list().filter((n) => this.parentId(n) === slot && this.visible(n));
+  }
+
+  /** The nodes of every thing of a kind, in order. */
+  kindChildren(kind: string): NavNode[] {
+    return this.c.nodes.list().filter((n) => n.for === kind && !n.in && this.visible(n));
+  }
+
+  /** The destinations among some children, sections flattened, in the order they are listed. */
+  private destinations(children: readonly NavNode[]): Destination[] {
+    const out: Destination[] = [];
+    const seen = new Set<string>();
+    const walk = (list: readonly NavNode[]) => {
+      for (const n of this.arrange(list)) {
+        if (seen.has(n.id)) continue;
+        seen.add(n.id);
+        if (n.kind === 'section') walk(this.childrenOf(n.id));
+        else if (isDestination(n)) out.push(n);
+      }
+    };
+    walk(children);
+    return out;
+  }
+
+  /** Children in their listed order: each group together where its first member comes. */
+  private arrange(list: readonly NavNode[]): NavNode[] {
+    const groups: string[] = [];
+    for (const n of list) if (!groups.includes(n.group ?? '')) groups.push(n.group ?? '');
+    return groups.flatMap((g) => list.filter((n) => (n.group ?? '') === g));
+  }
+
+  private segChildren(seg: Segment): NavNode[] {
+    if (seg.ref) return this.kindChildren(seg.ref.kind);
+    const n = this.c.nodes.get(seg.node);
+    return n?.kind === 'subject' ? this.childrenOf(n.id) : [];
+  }
+
+  /** The child a subject or thing segment shows: the one it names, else the first page, subject or own collection. */
+  private selectedOf(seg: Segment): Destination | undefined {
+    const dest = this.destinations(this.segChildren(seg));
+    return dest.find((d) => d.id === seg.page) ?? dest.find((d) => d.kind !== 'collection' || d.show === 'own') ?? dest[0];
+  }
+
+  /** Whether a segment is a level of its own: a subject or a thing with more than one child. */
+  private isLevel(seg: Segment): boolean {
+    if (!seg.ref && this.c.nodes.get(seg.node)?.kind !== 'subject') return false;
+    const children = this.segChildren(seg);
+    return this.destinations(children).length + children.filter((n) => n.kind === 'set').length > 1;
+  }
+
+  private levelIndex(stack: readonly Segment[]): number {
+    for (let i = stack.length - 1; i >= 0; i--) if (this.isLevel(stack[i]!)) return i;
+    return -1;
+  }
+
+  /** The segments that lead to a node of the tree: its subjects, then itself. Undefined for a node `for` a kind. */
+  pathTo(id: string): Segment[] | undefined {
+    const n = this.c.nodes.get(id);
+    if (!n || n.for) return undefined;
+    const chain: NavNode[] = [n];
+    let cur: NavNode | undefined = n;
+    for (let guard = 0; cur && guard < 32; guard++) {
+      const p = this.parentId(cur);
+      if (!p || ROOT_SLOTS.has(p)) break;
+      cur = this.c.nodes.get(p);
+      if (cur) chain.unshift(cur);
+    }
+    const path = chain.filter((x) => x.kind !== 'section');
+    const out: Segment[] = [];
+    for (let i = 0; i < path.length; i++) {
+      const x = path[i]!;
+      const next = path[i + 1];
+      if (x.kind === 'subject') out.push(next ? { node: x.id, page: next.id } : { node: x.id });
+      else if (i === 0 || !out.length) out.push({ node: x.id });
+    }
+    return out;
+  }
+
+  // ---------- reading the location (5.5) ----------
 
   location(): Location {
     const h = this.history.get();
@@ -413,37 +562,96 @@ export class Nav {
     return h.index < h.entries.length - 1;
   }
 
-  /** Starts a new location at a place's root, on `opts.view` when the place has several views. */
-  go(place: string, opts: GoOptions = {}): void {
-    const views = this.placeViews(place);
-    const view = views.find((v) => v.id === opts.view) ?? (views.length ? this.rootViewOf({ place }) : undefined);
-    this.move({ stack: [{ place, ...(view ? { view: view.id } : {}) }] });
+  /** The collection or page a segment with no ref of its own shows, and its target. */
+  private targetOf(stack: readonly Segment[], i: number): Ref | undefined {
+    const n = this.c.nodes.get(stack[i]!.node);
+    if (!n?.for) return undefined;
+    for (let j = i - 1; j >= 0; j--) if (stack[j]!.ref?.kind === n.for) return stack[j]!.ref;
+    return undefined;
   }
 
-  /** A place's views that show now (Place.views without those whose `when` is false), in order. */
-  placeViews(place: string): PlaceView[] {
-    return (this.c.places.get(place)?.views ?? []).filter((v) => v.when?.() !== false);
+  /** What a segment shows. */
+  shownAt(stack: readonly Segment[], i: number): Shown {
+    const seg = stack[i];
+    if (!seg) return { kind: 'empty', key: 'empty' };
+    const as = (n: Destination | undefined, target: Ref | undefined, depth = 0): Shown => {
+      if (!n) return { kind: 'empty', key: `empty:${refKey(target)}` };
+      const key = `${n.id}\u0000${refKey(target)}`;
+      if (n.kind === 'page') return { kind: 'page', node: n, target, key };
+      if (n.kind === 'collection') return { kind: 'collection', node: n, state: this.collection(n.id, target)!, target, key };
+      if (depth > 8) return { kind: 'empty', key };
+      return as(this.selectedOf({ node: n.id }), target, depth + 1);
+    };
+    if (seg.ref) return as(this.selectedOf(seg), seg.ref);
+    const n = this.c.nodes.get(seg.node);
+    if (!n || !isDestination(n)) return { kind: 'empty', key: `empty:${seg.node}` };
+    if (n.kind === 'subject') return as(this.selectedOf(seg), undefined);
+    return as(n, this.targetOf(stack, i));
+  }
+
+  /** What to draw now: the page with its target, or the collection. */
+  shown(): Shown {
+    const stack = this.location().stack;
+    return this.shownAt(stack, stack.length - 1);
+  }
+
+  /** The id of what a stack shows: a page or a collection. */
+  private shownId(stack: readonly Segment[]): string | undefined {
+    const s = this.shownAt(stack, stack.length - 1);
+    return s.kind === 'empty' ? undefined : s.node.id;
+  }
+
+  /** The layers of everything on the path: the subjects' and the page's or collection's. */
+  layers(): { id: string; layer: Component }[] {
+    const stack = this.location().stack;
+    const out: { id: string; layer: Component }[] = [];
+    for (const seg of stack) {
+      const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
+      if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer });
+    }
+    const s = this.shown();
+    if (s.kind !== 'empty' && s.node.layer && !out.some((x) => x.id === s.node.id)) out.push({ id: s.node.id, layer: s.node.layer });
+    return out;
+  }
+
+  /** What can be done at what is shown: a page's actions, or a collection's. */
+  actions(): MenuItem[] {
+    const s = this.shown();
+    if (s.kind === 'page') return s.node.actions?.() ?? [];
+    if (s.kind === 'collection') return s.state.actions();
+    return [];
+  }
+
+  // ---------- moves (5.5) ----------
+
+  /** Starts a new location at a node of the tree: its subjects, then itself. */
+  go(id: string): void {
+    const path = this.pathTo(id);
+    if (path) this.move({ stack: path });
+  }
+
+  /** Goes home: no location, where a shell shows the root. */
+  home(): void {
+    this.move({ stack: [] });
   }
 
   /**
-   * Opens a ref in a place. By default it goes under the current segment, except that a ref of a kind already on
-   * the stack takes that segment's spot (a sibling: another host from a host, or from one of its jobs). `replace`
-   * swaps the current segment, `push` always goes under it.
+   * Opens a thing. It goes under what it was opened from (default: what is shown); a ref of a kind already on the
+   * stack takes that segment's spot (a sibling). `replace` swaps the current segment, `push` always goes under it.
    */
   open(ref: Ref, opts: OpenOptions = {}): void {
-    const place = opts.place ?? this.peekCurrent()?.place;
-    if (!place) throw new Error('nav.open: no current place; pass opts.place');
-    const seg: Segment = { place, ref, ...(opts.view ? { view: opts.view } : {}) };
+    const stack = this.peekLocation().stack;
+    const from = opts.from ?? this.shownId(stack);
+    if (!from) throw new Error('nav.open: nothing is shown; pass opts.from');
+    const seg: Segment = { node: from, ref, ...(opts.page ? { page: opts.page } : {}) };
     if (opts.as === 'side') {
       this.sideSeg.set(seg);
       return;
     }
-    const stack = this.peekLocation().stack;
-    const samePlace = stack.length > 0 && stack[0]!.place === place;
-    const base = samePlace ? stack : [{ place }];
-    const top = base[base.length - 1]!;
-    if (sameRef(top.ref, ref)) {
-      this.move({ stack: [...base.slice(0, -1), opts.view ? seg : { ...seg, ...(top.view ? { view: top.view } : {}) }] });
+    const base = this.baseFor(stack, from);
+    const top = base[base.length - 1];
+    if (top && top.node === from && sameRef(top.ref, ref)) {
+      this.move({ stack: [...base.slice(0, -1), opts.page ? seg : { ...seg, ...(top.page ? { page: top.page } : {}) }] });
       return;
     }
     if (opts.as === 'replace' && base.length > 1) {
@@ -451,9 +659,9 @@ export class Nav {
       return;
     }
     if (opts.as !== 'push') {
-      for (let i = base.length - 1; i > 0; i--) {
+      for (let i = base.length - 1; i >= 0; i--) {
         if (base[i]!.ref?.kind === ref.kind) {
-          this.move({ stack: [...base.slice(0, i), seg] });
+          this.move({ stack: [...base.slice(0, i), siblingSeg(base[i]!, seg)] });
           return;
         }
       }
@@ -461,23 +669,50 @@ export class Nav {
     this.move({ stack: [...base, seg] });
   }
 
-  /** Shows another view of the current segment. */
-  setView(view: string): void {
+  /** The stack a thing opened from `from` goes under. */
+  private baseFor(stack: readonly Segment[], from: string): Segment[] {
+    for (let j = stack.length - 1; j >= 0; j--) if (stack[j]!.node === from) return stack.slice(0, j + 1);
+    for (let j = stack.length - 1; j >= 0; j--) {
+      if (this.isLevel(stack[j]!) && this.selectedOf(stack[j]!)?.id === from) return [...stack.slice(0, j), { ...stack[j]!, page: from }];
+    }
+    const n = this.c.nodes.get(from);
+    if (n?.for) {
+      for (let j = stack.length - 1; j >= 0; j--) if (stack[j]!.ref?.kind === n.for) return [...stack.slice(0, j), { ...stack[j]!, page: from }];
+    }
+    const path = this.pathTo(from);
+    // An inline collection lists its items in the navigation, so they open in its place, not under a page of it.
+    const last = path?.[path.length - 1];
+    if (path && n?.kind === 'collection' && n.show === 'inline' && last?.node === from && !last.page) return path.slice(0, -1);
+    return path ?? [...stack];
+  }
+
+  /** Shows another child of the current subject or thing. At the root, goes to the node. */
+  setPage(id: string): void {
     const stack = this.peekLocation().stack;
-    const top = stack[stack.length - 1];
-    if (!top || top.view === view) return;
-    this.replaceTop({ stack: [...stack.slice(0, -1), { ...top, view }] });
+    const e = this.levelIndex(stack);
+    if (e < 0) return this.go(id);
+    const n = this.c.nodes.get(id);
+    const at = [...stack.slice(0, e), { ...stack[e]!, page: id }];
+    this.move({ stack: n?.kind === 'subject' && !n.for ? [...at, { node: id }] : at });
+  }
+
+  /** Changes the query of the collection shown; the location is replaced, not added. */
+  setQuery(patch: Partial<Query>): void {
+    const s = this.shown();
+    if (s.kind === 'collection') s.state.setQuery(patch);
   }
 
   up(): void {
     const stack = this.peekLocation().stack;
     if (stack.length > 1) this.move({ stack: stack.slice(0, -1) });
+    else if (stack.length === 1) this.home();
   }
 
   /** Goes to a segment of the current stack, dropping the ones after it. */
   upTo(depth: number): void {
     const stack = this.peekLocation().stack;
-    if (depth >= 0 && depth < stack.length - 1) this.move({ stack: stack.slice(0, depth + 1) });
+    if (depth < 0) return this.home();
+    if (depth < stack.length - 1) this.move({ stack: stack.slice(0, depth + 1) });
   }
 
   back(): void {
@@ -494,7 +729,7 @@ export class Nav {
     this.sideSeg.set(undefined);
   }
 
-  /** Opens a panel, about `target` when given (docs/ui.md 5.13). */
+  /** Opens a panel, about `target` when given (docs/ui.md 5.9). */
   openPanel(id: string, target?: Ref): void {
     this.panelId.set(id);
     this.panelRefs.set(target ? [target] : []);
@@ -518,7 +753,6 @@ export class Nav {
     if (refs.length > 0) this.panelRefs.set(refs.slice(0, -1));
   }
 
-  /** The things the open panel drilled through, the one it shows last. */
   panelTrail(): readonly Ref[] {
     return this.panelRefs.get();
   }
@@ -528,22 +762,21 @@ export class Nav {
     return refs[refs.length - 1];
   }
 
-  /** The panels a shell offers now: all of them but the ones the shown view covers. */
+  /** The panels a shell offers now: all of them but the ones the shown page covers. */
   panelsFor(): Panel[] {
-    const covered = this.viewOf(this.current())?.covers ?? [];
+    const s = this.shown();
+    const covered = s.kind === 'page' ? (s.node.covers ?? []) : [];
     return this.c.panels.list().filter((p) => !covered.includes(p.id));
   }
 
-  // ---------- history stops (5.10) ----------
+  // ---------- history stops (5.8) ----------
 
-  /** Up to `limit` locations behind and ahead of the current one, nearest first. */
   stops(limit = 10): { behind: Stop[]; ahead: Stop[] } {
     const h = this.history.get();
     const at = (k: number): Stop => {
       const stack = h.entries[k]!.stack;
       const i = stack.length - 1;
-      const view = this.rootViewLabel(stack, i);
-      return { index: k, label: this.labelAt(stack, i), ...(view ? { view } : {}), icon: this.iconAt(stack, i), go: () => this.jump(k) };
+      return { index: k, label: i < 0 ? 'Home' : this.labelAt(stack, i), icon: i < 0 ? 'home' : this.iconAt(stack, i), go: () => this.jump(k) };
     };
     const behind: Stop[] = [];
     for (let k = h.index - 1; k >= 0 && behind.length < limit; k--) behind.push(at(k));
@@ -552,7 +785,6 @@ export class Nav {
     return { behind, ahead };
   }
 
-  /** Goes to a location in the history by its index. */
   jump(index: number): void {
     const h = this.history.peek();
     if (index >= 0 && index < h.entries.length && index !== h.index) this.setHistory({ ...h, index });
@@ -573,7 +805,7 @@ export class Nav {
       const entries: Location[] = [];
       for (const e of v.entries) {
         const stack = parseStack(e);
-        if (!stack || stack.length === 0) return false;
+        if (!stack) return false;
         entries.push({ stack });
       }
       if (entries.length === 0 || v.index < 0 || v.index >= entries.length) return false;
@@ -584,154 +816,372 @@ export class Nav {
     }
   }
 
-  // ---------- the trail (5.11) ----------
+  restore(loc: Location): void {
+    this.move(loc);
+  }
 
-  /** The current location as crumbs: the place, then each thing drilled into. */
+  // ---------- the trail and the title (5.7) ----------
+
   trail(): Crumb[] {
     const stack = this.location().stack;
-    return stack.map((_, i) => {
+    return stack.map((seg, i) => {
       const last = i === stack.length - 1;
-      const from = this.parentOf(stack, i);
-      const view = this.rootViewLabel(stack, i);
+      const coll = seg.ref ? this.collectionOfSeg(stack, i) : undefined;
       return {
         depth: i,
         label: this.labelAt(stack, i),
-        ...(view ? { view } : {}),
         icon: this.iconAt(stack, i),
         current: last,
         ...(last ? {} : { go: () => this.upTo(i) }),
-        ...(from ? { noun: from.noun } : {}),
-        ...(from?.records ? { siblings: () => this.siblingRows(this.peekLocation().stack, i) } : {}),
+        ...(coll ? { noun: coll.node().noun, siblings: coll } : {}),
       };
     });
   }
 
-  // ---------- lenses (5.9) ----------
-
-  /** A kind's lenses in the person's order, hidden ones last. */
-  lensesOf(kind: string): Lens[] {
-    const all = this.c.lenses.list().filter((l) => l.for === kind);
-    const p = this.lensPrefs(kind);
-    const rank = (l: Lens) => {
-      const i = p.order.indexOf(l.id);
-      return i < 0 ? p.order.length + all.indexOf(l) : i;
-    };
-    const hidden = (l: Lens) => (p.hidden.includes(l.id) ? 1 : 0);
-    return [...all].sort((a, b) => hidden(a) - hidden(b) || rank(a) - rank(b));
-  }
-
-  /** The lens a segment is seen through: the one holding its view, else the one it names, else the first shown. */
-  lensOf(seg: Segment | undefined): Lens | undefined {
-    if (!seg?.ref) return undefined;
-    const all = this.lensesOf(seg.ref.kind);
-    if (all.length === 0) return undefined;
-    const named = all.find((l) => l.id === seg.lens);
-    if (named && (!seg.view || this.inLens(named, seg.view))) return named;
-    if (seg.view) {
-      const holding = all.find((l) => l.views.includes(seg.view!));
-      if (holding) return holding;
-    }
-    return named ?? all[0];
-  }
-
-  /** The lenses of the thing the person is in, for a lens switch. */
-  lenses(): LensChoice[] {
+  here(): Here {
     const stack = this.location().stack;
-    const e = this.lensIndex(stack);
-    if (e < 0) return [];
-    const seg = stack[e]!;
-    if (!seg.ref) {
-      const cur = this.rootViewOf(seg)?.id;
-      return this.placeViews(seg.place).map((v, i) => ({
-        id: v.id,
-        label: v.label,
-        ...(v.icon ? { icon: v.icon } : {}),
-        ...(v.hue ? { hue: v.hue } : {}),
-        hidden: false,
-        current: v.id === cur,
-        ...(i < 9 ? { key: i + 1 } : {}),
-        put: () => this.setLens(v.id),
-      }));
+    const i = stack.length - 1;
+    if (i < 0) return { title: '' };
+    const seg = stack[i]!;
+    const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
+    if (seg.ref || n?.kind === 'subject') {
+      const sel = this.selectedOf(seg);
+      if (this.isLevel(seg) && sel) return { title: sel.label, sub: this.labelAt(stack, i), ...(sel.icon ? { icon: sel.icon } : {}) };
     }
-    const cur = this.lensOf(seg);
-    const hidden = this.lensPrefs(seg.ref!.kind).hidden;
-    let n = 0;
-    return this.lensesOf(seg.ref!.kind).map((l) => {
-      const isHidden = hidden.includes(l.id);
-      const key = !isHidden && n < 9 ? ++n : undefined;
-      return {
-        id: l.id,
-        label: l.label,
-        ...(l.icon ? { icon: l.icon } : {}),
-        ...(l.hue ? { hue: l.hue } : {}),
-        hidden: isHidden,
-        current: l.id === cur?.id,
-        ...(key ? { key } : {}),
-        put: () => this.setLens(l.id),
-      };
+    const icon = this.iconAt(stack, i);
+    return { title: this.labelAt(stack, i), ...(icon ? { icon } : {}) };
+  }
+
+  /** The collection a thing segment was opened from, when it was one. */
+  private collectionOfSeg(stack: readonly Segment[], i: number): CollectionState | undefined {
+    const seg = stack[i]!;
+    const n = this.c.nodes.get(seg.node);
+    if (n?.kind !== 'collection') return undefined;
+    let target: Ref | undefined;
+    if (n.for) for (let j = i - 1; j >= 0; j--) if (stack[j]!.ref?.kind === n.for) { target = stack[j]!.ref; break; }
+    return this.collection(n.id, target);
+  }
+
+  private itemAt(stack: readonly Segment[], i: number): Item | undefined {
+    const seg = stack[i]!;
+    if (!seg.ref) return undefined;
+    return this.collectionOfSeg(stack, i)?.all().find((it) => sameRef(it.ref, seg.ref));
+  }
+
+  labelAt(stack: readonly Segment[], i: number): string {
+    const seg = stack[i];
+    if (!seg) return '';
+    if (!seg.ref) return this.c.nodes.get(seg.node)?.label ?? seg.node;
+    return seg.ref.label ?? this.itemAt(stack, i)?.label ?? seg.ref.id;
+  }
+
+  iconAt(stack: readonly Segment[], i: number): string | undefined {
+    const seg = stack[i];
+    if (!seg) return undefined;
+    if (!seg.ref) return this.c.nodes.get(seg.node)?.icon;
+    return this.itemAt(stack, i)?.icon ?? this.c.nodes.get(seg.node)?.icon;
+  }
+
+  // ---------- levels (5.6) ----------
+
+  level(): Level {
+    const stack = this.location().stack;
+    const e = this.levelIndex(stack);
+    if (e < 0) return this.rootLevel(stack);
+    const seg = stack[e]!;
+    const entries = this.entriesOf(this.segChildren(seg), stack, e, seg.ref);
+    number(entries);
+    const coll = seg.ref ? this.collectionOfSeg(stack, e) : undefined;
+    const icon = this.iconAt(stack, e);
+    return {
+      key: stack
+        .slice(0, e + 1)
+        .map((s) => (s.ref ? `${s.ref.kind}:${s.ref.id}` : s.node))
+        .join('/'),
+      depth: e,
+      title: this.labelAt(stack, e),
+      ...(icon ? { icon } : {}),
+      up: { label: e > 0 ? this.labelAt(stack, e - 1) : 'Home', go: () => this.upTo(e - 1) },
+      ...(coll ? { switcher: { noun: coll.node().noun, collection: coll } } : {}),
+      entries,
+    };
+  }
+
+  /** The root level: the hub's screens, what it offers, and the groups of it. */
+  rootLevel(stack: readonly Segment[] = this.location().stack): Level {
+    const manage = this.entriesOf(this.childrenOf('manage'), stack, -1);
+    const apps = this.entriesOf(this.childrenOf('apps'), stack, -1);
+    const loose = apps.filter((x) => x.kind !== 'section');
+    const sections = apps.filter((x) => x.kind === 'section');
+    const sec = (id: string, label: string | undefined, entries: Entry[]): SectionEntry => ({
+      kind: 'section',
+      id,
+      ...(label ? { label } : {}),
+      fold: 'never',
+      current: entries.some(holds),
+      entries,
     });
+    const entries: Entry[] = [
+      ...(manage.length ? [sec('manage', undefined, manage)] : []),
+      ...(loose.length ? [sec('apps', 'Apps', loose)] : []),
+      ...sections,
+    ];
+    number(entries);
+    return { key: 'root', depth: -1, entries };
   }
 
-  /**
-   * Puts a lens on the thing the person is in. Each lens remembers the view and the drill it last showed there, and
-   * the switch replaces the current location rather than adding one, so back leaves the thing, not the lens.
-   */
-  setLens(id: string): void {
-    const stack = this.peekLocation().stack;
-    const e = this.lensIndex(stack);
-    if (e < 0) return;
-    const seg = stack[e]!;
-    if (!seg.ref) {
-      // A place's root: its views are its lenses, and each remembers the drill under it.
-      const view = this.placeViews(seg.place).find((v) => v.id === id);
-      const cur = this.rootViewOf(seg);
-      if (!view || view.id === cur?.id) return;
-      const key = (v: string) => `\u0000${seg.place}\u0000${v}`;
-      if (cur) this.lensMemory.set(key(cur.id), { tail: stack.slice(e + 1) });
-      const tail = this.lensMemory.get(key(view.id))?.tail ?? [];
-      this.replaceTop({ stack: [{ ...seg, view: view.id }, ...tail] });
-      return;
+  /** The entries of some children at a level: each section with its own, each group as a section where it starts. */
+  private entriesOf(children: readonly NavNode[], stack: readonly Segment[], depth: number, target?: Ref): Entry[] {
+    const out: Entry[] = [];
+    const groups = new Map<string, SectionEntry>();
+    for (const n of children) {
+      const e = this.entryOf(n, stack, depth, target);
+      if (!e) continue;
+      if (n.group) {
+        let g = groups.get(n.group);
+        if (!g) {
+          g = { kind: 'section', id: `group:${n.group}`, label: n.group, fold: 'open', current: false, entries: [] };
+          groups.set(n.group, g);
+          out.push(g);
+        }
+        g.entries.push(e);
+        g.current ||= holds(e);
+      } else out.push(e);
     }
-    const ref = seg.ref!;
-    const lens = this.lensesOf(ref.kind).find((l) => l.id === id);
-    const cur = this.lensOf(seg);
-    if (!lens || lens.id === cur?.id) return;
-    const key = (l: string) => `${ref.kind}\u0000${JSON.stringify([ref.id, ref.params ?? {}])}\u0000${l}`;
-    if (cur) this.lensMemory.set(key(cur.id), { ...(seg.view ? { view: seg.view } : {}), tail: stack.slice(e + 1) });
-    const mem = this.lensMemory.get(key(lens.id));
-    const view = mem?.view && this.inLens(lens, mem.view) ? mem.view : lens.views[0];
-    const next: Segment = { place: seg.place, ref, lens: lens.id, ...(view ? { view } : {}) };
-    this.replaceTop({ stack: [...stack.slice(0, e), next, ...(mem?.tail ?? [])] });
+    return out;
   }
 
-  /** ⌘1 to ⌘9: the n-th shown lens. False when there is none, so the key is left alone. */
-  putLens(n: number): boolean {
-    const l = this.lenses().find((x) => x.key === n);
-    if (!l) return false;
-    l.put();
+  private entryOf(n: NavNode, stack: readonly Segment[], depth: number, target?: Ref): Entry | undefined {
+    if (n.kind === 'section') {
+      const entries = this.entriesOf(this.childrenOf(n.id), stack, depth, target);
+      if (entries.length === 0) return undefined;
+      return { kind: 'section', id: n.id, label: n.label, ...(n.icon ? { icon: n.icon } : {}), fold: n.fold ?? 'open', current: entries.some(holds), entries };
+    }
+    if (n.kind === 'set') {
+      return {
+        kind: 'set',
+        id: n.id,
+        label: n.label,
+        ...(n.icon ? { icon: n.icon } : {}),
+        items: n.items(target),
+        ...(n.active(target) ? { active: n.active(target)! } : {}),
+        open: n.open,
+        ...(n.ops?.close ? { close: n.ops.close } : {}),
+        ...(n.ops?.reorder ? { reorder: n.ops.reorder } : {}),
+      };
+    }
+    const sel = depth < 0 ? stack[0]?.node : stack[depth] ? this.selectedOf(stack[depth]!)?.id : undefined;
+    const on = sel === n.id;
+    // A segment with a ref is the thing, not the node it was opened from: the node holds it.
+    const last = depth < 0 ? stack.length === 1 && !stack[0]!.ref : stack.length - 1 === depth;
+    const badge = n.badge?.();
+    const base = {
+      id: n.id,
+      label: n.label,
+      ...(n.icon ? { icon: n.icon } : {}),
+      ...(badge !== undefined && badge !== 0 ? { badge } : {}),
+      current: on && last,
+      within: on && !last,
+      open: () => this.openEntry(n, depth),
+    };
+    if (n.kind === 'collection') {
+      const state = this.collection(n.id, target)!;
+      // Its own actions and New are its entry's menu too. An inline one acts in place; an own one at its page.
+      const acts = state.actions();
+      const menu = acts.length ? (n.show === 'inline' ? acts : this.entryActions(acts, n.id, on)) : undefined;
+      return { ...base, kind: 'collection', show: n.show, state, ...(menu ? { menu } : {}) };
+    }
+    const acts = n.actions?.();
+    return { ...base, kind: n.kind, ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
+  }
+
+  private openEntry(n: Destination, depth: number): void {
+    if (depth < 0) return this.go(n.id);
+    const stack = this.peekLocation().stack;
+    const at = [...stack.slice(0, depth), { ...stack[depth]!, page: n.id }];
+    this.move({ stack: n.kind === 'subject' && !n.for ? [...at, { node: n.id }] : at });
+  }
+
+  /** A node's actions as its entry's menu: chosen from elsewhere, an action first goes to the node, whose layer draws its dialogs. */
+  private entryActions(list: MenuItem[], id: string, here: boolean): MenuItem[] {
+    if (here) return list;
+    return list.map((a) => ({
+      ...a,
+      run: () => {
+        this.go(id);
+        setTimeout(() => a.run(), 0);
+      },
+    }));
+  }
+
+  /** The destinations of the level in order, numbered 1 to 9, for keys and the palette. */
+  pages(): (PageEntry | CollectionEntry)[] {
+    const out: (PageEntry | CollectionEntry)[] = [];
+    const walk = (list: readonly Entry[]) => {
+      for (const e of list) {
+        if (e.kind === 'section') walk(e.entries);
+        else if (e.kind !== 'set') out.push(e);
+      }
+    };
+    walk(this.level().entries);
+    return out;
+  }
+
+  /** ⌘1 to ⌘9: the n-th destination of the level. False when there is none, so the key is left alone. */
+  putPage(n: number): boolean {
+    const p = this.pages().find((x) => x.key === n);
+    if (!p) return false;
+    p.open();
     return true;
   }
 
-  lensPrefs(kind: string): LensPrefs {
-    const known = this.prefs.get()[kind];
+  // ---------- collections (5.3) ----------
+
+  /** A collection's state, for a thing of its kind when it is `for` one. */
+  collection(id: string, target?: Ref): CollectionState | undefined {
+    const n = this.c.nodes.get(id);
+    if (!n || n.kind !== 'collection') return undefined;
+    const key = `${id}|${refKey(target)}`;
+    let s = this.states.get(key);
+    if (!s) this.states.set(key, (s = this.makeState(id, key, target)));
+    return s;
+  }
+
+  private storedQuery(key: string): Query {
+    const known = this.queries.get()[key];
     if (known) return known;
     try {
-      const v = JSON.parse(this.store?.get(`sparrow.ui.lenses.${kind}`) ?? 'null') as Partial<LensPrefs> | null;
-      const strs = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : []);
-      return { order: strs(v?.order), hidden: strs(v?.hidden) };
+      const v = JSON.parse(this.store?.get(`sparrow.ui.query.${key}`) ?? 'null') as Query | null;
+      return v && typeof v === 'object' ? cleanQuery(v) : {};
     } catch {
-      return { order: [], hidden: [] };
+      return {};
     }
   }
 
-  setLensPrefs(kind: string, prefs: LensPrefs): void {
-    this.prefs.set({ ...this.prefs.peek(), [kind]: prefs });
-    try {
-      this.store?.set(`sparrow.ui.lenses.${kind}`, JSON.stringify(prefs));
-    } catch {
-      // A full or blocked store keeps the prefs for this page only.
-    }
+  private makeState(id: string, key: string, target: Ref | undefined): CollectionState {
+    const nav = this;
+    const node = () => nav.c.nodes.get(id) as CollectionNode;
+    const selected = cell<readonly string[]>([]);
+    const renaming = cell<string | undefined>(undefined);
+    // The query: the one in the location while this collection is shown, else the one kept for it.
+    const shownSeg = (): Segment | undefined => {
+      const stack = nav.location().stack;
+      const last = stack[stack.length - 1];
+      if (!last || last.ref) return undefined;
+      const s = nav.shownAt(stack, stack.length - 1);
+      return s.kind === 'collection' && s.state.key === key ? last : undefined;
+    };
+    const query = (): Query => shownSeg()?.q ?? nav.storedQuery(key);
+    const all = () => node()?.items(query(), target) ?? [];
+    const items = () => (node()?.remote ? all() : applyQuery(all(), node() ?? {}, query()));
+    const find = (ids: readonly string[]) => flatten(all()).filter((it) => ids.includes(it.id));
+    const state: CollectionState = {
+      id,
+      key,
+      ...(target ? { target } : {}),
+      node,
+      query,
+      setQuery(patch) {
+        // A write: what it reads is not a dependency of whoever calls it.
+        untrack(() => {
+          const next = cleanQuery({ ...query(), ...patch });
+          nav.queries.set({ ...nav.queries.peek(), [key]: next });
+          try {
+            const { text: _t, ...kept } = next;
+            nav.store?.set(`sparrow.ui.query.${key}`, JSON.stringify(kept));
+          } catch {
+            // Kept for this page only.
+          }
+          const stack = nav.peekLocation().stack;
+          const last = stack[stack.length - 1];
+          if (last && shownSeg()) {
+            const { q: _q, ...rest } = last;
+            nav.replaceTop({ stack: [...stack.slice(0, -1), Object.keys(next).length ? { ...rest, q: next } : rest] });
+          }
+        });
+      },
+      all,
+      items,
+      groups: () => groupItems(items(), node() ?? {}, query()),
+      counts: () => folderCounts(all(), node() ?? {}, query()),
+      total: () => flatten(all()).length,
+      loading: () => node()?.loading?.() ?? false,
+      selected: () => selected.get(),
+      select: (ids) => selected.set([...ids]),
+      current() {
+        const stack = nav.location().stack;
+        for (let j = stack.length - 1; j >= 0; j--) {
+          const seg = stack[j]!;
+          if (seg.node === id && seg.ref) return flatten(all()).find((it) => sameRef(it.ref, seg.ref))?.id ?? seg.ref.id;
+        }
+        return undefined;
+      },
+      open(item) {
+        if (item.ref) {
+          nav.openFrom(id, item.ref, target);
+          return;
+        }
+        item.open?.();
+      },
+      itemMenu(item) {
+        const ops = node()?.ops ?? {};
+        const out: MenuItem[] = [...(item.menu ?? [])];
+        const g = 'ops';
+        if (ops.rename) out.push({ label: 'Rename', icon: 'pencil', group: g, run: () => renaming.set(item.id) });
+        if (ops.pin) out.push({ label: item.pinned ? 'Unpin' : 'Pin', icon: 'pin', group: g, run: () => void ops.pin!(item, !item.pinned) });
+        if (ops.archive) out.push({ label: item.archived ? 'Unarchive' : 'Archive', icon: 'archive', group: g, run: () => void ops.archive!([item], !item.archived) });
+        if (ops.remove) out.push({ label: 'Remove', icon: 'trash', danger: true, run: () => void nav.removeItems(node(), [item]) });
+        return out;
+      },
+      actions() {
+        const n = node();
+        const list = n?.actions?.() ?? [];
+        const create = n?.ops?.create;
+        return create ? [{ label: `New ${n.noun}`, icon: 'plus', primary: true, run: create }, ...list] : list;
+      },
+      bulk() {
+        const n = node();
+        const its = () => find(selected.peek());
+        const out: MenuItem[] = (n?.bulk?.() ?? []).map((b) => ({ ...b, run: () => b.run(its()) }));
+        if (n?.ops?.archive) out.push({ label: 'Archive', icon: 'archive', run: () => void n.ops!.archive!(its(), true) });
+        if (n?.ops?.remove) out.push({ label: 'Remove', icon: 'trash', danger: true, run: () => void nav.removeItems(n, its()).then(() => selected.set([])) });
+        return out;
+      },
+      groupMenu: (g) => node()?.groupActions?.(g) ?? [],
+      renaming: () => renaming.get(),
+      startRename: (rid) => renaming.set(rid),
+      commitRename(item, label) {
+        renaming.set(undefined);
+        const l = label.trim();
+        if (l && l !== item.label) void node()?.ops?.rename?.(item, l);
+      },
+      cancelRename: () => renaming.set(undefined),
+      ...(node()?.ops?.reorder ? { reorder: (ids: string[]) => node()?.ops?.reorder?.(ids) } : {}),
+    };
+    return state;
   }
+
+  /** Opens an item of a collection: under the collection, wherever it is listed. */
+  private openFrom(id: string, ref: Ref, target: Ref | undefined): void {
+    const stack = this.peekLocation().stack;
+    if (target && !stack.some((s) => sameRef(s.ref, target))) return;
+    this.open(ref, { from: id });
+  }
+
+  private async removeItems(n: CollectionNode | undefined, items: Item[]): Promise<void> {
+    const ops = n?.ops;
+    if (!ops?.remove || items.length === 0) return;
+    const what = items.length === 1 ? items[0]!.label : `${items.length} ${n!.noun}s`;
+    if (ops.restore) {
+      await ops.remove(items);
+      this.ask?.toast({ title: `Removed ${what}`, action: { label: 'Undo', run: () => void ops.restore!(items) } });
+      return;
+    }
+    const ok = this.ask ? await this.ask.confirm({ title: `Remove ${what}?`, confirm: 'Remove', danger: true }) : true;
+    if (ok) await ops.remove(items);
+  }
+
+  // ---------- list prefs ----------
 
   /** A list's or table's remembered sort and widths, by the id it was given (`persist`), from the same store. */
   listPrefs(id: string): ListPrefs {
@@ -754,7 +1204,6 @@ export class Nav {
     }
   }
 
-  /** Merges `prefs` into a list's remembered ones and keeps them. */
   setListPrefs(id: string, prefs: ListPrefs): void {
     const next = { ...this.listPrefs(id), ...prefs };
     this.lists.set({ ...this.lists.peek(), [id]: next });
@@ -765,329 +1214,38 @@ export class Nav {
     }
   }
 
-  // ---------- the sidebar (5.12) ----------
-
-  /** The places, or the scope the person has entered. */
-  sidebar(): Sidebar {
-    const stack = this.location().stack;
-    const e = this.scopeIndex(stack);
-    return e < 0 ? this.placesSidebar(stack) : this.scopeSidebar(stack, e);
-  }
-
-  /** The index of the deepest segment entered as a scope, or -1. */
-  scopeIndex(stack: readonly Segment[] = this.location().stack): number {
-    for (let i = stack.length - 1; i >= 1; i--) if (this.parentOf(stack, i)?.enters) return i;
-    return -1;
-  }
-
-  /** Restores a location, as from a URL, by the same rule as any other move. */
-  restore(loc: Location): void {
-    if (loc.stack.length > 0) this.move(loc);
-  }
-
-  /** The views that can draw a segment, in order: the place's root, or the views for the ref's kind. */
-  viewsFor(seg: Segment | undefined): ResolvedView[] {
-    if (!seg) return [];
-    if (!seg.ref) {
-      // A place's views are its lenses, so its root shows one view at a time.
-      const v = this.rootViewOf(seg);
-      if (v) return [{ id: v.id, label: v.label, icon: v.icon, fill: v.fill, render: v.render as Component<{ target?: Ref }> }];
-      const p = this.c.places.get(seg.place);
-      if (!p?.view) return [];
-      return [{ id: p.id, label: p.label, icon: p.icon, render: p.view as Component<{ target?: Ref }> }];
-    }
-    return this.kindViews(seg).map((v) => ({ id: v.id, label: v.label, icon: v.icon, fill: v.fill, render: v.render as Component<{ target?: Ref }> }));
-  }
-
-  /** The view a segment shows: the one it names, else the first. */
-  viewFor(seg: Segment | undefined): ResolvedView | undefined {
-    const all = this.viewsFor(seg);
-    return all.find((v) => v.id === seg?.view) ?? all[0];
-  }
-
-  /** The views of a ref's kind, through its lens when the kind has lenses: the lens's views, then those in no lens. */
-  private kindViews(seg: Segment): View[] {
-    const all = this.c.views.list().filter((v) => v.for === seg.ref!.kind);
-    const lens = this.lensOf(seg);
-    if (!lens) return all;
-    const lensed = new Set(this.lensesOf(seg.ref!.kind).flatMap((l) => l.views));
-    const own = lens.views.map((id) => all.find((v) => v.id === id)).filter((v): v is View => !!v);
-    return [...own, ...all.filter((v) => !lensed.has(v.id))];
-  }
-
-  /** The registered view a segment with a ref shows. */
-  private viewOf(seg: Segment | undefined): View | undefined {
-    if (!seg?.ref) return undefined;
-    const all = this.kindViews(seg);
-    return all.find((v) => v.id === seg.view) ?? all[0];
-  }
-
-  /** A view is in a lens when the lens names it, or when no lens of its kind does. */
-  private inLens(lens: Lens, view: string): boolean {
-    return lens.views.includes(view) || !this.c.lenses.list().some((l) => l.for === lens.for && l.views.includes(view));
-  }
-
-  /** The list segment i was opened from: its place's records under the root, else the records of the view above. */
-  private parentOf(stack: readonly Segment[], i: number): { records?: PlaceRecord[]; noun: string; enters: boolean } | undefined {
-    if (i <= 0 || i >= stack.length) return undefined;
-    if (i === 1) {
-      const p = this.c.places.get(stack[0]!.place);
-      if (!p) return undefined;
-      const v = this.rootViewOf(stack[0]!);
-      return { records: (v?.records ?? p.records)?.(), noun: v?.noun ?? p.noun ?? 'item', enters: !!(v?.enters ?? p.enters) };
-    }
-    const above = stack[i - 1]!;
-    const v = this.viewOf(above);
-    return v && { records: v.records?.(above.ref!), noun: v.noun ?? 'item', enters: !!v.enters };
-  }
-
-  private recordAt(stack: readonly Segment[], i: number): PlaceRecord | undefined {
-    return this.parentOf(stack, i)?.records?.find((r) => sameRef(r.ref, stack[i]!.ref));
-  }
-
-  private labelAt(stack: readonly Segment[], i: number): string {
-    const seg = stack[i];
-    if (!seg) return '';
-    if (!seg.ref) return this.c.places.get(seg.place)?.label ?? seg.place;
-    return seg.ref.label ?? this.recordAt(stack, i)?.label ?? seg.ref.id;
-  }
-
-  private iconAt(stack: readonly Segment[], i: number): string | undefined {
-    const seg = stack[i];
-    if (!seg) return undefined;
-    if (!seg.ref) return this.c.places.get(seg.place)?.icon;
-    return this.recordAt(stack, i)?.icon ?? (i === 1 ? this.c.places.get(seg.place)?.icon : this.viewOf(stack[i - 1])?.icon);
-  }
-
-  private siblingRows(stack: readonly Segment[], i: number): NavRow[] {
-    const seg = stack[i];
-    if (!seg) return [];
-    return (this.parentOf(stack, i)?.records ?? []).map((r) =>
-      recordRow(r, sameRef(r.ref, seg.ref), false, () => this.move({ stack: [...stack.slice(0, i), siblingSeg(seg, r.ref)] })),
-    );
-  }
-
-  /**
-   * The segment a lens applies to: the scope entered, else the deepest one that has lenses, a thing of a kind with
-   * lenses or a place's root with views.
-   */
-  private lensIndex(stack: readonly Segment[]): number {
-    const e = this.scopeIndex(stack);
-    if (e >= 0) return e;
-    for (let i = stack.length - 1; i >= 0; i--) {
-      const s = stack[i]!;
-      if (s.ref ? this.c.lenses.list().some((l) => l.for === s.ref!.kind) : this.placeViews(s.place).length > 0) return i;
-    }
-    return -1;
-  }
-
-  /** The view a place's root shows: the one it names, else the one last shown, else the first. */
-  private rootViewOf(seg: Segment): PlaceView | undefined {
-    const views = this.placeViews(seg.place);
-    if (views.length === 0) return undefined;
-    const named = views.find((v) => v.id === seg.view);
-    if (named) return named;
-    let last: string | undefined = this.rootViews.get()[seg.place];
-    try {
-      last ??= this.store?.get(`sparrow.ui.placeview.${seg.place}`) ?? undefined;
-    } catch {
-      // A blocked store remembers nothing across reloads.
-    }
-    return views.find((v) => v.id === last) ?? views[0];
-  }
-
-  /** The label of the view a place's root shows, for the trail and the history, when the place has several. */
-  private rootViewLabel(stack: readonly Segment[], i: number): string | undefined {
-    const seg = stack[i];
-    if (!seg || seg.ref || this.placeViews(seg.place).length < 2) return undefined;
-    return this.rootViewOf(seg)?.label;
-  }
-
-  private placesSidebar(stack: readonly Segment[]): Sidebar {
-    const at = stack[0]?.place;
-    const groups = new Map<string, NavSection>();
-    const sections: NavSection[] = [];
-    const tail: NavSection[] = [];
-    for (const p of this.c.places.list()) {
-      if (p.extends) continue;
-      const here = at === p.id;
-      if (p.entries) {
-        const records = p.records?.() ?? [];
-        tail.push({
-          id: `place:${p.id}`,
-          title: p.label,
-          ...(p.icon ? { icon: p.icon } : {}),
-          open: () => this.go(p.id),
-          current: here && stack.length === 1,
-          rows: records.map((r) => {
-            const on = here && sameRef(stack[1]?.ref, r.ref);
-            return recordRow(r, on && stack.length === 2, on && stack.length > 2, () => this.move({ stack: [{ place: p.id }, { place: p.id, ref: r.ref }] }));
-          }),
-          limit: (p.entries === true ? undefined : p.entries.limit) ?? 8,
-        });
-        continue;
-      }
-      const g = p.section === 'manage' ? '\u0000manage' : (p.group ?? '');
-      let s = groups.get(g);
-      if (!s) {
-        s = { id: g === '\u0000manage' ? 'manage' : g ? `group:${g}` : 'places', ...(g && g !== '\u0000manage' ? { title: g } : {}), rows: [] };
-        groups.set(g, s);
-        (g === '\u0000manage' ? tail : sections).push(s);
-      }
-      const count = p.count?.();
-      s.rows.push({
-        id: p.id,
-        label: p.label,
-        ...(p.icon ? { icon: p.icon } : {}),
-        ...(count ? { count } : {}),
-        current: here && stack.length === 1,
-        within: here && stack.length > 1,
-        open: () => this.go(p.id),
-        ...(p.actions ? { menu: this.placeActions(p, here) } : {}),
-        ...(here ? this.rootViewEntries(p.id, stack) : {}),
-      });
-    }
-    const manage = tail.findIndex((s) => s.id === 'manage');
-    if (manage >= 0) tail.push(...tail.splice(manage, 1));
-    return { key: 'places', lenses: [], sections: [...sections, ...tail] };
-  }
-
-  /**
-   * A place root's views as entries under its row while it is open, when it has several: they are its lenses
-   * (section 5.9), and the sidebar is where a shell lists them.
-   */
-  rootViewEntries(place: string, stack: readonly Segment[] = this.location().stack): { entries?: NavRow[] } {
-    const views = this.placeViews(place);
-    const root = stack[0];
-    if (views.length < 2 || root?.place !== place) return {};
-    const cur = this.rootViewOf(root)?.id;
-    return {
-      entries: views.map((v) => ({
-        id: v.id,
-        label: v.label,
-        ...(v.icon ? { icon: v.icon } : {}),
-        current: v.id === cur && stack.length === 1,
-        ...(v.id === cur && stack.length > 1 ? { within: true } : {}),
-        open: () => (v.id === cur ? this.upTo(0) : this.lensIndex(this.peekLocation().stack) === 0 ? this.setLens(v.id) : this.go(place, { view: v.id })),
-      })),
-    };
-  }
-
-  /**
-   * A place's actions as its sidebar row's menu. The dialogs they open live in the place's `layer`, which is drawn
-   * only while the place is shown, so an action chosen from elsewhere first goes to the place.
-   */
-  private placeActions(p: Place, here: boolean): MenuItem[] {
-    const list = p.actions?.() ?? [];
-    if (here) return list;
-    return list.map((a) => ({
-      ...a,
-      run: () => {
-        this.go(p.id);
-        setTimeout(() => a.run(), 0);
-      },
-    }));
-  }
-
-  private scopeSidebar(stack: readonly Segment[], e: number): Sidebar {
-    const seg = stack[e]!;
-    const ref = seg.ref!;
-    const from = this.parentOf(stack, e)!;
-    const active = this.viewOf(seg)?.id;
-    const deeper = stack.length - 1 > e;
-    const row = (v: View, lens?: Lens): NavRow => {
-      const on = v.id === active;
-      const withView: Segment = { place: seg.place, ref, view: v.id, ...(lens ? { lens: lens.id } : seg.lens ? { lens: seg.lens } : {}) };
-      const records = v.entries ? (v.records?.(ref) ?? []) : [];
-      return {
-        id: v.id,
-        label: v.label,
-        ...(v.icon ? { icon: v.icon } : {}),
-        current: on && !deeper,
-        within: on && deeper,
-        open: () => this.move({ stack: [...stack.slice(0, e), withView] }),
-        ...(v.entries
-          ? {
-              entries: records.map((r) => {
-                const hit = on && sameRef(stack[e + 1]?.ref, r.ref);
-                return recordRow(r, hit && stack.length === e + 2, hit && stack.length > e + 2, () =>
-                  this.move({ stack: [...stack.slice(0, e), withView, { place: seg.place, ref: r.ref }] }),
-                );
-              }),
-              limit: (v.entries === true ? undefined : v.entries.limit) ?? 8,
-            }
-          : {}),
-      };
-    };
-    // A kind with lenses lists every view, one section per shown lens headed by its name, then the views in no
-    // lens: the sidebar groups them, so a shell needs no lens switch beside it (section 5.9).
-    const all = this.c.views.list().filter((v) => v.for === ref.kind);
-    const lenses = this.lensesOf(ref.kind);
-    const cur = this.lensOf(seg);
-    const hidden = this.lensPrefs(ref.kind).hidden;
-    let sections: NavSection[];
-    if (lenses.length === 0) sections = [{ id: 'views', rows: this.kindViews(seg).map((v) => row(v)) }];
-    else {
-      const lensed = new Set(lenses.flatMap((l) => l.views));
-      sections = lenses
-        .filter((l) => !hidden.includes(l.id) || l.id === cur?.id)
-        .map((l) => ({
-          id: `lens:${l.id}`,
-          title: l.label,
-          ...(l.icon ? { icon: l.icon } : {}),
-          current: l.id === cur?.id,
-          rows: l.views.map((id) => all.find((v) => v.id === id)).filter((v): v is View => !!v).map((v) => row(v, l)),
-        }))
-        .filter((x) => x.rows.length > 0);
-      const loose = all.filter((v) => !lensed.has(v.id));
-      if (loose.length) sections.push({ id: 'views', rows: loose.map((v) => row(v)) });
-    }
-    const icon = this.iconAt(stack, e);
-    return {
-      key: stack
-        .slice(0, e + 1)
-        .map((s) => (s.ref ? `${s.ref.kind}:${s.ref.id}` : s.place))
-        .join('/'),
-      title: this.labelAt(stack, e),
-      ...(icon ? { icon } : {}),
-      up: { label: this.labelAt(stack, e - 1), go: () => this.upTo(e - 1) },
-      ...(from.records ? { switcher: { noun: from.noun, rows: this.siblingRows(stack, e) } } : {}),
-      lenses: this.lenses(),
-      sections,
-    };
-  }
+  // ---------- history ----------
 
   private peekLocation(): Location {
     const h = this.history.peek();
     return h.entries[h.index] ?? { stack: [] };
   }
 
-  private peekCurrent(): Segment | undefined {
-    const s = this.peekLocation().stack;
-    return s[s.length - 1];
-  }
-
   /**
-   * The history rule. The same path adds nothing (another view of it replaces the entry). A path under the current
-   * one, or in another place, is a new entry. A sibling, a parent or any other path in the same place replaces the
-   * current entry, after first dropping the entries before it that are not on the new path's own trail, so back
-   * leads to where the new path sits in the hierarchy rather than to every sibling seen on the way.
+   * The history rule. The same path adds nothing (another page or query of it replaces the entry). A path under the
+   * current one, or under another top-level node, is a new entry. A sibling, a parent or any other path under the
+   * same top-level node replaces the current entry, after first dropping the entries before it that are not on the
+   * new path's own trail, so back leads to where the new path sits in the tree rather than to every sibling seen.
    */
   private move(loc: Location): void {
     const h = this.history.peek();
     const cur = h.entries[h.index]?.stack;
     const next = loc.stack;
-    if (!cur || cur.length === 0 || next.length === 0) return this.push(loc);
+    if (!cur) return this.push(loc);
+    // Home is where a move starts, not a stop: leaving it replaces it; going home is a new entry.
+    if (cur.length === 0) return next.length === 0 ? undefined : this.replaceTop(loc);
+    if (next.length === 0) return this.push(loc);
     const common = commonPrefix(cur, next);
     if (common === cur.length && common === next.length) {
-      if (cur[cur.length - 1]!.view !== next[next.length - 1]!.view) this.replaceTop(loc);
+      if (next.some((s, i) => !sameShow(s, cur[i]!))) this.replaceTop(loc);
       return;
     }
-    if (common === 0 || common === cur.length) return this.push(loc);
+    // Another item of an inline collection at the root shares no segment, but is a sibling all the same.
+    if ((common === 0 && cur[0]!.node !== next[0]!.node) || common === cur.length) return this.push(loc);
     let i = h.index;
     while (i > 0) {
       const prev = h.entries[i - 1]!.stack;
-      if (prev.length === 0 || prev[0]!.place !== next[0]!.place) break;
+      if (prev.length === 0 || prev[0]!.node !== next[0]!.node) break;
       if (commonPrefix(prev, next) === prev.length) break;
       i--;
     }
@@ -1117,19 +1275,35 @@ export class Nav {
     this.setHistory({ entries, index: h.index });
   }
 
-  /** Every change of location goes through here, which remembers the view a place's root shows. */
+  /** Every change of location goes through here. */
   private setHistory(h: { entries: readonly Location[]; index: number }): void {
     this.history.set(h);
-    const root = h.entries[h.index]?.stack[0];
-    if (!root?.view || root.ref || this.rootViews.peek()[root.place] === root.view) return;
-    if (!this.placeViews(root.place).some((v) => v.id === root.view)) return;
-    this.rootViews.set({ ...this.rootViews.peek(), [root.place]: root.view });
-    try {
-      this.store?.set(`sparrow.ui.placeview.${root.place}`, root.view);
-    } catch {
-      // Kept for this page only.
-    }
   }
+}
+
+/** Whether an entry is, or holds, what is shown. */
+function holds(e: Entry): boolean {
+  if (e.kind === 'section') return e.current;
+  if (e.kind === 'set') return false;
+  return e.current || e.within || (e.kind === 'collection' && !!e.state.current());
+}
+
+/** Numbers a level's destinations 1 to 9, in order. */
+function number(entries: Entry[]): void {
+  let k = 0;
+  const walk = (list: Entry[]) => {
+    for (const e of list) {
+      if (e.kind === 'section') walk(e.entries);
+      else if (e.kind !== 'set' && k < 9) e.key = ++k;
+    }
+  };
+  walk(entries);
+}
+
+/** A sibling's segment in place of `old`: it keeps the page when it is the same kind of thing. */
+function siblingSeg(old: Segment, seg: Segment): Segment {
+  const same = old.ref?.kind === seg.ref?.kind;
+  return { ...seg, ...(same && old.page && !seg.page ? { page: old.page } : {}) };
 }
 
 /** A location as a URL-safe string. */
@@ -1153,13 +1327,13 @@ function parseStack(v: unknown): Segment[] | undefined {
   const str = (x: unknown): x is string => typeof x === 'string';
   const stack: Segment[] = [];
   for (const seg of v) {
-    if (!seg || typeof seg !== 'object' || !str(seg.place)) return undefined;
-    const out: Segment = { place: seg.place };
-    for (const k of ['view', 'lens'] as const) {
-      if (seg[k] === undefined) continue;
-      if (!str(seg[k])) return undefined;
-      out[k] = seg[k];
+    if (!seg || typeof seg !== 'object' || !str(seg.node)) return undefined;
+    const out: Segment = { node: seg.node };
+    if (seg.page !== undefined) {
+      if (!str(seg.page)) return undefined;
+      out.page = seg.page;
     }
+    if (seg.q && typeof seg.q === 'object') out.q = cleanQuery(seg.q as Query);
     if (seg.ref !== undefined) {
       const r = seg.ref;
       if (!r || !str(r.kind) || !str(r.id)) return undefined;
@@ -1176,30 +1350,10 @@ function parseStack(v: unknown): Segment[] | undefined {
   return stack;
 }
 
-/** A sibling's segment in place of `seg`: it keeps the view and lens when it is the same kind of thing. */
-function siblingSeg(seg: Segment, ref: Ref): Segment {
-  const same = seg.ref?.kind === ref.kind;
-  return { place: seg.place, ref, ...(same && seg.view ? { view: seg.view } : {}), ...(same && seg.lens ? { lens: seg.lens } : {}) };
-}
-
-function recordRow(r: PlaceRecord, current: boolean, within: boolean, open: () => void): NavRow {
-  return {
-    id: r.id,
-    label: r.label,
-    ...(r.icon ? { icon: r.icon } : {}),
-    ...(r.tone ? { tone: r.tone } : {}),
-    ...(r.meta ? { meta: r.meta } : {}),
-    ...(r.menu ? { menu: r.menu } : {}),
-    current,
-    ...(within ? { within } : {}),
-    open,
-  };
-}
-
 const NOT_TEXT = /^(checkbox|radio|range|color|file|button|submit|reset|image|hidden)$/;
 
 /**
- * Whether a key event's target is a text field, a select or an editable (docs/ui.md 5.14). There a shell takes only
+ * Whether a key event's target is a text field, a select or an editable (docs/ui.md 5.10). There a shell takes only
  * the keys a field does not use, and leaves the rest (Ctrl+K, Ctrl+B, Ctrl+1, Ctrl+[ and the like) to the field.
  */
 export function typingIn(t: EventTarget | null): boolean {
@@ -1218,7 +1372,7 @@ const LAYER = '[role="menu"], [role="dialog"], [role="alertdialog"], [aria-modal
 const OPEN_LAYER = '[aria-modal="true"], [role="menu"][data-open], [role="dialog"][data-open], [role="alertdialog"][data-open]';
 
 /**
- * Whether a key event is someone else's, so a shell takes no action on it (docs/ui.md 5.14): a handler took it
+ * Whether a key event is someone else's, so a shell takes no action on it (docs/ui.md 5.10): a handler took it
  * (`defaultPrevented`), it is part of a composition, it started inside a menu or dialog, or a menu, sheet or modal
  * dialog is open. A shell checks this before any key of its own, Escape included.
  */
@@ -1230,9 +1384,9 @@ export function keyTaken(e: KeyboardEvent): boolean {
 }
 
 /**
- * Binds the history and lens keys (docs/ui.md 5.10, 5.9) on a window or element: ⌘[ and ⌘] (Ctrl elsewhere),
- * Alt+← and Alt+→, the mouse's back and forward buttons, and ⌘1 to ⌘9 for the lenses. It listens in the bubble phase and leaves alone a key that something else took (`keyTaken`: handled, or in
- * or under an open menu or dialog) and any key typed into a text field or editable (docs/ui.md 5.14). Returns the disposer.
+ * Binds the history and page keys (docs/ui.md 5.8, 5.6) on a window or element: ⌘[ and ⌘] (Ctrl elsewhere),
+ * Alt+← and Alt+→, the mouse's back and forward buttons, and ⌘1 to ⌘9 for the level's pages. It listens in the bubble phase and leaves alone a key that something else took (`keyTaken`: handled, or in
+ * or under an open menu or dialog) and any key typed into a text field or editable (docs/ui.md 5.10). Returns the disposer.
  */
 export function bindNavKeys(nav: Nav, target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window): () => void {
   const key = (ev: Event) => {
@@ -1244,7 +1398,7 @@ export function bindNavKeys(nav: Nav, target: Pick<Window, 'addEventListener' | 
     if (mod && e.key === '[') done = (nav.back(), true);
     else if (mod && e.key === ']') done = (nav.forward(), true);
     else if (alt && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) done = (e.key === 'ArrowLeft' ? nav.back() : nav.forward(), true);
-    else if (mod && /^[1-9]$/.test(e.key)) done = nav.putLens(Number(e.key));
+    else if (mod && /^[1-9]$/.test(e.key)) done = nav.putPage(Number(e.key));
     if (done) e.preventDefault();
   };
   const mouse = (ev: Event) => {

@@ -42,7 +42,6 @@ describe('phone switch', () => {
   it('keeps PHONE_SCALE and the --sp-phone-* tokens the same', () => {
     const tok = (name: string) => Number(TOKENS.match(new RegExp(`--sp-phone-${name}:\\s*(\\d+)px`))?.[1]);
     expect(tok('bar')).toBe(PHONE_SCALE.bar);
-    expect(tok('tabbar')).toBe(PHONE_SCALE.tabBar);
     expect(tok('hit')).toBe(PHONE_SCALE.hit);
     expect(tok('control')).toBe(PHONE_SCALE.control);
     expect(tok('row')).toBe(PHONE_SCALE.row);

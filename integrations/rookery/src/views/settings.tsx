@@ -414,7 +414,6 @@ export function SettingsPage(p: {
   const groupName = (ns: string) => (ns === "rookery" ? "Rookery" : ns)
   return (
     <Page label={p.title ?? "Settings"}>
-      <Section title={p.title ?? "Settings"} />
       <Show when={onApp() && app()}>
         {(a) => (
           <Table

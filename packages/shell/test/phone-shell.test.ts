@@ -21,7 +21,7 @@ const byText = (sel: string, text: string) => [...document.querySelectorAll<HTML
 
 async function phoneShell(): Promise<HTMLElement> {
   registerFakeHub();
-  (root.nav as { reset?: () => void }).reset?.();
+  root.nav.home();
   forcePhone(true);
   const el = document.createElement('div');
   document.body.append(el);
@@ -32,10 +32,11 @@ async function phoneShell(): Promise<HTMLElement> {
 }
 
 describe('phone shell', () => {
-  it('is the immersive renderer with a bottom bar, even when the console was chosen', async () => {
+  it('is the immersive renderer with no bottom bar, even when the console was chosen', async () => {
     const el = await phoneShell();
     expect(el.querySelector('.sp-imm--phone')).not.toBeNull();
-    expect(el.querySelector('.sp-imm-tabbar')?.textContent).toContain('Search');
+    expect(el.querySelector('.sp-imm-tabbar')).toBeNull();
+    expect(el.querySelector('.sp-imm__top [aria-label="Search"]')).not.toBeNull();
   });
 
   it('opens the sidebar as a drawer from the menu button, and closes it on a pick', async () => {
@@ -48,13 +49,13 @@ describe('phone shell', () => {
     const machines = [...drawer.querySelectorAll<HTMLElement>('.sp-side__label')].find((s) => s.textContent === 'Machines')!.closest('button')!;
     machines.click();
     await tick();
-    expect(root.nav.current()?.place).toBe('machines');
+    expect(root.nav.current()?.node).toBe('machines');
     expect(el.querySelector('[aria-label="Back"]')).not.toBeNull();
   });
 
   it('searches in a screen of its own', async () => {
     const el = await phoneShell();
-    byText('.sp-imm-tabbar__item', 'Search')!.click();
+    el.querySelector<HTMLButtonElement>('.sp-imm__top [aria-label="Search"]')!.click();
     await tick();
     expect(document.querySelector('[data-part="command-palette"][data-full]')).not.toBeNull();
     expect(byText('.sp-palette__cancel', 'Cancel')).toBeDefined();
@@ -84,8 +85,11 @@ describe('phone shell', () => {
 
   it('has no way to switch or add hubs but Settings', async () => {
     const el = await phoneShell();
-    byText('.sp-imm-tabbar__item', 'Home')!.click();
-    await tick();
+    // Back leads home, where the menu is.
+    for (let i = 0; i < 4 && !el.querySelector('.sp-imm__icon[aria-label="Menu"]'); i++) {
+      el.querySelector<HTMLButtonElement>('.sp-imm__back')?.click();
+      await tick();
+    }
     expect(el.textContent).not.toContain('Connect a hub');
     expect(el.querySelector('.sp-imm-chips')?.textContent ?? '').not.toContain('cloud');
     el.querySelector<HTMLButtonElement>('.sp-imm__icon[aria-label="Menu"]')!.click();

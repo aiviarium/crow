@@ -4,7 +4,8 @@ import type { Appearance } from './appearance.js';
 import type { JSX } from '@solidjs/web';
 import type { Facet } from '@aiviarium/sparrow';
 import type { FieldSpec } from './fields.js';
-import type { Crumb, LensChoice, MenuItem, NavSection, Sidebar, Stop, Tone } from './nav.js';
+import type { Item } from './collection.js';
+import type { CollectionEntry, CollectionState, Crumb, Level, MenuItem, PageEntry, SectionEntry, SetEntry, Stop, Tone } from './nav.js';
 
 export type Size = 'sm' | 'md';
 export type Variant = 'default' | 'primary' | 'danger' | 'ghost';
@@ -818,26 +819,81 @@ export interface TreeProps {
 // ---------- navigation (kit/navigation.tsx) ----------
 
 export interface TrailProps {
-  /** nav.trail(): the place, then each thing drilled into. */
+  /** nav.trail(): each level drilled into, with a thing's siblings to switch to. */
   crumbs: Crumb[];
   /** Names the trail. Default "Trail". */
   label?: string;
 }
 
-export interface LensSwitchProps {
-  /** nav.lenses(). Hidden lenses are left out unless current; with fewer than two shown, nothing is drawn. */
-  lenses: LensChoice[];
+/** Where a navigation part is drawn: a column of rows, an icon rail, the home screen's tiles, or a phone's drawer. */
+export type NavForm = 'sidebar' | 'rail' | 'home' | 'drawer';
+
+export interface NavLevelProps {
+  /** nav.level() or nav.rootLevel(): the entries one level of navigation holds. */
+  level: Level;
+  form: NavForm;
+  /** Names the navigation. */
   label?: string;
+  /** Drawn between the level's header and its entries. */
+  header?: JSX.Element;
+  /** Runs after an entry or item is picked: a drawer closes. */
+  onPick?: () => void;
 }
 
-export interface NavSidebarProps {
-  /** nav.sidebar(): the places, or the scope entered. */
-  sidebar: Sidebar;
-  /** The shell's own sections before the sidebar's: its screens. */
-  top?: NavSection[];
-  /** Drawn between the scope's header and the sections: a filter. */
-  header?: JSX.Element;
+export interface NavSectionProps {
+  entry: SectionEntry;
+  form: NavForm;
+  /** Its entries are hidden. A section holding the current entry never folds. */
+  folded?: boolean;
+  /** Without it the heading does not fold. */
+  onFold?: (folded: boolean) => void;
+  children?: JSX.Element;
+}
+
+export interface NavEntryProps {
+  /** A page, a subject, or a collection shown on a page of its own. */
+  entry: PageEntry | CollectionEntry;
+  form: NavForm;
+  onPick?: () => void;
+}
+
+export interface NavCollectionProps {
+  /** A collection shown inline: its items under its heading, with its search, folders, groups and actions. */
+  entry: CollectionEntry;
+  form: NavForm;
+  onPick?: () => void;
+}
+
+export interface NavItemProps {
+  item: Item;
+  /** The collection it is in: what opening, its menu and renaming go through. */
+  state: CollectionState;
+  form: NavForm;
+  /** Its depth in a tree. */
+  depth?: number;
+  onPick?: () => void;
+}
+
+export interface NavSetProps {
+  /** The things open now: editor tabs, open chats. */
+  entry: SetEntry;
+  form: NavForm;
+}
+
+export interface CollectionProps {
+  /** nav.collection(id, target). */
+  state: CollectionState;
+  /** How the items are laid out: columns, tiles, rows, or a column per group. */
+  form: 'table' | 'tiles' | 'list' | 'board';
   label?: string;
+  /** Where a table keeps its sort and column widths. Default the collection's id. */
+  persist?: string;
+}
+
+export interface CollectionQueryProps {
+  state: CollectionState;
+  /** A bar over a page, or a compact one in a narrow column. */
+  form: 'bar' | 'compact';
 }
 
 export interface HistoryArrowsProps {
@@ -921,8 +977,8 @@ export interface CommandPaletteProps {
   search: (text: string) => PaletteSection[];
   /** What `>` lists. */
   actions?: PaletteSection[];
-  /** What `:` lists: the lenses of what is open. */
-  lenses?: PaletteCommand[];
+  /** What `:` lists: the views of what is open. */
+  views?: PaletteCommand[];
   placeholder?: string;
   label?: string;
 }
@@ -1259,8 +1315,14 @@ export interface KitParts {
   'sparrow.tree@1': TreeProps;
   'sparrow.trail@1': TrailProps;
   'sparrow.actions@1': ActionsProps;
-  'sparrow.lens-switch@1': LensSwitchProps;
-  'sparrow.nav-sidebar@1': NavSidebarProps;
+  'sparrow.nav-level@1': NavLevelProps;
+  'sparrow.nav-section@1': NavSectionProps;
+  'sparrow.nav-entry@1': NavEntryProps;
+  'sparrow.nav-collection@1': NavCollectionProps;
+  'sparrow.nav-item@1': NavItemProps;
+  'sparrow.nav-set@1': NavSetProps;
+  'sparrow.collection@1': CollectionProps;
+  'sparrow.collection-query@1': CollectionQueryProps;
   'sparrow.history-arrows@1': HistoryArrowsProps;
   'sparrow.tabs@1': TabsProps;
   'sparrow.command-palette@1': CommandPaletteProps;

@@ -151,7 +151,7 @@ test('an entry of a menu opened from the last one settles on screen at once', as
 test('Escape in a row’s menu in the immersive shell closes the menu and stays put', async ({ page }, info) => {
   await open(page, '#/shell/immersive');
   await page.locator('.pg-shell .sp-imm-tile', { hasText: 'Machines' }).first().click();
-  const row = page.locator('.pg-shell .sp-imm-rows [data-part="list-row"]', { hasText: 'build-01' });
+  const row = page.locator('.pg-shell .sp-imm-col [role="list"] .sp-imm-tile', { hasText: 'build-01' });
   await expect(row).toBeVisible();
   if (isPhone(info.project.name)) await longPress(page, row);
   else await row.click({ button: 'right' });

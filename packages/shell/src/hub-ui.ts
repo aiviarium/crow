@@ -17,7 +17,8 @@ import { cell } from '@crow/kit/cell.js';
 import { appearance, ensureOutlet, mount, root as uiRoot } from '@crow/kit';
 import { keyTaken, keyTarget, typingIn } from '@crow/kit/nav.js';
 import { openLayers } from '@crow/kit/layers.js';
-import { Immersive, type HubScreen, type ImmersiveHandle } from './immersive.js';
+import { Immersive, type ImmersiveHandle } from './immersive.js';
+import { useHubNodes, type HubScreen } from './hub-nodes.js';
 import { NodesScreen, OverviewScreen, SecretsScreen, mountScreen, type ScreenComponent } from './hub-screens.js';
 import { AccessScreen, AppSettingsScreen } from './settings-screens.js';
 import { openConnect } from './connect-dialog.js';
@@ -345,7 +346,7 @@ export function openConnectDialog(ctx: HubContext, opts: ConnectDialogOptions = 
 type ViewId = 'overview' | 'nodes' | 'secrets' | 'settings';
 const VIEWS: Record<ViewId, { title: string; icon: string; sub: string; tab: string; admin?: boolean; app?: boolean; view: ScreenComponent }> = {
   overview: { title: 'Overview', icon: 'overview', sub: 'Status, facets and apps', tab: 'Hub', view: OverviewScreen },
-  nodes: { title: 'Nodes & peers', icon: 'nodes', sub: 'What is attached', tab: 'Nodes & peers', view: NodesScreen },
+  nodes: { title: 'Nodes & peers', icon: 'nodes', sub: 'What is attached', tab: 'Peers', view: NodesScreen },
   secrets: { title: 'Access & secrets', icon: 'key', sub: 'Who may do what', tab: 'Hub access', view: AccessScreen, admin: true },
   settings: { title: 'Settings', icon: 'sliders', sub: 'This app', tab: 'This app', view: AppSettingsScreen, app: true },
 };
@@ -354,6 +355,9 @@ const VIEWS: Record<ViewId, { title: string; icon: string; sub: string; tab: str
 function viewsFor(ctx: HubContext, admin: boolean): ViewId[] {
   return (Object.keys(VIEWS) as ViewId[]).filter((id) => (!VIEWS[id].admin || admin) && (!VIEWS[id].app || !!ctx.connections));
 }
+
+/** Every screen, whether or not the person may open it now. */
+const ALL_SCREENS: HubScreen[] = (Object.keys(VIEWS) as ViewId[]).map((id) => ({ id, ...VIEWS[id] }));
 
 export interface RefreshOptions {
   /** Draw the current view again too. Without it only the status parts update, unless the session changed. */
@@ -372,8 +376,8 @@ export interface Workspace {
 }
 
 /**
- * The whole workspace: brand, hub switcher and views in a sidebar, and the current view. Places that modules
- * register (docs/ui.md 5) are listed under Apps, and the open one is drawn by PlaceArea.
+ * The console: the hub and the navigation level in a sidebar, and what is shown beside it. The hub's screens are
+ * subjects in the navigation tree with the nodes modules register (docs/ui.md 5); the Stage draws what is shown.
  */
 export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmersive?: () => void; app?: { name: string; back: () => void } } = {}): Workspace {
   ensureStyles();
@@ -385,6 +389,7 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
   let drawnSession: HubSession | null | undefined;
   let first = true;
   const screens = (): HubScreen[] => viewsFor(ctx, admin.get()).map((id) => ({ id, ...VIEWS[id] }));
+  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version: () => version.get() });
   async function refresh(o: RefreshOptions = {}): Promise<void> {
     const session = ctx.session;
     if (session !== drawnSession || o.data) {
@@ -399,9 +404,7 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
   const unmount = mount(el, () =>
     createComponent(Console, {
       ctx,
-      screens,
       tick: () => tick.get(),
-      version: () => version.get(),
       onRefresh: () => void refresh({ data: true }),
       onImmersive: opts.onImmersive,
       app: opts.app,
@@ -412,6 +415,7 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
     refresh,
     dispose() {
       unmount();
+      unhub();
     },
   };
 }
@@ -425,16 +429,22 @@ export function mountImmersive(el: HTMLElement, ctx: HubContext, opts: { onConso
   ensureOutlet();
   el.classList.add('sp-ui', 'sp-imm-root');
   const admin = cell(false);
+  const version = cell(0);
+  let first = true;
   let handle: ImmersiveHandle | undefined;
   let drawnSession: HubSession | null | undefined;
   const screens = (): HubScreen[] => viewsFor(ctx, admin.get()).map((id) => ({ id, ...VIEWS[id] }));
-  const unmount = mount(el, () => createComponent(Immersive, { ctx, screens, onConsole: opts.onConsole, app: opts.app, handle: (h: ImmersiveHandle) => (handle = h) }));
+  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version: () => version.get() });
+  const unmount = mount(el, () => createComponent(Immersive, { ctx, onConsole: opts.onConsole, app: opts.app, handle: (h: ImmersiveHandle) => (handle = h) }));
   async function refresh(o: RefreshOptions = {}): Promise<void> {
     const session = ctx.session;
     const changed = session !== drawnSession;
     if (changed || o.data) {
       drawnSession = session;
       admin.set(await hasAdminAccess(session));
+      // The screen loads when it mounts, so the first refresh does not load it twice.
+      if (!first) version.set(version.peek() + 1);
+      first = false;
     }
     handle?.refresh(changed || !!o.data);
   }
@@ -443,6 +453,7 @@ export function mountImmersive(el: HTMLElement, ctx: HubContext, opts: { onConso
     refresh,
     dispose() {
       unmount();
+      unhub();
       el.classList.remove('sp-imm-root');
     },
   };

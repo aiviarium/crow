@@ -57,26 +57,34 @@ async function step(page: Page, name: string, f: () => Promise<void>) {
 const sideRow = (page: Page, label: string) =>
   page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: new RegExp(`^${label}$`) }) }).first()
 
-/** A view in the sidebar: a place's root views, or the views of the thing entered, grouped under their lenses. */
-const viewRow = (page: Page, label: string) =>
-  page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: new RegExp(`^${label}$`) }) }).last()
+/** The hub's own screen each place that extends one is a page of (docs/ui.md 5.6). */
+const SCREEN: Record<string, string> = {
+  Rookery: "Overview",
+  Hosts: "Nodes & peers",
+  Services: "Nodes & peers",
+  Provisioners: "Nodes & peers",
+  Mesh: "Nodes & peers",
+  Hub: "Settings",
+  Plugins: "Settings",
+}
 
-/** Opens an app, and one of its root's views when it has them. */
-async function place(page: Page, label: string, view?: string) {
-  // Inside a thing the sidebar lists its views: go back up until the app's row shows.
-  for (let i = 0; i < 4 && !(await sideRow(page, label).isVisible()); i++) {
+/** Opens a place: its sidebar row, or its row under the screen it extends. */
+async function place(page: Page, label: string) {
+  // Inside a thing the sidebar lists its views: go back up until the screens show.
+  const row = sideRow(page, SCREEN[label] ?? label)
+  for (let i = 0; i < 4 && !(await row.isVisible()); i++) {
     const up = page.locator(".sp-side__up")
     if (!(await up.isVisible())) break
     await up.click()
   }
-  await sideRow(page, label).click()
-  if (view) await viewRow(page, view).click()
+  await row.click()
+  if (SCREEN[label]) await sideRow(page, label).click()
 }
 
-/** A view of the thing entered, from the sidebar, where it sits under its lens's heading. */
-async function thingView(page: Page, lensLabel: string, view: string) {
-  await page.locator(".sp-side").getByText(lensLabel, { exact: true }).first().waitFor()
-  await viewRow(page, view).click()
+/** A view of the thing entered, from the sidebar, where it sits under its group's heading. */
+async function thingView(page: Page, group: string, view: string) {
+  await page.locator(".sp-side").getByText(group, { exact: true }).first().waitFor()
+  await sideRow(page, view).click()
 }
 
 const area = "main, body"
@@ -255,9 +263,9 @@ async function run(browser: Browser, info: Info) {
   })
 
   await step(page, "access: people and groups", async () => {
-    await place(page, "People", "People")
+    await place(page, "People")
     await sees(page, area, "ada")
-    await place(page, "People", "Groups")
+    await place(page, "Groups")
     await sees(page, area, "Groups")
   })
 
@@ -315,12 +323,12 @@ async function run(browser: Browser, info: Info) {
   })
 
   await step(page, "jobs show what the plugins did", async () => {
-    await place(page, "Activity", "Jobs")
+    await place(page, "Jobs")
     await sees(page, area, "plugins.read")
   })
 
   await step(page, "audit records the changes", async () => {
-    await place(page, "Activity", "Audit")
+    await place(page, "Audit")
     await sees(page, area, "rookery.")
   })
 

@@ -6,6 +6,7 @@ import { flush } from 'solid-js';
 import { forcePhone, mountShell, mountSwitcher } from '../src/hub-ui.js';
 import { FAKE_CONTEXT, registerFakeHub } from '../src/playground/fake-hub.js';
 import { root } from '@crow/kit/root.js';
+import { APPEARANCE_DEFAULTS, applyAppearance } from '@crow/kit/appearance.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -22,6 +23,7 @@ const tick = async () => {
 async function shell(mode: 'console' | 'immersive'): Promise<HTMLElement> {
   registerFakeHub();
   forcePhone(false);
+  root.nav.home();
   const el = document.createElement('div');
   document.body.append(el);
   const s = mountShell(el, FAKE_CONTEXT, { mode });
@@ -153,13 +155,14 @@ describe('keys a menu or dialog has', () => {
 describe('immersive keys', () => {
   it('does not go back on an Escape that a menu took, though focus is back in the view', async () => {
     const el = await shell('immersive');
-    const tile = el.querySelector<HTMLElement>('.sp-imm-tile')!;
+    const tile = [...el.querySelectorAll<HTMLElement>('.sp-imm-tile')].find((t) => t.textContent?.trim() === 'Machines')!;
     tile.click();
     await tick();
     await tick();
-    const row = el.querySelector<HTMLElement>('.sp-imm-rows [data-part="list-row"]');
+    const row = el.querySelector<HTMLElement>('.sp-imm-col .sp-imm-tile');
     expect(row).not.toBeNull();
-    const at = () => el.querySelector('.sp-imm-rows [data-part="list-row"]') !== null;
+    const at = () => root.nav.location().stack.length > 0;
+    expect(at()).toBe(true);
     // ui-sdk's menu marks Escape handled before the shell sees it, and has put focus back on the row already.
     row!.tabIndex = 0;
     row!.addEventListener('keydown', (e) => e.key === 'Escape' && e.preventDefault(), { once: true });
@@ -179,29 +182,62 @@ describe('immersive keys', () => {
     expect(at()).toBe(false);
   });
 
-  it('shows a thing’s views on a rail: one click or a number each, the rest under “more”, no actions in the title', async () => {
+  it('shows a thing’s pages on a rail: one click or a number each, groups in boxes that fold, no actions in the title', async () => {
     const el = await shell('immersive');
-    root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }, { place: 'hosts' });
+    root.nav.go('hosts');
+    root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' });
     await tick();
     await tick();
-    const rail = el.querySelector('nav.sp-imm-rail--start[aria-label="Views"]')!;
+    const rail = el.querySelector('nav.sp-imm-rail--start[aria-label="Pages"]')!;
     expect(rail).not.toBeNull();
-    const tabs = () => Array.from(rail.querySelectorAll<HTMLElement>('.sp-imm-tab:not(.sp-imm-tab--more)'));
-    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions']);
+    const tabs = () => Array.from(rail.querySelectorAll<HTMLElement>('.sp-imm-tab'));
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Settings']);
     expect(tabs()[0]!.getAttribute('aria-current')).toBe('true');
-    expect(rail.querySelector('.sp-imm-tab--more')?.getAttribute('aria-label')).toBe('More views');
-    // The title names the view and the thing, and opens nothing.
+    expect(Array.from(rail.querySelectorAll('[role="group"]')).map((x) => x.getAttribute('aria-label'))).toEqual(['Use', 'Run', 'Set up']);
+    // A group folds into one tile and opens again from it.
+    (rail.querySelector('[aria-label="Fold Run"]') as HTMLElement).click();
+    await tick();
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Run', 'Settings']);
+    (rail.querySelector('.sp-imm-tab--folder[aria-label="Run"]') as HTMLElement).click();
+    await tick();
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Settings']);
+    // The title names the page and the thing, and opens nothing.
     const title = () => el.querySelector('.sp-imm__title')!;
     expect(title().querySelector('button')).toBeNull();
     expect(title().textContent).toContain('Overview');
-    tabs()[2]!.click();
+    tabs()[3]!.click();
     await tick();
-    expect(tabs()[2]!.getAttribute('aria-current')).toBe('true');
-    expect(title().textContent).toContain('Sessions');
+    expect(tabs()[3]!.getAttribute('aria-current')).toBe('true');
+    expect(title().textContent).toContain('Logs');
     press(el.querySelector<HTMLElement>('.sp-imm')!, { key: '2' });
     await tick();
     expect(tabs()[1]!.getAttribute('aria-current')).toBe('true');
     expect(title().textContent).toContain('Remote desktop');
+  });
+
+  it('shows the pages of a screen as tiles on the start rail, with no tabs', async () => {
+    const el = await shell('immersive');
+    root.nav.go('settings');
+    await tick();
+    await tick();
+    const rail = () => el.querySelector('nav.sp-imm-rail--start[aria-label="Pages"]')!;
+    const tiles = () => Array.from(rail().querySelectorAll<HTMLElement>('.sp-imm-tab'));
+    const tile = (label: string) => tiles().find((t) => t.getAttribute('aria-label') === label)!;
+    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['This app', 'Storage']);
+    expect(tile('This app').getAttribute('aria-current')).toBe('true');
+    expect(el.querySelector('.sp-imm [role="tablist"]')).toBeNull();
+    tile('Storage').click();
+    await tick();
+    await tick();
+    expect(tile('Storage').getAttribute('aria-current')).toBe('true');
+    expect(el.querySelector('.sp-imm__title')?.textContent).toContain('Settings');
+  });
+
+  it('puts names under the rail tiles with Icon labels on', () => {
+    applyAppearance({ ...APPEARANCE_DEFAULTS, labels: true });
+    expect(document.documentElement.hasAttribute('data-icon-labels')).toBe(true);
+    applyAppearance({ ...APPEARANCE_DEFAULTS });
+    expect(document.documentElement.hasAttribute('data-icon-labels')).toBe(false);
   });
 
   it('leaves Ctrl+B and Ctrl+K that a handler took, outside fields too', async () => {
