@@ -17,6 +17,11 @@ const require = createRequire(join(webDir, 'package.json'));
 
 /** A package's directory, from the web package's dependencies. */
 export function pkgDir(name) {
+  try {
+    return dirname(require.resolve(`${name}/package.json`));
+  } catch {
+    // A package that doesn't export its package.json: walk up from its entry.
+  }
   let dir = dirname(require.resolve(name));
   while (!existsSync(join(dir, 'package.json')) || JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name !== name) {
     if (dir === dirname(dir)) throw new Error(`cannot find the package directory of ${name}`);

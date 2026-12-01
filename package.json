@@ -13,7 +13,8 @@
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome ci . && bun run --filter '*' lint:tokens",
     "playground": "bun run --cwd packages/ui playground",
-    "sparrow-update": "bun tools/sparrow-update.ts"
+    "sparrow-update": "bun tools/sparrow-update.ts",
+    "rookery-update": "bun tools/rookery-update.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.12"
