@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { root } from "@aiviarium/sparrow-client/ui"
+import { root } from "@crow/kit"
 import { createSignal, flush } from "solid-js"
 import { ContextWidget, compactCount, drawnParts, RateWidget, sharePercent } from "../src"
 import { mount } from "./util"

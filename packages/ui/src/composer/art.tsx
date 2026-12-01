@@ -2,7 +2,7 @@
 // rather than by Solid. Each icon is drawn once with the kit's Icon and cloned from then on; the avatar is the kit's
 // markup and colour (sp-avatar, hueOf, initialsOf), since its part draws only once mounted.
 
-import { hueOf, Icon, initialsOf } from "@aiviarium/sparrow-client/ui"
+import { hueOf, Icon, initialsOf } from "@crow/kit"
 import { render } from "@solidjs/web"
 import { flush } from "solid-js"
 import type { ChipArt } from "./editor"

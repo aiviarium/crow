@@ -1,0 +1,85 @@
+import { describe, expect, it } from "bun:test"
+// @ts-expect-error: the page's plain module
+import { followIntegrations, matches } from "../page/integrations.js"
+
+type Facet = { name: string }
+
+function fakeHull(facets: string[]) {
+  const listeners = new Set<() => void>()
+  const log: string[] = []
+  const hull = {
+    schema: { facets: facets.map((name) => ({ name })) as Facet[] },
+    onSchemaChange(cb: () => void) {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    async mountLocal(m: { id: string; facet: string }) {
+      if (m.id === "bad") throw new Error("boom")
+      log.push(`mount ${m.id} ${m.facet}`)
+      return async () => {
+        log.push(`unmount ${m.id} ${m.facet}`)
+      }
+    },
+    set(names: string[]) {
+      hull.schema = { facets: names.map((name) => ({ name })) }
+      for (const cb of listeners) cb()
+    },
+    listeners,
+    log,
+  }
+  return hull
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+const rookery = { id: "rookery.console.web", version: "1", facet: "rookery.console", register: () => {} }
+
+describe("integrations", () => {
+  it("matches a facet by name or under a peer prefix", () => {
+    expect(matches("rookery.console", "rookery.console")).toBe(true)
+    expect(matches("lab/rookery.console", "rookery.console")).toBe(true)
+    expect(matches("rookery.consoles", "rookery.console")).toBe(false)
+    expect(matches("xrookery.console", "rookery.console")).toBe(false)
+  })
+
+  it("mounts one per matching facet and follows the schema", async () => {
+    const hull = fakeHull(["sparrow.web", "rookery.console"])
+    const stop = followIntegrations(hull, [rookery])
+    await stop.ready
+    expect(hull.log).toEqual(["mount rookery.console.web rookery.console"])
+
+    hull.set(["rookery.console", "lab/rookery.console"])
+    await tick()
+    hull.set(["lab/rookery.console"])
+    await tick()
+    await stop()
+    expect(hull.log).toEqual([
+      "mount rookery.console.web rookery.console",
+      "mount rookery.console.web lab/rookery.console",
+      "unmount rookery.console.web rookery.console",
+      "unmount rookery.console.web lab/rookery.console",
+    ])
+    expect(hull.listeners.size).toBe(0)
+  })
+
+  it("reads the schema when it gets to it, so quick changes collapse", async () => {
+    const hull = fakeHull([])
+    const stop = followIntegrations(hull, [rookery])
+    hull.set(["rookery.console"])
+    hull.set([])
+    hull.set(["lab/rookery.console"])
+    await tick()
+    expect(hull.log).toEqual(["mount rookery.console.web lab/rookery.console"])
+    await stop()
+  })
+
+  it("reports an integration that fails to mount and keeps the others", async () => {
+    const hull = fakeHull(["rookery.console"])
+    const errors: unknown[] = []
+    const stop = followIntegrations(hull, [{ ...rookery, id: "bad" }, rookery], (e: unknown) => errors.push(e))
+    await stop.ready
+    expect(errors).toMatchObject([{ id: "bad", reason: "mount_failed" }])
+    expect(hull.log).toEqual(["mount rookery.console.web rookery.console"])
+    await stop()
+  })
+})

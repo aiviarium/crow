@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { root } from "@aiviarium/sparrow-client/ui"
+import { root } from "@crow/kit"
 import { EffortMenu } from "../src"
 import { mount, press, tick } from "./util"
 

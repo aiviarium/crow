@@ -2,7 +2,7 @@
 // pickers are drawn with it. The menu is ui-sdk's, drawn with the kit's sp-menu classes, so it is a bottom sheet on a
 // phone like every kit menu.
 
-import { Icon, sheetOr } from "@aiviarium/sparrow-client/ui"
+import { Icon, sheetOr } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/solid/menu"
 import { For, Show } from "solid-js"

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { root } from "@aiviarium/sparrow-client/ui"
+import { root } from "@crow/kit"
 import { flush } from "solid-js"
 import { CodeEditor, DiffFiles, type DiffLine, DiffView } from "../src"
 import { mount, press, tick } from "./util"

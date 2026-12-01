@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { root } from "@aiviarium/sparrow-client/ui"
+import { root } from "@crow/kit"
 import { createSignal, flush } from "solid-js"
 import { Board, BoardCard, BoardLane, type BoardLaneData, type BoardMove, moveBoardCard } from "../src"
 import { mount, press, tick } from "./util"

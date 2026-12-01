@@ -8,7 +8,7 @@
 // moves it up, down or to another lane. A click selects a card. crow.board-lane@1 and crow.board-card@1 are the lane
 // and the card it draws with, usable on their own for a board laid out by its caller.
 
-import { Avatar, Badge, Icon, IconButton, longPress, Menu, type MenuItem, type Tone } from "@aiviarium/sparrow-client/ui"
+import { Avatar, Badge, Icon, IconButton, longPress, Menu, type MenuItem, type Tone } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import {
   createContext,

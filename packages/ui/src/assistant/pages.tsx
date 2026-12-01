@@ -2,7 +2,7 @@
 // and the panel's states drawn on their own. ProseMirror is loaded when the page draws (it stays out of Crow's
 // bundle), so the page needs prosemirror-model, -state and -view in the import map.
 
-import { Button, Callout, Kbd } from "@aiviarium/sparrow-client/ui"
+import { Button, Callout, Kbd } from "@crow/kit"
 import type { EditorView } from "prosemirror-view"
 import { createSignal, onSettled, Show } from "solid-js"
 import { page } from "../playground/demo"

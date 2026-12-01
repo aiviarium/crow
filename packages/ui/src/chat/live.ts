@@ -1,6 +1,6 @@
 // The pure side of crow.context-widget@1: the compact count and how a context window splits into parts.
 
-import type { Hue } from "@aiviarium/sparrow-client/ui"
+import type { Hue } from "@crow/kit"
 
 /** `1234` as "1.2k", `124000` as "124k", `1500000` as "1.5M": a count of tokens at a glance. */
 export function compactCount(n: number): string {

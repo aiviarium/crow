@@ -1,27 +1,55 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "root": true,
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "includes": [
-      "packages/*/src/**",
-      "packages/*/test/**",
-      "packages/*/tools/**",
-      "packages/*/e2e/**",
+      "packages/ui/src/**",
+      "packages/ui/test/**",
+      "packages/ui/tools/**",
+      "packages/ui/e2e/**",
+      "integrations/*/src/**",
+      "integrations/*/test/**",
+      "integrations/*/tools/**",
       "**/*.json",
       "!**/.kit",
       "!**/node_modules",
-      "!**/dist"
+      "!**/dist",
+      "!packages/kit",
+      "!packages/shell"
     ]
   },
-  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 130 },
-  "css": { "formatter": { "enabled": false } },
-  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "asNeeded", "trailingCommas": "all" } },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 130
+  },
+  "css": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "asNeeded",
+      "trailingCommas": "all"
+    }
+  },
   "linter": {
     "enabled": true,
     "rules": {
-      "style": { "noNonNullAssertion": "off" },
-      "a11y": { "useSemanticElements": "off" }
+      "style": {
+        "noNonNullAssertion": "off"
+      },
+      "a11y": {
+        "useSemanticElements": "off"
+      }
     }
   }
 }

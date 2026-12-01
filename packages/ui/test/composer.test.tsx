@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { forcePhone, root } from "@aiviarium/sparrow-client/ui"
+import { forcePhone, root } from "@crow/kit"
 import { createSignal, flush } from "solid-js"
 import { Composer, ComposerAttachments, type ComposerProps, type ComposerSubmit, type ComposerValue } from "../src"
 import { flatOffset, flatText, selectFlat, selectionFlat } from "../src/composer/editor"

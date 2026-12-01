@@ -1,0 +1,24 @@
+{
+  "name": "@crow/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crow's web client: the page that runs the hull, the stock shell and the integrations, built into dist/ for the desktop apps and for a hub to serve",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "bun test"
+  },
+  "crow": {
+    "integrations": []
+  },
+  "dependencies": {
+    "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
+    "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+    "@crow/kit": "workspace:*",
+    "@crow/shell": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14"
+  }
+}

@@ -1,7 +1,7 @@
 // Live widgets beside a chat, on the kit's WidgetCard: crow.context-widget@1 (an agent's context window, from a ring to
 // the full account of what fills it) and crow.rate-widget@1 (a rate, such as output in tokens per second).
 
-import { Progress, Ring, Sparkline, WidgetCard, type WidgetHue } from "@aiviarium/sparrow-client/ui"
+import { Progress, Ring, Sparkline, WidgetCard, type WidgetHue } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { For, Match, Show, Switch } from "solid-js"
 import { part } from "../part"

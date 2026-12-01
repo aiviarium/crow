@@ -1,0 +1,44 @@
+{
+  "name": "@crow/shell",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crow's stock shells on @crow/kit: immersive and console, the hub screens, settings, sign-in and the trust notice, plus the kit's playground. The page serves it at /lib/crow/shell.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "./dist/hub-ui.js",
+  "types": "./dist/hub-ui.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/hub-ui.d.ts",
+      "default": "./dist/hub-ui.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "lint:tokens": "node ../kit/scripts/lint-tokens.mjs src",
+    "gen:props": "node scripts/gen-props.mjs",
+    "playground": "node scripts/playground.mjs",
+    "e2e": "playwright test -c e2e/playwright.config.ts --project desktop --project mobile"
+  },
+  "dependencies": {
+    "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
+    "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+    "@crow/kit": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@solidjs/compiler": "2.0.2",
+    "@solidjs/web": "2.0.3",
+    "@types/node": "^20.19.43",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/solid": "0.1.0-beta.13",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "solid-js": "2.0.3",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

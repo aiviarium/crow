@@ -3,7 +3,7 @@
 // selected from their numbers (to comment on them). On a phone it is always unified and scrolls sideways.
 // crow.diff-files@1 is a multi-file patch as a list of them.
 
-import { Button, highlight, Icon, knownLanguage, phone, Segmented } from "@aiviarium/sparrow-client/ui"
+import { Button, highlight, Icon, knownLanguage, phone, Segmented } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { part } from "../part"

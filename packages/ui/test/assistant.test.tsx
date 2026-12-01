@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { root } from "@aiviarium/sparrow-client/ui"
+import { root } from "@crow/kit"
 import { Schema, Slice } from "prosemirror-model"
 import { EditorState, TextSelection } from "prosemirror-state"
 import { EditorView } from "prosemirror-view"

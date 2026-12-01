@@ -1,7 +1,7 @@
 // The board's playground page: the issue board (drag, keys, the card's menu), the card's states, and the same board
 // in a narrow frame, where its lanes stack as grouped lists.
 
-import { Avatar, Badge } from "@aiviarium/sparrow-client/ui"
+import { Avatar, Badge } from "@crow/kit"
 import { createSignal } from "solid-js"
 import { page } from "../playground/demo"
 import { Board, BoardCard, type BoardLaneData } from "./Board"

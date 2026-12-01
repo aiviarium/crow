@@ -2,7 +2,7 @@
 // blocked, the last error), and the transcriber the app supplies through TranscriberProvider. Crow does no network
 // or microphone work: the transcriber records and transcribes, a test or the playground supplies a pretend one.
 
-import { Button, StatusDot } from "@aiviarium/sparrow-client/ui"
+import { Button, StatusDot } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { createContext, createEffect, createSignal, For, onCleanup, type ParentProps, Show, untrack, useContext } from "solid-js"
 import { part } from "../part"

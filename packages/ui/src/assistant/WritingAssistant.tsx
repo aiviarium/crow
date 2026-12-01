@@ -3,7 +3,7 @@
 // prompt and the quick actions), then shows crow.writing-suggestion@1: the answer as it streams in, with Accept, Try
 // again and Discard. The parts are controlled: the editor's plugin (assist-plugin.tsx) owns the session and the text.
 
-import { Button, Icon, phone, sheetOr, TextField } from "@aiviarium/sparrow-client/ui"
+import { Button, Icon, phone, sheetOr, TextField } from "@crow/kit"
 import { PopoverContent, Popover as PopoverRoot } from "@ui-sdk/solid/popover"
 import { createEffect, createSignal, For, Show } from "solid-js"
 import { part } from "../part"

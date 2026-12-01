@@ -1,7 +1,7 @@
 // crow.chat-media@1: media in a chat message (images laid out by count, audio with a waveform, video, file cards), and
 // crow.media-viewer@1: the large view of images it opens, with arrow keys, buttons and a sideways swipe to step.
 
-import { Icon, IconButton, sheetOr } from "@aiviarium/sparrow-client/ui"
+import { Icon, IconButton, sheetOr } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/solid/dialog"
 import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"

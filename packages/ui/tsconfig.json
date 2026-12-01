@@ -1,5 +1,4 @@
 {
-  "extends": "./.kit/tsconfig.json",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -13,7 +12,11 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    "paths": {
+      "@crow/kit": ["../kit/src/index.ts"],
+      "@crow/kit/*": ["../kit/src/*"]
+    }
   },
   "include": ["src", "test", "tools", "e2e"]
 }

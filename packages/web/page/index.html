@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Crow</title>
+    <link rel="icon" type="image/svg+xml" href="/lib/crow/kit/brand/sparrow-16.svg" />
+    <link rel="stylesheet" href="/lib/crow/kit/sparrow-ui.css" data-sparrow-ui />
+    <!-- The only global style: the window's own background, matching the Wails window colour, until something
+         mounts. Everything else is scoped to .sp-ui, so a shell module starts from a clean page. -->
+    <style>
+      html, body { height: 100%; margin: 0; background: var(--sp-bg, #0c0c0c); }
+      #sparrow-root { height: 100%; }
+      /* Neutral text selection instead of the OS accent colour; a shell can set its own. */
+      ::selection { background: var(--sp-selection); color: var(--sp-text); }
+    </style>
+    <!-- Recovery: Ctrl+Alt+Shift+R reloads into the stock UI on the embedded hub, with no shell modules. A plain
+         script registered before anything else, so a broken shell or a failed bundle cannot take it away. -->
+    <script>
+      window.addEventListener('keydown', (ev) => {
+        if (ev.ctrlKey && ev.altKey && ev.shiftKey && ev.code === 'KeyR') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          window.sparrowHost?.EnterRecovery?.();
+        }
+      }, true);
+    </script>
+    <script type="importmap">
+      { "imports": {} }
+    </script>
+    <!-- The import map is filled in by build.mjs (lib.mjs). window.sparrowHost: the hub serves one for plain browsers, the desktop app one that calls its Go side. -->
+    <script type="module" src="/host.js"></script>
+  </head>
+  <body>
+    <div id="sparrow-root">
+      <div class="sp-ui sp-boot">
+        <div class="sp-boot__inner">
+          <img class="sp-boot__mark" src="/lib/crow/kit/brand/sparrow-icon.svg" alt="" />
+          <div class="sp-boot__text">Starting the local hub…</div>
+        </div>
+      </div>
+    </div>
+    <script type="module">
+      import { cbor } from '@aiviarium/sparrow';
+      import { IndexedDBSnapshotStore, MemorySnapshotStore, createHull } from '@aiviarium/sparrow-client';
+      import * as ui from '@crow/shell';
+      import integrations from '/integrations.gen.js';
+      import { followIntegrations } from '/integrations.js';
+      import * as solid from 'solid-js';
+      import * as solidWeb from '@solidjs/web';
+
+      const App = () => window.sparrowHost;
+      const rootEl = document.getElementById('sparrow-root');
+
+      let activeHull = null;
+      let activeCfg = null;
+      let transport = 'OFFLINE';
+      let moduleErrors = [];
+      let trustNotice = null;
+      let lastError = '';
+      let workspace = null;
+      let removeSwitcher = null;
+      let stopIntegrations = null;
+
+      const hostOf = (url) => { try { return new URL(url).host; } catch { return url || ''; } };
+      const recovery = () => Boolean(activeCfg?.recovery);
+      // In recovery the window stays on the embedded hub whatever is saved.
+      const isRemote = () => Boolean(activeCfg?.remote?.baseUrl) && !recovery();
+
+      // Switching hubs: save through the Go side, then reconnect with the config it returns.
+      // The user links' states by profile, from App().UserLinkStates at boot and the sparrow:userlink events after.
+      const linkStates = {};
+
+      // A hub names itself through a web module's sparrow.hub.name capability, or Welcome.props.name.
+      const hubName = () => {
+        const v = activeHull?.capabilities?.get('sparrow.hub.name') ?? activeHull?.props?.name;
+        return typeof v === 'string' ? v.trim().slice(0, 64) : '';
+      };
+
+      // Who the hub took us to be (Welcome.props.principal), and the person as a web module of the hub
+      // describes them (sparrow.hub.user, docs/ui.md 5.7). A description of someone else is ignored.
+      const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+      const hubUser = () => {
+        const principal = text(activeHull?.props?.principal, 256);
+        const u = activeHull?.capabilities?.get('sparrow.hub.user');
+        const p = u && typeof u === 'object' ? u : {};
+        if (principal && p.principal && p.principal !== principal) return { principal };
+        const avatar = text(p.avatar, 2048);
+        const user = {
+          principal: principal ?? text(p.principal, 256),
+          name: text(p.name, 64),
+          handle: text(p.handle, 64),
+          avatar: avatar && /^(https:|data:image\/|blob:|\/(?!\/))/.test(avatar) ? avatar : undefined,
+        };
+        return user.principal ? user : undefined;
+      };
+
+      const connections = {
+        get profiles() {
+          return (activeCfg?.savedProfiles || []).map((p) => ({ ...p, signedIn: p.kind === 'peer' || Boolean(p.token), link: linkStates[p.id] }));
+        },
+        get activeProfileId() { return activeCfg?.activeProfileId; },
+        get peers() { return activeCfg?.peers || []; },
+        get remote() { return activeCfg?.remote || {}; },
+        get rootKey() { return activeCfg?.rootKeys?.[0] || ''; },
+        get oidcBrowser() { return activeCfg?.oidcBrowser || 'system'; },
+        get oidcCallbackPort() { return activeCfg?.oidcCallbackPort || 0; },
+        get rootKeys() { return activeCfg?.rootKeys || []; },
+        get configPath() { return activeCfg?.configPath || ''; },
+        get routes() { return activeCfg?.routes || ['direct']; },
+        parse: (raw) => App().ParseConnectURI(raw),
+        discoverAuth: (url) => App().DiscoverAuth(url),
+        connectionString: () => App().BuildConnectURI(),
+        // These reject when the hub cannot be reached or refuses us, so the sign-in flow can say so.
+        // In recovery, picking a hub leaves recovery and restarts into it.
+        connectRemote: async ({ name, url, token, rootKey }) => switchTo(await App().SaveRemote(name, url, token, rootKey)),
+        addUserLink: async ({ name, url, token, rootKey }) => switchTo(await App().AddUserLink(name, url, token, rootKey)),
+        removePeer: async (id) => connectHull(await App().RemovePeer(id)),
+        // Trusting a publisher reconnects, so the window loads the modules it blocked.
+        trustHubKeys: App()?.TrustHubKeys ? async (profileId, keys, keyId) => connectHull(await App().TrustHubKeys(profileId, keys, keyId)) : undefined,
+        selectProfile: async (id) => switchTo(await App().SelectProfile(id)),
+        cancelSignIn: () => App().CancelOIDCLogin(),
+        reopenSignIn: () => App().ReopenOIDCLogin(),
+        deleteProfile: async (id) => applyConfig(await App().DeleteProfile(id)),
+        renameProfile: async (id, name) => applyConfig(await App().RenameProfile(id, name)),
+        updateSettings: async (settings) => applyConfig(await App().UpdateSettings(settings)),
+        signOut: async (id) => applyConfig(await App().SignOut(id || '')),
+        useLocal: async () => recovery() ? leaveRecovery(true) : connectHull(await App().ClearRemote()),
+        async signIn(url, mode, meta) {
+          const res = await App().StartOIDCLogin(url, mode, window.location.origin + '/');
+          if (res.mode === 'local' && res.pending && res.authUrl) {
+            // In-window sign-in leaves the page; boot() finishes it when the IdP redirects back.
+            localStorage.setItem('sparrow.pendingOidc', JSON.stringify({ baseUrl: url, name: meta.name || '', rootKey: meta.rootKey || '' }));
+            window.location.href = res.authUrl;
+            return undefined;
+          }
+          return res.tokens?.accessToken;
+        },
+      };
+
+      // Reconnects only when the hub in use changed; otherwise redraws with the new saved hubs.
+      async function applyConfig(cfg) {
+        const was = activeCfg?.remote?.baseUrl || '';
+        if ((cfg.remote?.baseUrl || '') !== was) { await connectHull(cfg); return; }
+        activeCfg = cfg;
+        await workspace?.refresh({ data: true });
+      }
+
+      async function switchTo(cfg) {
+        if (recovery()) { App().LeaveRecovery(); return; }
+        const startError = await connectHull(cfg);
+        if (startError) throw startError;
+      }
+
+      async function leaveRecovery(local) {
+        if (local) await App().ClearRemote();
+        App().LeaveRecovery();
+      }
+
+      // The live HubContext the hub UI reads. Shell modules get the same object as host.shared.desktop.ui.context.
+      const context = {
+        get session() { return activeHull?.session || null; },
+        get status() { return activeHull?.state?.status || 'disconnected'; },
+        get transport() { return transport; },
+        get endpoint() { return activeHull?.state?.endpoint || ''; },
+        get error() { return lastError; },
+        get hub() {
+          const remote = isRemote();
+          // The hub's own name when it gives one (docs/ui.md 1.3), else the saved hub's name, else "Sparrow".
+          const name = hubName() || (remote ? (activeCfg.remote.name || hostOf(activeCfg.remote.baseUrl)) : 'Sparrow');
+          const user = hubUser();
+          return {
+            remote,
+            name: recovery() ? name + ' · recovery' : name,
+            url: remote ? activeCfg.remote.baseUrl : activeCfg?.local?.baseUrl,
+            principal: user?.principal || (remote ? (activeCfg.remote.auth || 'remote') : (activeCfg?.local?.principal || 'user:local')),
+            user,
+          };
+        },
+        get local() { return activeCfg?.browser ? undefined : activeCfg?.local; },
+        get configPath() { return activeCfg?.configPath || '(in memory)'; },
+        get modules() { return { loaded: activeHull?.loadedModules?.() || [], errors: moduleErrors }; },
+        connections,
+        // A hub's own settings view, when one of its web modules offers it (sparrow.app.settings.view).
+        get appSettingsView() {
+          const f = activeHull?.capabilities?.get('sparrow.app.settings.view');
+          return typeof f === 'function' ? f : undefined;
+        },
+      };
+      // This app's settings, for a hub's settings view to show next to its own.
+      const appSettings = ui.appSettings(context);
+
+      // The hub UI from @crow/shell, bound to the desktop's context, for shell modules.
+      const desktopUi = {
+        ...ui,
+        context,
+        mountWorkspace: (el, ctx = context, opts) => ui.mountWorkspace(el, ctx, opts),
+        mountShell: (el, ctx = context, opts) => ui.mountShell(el, ctx, opts),
+        mountImmersive: (el, ctx = context, opts) => ui.mountImmersive(el, ctx, opts),
+        renderOverview: (el, ctx = context) => ui.renderOverview(el, ctx),
+        renderNodes: (el, ctx = context) => ui.renderNodes(el, ctx),
+        renderSecrets: (el, ctx = context) => ui.renderSecrets(el, ctx),
+        openConnectDialog: (ctx = context, opts) => ui.openConnectDialog(ctx, opts),
+        openSignIn: (ctx = context, opts) => ui.openSignIn(ctx, opts),
+        signOutHub: (ctx = context, id) => ui.signOutHub(ctx, id),
+        forgetHub: (p, ctx = context) => ui.forgetHub(ctx, p),
+      };
+
+      function transportLabel(binding, bridged) {
+        if (bridged) return 'WT-Bridge';
+        if (binding === 'webtransport') return 'WT';
+        if (binding === 'websocket') return 'WS';
+        return binding ? String(binding).toUpperCase() : 'OFFLINE';
+      }
+
+      async function connectHull(cfg) {
+        activeCfg = cfg;
+        moduleErrors = [];
+        lastError = '';
+        workspace?.dispose();
+        workspace = null;
+        removeSwitcher?.();
+        removeSwitcher = null;
+
+        await stopIntegrations?.();
+        stopIntegrations = null;
+        if (activeHull) {
+          try { await activeHull.stop(); } catch {}
+          activeHull = null;
+        }
+        rootEl.innerHTML = '';
+
+        const useRemote = isRemote();
+        let baseUrl = cfg.local.baseUrl;
+        let bridged = false;
+        if (useRemote) {
+          baseUrl = cfg.remote.baseUrl;
+          // WebKitGTK and WKWebView have no WebTransport: go through the Go bridge, which speaks it for us.
+          if (typeof window.WebTransport === 'undefined' && App()?.EnsureWTBridge) {
+            try {
+              baseUrl = await App().EnsureWTBridge(cfg.remote.baseUrl);
+              bridged = true;
+            } catch (e) {
+              console.warn('WebTransport bridge unavailable, connecting directly:', e);
+            }
+          }
+        }
+
+        const token = useRemote ? (cfg.remote.token || '') : (cfg.local.token || '');
+        const hull = createHull({
+          baseUrl,
+          hostApi: '3.3.0',
+          rootKeys: recovery() ? [] : (cfg.rootKeys || []).filter(Boolean).map((hex) => cbor.fromHex(hex)),
+          // Keys trusted for one hub's modules only: the hub in use (prefix '') or a hub linked through this computer.
+          scopedRootKeys: recovery() ? [] : (cfg.scopedKeys || []).map((s) => ({ prefix: s.prefix, keys: s.keys.map((hex) => cbor.fromHex(hex)) })),
+          importer: recovery() ? async () => { throw new Error('recovery: shell modules are off'); } : undefined,
+          shared: {
+            mount: rootEl,
+            // The shared runtime (docs/ui.md section 1): the same modules the import map serves.
+            solid,
+            solidWeb,
+            desktop: {
+              localHub: cfg.local,
+              ui: desktopUi,
+              openConnectModal: (opts) => ui.openSignIn(context, opts),
+              disconnectRemote: () => connections.useLocal(),
+              buildConnectURI: () => App().BuildConnectURI(),
+            },
+          },
+          snapshotStore: recovery() ? new MemorySnapshotStore() : new IndexedDBSnapshotStore(useRemote ? 'sparrow-remote' : 'sparrow-local'),
+          // A direct hub's token is asked from the Go side before every ticket, which renews it before it runs
+          // out; the token from page load would make the hub end the session when it expires.
+          authorize: useRemote && App()?.AccessToken
+            ? async ({ headers }) => {
+                let t = token;
+                try { t = (await App().AccessToken(cfg.remote.baseUrl)) || token; } catch (e) { console.warn('token renewal failed:', e); }
+                if (t) headers.Authorization = 'Bearer ' + t;
+              }
+            : token ? ({ headers }) => { headers.Authorization = 'Bearer ' + token; } : undefined,
+          onModuleError: (err) => {
+            moduleErrors.push(err);
+            workspace?.refresh({ data: true });
+          },
+          onModulesRejected: () => trustNotice?.refresh(),
+          onConnectionChange: (st) => {
+            transport = transportLabel(st.binding, bridged);
+            workspace?.refresh();
+          },
+          onSchemaChange: () => {
+            workspace?.refresh({ data: true });
+          },
+        });
+
+        activeHull = hull;
+        trustNotice?.dispose();
+        trustNotice = recovery() ? null : ui.mountTrustNotice(context, () => hull.rejectedModules());
+        hull.capabilities.provide('sparrow.app.settings', appSettings);
+        window.__sparrowHull = hull;
+        hull.capabilities.on('sparrow.hub.name', () => workspace?.refresh());
+        hull.capabilities.on('sparrow.hub.user', () => workspace?.refresh());
+
+        let startError = null;
+        try {
+          await hull.start();
+        } catch (e) {
+          startError = e;
+          lastError = String(e?.message || e);
+        }
+        transport = transportLabel(hull.state?.binding, bridged);
+        // Crow's integrations for the facets this hub offers (integrations.js); none in recovery.
+        if (!recovery()) {
+          stopIntegrations = followIntegrations(hull, integrations, (err) => {
+            moduleErrors.push(err);
+            workspace?.refresh({ data: true });
+          });
+          await stopIntegrations.ready;
+        }
+
+        // A signed shell module that mounted into #sparrow-root owns the window. Otherwise show the built-in
+        // UI (immersive, or the console with Ctrl+B), which shows the places feature modules register. Either way Ctrl+Shift+K opens the sign-in
+        // flow, so you can always switch hubs.
+        if (rootEl.childElementCount === 0) {
+          // Its own element, so #sparrow-root stays unstyled for a shell that mounts later.
+          const host = document.createElement('div');
+          host.style.height = '100%';
+          if (recovery()) {
+            const frame = document.createElement('div');
+            frame.className = 'sp-ui sp-recovery-frame';
+            frame.innerHTML = `
+              <div class="sp-recovery" role="status">
+                ${ui.icon('shield', 'sp-icon--sm')}
+                <span class="sp-recovery__text"><strong>Recovery mode.</strong> Sparrow runs its built-in screens on this computer’s hub, and no hub apps are loaded. Your saved hubs are unchanged.</span>
+                <button type="button" class="sp-btn sp-btn--sm" data-leave-local>Restart on this computer</button>
+                <button type="button" class="sp-btn sp-btn--sm sp-btn--primary" data-leave>Restart normally</button>
+              </div>`;
+            frame.querySelector('[data-leave]').addEventListener('click', () => leaveRecovery(false));
+            frame.querySelector('[data-leave-local]').addEventListener('click', () => leaveRecovery(true));
+            host.style.height = '';
+            host.style.flex = '1';
+            host.style.minHeight = '0';
+            frame.appendChild(host);
+            rootEl.appendChild(frame);
+          } else {
+            rootEl.appendChild(host);
+          }
+          workspace = ui.mountShell(host, context);
+        } else {
+          removeSwitcher = ui.mountSwitcher(context, { app: rootEl });
+        }
+        return startError;
+      }
+
+      const isAuthError = (e) => e?.status === 401 || e?.status === 403;
+
+      window.addEventListener('keydown', (ev) => {
+        if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === 'k') {
+          ev.preventDefault();
+          ui.openSignIn(context);
+        }
+      });
+
+      // A hub reached through this computer reports its link state. When its sign-in ends and cannot be renewed,
+      // ask to sign in again and keep it going through this computer.
+      let askedFor = '';
+      App().UserLinkStates?.().then((list) => {
+        for (const ev of list || []) linkStates[ev.profileId] = ev;
+        workspace?.refresh({ data: true });
+      }).catch(() => {});
+      App().on('sparrow:userlink', (ev) => {
+        linkStates[ev.profileId] = ev;
+        if (ev.state === 'signed-out' && !recovery() && askedFor !== ev.profileId) {
+          askedFor = ev.profileId;
+          ui.openSignIn(context, { hub: { url: ev.baseUrl, name: ev.name }, reason: 'expired', route: 'local' });
+        } else if (ev.state === 'connected') {
+          askedFor = '';
+        }
+        workspace?.refresh({ data: true });
+      });
+
+      // A hub's module publisher changed: its old trust is gone and the new key waits for the person. Reconnect so
+      // the window stops trusting the old key; the notice about the blocked modules then offers the new one.
+      App().on('sparrow:trust', async () => {
+        try { await connectHull(await App().HubConfig()); } catch (e) { console.warn('reconnecting after a publisher change failed:', e); }
+      });
+
+      // A sparrow:// link the OS handed the app while it runs.
+      App().on('sparrow:link', async () => {
+        const link = await App().PendingConnectURI();
+        if (link && !recovery()) ui.openSignIn(context, { link });
+      });
+
+      async function boot() {
+        let cfg = await App().HubConfig();
+        if (!cfg?.local?.baseUrl) throw new Error('The local Sparrow hub did not start.');
+        // Finish an in-window OIDC sign-in that just redirected back to the app.
+        const pendingRaw = localStorage.getItem('sparrow.pendingOidc');
+        if (pendingRaw) {
+          localStorage.removeItem('sparrow.pendingOidc');
+          try {
+            const pending = JSON.parse(pendingRaw);
+            const toks = await App().ConsumeOIDCToken(pending.baseUrl);
+            if (toks?.accessToken) {
+              cfg = await App().SaveRemote(pending.name || '', pending.baseUrl, toks.accessToken, pending.rootKey || '');
+            }
+          } catch (e) {
+            console.warn('Finishing OIDC sign-in failed:', e);
+          }
+        }
+        const startError = await connectHull(cfg);
+        // A remote hub that no longer accepts the saved sign-in: ask to sign in again, in place.
+        if (isRemote() && isAuthError(startError)) {
+          ui.openSignIn(context, {
+            hub: { url: cfg.remote.baseUrl, name: cfg.remote.name || hostOf(cfg.remote.baseUrl), rootKey: cfg.rootKeys?.[0] || '' },
+            reason: 'expired',
+            route: 'direct',
+          });
+          return;
+        }
+        if (recovery()) return;
+        // Opened through a sparrow:// link.
+        const link = await App().PendingConnectURI?.();
+        if (link) { ui.openSignIn(context, { link }); return; }
+        // Otherwise start on the sign-in screen unless a hub is connected, directly or linked into this computer's
+        // hub; closing it stays on this computer.
+        const linked = (activeCfg?.peers || []).length > 0 || (activeCfg?.savedProfiles || []).some((p) => p.kind === 'user-link');
+        if (startError || (!isRemote() && !linked)) ui.openSignIn(context);
+      }
+
+      boot().catch((err) => {
+        console.error('Sparrow desktop boot failed:', err);
+        rootEl.innerHTML = `
+          <div class="sp-ui sp-boot">
+            <div class="sp-boot__inner">
+              <img class="sp-boot__mark" src="/lib/crow/kit/brand/sparrow-icon.svg" alt="" style="animation:none" />
+              <div class="sp-section__title">Sparrow could not start</div>
+              <div class="sp-note sp-note--danger"><div class="sp-note__body sp-mono">${ui.esc(String(err) + (err?.stack ? '\n' + err.stack : ''))}</div></div>
+            </div>
+          </div>`;
+      });
+    </script>
+  </body>
+</html>

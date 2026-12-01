@@ -4,15 +4,22 @@
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "integrations/*"
   ],
   "scripts": {
+    "build": "bun run --cwd packages/kit build && bun run --cwd packages/shell build && bun run --filter './integrations/*' build && bun run --cwd packages/web build",
     "test": "bun run --filter '*' test",
     "typecheck": "bun run --filter '*' typecheck",
-    "lint": "biome ci . && bun run --cwd packages/ui lint:tokens",
-    "playground": "bun run --cwd packages/ui playground"
+    "lint": "biome ci . && bun run --filter '*' lint:tokens",
+    "playground": "bun run --cwd packages/ui playground",
+    "sparrow-update": "bun tools/sparrow-update.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.12"
+  },
+  "overrides": {
+    "@aiviarium/sparrow": "file:./vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
+    "@aiviarium/sparrow-client": "file:./vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz"
   }
 }

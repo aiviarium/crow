@@ -2,7 +2,7 @@
 // undo; under it nothing shows, over it the kit's code block draws the same text highlighted, with line numbers and
 // the caret's line marked. Tab and Shift+Tab indent, Enter keeps the indentation, Escape then Tab leaves the editor.
 
-import { CodeBlock } from "@aiviarium/sparrow-client/ui"
+import { CodeBlock } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 import { part } from "../part"

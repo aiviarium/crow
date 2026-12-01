@@ -1,6 +1,6 @@
 // The chat area's playground pages.
 
-import { Avatar, Button, CodeBlock } from "@aiviarium/sparrow-client/ui"
+import { Avatar, Button, CodeBlock } from "@crow/kit"
 import { createSignal, onCleanup } from "solid-js"
 import { page } from "../playground/demo"
 import { ChatMedia, MediaViewer } from "./ChatMedia"

@@ -2,18 +2,7 @@
 // much as the bars and columns around a conversation. `createWidgetBoard` keeps the layout and its edits,
 // crow.widget-board@1 hosts them, and each crow.widget-zone@1 draws the widgets of one zone where the view puts it.
 
-import {
-  Button,
-  Icon,
-  IconButton,
-  longPress,
-  Menu,
-  type MenuItem,
-  PointMenu,
-  Select,
-  Switch,
-  sheetOr,
-} from "@aiviarium/sparrow-client/ui"
+import { Button, Icon, IconButton, longPress, Menu, type MenuItem, PointMenu, Select, Switch, sheetOr } from "@crow/kit"
 import { type JSX, Portal } from "@solidjs/web"
 import { MenuContent, MenuItem as MenuEntry, Menu as MenuRoot, MenuTrigger } from "@ui-sdk/solid/menu"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/solid/popover"

@@ -5,7 +5,7 @@
 // enters it) and reported in `value` as chip segments between text segments. The trigger menus are ui-sdk's trigger
 // menu, connected to the contenteditable through an editor adapter (adapter.ts).
 
-import { Avatar, Chip, Icon, IconButton, Kbd, phone, RadioGroup, Sheet, StatusDot } from "@aiviarium/sparrow-client/ui"
+import { Avatar, Chip, Icon, IconButton, Kbd, phone, RadioGroup, Sheet, StatusDot } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import {
   type TextRange,

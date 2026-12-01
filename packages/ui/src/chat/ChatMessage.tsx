@@ -2,7 +2,7 @@
 // crow.tool-steps@1 (what the assistant did, one line each), crow.approval-card@1 (a decision it waits on) and
 // crow.token@1 (a picked command, reference, skill or person, inline in a message or the composer).
 
-import { Avatar, Button, Icon, State, StatusDot, type Tone } from "@aiviarium/sparrow-client/ui"
+import { Avatar, Button, Icon, State, StatusDot, type Tone } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/solid/collapsible"
 import { For, Show, untrack } from "solid-js"

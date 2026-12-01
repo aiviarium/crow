@@ -1,7 +1,7 @@
 // The model of a widget board: the types an app offers, the zones a view has, and the layout, a list of placements.
 // Pure data and functions; `createWidgetBoard` keeps a layout and `WidgetZone` draws one zone of it.
 
-import type { MenuItem } from "@aiviarium/sparrow-client/ui"
+import type { MenuItem } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import type { GridItem } from "./grid"
 

@@ -1,7 +1,7 @@
 // crow.effort-menu@1: the composer's effort picker, a four-step meter and the level's name that opens a menu of the
 // levels. crow.composer-choice@1 is the same for any other choice of the composer's bottom row (model, mode).
 
-import { Icon } from "@aiviarium/sparrow-client/ui"
+import { Icon } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { For } from "solid-js"
 import { ChoiceMenu } from "../lib/choice-menu"

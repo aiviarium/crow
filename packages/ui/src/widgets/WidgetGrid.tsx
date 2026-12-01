@@ -3,7 +3,7 @@
 // reading order, one to a row; editing it there reorders them with the arrow keys or each item's Move buttons, never a
 // precise drag.
 
-import { IconButton } from "@aiviarium/sparrow-client/ui"
+import { IconButton } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createEffect, createMemo, createSignal, For, omit, onSettled, Show } from "solid-js"
 import { part } from "../part"

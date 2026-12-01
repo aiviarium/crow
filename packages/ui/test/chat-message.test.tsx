@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { Avatar, root } from "@aiviarium/sparrow-client/ui"
+import { Avatar, root } from "@crow/kit"
 import { createSignal, flush } from "solid-js"
 import { ApprovalCard, type ApprovalDecision, ChatMessage, Token, ToolStep, ToolSteps } from "../src"
 import { mount, press } from "./util"
