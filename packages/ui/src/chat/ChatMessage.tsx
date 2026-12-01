@@ -27,7 +27,7 @@ export interface ChatMessageProps {
 function AssistantMark(): JSX.Element {
   return (
     <span class="cr-msg__mark" data-part="assistant-mark" role="img" aria-label="Assistant">
-      <Icon name="bot" size="sm" />
+      <Icon name="sparkles" size="sm" />
     </span>
   )
 }

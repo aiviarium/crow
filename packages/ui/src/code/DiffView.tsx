@@ -3,7 +3,7 @@
 // selected from their numbers (to comment on them). On a phone it is always unified and scrolls sideways.
 // crow.diff-files@1 is a multi-file patch as a list of them.
 
-import { Button, Icon, phone, Segmented } from "@aiviarium/sparrow-client/ui"
+import { Button, highlight, Icon, knownLanguage, phone, Segmented } from "@aiviarium/sparrow-client/ui"
 import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { part } from "../part"
@@ -45,6 +45,8 @@ export interface DiffViewProps {
   modeSwitch?: boolean
   /** The file's path in the header. Default the patch's path. */
   path?: string
+  /** The language unchanged and whole-line changes are coloured as (the kit's highlighter). Default from the path's extension. */
+  language?: string
   /** Unchanged lines kept around each change when diffing strings. Default 3. */
   context?: number
   /** Starts with the file folded to its header. */
@@ -138,6 +140,23 @@ export const DiffView = part<DiffViewProps>("crow.diff-view@1", (props) => {
   }
   const open = (id: number) => setOpened(new Set([...opened(), id]))
   const name = () => props.path ?? model().path ?? "Changes"
+  const language = createMemo(() => {
+    const l = props.language ?? /\.([a-z0-9]+)$/i.exec(name())?.[1]
+    return l && knownLanguage(l) ? l : undefined
+  })
+  const coloured = (text: string): JSX.Element => {
+    const l = language()
+    if (!l || !text) return text || " "
+    return (
+      <For each={highlight(text, l)[0] ?? []}>
+        {(t) => (
+          <Show when={t.kind} fallback={t.text}>
+            {(k) => <span class={`sp-syn-${k()}`}>{t.text}</span>}
+          </Show>
+        )}
+      </For>
+    )
+  }
 
   // Unified, a line is a row of cells; split, each side is one cell of the pair's row.
   const LineView = (p: { line?: DiffLine; side: "old" | "new"; role?: "row" | "cell" }): JSX.Element => {
@@ -169,7 +188,7 @@ export const DiffView = part<DiffViewProps>("crow.diff-view@1", (props) => {
             </span>
             <span class="cr-diff__text" role={cell()}>
               <Show when={signLabel(line())}>{(s) => <span class="sp-sr-only">{s()} </span>}</Show>
-              <Show when={line().segments} fallback={line().text || " "}>
+              <Show when={line().segments} fallback={coloured(line().text)}>
                 <For each={line().segments}>{(seg) => <Words seg={seg} kind={line().kind} />}</For>
               </Show>
             </span>

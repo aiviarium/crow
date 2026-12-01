@@ -603,7 +603,7 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
                 aria-label="Stop"
                 onClick={() => props.onStop?.()}
               >
-                <Icon name="pause" />
+                <Icon name="square" />
               </button>
             </div>
           }
@@ -807,7 +807,7 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
                     data-part="composer-stop"
                     onClick={() => props.onStop?.()}
                   >
-                    <Icon name="pause" />
+                    <Icon name="square" />
                   </button>
                 </Show>
               </Show>

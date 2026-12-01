@@ -39,7 +39,7 @@ export const WritingSuggestion = part<WritingSuggestionProps>("crow.writing-sugg
   return (
     <div class="cr-assist__suggestion" data-part="writing-suggestion" data-status={props.status} tabindex={-1}>
       <div class="cr-assist__head">
-        <Icon name="zap" size="sm" />
+        <Icon name="sparkles" size="sm" />
         <span class="cr-assist__heading" role="status">
           {heading(props)}
         </span>
@@ -169,7 +169,7 @@ export const WritingAssistantPanel = part<WritingAssistantPanelProps>("crow.writ
         <form class="cr-assist__ask" onSubmit={ask}>
           <div class="cr-assist__prompt">
             <TextField
-              icon="zap"
+              icon="sparkles"
               label={copy().label}
               placeholder={props.hasSelection ? copy().editPlaceholder : copy().writePlaceholder}
               value={prompt()}

@@ -77,7 +77,7 @@ function EditorDemo() {
         <div class="cr-assist-demo__bar">
           <Button
             size="sm"
-            icon="zap"
+            icon="sparkles"
             onClick={() => {
               if (view) openAssistant(view)
             }}
