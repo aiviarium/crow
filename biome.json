@@ -16,7 +16,6 @@
       "integrations/*/test/**",
       "integrations/*/tools/**",
       "**/*.json",
-      "!**/.kit",
       "!**/node_modules",
       "!**/dist",
       "!packages/kit",
