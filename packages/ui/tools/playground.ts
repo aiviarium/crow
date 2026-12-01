@@ -1,12 +1,13 @@
 // bun run playground: Sparrow's UI playground with Crow's parts and pages loaded. It serves Sparrow's built client
 // (client/dist and ts/dist of SPARROW_DIR, building the client once if it has no playground yet) the way Sparrow's
-// own `npm run playground` does, plus dist/crow-playground.js, imported before the playground mounts. Crow's pages
+// own `npm run playground` does, plus dist/crow-playground.js, imported before the playground mounts, and
+// ProseMirror (dist/pm) for the writing assistant's editor. Crow's pages
 // are listed under Modules. Rebuilds Crow's bundle when a source changes and reloads the page.
 // Options: --port <n> (default 7947), --no-watch.
 
 import { existsSync, readFileSync, statSync, watch } from "node:fs"
 import { extname, join, normalize, sep } from "node:path"
-import { bundle } from "./bundle"
+import { bundle, bundleProsemirror, prosemirrorImports } from "./bundle"
 import { pkgDir, sparrowDir } from "./solid"
 
 const TYPES: Record<string, string> = {
@@ -45,6 +46,7 @@ function page(dist: string, watching: boolean): string {
     "@aiviarium/sparrow/webtransport": "/lib/sparrow/transport/webtransport.js",
     "@aiviarium/sparrow-client": "/lib/sparrow-client/index.js",
     "@aiviarium/sparrow-client/ui": "/lib/sparrow-client/ui/hub-ui.js",
+    ...prosemirrorImports("/crow/pm/"),
   }
   for (const [spec, rel] of Object.entries(runtime)) imports[spec] = `/lib/sparrow-client/runtime/${rel.replace(/^\.\//, "")}`
   const reload = watching ? `<script>new EventSource('/__reload').onmessage = () => location.reload();</script>` : ""
@@ -65,6 +67,7 @@ export async function startPlayground(opts: { port?: number; watch?: boolean } =
   const watching = opts.watch ?? false
   const { dist, tsDist } = await ensureSparrow(sparrowDir())
   await bundle({ minify: false })
+  await bundleProsemirror()
   const crowDist = join(pkgDir, "dist")
   const clients = new Set<ReadableStreamDefaultController<Uint8Array>>()
   const enc = new TextEncoder()

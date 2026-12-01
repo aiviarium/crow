@@ -1,0 +1,97 @@
+@layer components {
+  /* crow.composer@1: a notice strip on the top edge, then the box with attachments, the field and the bottom row. */
+  .cr-composer { position: relative; display: flex; flex-direction: column; min-width: 0; color: var(--sp-text); }
+  .cr-composer__box { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-xl); background: var(--sp-surface); transition: border-color 120ms; }
+  .cr-composer__box:focus-within { border-color: var(--sp-line-strong); }
+  .cr-composer__box[data-dictation="recording"] { border-color: var(--sp-line-strong); }
+  .cr-composer__box[data-dropping] { border-style: dashed; border-color: var(--sp-accent); }
+  .cr-composer__box--bar { flex-direction: row; align-items: center; gap: 10px; min-height: calc(var(--sp-control) + 16px); padding: 8px 8px 8px 14px; }
+  .cr-composer__status { flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text-2); font-size: var(--sp-fs-body); text-overflow: ellipsis; white-space: nowrap; }
+
+  /* A notice about the input sits on the box's top edge, inset from its corners. */
+  .cr-composer__notice { display: flex; flex-direction: column; gap: 2px; margin: 0 12px; padding: 6px 12px; border: 1px solid var(--sp-line); border-bottom: 0; border-radius: var(--sp-radius-lg) var(--sp-radius-lg) 0 0; background: var(--sp-bg); color: var(--sp-text-2); font-size: var(--sp-fs-label); }
+  .cr-composer__notice .cr-dictation { min-height: var(--sp-control-sm); font-size: var(--sp-fs-label); }
+
+  /* The field: the placeholder under the editor in one grid cell. */
+  .cr-composer__field { position: relative; display: grid; }
+  .cr-composer__field[hidden] { display: none; }
+  .cr-composer__field > * { grid-area: 1 / 1; min-width: 0; }
+  .cr-composer__editor, .cr-composer__placeholder { box-sizing: border-box; padding: 10px 12px 2px; font-size: var(--sp-fs-large); line-height: var(--sp-lh-body); }
+  .cr-composer__editor { max-height: 200px; overflow-y: auto; color: var(--sp-text); caret-color: var(--sp-text); white-space: pre-wrap; overflow-wrap: anywhere; outline: none; }
+  .cr-composer__editor[contenteditable="false"] { color: var(--sp-text-4); cursor: not-allowed; }
+  .cr-composer__placeholder { color: var(--sp-text-3); pointer-events: none; user-select: none; }
+  .cr-composer__box > .cr-dictation__live { padding: 10px 12px 2px; }
+  :root[data-phone] .cr-composer__editor, :root[data-phone] .cr-composer__placeholder { padding: 9px 12px 3px; font-size: var(--sp-phone-fs-input); }
+
+  /* Chips in the text: atomic, one unit each. Commands and skills read as code, references and people as names. */
+  .cr-chip { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 22px; margin: 0 1px; padding: 0 6px; border-radius: var(--sp-radius-sm); vertical-align: top; font-size: var(--sp-fs-small); line-height: 16px; white-space: nowrap; cursor: default; }
+  .cr-chip[data-trigger="/"] { background: var(--sp-active); color: var(--sp-accent-text); font-family: var(--sp-mono); }
+  .cr-chip[data-trigger="$"] { background: var(--sp-ok-soft); color: var(--sp-ok); font-family: var(--sp-mono); }
+  .cr-chip[data-trigger="@"] { background: var(--sp-info-soft); color: var(--sp-info); }
+  .cr-chip[data-trigger="@"][data-kind="person"] { padding: 0 7px 0 3px; border-radius: var(--sp-radius-full); background: var(--sp-active); color: var(--sp-text); }
+  .cr-chip .sp-icon { width: 12px; height: 12px; }
+
+  /* Attachments: chips, and 48px thumbnails with the remove button on a corner. */
+  .cr-composer__attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px 0; }
+  .cr-composer__attachment { display: inline-flex; min-width: 0; max-width: 100%; }
+  .cr-composer__thumb { position: relative; display: inline-flex; width: 48px; height: 48px; }
+  .cr-composer__thumb-img { display: block; box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); object-fit: cover; }
+  .cr-composer__thumb-remove { position: absolute; top: -8px; right: -8px; }
+  .cr-composer__thumb-remove .sp-icon-btn { width: 20px; height: 20px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-full); background: var(--sp-raised); color: var(--sp-text); }
+  .cr-composer__thumb-remove .sp-icon-btn .sp-icon { width: 10px; height: 10px; }
+
+  /* The bottom row. */
+  .cr-composer__bar { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 8px 8px; }
+  .cr-composer__bar > .cr-dictation { flex: 1; min-width: 0; padding: 0 4px; }
+  .cr-composer__spacer { flex: 1; }
+  .cr-composer__tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  :root[data-phone] .cr-composer__bar { gap: 8px; padding: 2px 6px 6px; }
+
+  /* Send, stop and finish: the round button at the row's end. Send is the composer's primary action. */
+  .cr-composer__send { position: relative; display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--sp-radius-full); background: var(--sp-accent); color: var(--sp-on-accent); cursor: pointer; }
+  .cr-composer__send:hover { background: var(--sp-primary-hover); }
+  .cr-composer__send:focus-visible { outline: none; box-shadow: var(--sp-focus); }
+  .cr-composer__send[disabled] { background: var(--sp-active); color: var(--sp-text-4); cursor: not-allowed; }
+  .cr-composer__send[data-variant="stop"] { background: var(--sp-active); color: var(--sp-text); }
+  .cr-composer__send[data-variant="stop"]:hover { background: var(--sp-hover); }
+  .cr-composer__send .sp-icon { width: 16px; height: 16px; }
+  :root[data-phone] .cr-composer__send { width: 36px; height: 36px; }
+  :root[data-phone] .cr-composer__send::after { content: ""; position: absolute; inset: calc(50% - var(--sp-phone-hit) / 2); }
+
+  /* On a phone: model, mode and effort as one control that opens a sheet. */
+  .cr-composer__options { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 180px; height: var(--sp-control-sm); padding: 0 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-full); background: transparent; color: var(--sp-text-2); font: inherit; font-size: var(--sp-fs-small); cursor: pointer; }
+  .cr-composer__options:active, .cr-composer__options[aria-expanded="true"] { background: var(--sp-active); color: var(--sp-text); }
+  .cr-composer__options::after { content: ""; position: absolute; inset: calc(50% - var(--sp-phone-hit) / 2) 0; }
+  .cr-composer__options > .sp-icon, .cr-composer__options > .cr-effort__bars { flex: none; }
+  .cr-composer__options-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cr-composer__sheet { display: flex; flex-direction: column; gap: 20px; padding-bottom: 8px; }
+  .cr-composer__sheet-group { display: flex; flex-direction: column; gap: 8px; }
+  .cr-composer__sheet-title { margin: 0; color: var(--sp-text-3); font-size: var(--sp-fs-caption); font-weight: 600; }
+
+  /* The trigger menu: above the composer, its width. On a phone a sheet docked on the composer's top edge. */
+  .cr-composer-menu { box-sizing: border-box; display: flex; flex-direction: column; width: var(--anchor-width); max-width: min(560px, calc(100vw - 16px)); max-height: min(320px, var(--available-height)); overflow: hidden; }
+  .cr-composer-menu[data-presentation="sheet"] { max-width: none; padding: 0 8px 8px; }
+  .cr-composer-menu__list { flex: 1; min-height: 0; overflow-y: auto; }
+  .cr-composer-menu__tabs { display: flex; flex: none; gap: 2px; padding: 2px 2px 4px; overflow-x: auto; }
+  .cr-composer-menu__tab { height: var(--sp-control-sm); padding: 0 8px; border: 0; border-radius: var(--sp-radius-xs); background: transparent; color: var(--sp-text-2); font: inherit; font-size: var(--sp-fs-label); white-space: nowrap; cursor: pointer; }
+  .cr-composer-menu__tab:hover { background: var(--sp-hover); }
+  .cr-composer-menu__tab[aria-pressed="true"] { background: var(--sp-active); color: var(--sp-text); }
+  .cr-composer-menu .cr-composer-menu__item { height: auto; min-height: var(--sp-row-lg); padding-block: 4px; }
+  .cr-composer-menu__mark { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: var(--sp-radius-sm); background: var(--sp-info-soft); color: var(--sp-info); }
+  .cr-composer-menu__mark[data-trigger="/"] { background: var(--sp-active); color: var(--sp-accent-text); }
+  .cr-composer-menu__mark[data-trigger="$"] { background: var(--sp-ok-soft); color: var(--sp-ok); }
+  .cr-composer-menu__mark[data-kind="person"] { background: transparent; }
+  .cr-composer-menu__mark > .sp-icon { width: 13px; height: 13px; color: inherit; }
+  .cr-composer-menu__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .cr-composer-menu__name { overflow: hidden; color: var(--sp-text); text-overflow: ellipsis; white-space: nowrap; }
+  .cr-composer-menu__name:not([data-trigger="@"]) { font-family: var(--sp-mono); }
+  .cr-composer-menu__desc { overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-caption); text-overflow: ellipsis; white-space: nowrap; }
+  .cr-composer-menu__meta { flex: none; color: var(--sp-text-4); font-size: var(--sp-fs-caption); }
+  .cr-composer-menu__match { background: transparent; color: inherit; text-decoration: underline; text-decoration-color: var(--sp-text-3); text-underline-offset: 2px; }
+  :root[data-phone] .cr-composer-menu .cr-composer-menu__item { min-height: var(--sp-phone-hit); }
+  :root[data-phone] .cr-composer-menu__tab { height: var(--sp-phone-control); padding: 0 12px; font-size: var(--sp-phone-fs-secondary); }
+
+  /* The composer's and dictation's playground pages. */
+  .cr-composer-demo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .cr-composer-demo__log { color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+}

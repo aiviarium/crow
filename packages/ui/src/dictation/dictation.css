@@ -1,2 +1,16 @@
 @layer components {
+  /* crow.dictation@1: recording (dot, timer, waveform), the live text, transcribing, blocked and the last error. */
+  .cr-dictation { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: var(--sp-control); color: var(--sp-text-2); font-size: var(--sp-fs-body); }
+  .cr-dictation[data-state="blocked"], .cr-dictation[data-state="error"] { color: var(--sp-danger); }
+  .cr-dictation[data-state="blocked"] > .sp-btn { margin-left: auto; }
+  .cr-dictation__time { flex: none; color: var(--sp-text); font-family: var(--sp-mono); font-variant-numeric: tabular-nums; }
+  .cr-dictation__muted { color: var(--sp-text-3); }
+  .cr-dictation__wave { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; height: 24px; overflow: hidden; }
+  .cr-dictation__bar { flex: none; width: 2px; height: calc(var(--level, 0.08) * 100%); border-radius: var(--sp-radius-2xs); background: var(--sp-text-3); }
+  .cr-dictation__live { margin: 0; color: var(--sp-text); font-size: var(--sp-fs-large); line-height: var(--sp-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cr-dictation__live[data-empty] { color: var(--sp-text-3); }
+  :root[data-phone] .cr-dictation__live { font-size: var(--sp-phone-fs-input); }
+  @media (prefers-reduced-motion: reduce) {
+    .cr-dictation .sp-status-dot { animation: none; }
+  }
 }

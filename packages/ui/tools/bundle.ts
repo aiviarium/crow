@@ -49,6 +49,37 @@ export async function bundle(opts: { minify?: boolean } = {}): Promise<string[]>
   return paths
 }
 
+const PM = ["model", "state", "view"] as const
+
+/**
+ * Builds prosemirror-model, -state and -view into dist/pm/ as ES modules sharing their chunks, one copy of each, for
+ * the playground's import map: the writing assistant's page draws a real editor with them.
+ */
+export async function bundleProsemirror(): Promise<string> {
+  const out = join(pkgDir, "dist", "pm")
+  const src = join(out, "src")
+  mkdirSync(src, { recursive: true })
+  const entries = PM.map((n) => {
+    const f = join(src, `${n}.ts`)
+    writeFileSync(f, `export * from "prosemirror-${n}"\n`)
+    return f
+  })
+  const res = await Bun.build({
+    entrypoints: entries,
+    target: "browser",
+    format: "esm",
+    splitting: true,
+    outdir: out,
+    naming: "[name].[ext]",
+  })
+  if (!res.success) throw new Error(`building ProseMirror failed: ${res.logs.join("\n")}`)
+  return out
+}
+
+/** The import map entries for dist/pm/ served at `base`. */
+export const prosemirrorImports = (base: string): Record<string, string> =>
+  Object.fromEntries(PM.map((n) => [`prosemirror-${n}`, `${base}${n}.js`]))
+
 if (import.meta.main) {
   for (const p of await bundle()) console.log(`${p}: ${Bun.file(p).size} bytes`)
 }
