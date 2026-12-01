@@ -1,0 +1,114 @@
+{
+  "name": "sparrow-desktop-electron",
+  "productName": "Sparrow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crow's desktop app: the Electron app, with the Go side as a sidecar",
+  "main": "main.js",
+  "license": "Apache-2.0",
+  "sparrowProduction": false,
+  "scripts": {
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "start": "npm run build:sidecar && electron .",
+    "dev": "node scripts/dev.mjs",
+    "start:prod": "npm run build:sidecar && SPARROW_ELECTRON_PRODUCTION=1 electron .",
+    "test:go": "cd sidecar && go test -count=1 ./...",
+    "test:unit": "node --test test/unit.test.mjs",
+    "test:smoke": "npm run build:sidecar && node --test test/smoke.test.mjs",
+    "test": "npm run test:go && npm run test:unit && npm run test:smoke",
+    "pack": "node scripts/build-sidecar.mjs linux x64 && electron-builder --linux dir --x64",
+    "dist:linux": "node scripts/build-sidecar.mjs linux x64 && node scripts/build-sidecar.mjs linux arm64 && electron-builder --linux --x64 --arm64",
+    "dist:mac": "node scripts/build-sidecar.mjs mac x64 && node scripts/build-sidecar.mjs mac arm64 && electron-builder --mac --x64 --arm64",
+    "dist:win": "node scripts/build-sidecar.mjs win x64 && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.65.1"
+  },
+  "build": {
+    "appId": "dev.aiviarium.sparrow.desktop.electron",
+    "productName": "Sparrow",
+    "executableName": "sparrow-desktop-electron",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build-res"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/${os}-${arch}/",
+        "to": ".",
+        "filter": [
+          "sparrow-electron-sidecar*"
+        ]
+      }
+    ],
+    "extraMetadata": {
+      "sparrowProduction": true
+    },
+    "protocols": [
+      {
+        "name": "Sparrow",
+        "schemes": [
+          "sparrow"
+        ]
+      }
+    ],
+    "linux": {
+      "category": "Network",
+      "maintainer": "Aiviarium",
+      "synopsis": "Sparrow desktop",
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ],
+      "syncDesktopName": true
+    },
+    "icon": "build-res/icon.png",
+    "artifactName": "sparrow-desktop-${version}-${os}-${arch}.${ext}",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "aiviarium",
+        "repo": "crow",
+        "releaseType": "release"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg"
+      ],
+      "identity": null,
+      "hardenedRuntime": true
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "allowScripts": {
+    "electron@45.5.0": true
+  },
+  "dependencies": {
+    "electron-updater": "6.6.2"
+  },
+  "homepage": "https://github.com/aiviarium/crow",
+  "author": {
+    "name": "Aiviarium",
+    "url": "https://github.com/aiviarium"
+  },
+  "desktopName": "sparrow-desktop-electron.desktop"
+}

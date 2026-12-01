@@ -1,0 +1,64 @@
+@layer components {
+  /* The overlay (crow.writing-assistant@1): a popover below the text, a sheet on a phone. */
+  .cr-assist.sp-pop { width: min(420px, calc(100vw - 16px)); max-width: none; padding: 8px; }
+  .cr-assist.sp-pop[data-presentation="sheet"] { width: auto; padding-top: 0; }
+
+  .cr-assist__panel { display: flex; flex-direction: column; gap: 6px; }
+
+  /* Asking: the prompt and the quick actions. */
+  .cr-assist__ask { display: flex; align-items: center; gap: 6px; }
+  .cr-assist__prompt { flex: 1; min-width: 0; }
+  .cr-assist__prompt > * { width: 100%; }
+  /* The text box draws the focus ring; the kit's ring on any focused input inside .sp-ui would draw a second one. */
+  .cr-assist__prompt .sp-input__bare:focus-visible { box-shadow: none; }
+  .cr-assist__actions-list { display: flex; flex-direction: column; }
+  .cr-assist__action {
+    display: flex; align-items: center; height: var(--sp-control); padding: 0 8px; border: 0; border-radius: var(--sp-radius-sm);
+    color: var(--sp-text); background: transparent; font: inherit; font-size: var(--sp-fs-small); text-align: start; cursor: pointer;
+  }
+  .cr-assist__action:hover { background: var(--sp-hover); }
+  .cr-assist__action:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: -2px; }
+
+  /* The answer (crow.writing-suggestion@1). */
+  .cr-assist__suggestion { display: flex; flex-direction: column; gap: 8px; padding: 4px; outline: none; }
+  .cr-assist__head { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--sp-text-2); font-size: var(--sp-fs-label); }
+  .cr-assist__head > .sp-icon { flex: none; color: var(--sp-accent-text); }
+  .cr-assist__heading { flex: none; color: var(--sp-text); font-weight: 600; }
+  .cr-assist__asked { min-width: 0; overflow: hidden; color: var(--sp-text-3); text-overflow: ellipsis; white-space: nowrap; }
+  .cr-assist__text {
+    max-height: 40vh; margin: 0; overflow-y: auto; color: var(--sp-text); font-size: var(--sp-fs-body);
+    line-height: var(--sp-lh-body); white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .cr-assist__new { border-radius: var(--sp-radius-2xs); background: var(--sp-ok-soft); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .cr-assist__caret {
+    display: inline-block; width: 2px; height: 1em; margin-inline-start: 2px; vertical-align: text-bottom;
+    background: var(--sp-accent); animation: cr-assist-blink 1s steps(2, start) infinite;
+  }
+  .cr-assist__none { margin: 0; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
+  .cr-assist__error { margin: 0; color: var(--sp-danger); font-size: var(--sp-fs-small); }
+  .cr-assist__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+  /* The range it is about, in the editor: marked while asking, struck through once an answer is on its way. */
+  .cr-assist-range { border-radius: var(--sp-radius-2xs); background: var(--sp-accent-soft); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .cr-assist-range--old { background: var(--sp-danger-soft); color: var(--sp-text-3); text-decoration: line-through; text-decoration-color: var(--sp-danger); }
+
+  /* Phones: rows and buttons at touch size. */
+  :root[data-phone] .cr-assist__action { height: var(--sp-phone-row); padding: 0 12px; font-size: var(--sp-phone-fs-body); }
+  :root[data-phone] .cr-assist__actions .sp-btn, :root[data-phone] .cr-assist__ask .sp-btn { min-height: var(--sp-phone-hit); }
+  :root[data-phone] .cr-assist__text { font-size: var(--sp-phone-fs-body); }
+
+  @keyframes cr-assist-blink { to { visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) { .cr-assist__caret { animation: none; } }
+
+  /* The playground's editor. */
+  .cr-assist-demo { display: flex; flex-direction: column; gap: 8px; }
+  .cr-assist-demo__bar { display: flex; align-items: center; gap: 8px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  .cr-assist-demo__editor .ProseMirror {
+    min-height: 160px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); color: var(--sp-text);
+    background: var(--sp-field); font-size: var(--sp-fs-body); line-height: var(--sp-lh-body); outline: none; white-space: pre-wrap;
+  }
+  .cr-assist-demo__editor .ProseMirror:focus-visible { border-color: var(--sp-focus); }
+  .cr-assist-demo__editor .ProseMirror p { margin: 0 0 8px; }
+  .cr-assist-demo__editor .ProseMirror p:last-child { margin-bottom: 0; }
+  :root[data-phone] .cr-assist-demo__editor .ProseMirror { font-size: var(--sp-phone-fs-input); }
+}

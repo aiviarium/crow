@@ -1,0 +1,84 @@
+/* The playground's own chrome (playground.tsx): the parts list, the settings bar, demo boxes and the phone frame.
+   Tokens only, in the app layer, so the parts it shows look exactly as they do anywhere else. */
+@layer app {
+html, body { height: 100%; margin: 0; background: var(--sp-bg); color-scheme: var(--sp-scheme, dark); }
+#playground { height: 100%; }
+
+.pg { display: flex; height: 100%; background: var(--sp-bg); color: var(--sp-text); font-family: var(--sp-font); font-size: var(--sp-fs-body); line-height: var(--sp-lh-body); }
+.pg a { color: inherit; text-decoration: none; }
+
+.pg-nav { display: flex; flex: none; flex-direction: column; gap: 1px; width: 220px; padding: 12px 8px 24px; overflow-y: auto; border-right: 1px solid var(--sp-line); background: var(--sp-surface); }
+.pg-nav__brand { display: flex; align-items: center; gap: 8px; height: var(--sp-row-lg); padding: 0 8px; font-size: var(--sp-fs-large); font-weight: 600; }
+.pg-nav__filter { margin: 4px 0 8px; }
+.pg-nav__group { padding: 12px 8px 4px; color: var(--sp-text-4); font-size: var(--sp-fs-caption); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.pg-nav__item { display: flex; align-items: center; min-height: var(--sp-row-sm); padding: 0 8px; border-radius: var(--sp-radius); color: var(--sp-text-2); font-size: var(--sp-fs-small); }
+.pg-nav__item:hover { background: var(--sp-hover); color: var(--sp-text); }
+.pg-nav__item[aria-current="page"] { background: var(--sp-active); color: var(--sp-text); }
+
+.pg-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.pg-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px; border-bottom: 1px solid var(--sp-line); }
+.pg-bar__gap { flex: 1; }
+.pg-bar .sp-seg__item[aria-pressed="true"], .pg-bar .sp-btn[aria-pressed="true"] { background: var(--sp-active); color: var(--sp-text); }
+.pg-knob { display: inline-flex; align-items: center; gap: 6px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+/* The bar is chrome: its controls stay compact at every width, phones included. */
+.pg-knob .sp-slider { width: 96px; }
+.pg-knob .sp-slider__control { height: 24px; }
+.pg-knob .sp-slider__thumb { width: 14px; height: 14px; }
+.pg-bar .sp-segmented__item { height: 24px; padding: 0 10px; font-size: var(--sp-fs-label); }
+.pg-bar .sp-btn { height: 28px; font-size: var(--sp-fs-label); }
+.pg-knob input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-xs); background: none; }
+
+.pg-body { display: flex; flex: 1; min-height: 0; }
+.pg-stage { flex: 1; min-width: 0; overflow-y: auto; }
+.pg-stage--shell { overflow: hidden; }
+
+.pg-page { max-width: 880px; margin: 0 auto; padding: 24px 24px 64px; }
+.pg-page__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.pg-page__head h1 { margin: 0; font-size: var(--sp-fs-title); font-weight: 650; }
+.pg-lead { margin: 0 0 20px; color: var(--sp-text-2); }
+.pg-muted { margin: 0 0 8px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
+.pg-demo, .pg-props { margin-top: 20px; }
+.pg-demo h2, .pg-props h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--sp-fs-heading); font-weight: 600; }
+.pg-demo__body { padding: 16px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
+.pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pg-stack { display: flex; flex-direction: column; gap: 12px; }
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.pg-out { display: block; padding: 8px 10px; overflow-x: auto; border-radius: var(--sp-radius); background: var(--sp-field); color: var(--sp-text-2); font-family: var(--sp-mono); font-size: var(--sp-fs-meta); white-space: pre-wrap; }
+.pg-code { font-family: var(--sp-mono); font-size: var(--sp-fs-meta); color: var(--sp-text-2); }
+.pg-code--type { color: var(--sp-accent-text); }
+.pg-code--name { white-space: nowrap; }
+.pg-card { display: flex; color: var(--sp-text); font: inherit; text-align: start; border: 0; flex-direction: column; gap: 2px; width: 240px; padding: 14px 16px; border-radius: var(--sp-radius-lg); background: var(--sp-surface); box-shadow: inset 0 0 0 1px var(--sp-line); user-select: none; }
+.pg-editable { min-height: 56px; padding: 8px 10px; border-radius: var(--sp-radius); background: var(--sp-field); box-shadow: inset 0 0 0 1px var(--sp-line); color: var(--sp-text); }
+.pg-editable:focus-visible { outline: none; box-shadow: var(--sp-focus); }
+.pg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.pg-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-surface); }
+.pg-tile:hover { border-color: var(--sp-line-strong); background: var(--sp-raised); }
+.pg-tile span { color: var(--sp-text-3); font-size: var(--sp-fs-meta); }
+
+.pg-shell, .pg-shell__in { height: 100%; }
+
+/* The phone frame: the same page at 375 by 812, drawn as a phone by forcePhone. */
+.pg-phone { flex: none; padding: 16px; overflow: auto; border-left: 1px solid var(--sp-line); background: var(--sp-surface); }
+.pg-phone__screen { display: block; width: 375px; height: 812px; border: 1px solid var(--sp-line-strong); border-radius: var(--sp-radius-2xl); background: var(--sp-bg); }
+
+.pg--frame { display: block; overflow-y: auto; }
+.pg--frame .pg-page { padding: 16px 16px 48px; }
+.pg--frame:has(.pg-shell) { overflow: hidden; }
+
+:root[data-phone] .pg { flex-direction: column; }
+:root[data-phone] .pg-nav { flex-direction: row; align-items: center; width: auto; padding: 4px 8px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--sp-line); scrollbar-width: none; }
+:root[data-phone] .pg-nav__group, :root[data-phone] .pg-nav__filter { display: none; }
+:root[data-phone] .pg-nav__item { flex: none; }
+:root[data-phone] .pg-page { padding: 16px 16px 48px; }
+:root[data-phone] .pg-phone { display: none; }
+}
+.pg-near { margin: 0 0 16px; padding-left: 18px; line-height: 24px; }
+.pg-sidebar { width: 260px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
+.pg-rail { height: 220px; display: flex; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
+.pg-split { height: 220px; width: 100%; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); overflow: hidden; }
+.pg-pane { height: 100%; padding: 12px; color: var(--sp-text-2); }
+.pg-note { margin: 0; color: var(--sp-text-3); }
+.pg-list { margin: 0; padding-left: 18px; color: var(--sp-text-2); }
+/* The fake hub's remote desktop: a surface that fills the stage. */
+.pg-desktop { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 320px; background: linear-gradient(135deg, var(--sp-raised), var(--sp-bg)); color: var(--sp-text-3); font-size: var(--sp-fs-large); }
+.pg-terminal { height: 280px; }

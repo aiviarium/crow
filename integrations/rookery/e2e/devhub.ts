@@ -1,0 +1,127 @@
+// The end-to-end tests' hub: Rookery's dev hub (rookery/cmd/webdev in a Rookery checkout: a hub, rookery serve with
+// fakes, a rookeryd as host web-1), serving Crow's web build (packages/web/dist) at its root. webdev prints its
+// address, tokens and the configuration a desktop app's Go side would give the page; the tests stand in for that Go
+// side with a window.sparrowHost made from it, so the page connects to the hub as the owner.
+//
+// ROOKERY_DIR picks the checkout (else the deps/rookery submodule), WEBDEV a built webdev instead of building one.
+
+import { spawn } from "node:child_process"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+import type { BrowserContext } from "playwright-core"
+import { rookeryDir, webDir } from "../tools/solid"
+
+export const repo = join(webDir, "..", "..")
+export const webDist = join(repo, "packages", "web", "dist")
+
+export interface Info {
+  url: string
+  owner: string
+  member: string
+  rootKey: string
+  host: string
+  root: string
+  plugins: string
+  config: Record<string, unknown>
+}
+
+const since = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)} s`
+
+/** Builds webdev from the Rookery checkout into `out`, and Crow's web client when it has no build. */
+export async function build(out: string, log: (s: string) => void): Promise<string> {
+  if (!existsSync(join(webDist, "index.html"))) {
+    const t = Date.now()
+    const p = Bun.spawn(["bun", "run", "build"], { cwd: repo, stderr: "inherit", stdout: "inherit" })
+    if ((await p.exited) !== 0) throw new Error("bun run build failed")
+    log(`built Crow's web client in ${since(t)}`)
+  }
+  if (process.env.WEBDEV) return process.env.WEBDEV
+  const rookery = rookeryDir()
+  if (!rookery) throw new Error("no Rookery checkout: run git submodule update --init, or set ROOKERY_DIR")
+  const bin = join(out, "webdev")
+  const t = Date.now()
+  const p = Bun.spawn(["go", "build", "-o", bin, "./rookery/cmd/webdev"], { cwd: rookery, stderr: "inherit", stdout: "inherit" })
+  if ((await p.exited) !== 0) throw new Error(`go build ./rookery/cmd/webdev failed in ${rookery}`)
+  log(`built webdev in ${since(t)}`)
+  return bin
+}
+
+/** Starts webdev with Crow's web client; resolves with what it printed. */
+export async function start(bin: string, args: string[] = [], startMs = 30_000) {
+  const child = spawn(bin, ["-frontend", webDist, ...args], { stdio: ["ignore", "pipe", "pipe"] })
+  let err = ""
+  child.stderr.on("data", (b) => {
+    err += String(b)
+  })
+  const info = await new Promise<Info>((ok, fail) => {
+    let buf = ""
+    const timer = setTimeout(() => fail(new Error(`webdev did not start within ${startMs / 1000} s:\n${err}`)), startMs)
+    child.stdout.on("data", (b) => {
+      buf += String(b)
+      const nl = buf.indexOf("\n")
+      if (nl >= 0) {
+        clearTimeout(timer)
+        ok(JSON.parse(buf.slice(0, nl)))
+      }
+    })
+    child.on("exit", (c) => fail(new Error(`webdev exited (${c}):\n${err}`)))
+  })
+  // webdev removes its state directory once everything in it has stopped: wait for that, up to 10 s.
+  const stop = () =>
+    new Promise<void>((ok) => {
+      if (child.exitCode !== null) return ok()
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL")
+        ok()
+      }, 10_000)
+      child.on("exit", () => {
+        clearTimeout(timer)
+        ok()
+      })
+      child.kill("SIGTERM")
+    })
+  return { info, stop, stderr: () => err }
+}
+
+/**
+ * Gives the context's pages a window.sparrowHost for this hub, as a desktop app's Go side would: every call that
+ * would change the saved hubs returns the same configuration, and sign-in and the WebTransport bridge are absent,
+ * so the page connects straight to the hub. `override` changes the configuration, such as its root keys.
+ */
+export async function hostFor(ctx: BrowserContext, info: Info, override: Record<string, unknown> = {}) {
+  await ctx.addInitScript((cfg: Record<string, unknown>) => {
+    const same = async () => cfg
+    const absent = (what: string) => async () => {
+      throw new Error(`the dev hub has no ${what}`)
+    }
+    ;(window as unknown as { sparrowHost: unknown }).sparrowHost = {
+      on: () => () => {},
+      HubConfig: same,
+      SaveRemote: same,
+      AddPeer: same,
+      AddUserLink: same,
+      RemovePeer: same,
+      SelectProfile: same,
+      DeleteProfile: same,
+      RenameProfile: same,
+      UpdateSettings: same,
+      SignOut: same,
+      ClearRemote: same,
+      ParseConnectURI: async () => ({}),
+      DiscoverAuth: async () => ({ modes: ["bearer"] }),
+      BuildConnectURI: async () => "",
+      PendingConnectURI: async () => "",
+      EnterRecovery: () => {},
+      LeaveRecovery: () => {},
+      CancelOIDCLogin: () => {},
+      ReopenOIDCLogin: () => {},
+      ConsumeOIDCToken: async () => ({}),
+      StartOIDCLogin: absent("OIDC sign-in"),
+      WaitOIDCLogin: absent("OIDC sign-in"),
+      // No Go bridge: a browser without WebTransport (WebKit) then connects straight to the hub.
+      EnsureWTBridge: absent("WebTransport bridge"),
+      EscapeHotkey: () => {},
+      UserLinkState: async () => ({}),
+    }
+  }, { ...info.config, ...override })
+}

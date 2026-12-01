@@ -1,8 +1,15 @@
 node_modules/
-.deps/
-dist/
-shell/dist/
-build/
-.DS_Store
-*.log
-shell/src/app/builtins.gen.ts
+# Built bundles and what browser tests leave when they fail.
+packages/*/dist/
+integrations/*/dist/
+packages/*/e2e/out/
+integrations/*/e2e/out/
+packages/*/e2e/test-results/
+# The web client the desktop apps embed (bun run desktop-web) and their builds.
+desktop/webdist/dist/*
+!desktop/webdist/dist/.keep
+desktop/desktop
+desktop/sparrow-desktop
+desktop-electron/build/
+desktop-electron/dist/
+desktop-electron/sidecar/sidecar

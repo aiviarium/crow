@@ -1,0 +1,96 @@
+@layer components {
+  /* The board (board/Board.tsx): lanes side by side that scroll sideways inside the board, never squeezed. Narrower
+     than 560px of its own width it stacks its lanes as grouped lists. */
+  .cr-board { --cr-board-lane: 272px; position: relative; container: cr-board / inline-size; min-width: 0; }
+  .cr-board[data-dragging] { cursor: grabbing; user-select: none; }
+  .cr-board__scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+  .cr-board__lanes { display: flex; align-items: flex-start; gap: 10px; width: max-content; min-width: 100%; box-sizing: border-box; }
+  .cr-board__lane { display: flex; flex: 0 0 var(--cr-board-lane); flex-direction: column; min-width: 0; }
+
+  /* ── Lane ── */
+  .cr-board-lane { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; gap: 8px; padding: 6px; border-radius: var(--sp-radius-lg); background: var(--sp-bg); }
+  .cr-board-lane[data-drop] { box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+  .cr-board__lanes > .cr-board-lane { flex: 0 0 var(--cr-board-lane); }
+  .cr-board-lane__head { display: flex; align-items: center; gap: 8px; height: var(--sp-row); min-width: 0; padding: 0 6px; }
+  .cr-board-lane__name { min-width: 0; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-label); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .cr-board-lane__icon { display: inline-flex; flex: none; color: var(--sp-text-3); }
+  .cr-board-lane__dot { flex: none; width: 8px; height: 8px; border-radius: var(--sp-radius-full); background: var(--sp-text-3); }
+  .cr-board-lane__dot[data-hue="sky"] { background: var(--sp-hue-sky); }
+  .cr-board-lane__dot[data-hue="teal"] { background: var(--sp-hue-teal); }
+  .cr-board-lane__dot[data-hue="mint"] { background: var(--sp-hue-mint); }
+  .cr-board-lane__dot[data-hue="amber"] { background: var(--sp-hue-amber); }
+  .cr-board-lane__dot[data-hue="ember"] { background: var(--sp-hue-ember); }
+  .cr-board-lane__dot[data-hue="rose"] { background: var(--sp-hue-rose); }
+  .cr-board-lane__dot[data-hue="orchid"] { background: var(--sp-hue-orchid); }
+  .cr-board-lane__count { flex: none; color: var(--sp-text-3); font-size: var(--sp-fs-label); font-variant-numeric: tabular-nums; }
+  .cr-board-lane__add { display: inline-flex; flex: none; margin-left: auto; }
+  .cr-board-lane__body { position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 32px; }
+  .cr-board[data-fill] .cr-board-lane__body { flex: 1; min-height: 120px; overflow-x: hidden; overflow-y: auto; }
+  .cr-board-lane__foot { display: flex; }
+
+  /* A board view: the board fills its frame, the lanes its height, and each lane scrolls inside itself. */
+  .cr-board[data-fill] { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .cr-board[data-fill] > .cr-board__scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+  .cr-board[data-fill] .cr-board__lanes { flex: 1; min-height: 0; align-items: stretch; padding: 12px; }
+  .cr-board[data-fill] .cr-board__lane > .cr-board-lane { flex: 1; min-height: 0; }
+
+  /* ── Card ── */
+  .cr-board-card { position: relative; display: flex; flex: none; align-items: flex-start; gap: 4px; min-height: 64px; box-sizing: border-box; padding: 10px 6px 10px 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-raised); color: var(--sp-text-2); overflow: hidden; cursor: pointer; outline: none; }
+  .cr-board-card:hover { background: var(--sp-raised-hover); }
+  .cr-board-card[data-selected] { background: var(--sp-active); border-color: var(--sp-line-strong); }
+  .cr-board-card[data-held] { background: var(--sp-active); }
+  .cr-board-card:focus-visible { box-shadow: var(--sp-focus); }
+  .cr-board-card[data-grabbed] { border-color: var(--sp-line-strong); box-shadow: var(--sp-focus), 0 8px 24px var(--sp-shadow-drop); }
+  .cr-board-card[data-lifted] { display: none; }
+  .cr-board-card[data-ghost] { position: fixed; top: 0; left: 0; z-index: 90; pointer-events: none; box-shadow: var(--sp-shadow); cursor: grabbing; }
+  .cr-board-card__body { display: flex; flex: 1; flex-direction: column; align-self: stretch; gap: 6px; min-width: 0; }
+  .cr-board-card__top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; height: 20px; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .cr-board-card__key { color: var(--sp-text-3); font-family: var(--sp-mono); font-size: var(--sp-fs-caption); }
+  .cr-board-card__title { display: flex; flex: none; align-items: flex-start; gap: 6px; min-width: 0; }
+  .cr-board-card__icon { display: inline-flex; flex: none; padding-top: 2px; color: var(--sp-text-3); }
+  .cr-board-card__text { display: -webkit-box; min-width: 0; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-body); line-height: var(--sp-lh-body); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* The last row sits on the bottom edge whatever the title's length. */
+  .cr-board-card__meta { display: flex; flex: none; align-items: center; gap: 6px; min-width: 0; margin-top: auto; overflow: hidden; white-space: nowrap; }
+  .cr-board-card__menu { display: inline-flex; flex: none; margin-top: -4px; }
+  .cr-board-card__menu .sp-icon-btn { width: var(--sp-control-sm); height: var(--sp-control-sm); color: var(--sp-text-3); }
+
+  .cr-board-drop { flex: none; min-height: 64px; box-sizing: border-box; border: 1px dashed var(--sp-line-strong); border-radius: var(--sp-radius-md); background: var(--sp-fill-faint); }
+
+  /* ── Stacked: grouped lists ── */
+  @container cr-board (max-width: 559px) {
+    .cr-board__lanes { flex-direction: column; align-items: stretch; gap: 16px; width: auto; }
+    .cr-board__lane, .cr-board__lanes > .cr-board-lane { flex: none; }
+    .cr-board[data-fill] .cr-board__lanes { flex: none; }
+    .cr-board-lane { gap: 6px; padding: 0; background: none; }
+    .cr-board-lane[data-drop] { box-shadow: none; }
+    .cr-board-lane[data-drop] .cr-board-lane__body { box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+    .cr-board-lane__head { padding: 0 12px; }
+    .cr-board-lane__body,
+    .cr-board[data-fill] .cr-board-lane__body { flex: none; gap: 0; min-height: 0; overflow: visible; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
+    .cr-board-lane__body:empty { display: none; }
+    .cr-board-card { align-items: center; min-height: var(--sp-phone-row); padding: 8px 4px 8px 12px; border: 0; border-radius: 0; background: none; }
+    .cr-board-card + .cr-board-card, .cr-board-drop + .cr-board-card, .cr-board-card + .cr-board-drop { border-top: 1px solid var(--sp-line-faint); }
+    .cr-board-card:first-child { border-top-left-radius: var(--sp-radius-lg); border-top-right-radius: var(--sp-radius-lg); }
+    .cr-board-card:last-child { border-bottom-left-radius: var(--sp-radius-lg); border-bottom-right-radius: var(--sp-radius-lg); }
+    .cr-board-card[data-selected] { background: var(--sp-active); }
+    .cr-board-card[data-grabbed] { box-shadow: inset 0 0 0 1px var(--sp-accent-text); }
+    .cr-board-card[data-ghost] { border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-raised); }
+    .cr-board-card__body { gap: 4px; }
+    .cr-board-card__meta { margin-top: 0; }
+    .cr-board-card__meta:empty { display: none; }
+    .cr-board-card__menu { margin-top: 0; }
+    .cr-board-drop { min-height: var(--sp-phone-row); border: 0; border-radius: 0; background: var(--sp-fill-faint); }
+  }
+
+  /* Phones: the card's menu button is a full touch target, and a long press opens the menu, not a text selection. */
+  :root[data-phone] .cr-board-card__menu .sp-icon-btn { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
+  :root[data-phone] .cr-board-card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .cr-board-card { transition: background-color 120ms ease; }
+  }
+
+  /* The playground page's frames. */
+  .cr-board-demo__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 248px)); gap: 12px; }
+  .cr-board-demo--narrow { max-width: 375px; }
+}

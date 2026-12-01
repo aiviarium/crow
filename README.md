@@ -1,53 +1,46 @@
 # Crow
 
-Crow is the web shell and product plugin workspace built on Rookery (`@rookery/client`, `@rookery/sdk`) and Nocturne (`@aiviarium/nocturne`).
+Crow is the app and the app framework on top of [Sparrow](https://github.com/aiviarium/sparrow). Sparrow is the
+protocol, the hub and the client library. Crow owns everything people see and install: the UI kit, the shells,
+the web page, the desktop apps and their releases. Integrations draw the UI for the systems a hub offers, such as
+[Rookery](https://github.com/aiviarium/rookery), which ships no UI of its own.
 
-## Quick start
+Dependencies point one way: Rookery and Crow use Sparrow, and Crow's Rookery integration uses Rookery's API
+types. Neither Sparrow nor Rookery knows about Crow.
 
-```bash
-bun run bootstrap
-bun run dev
+## Layout
+
+```
+packages/kit/          @crow/kit: the UI kit (parts, nav model, tokens, icons), Solid 2 on ui-sdk
+packages/shell/        @crow/shell: the stock shells (console and immersive), sign-in, settings, the playground
+packages/ui/           @crow/ui: Crow's own parts (chat, composer, dictation, diffs, board, widgets)
+packages/web/          The page: runs Sparrow's hull, the shell and the integrations; built into dist/
+integrations/rookery/  @crow/rookery: the Rookery console, mounted for every rookery.console facet
+desktop-electron/      The desktop app (primary): Electron, with the Go side as a sidecar
+desktop/               The slim desktop app on Wails and the system webview
+docs/                  ui.md (the UI contract for modules) and plans/
+deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install) and Rookery
+                       (@rookery/api, and the dev hub the integration's browser tests run against)
 ```
 
-`bun run dev` starts Vite on `http://127.0.0.1:4791` and proxies `/ws`, `/rpc`, `/auth`, `/dev`, `/plugins`, `/blobs`, and `/svc` to `ROOKERY_URL` (default `http://127.0.0.1:4790`).
+An integration is optional: `packages/web/package.json` lists them under `crow.integrations`, and one that is
+not installed is not mounted.
 
-To build the static shell served by `ROOKERY_SHELL_DIR`:
+## Working on it
 
-```bash
-bun run build
+```sh
+git submodule update --init
+bun install
+bun run build        # kit, shell, integrations, then the page
+bun run test
+bun run typecheck
+bun run lint
+bun run playground   # Crow's parts on port 7947; the kit's own is in packages/shell (7944)
 ```
 
-The output lands in `shell/dist/`.
+To build against another Sparrow or Rookery commit, check it out in `deps/sparrow` or `deps/rookery`, run
+`bun install`, and commit the submodule. `ROOKERY_DIR` points the integration's browser tests at another Rookery
+checkout.
 
-## Packaging
-
-Crow's shell and every plugin under `plugins/` are Hatchery packages with a `rookery` target, so a bare `rookery serve` can install Crow onto itself as plugins.
-
-```bash
-bun run pack
-```
-
-That builds the shell, each plugin's client half and, where it has one, its host half, and writes a static registry to `dist/registry/`: `index.json`, then `crow/shell/`, `crow/fleet/`, `crow/agents/`, `crow/ai/`, `crow/code/`, `crow/dashboards/`, `crow/docs/`, `crow/model-anthropic/`, `crow/projects/`, `crow/terminal/` and `crow/workbench/` with their `package.kdl`, `rookery/` folder, egg and `index.json`. A server installs them from it, or from one egg:
-
-```bash
-rookery plugin registry add dir ./dist/registry
-rookery plugin add crow/shell
-rookery plugin add crow/fleet
-
-# or, as an egg the CLI sends to the server
-rookery plugin add ./dist/registry/crow/fleet/fleet-0.1.0.egg
-```
-
-The shell is served as the page browsers load (`contributes.shell`), each plugin's client half at `/plugins/ID/HASH/PATH`, and its host half, when it has one, runs in the server's extension host. A packaged shell loads the client halves from `plugins.list`; only `bun run dev` and the tests bundle `plugins/*` into the shell itself.
-
-## Documentation
-
-| Page | What it covers |
-| --- | --- |
-| [A server with Crow on it](docs/install.md) | A Rookery server on Postgres, Crow's packages installed from their registry, the first sign-in, a host, and the first steps after it |
-| [From the prototype](docs/from-the-prototype.md) | What changed from `helightdev/crow`: the shell, every plugin, and what is left out |
-
-
-## License
-
-Dual-licensed under MIT (`LICENSE-MIT`) or Apache-2.0 (`LICENSE-APACHE`), at your option.
+Agent skills are in `.claude/skills`: `crow-kit` (the kit and shells), `crow-ui` (Crow's parts) and `rookery-ui`
+(the Rookery console).

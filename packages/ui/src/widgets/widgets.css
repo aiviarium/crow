@@ -1,0 +1,127 @@
+@layer components {
+  /* crow.widget-grid@1: 12 columns, rows of --cr-wg-row, items placed by cell. The gap is WIDGET_GRID_GAP. */
+  .cr-wgrid { --cr-wg-gap: 12px; position: relative; display: grid; grid-template-columns: repeat(var(--cr-wg-cols, 12), minmax(0, 1fr)); grid-auto-rows: var(--cr-wg-row, 80px); gap: var(--cr-wg-gap); }
+  .cr-wgrid__item { position: relative; min-width: 0; min-height: 0; grid-column: calc(var(--cr-wg-x) + 1) / span var(--cr-wg-w); grid-row: calc(var(--cr-wg-y) + 1) / span var(--cr-wg-h); border-radius: var(--sp-radius-2xl); }
+  .cr-wgrid__item > :first-child:not(.cr-wgrid__veil) { height: 100%; }
+  /* Outside editing (and stacked) the layout is drawn compacted (grid.ts, fitGrid): each item absolutely placed at
+     its columns, its top and its fitted height. While measuring, an item takes its content's height for one layout. */
+  .cr-wgrid[data-fit] { display: block; height: var(--cr-wg-height, auto); }
+  .cr-wgrid[data-fit] > .cr-wgrid__item {
+    position: absolute;
+    top: var(--cr-wg-top, 0);
+    left: calc((100% - (var(--cr-wg-cols) - 1) * var(--cr-wg-gap)) / var(--cr-wg-cols) * var(--cr-wg-fx, 0) + var(--cr-wg-gap) * var(--cr-wg-fx, 0));
+    width: calc((100% - (var(--cr-wg-cols) - 1) * var(--cr-wg-gap)) / var(--cr-wg-cols) * var(--cr-wg-fw, 12) + var(--cr-wg-gap) * (var(--cr-wg-fw, 12) - 1));
+    height: var(--cr-wg-fit-h, auto);
+  }
+  .cr-wgrid[data-fit] > .cr-wgrid__item[data-measure], .cr-wgrid[data-fit] > .cr-wgrid__item[data-measure] > :first-child { height: auto; }
+  .cr-wgrid > .cr-wgrid__item[data-hidden] { display: none; }
+  .cr-wgrid[data-editing] > .cr-wgrid__item { outline: 1px dashed var(--sp-line-strong); outline-offset: 2px; user-select: none; }
+  .cr-wgrid[data-editing]:not([data-stacked]) > .cr-wgrid__item { cursor: grab; touch-action: none; }
+  .cr-wgrid[data-editing] > .cr-wgrid__item:hover { outline-color: var(--sp-text-4); }
+  .cr-wgrid[data-editing] > .cr-wgrid__item:focus-visible { outline: 2px solid var(--sp-focus); }
+  .cr-wgrid__item:is([data-state="moving"], [data-state="resizing"]) { z-index: 2; cursor: grabbing; outline: 2px solid var(--sp-focus); box-shadow: var(--sp-shadow); }
+  /* While editing the veil takes the pointer, so the widget behind it does not react to a drag. */
+  .cr-wgrid__veil { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+  .cr-wgrid__resize {
+    position: absolute; right: 2px; bottom: 2px; z-index: 3; width: 18px; height: 18px; border-radius: var(--sp-radius-xs); color: var(--sp-text-3); cursor: nwse-resize;
+    background: linear-gradient(135deg, transparent 0 55%, currentColor 55% 62%, transparent 62% 72%, currentColor 72% 79%, transparent 79%);
+  }
+  .cr-wgrid__resize:hover, .cr-wgrid__item[data-state="resizing"] > .cr-wgrid__resize { color: var(--sp-text); }
+  /* Stacked while editing: each item's Move buttons, in a row under it, so they cover nothing. Measured with it. */
+  .cr-wgrid[data-stacked][data-editing] > .cr-wgrid__item { display: flex; flex-direction: column; }
+  .cr-wgrid[data-stacked][data-editing] > .cr-wgrid__item > :first-child { flex: 1 1 auto; height: auto; min-height: 0; }
+  .cr-wgrid__order { position: relative; z-index: 2; display: flex; flex: none; justify-content: flex-end; gap: 4px; padding-top: 4px; }
+  :root[data-phone] .cr-wgrid__order .sp-icon-btn { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
+
+  /* crow.widget-board@1 and its zones. */
+  .cr-wboard { display: contents; }
+  .cr-wboard-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+  .cr-wadd { min-width: 240px; }
+  .cr-wadd .cr-wadd__item { height: auto; min-height: var(--sp-control); padding-block: 6px; }
+  .cr-wadd__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .cr-wadd__hint { color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+  :root[data-phone] .cr-wboard-actions .sp-btn { min-height: var(--sp-phone-hit); }
+
+  .cr-wzone { display: flex; flex-direction: column; gap: 8px; min-width: 0; border-radius: var(--sp-radius-lg); }
+  .cr-wzone[data-layout="row"] { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .cr-wzone[data-empty] { display: none; }
+  .cr-wboard[data-editing] .cr-wzone { box-sizing: border-box; min-width: 96px; min-height: 40px; padding: 4px; outline: 1px dashed var(--sp-line-strong); outline-offset: 2px; }
+  .cr-wboard[data-editing] .cr-wzone[data-layout="column"] { min-height: 96px; }
+  .cr-wboard[data-editing] .cr-wzone[data-empty] { display: grid; place-items: center; padding: 0 12px; text-align: center; }
+  .cr-wboard[data-editing] .cr-wzone[data-empty]::after { content: attr(data-label); color: var(--sp-text-4); font-size: var(--sp-fs-label); white-space: nowrap; }
+  .cr-wboard[data-editing] .cr-wzone[data-target] { outline-style: solid; outline-color: var(--sp-text-4); background: var(--sp-hover); }
+  .cr-wboard[data-dragging], .cr-wboard[data-dragging] * { cursor: grabbing; }
+  .cr-wboard[data-dragging] { user-select: none; }
+
+  .cr-witem { position: relative; display: flex; min-width: 0; border-radius: var(--sp-radius-2xl); }
+  .cr-witem__body { flex: 1; min-width: 0; }
+  .cr-witem__body > .sp-widget { height: 100%; }
+  .cr-witem__press { position: relative; display: flex; align-items: center; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .cr-witem__press > :not(.cr-witem__mark) { flex: 1; min-width: 0; }
+  .cr-witem__press:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+  .cr-witem:is([data-form="chip"], [data-form="tile"]) .cr-witem__press > :not(.cr-witem__mark) { flex: none; }
+  .cr-witem:is([data-form="chip"], [data-form="tile"]) { border-radius: var(--sp-radius-full); }
+  .cr-witem[data-form="row"] { flex: 1 1 100%; }
+  .cr-witem__mark { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: var(--sp-radius-full); background: var(--sp-warn); box-shadow: 0 0 0 2px var(--sp-bg); }
+  .cr-witem__mark[data-tone="danger"] { background: var(--sp-danger); }
+  .cr-witem__fold { position: absolute; top: 6px; right: 6px; z-index: 1; }
+  .cr-witem__pop { width: 280px; }
+  .cr-witem__pop[data-presentation="sheet"] { width: auto; }
+  .cr-wboard[data-dragging] .cr-witem__press { pointer-events: none; }
+  .cr-witem[data-lifted] { opacity: 0.3; }
+
+  /* A chip: the kit's widgets drawn as a pill in a bar. */
+  .cr-wchip { display: inline-flex; align-items: center; gap: 6px; height: var(--sp-control-sm); padding: 0 10px; border-radius: var(--sp-radius-full); background: var(--sp-surface); box-shadow: inset 0 0 0 1px var(--sp-line); color: var(--sp-text-2); font-size: var(--sp-fs-label); white-space: nowrap; }
+  .cr-witem__press:hover .cr-wchip { background: var(--sp-hover); color: var(--sp-text); }
+  :root[data-phone] .cr-wchip { height: var(--sp-phone-control); }
+  :root[data-phone] .cr-witem__press { min-height: var(--sp-phone-hit); }
+
+  /* While editing: a widget is a block to move, its contents inert. */
+  .cr-wboard[data-editing] .cr-wzone .cr-witem { cursor: grab; }
+  .cr-wboard[data-editing] .cr-witem[data-selected] { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+  .cr-wboard[data-editing] .cr-witem__body { pointer-events: none; }
+  .cr-witem__more { position: absolute; top: -10px; right: -10px; z-index: 2; border-radius: var(--sp-radius-full); background: var(--sp-raised); box-shadow: inset 0 0 0 1px var(--sp-line), var(--sp-shadow-soft); }
+  .cr-witem:is([data-form="chip"], [data-form="row"], [data-form="line"]) > .cr-witem__more { position: static; flex: none; align-self: center; margin-left: 2px; background: none; box-shadow: none; }
+  .cr-wgrid__item .cr-witem__more { z-index: 2; }
+  :root[data-phone] .cr-witem__more .sp-icon-btn { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
+
+  .cr-wzone__gap { flex: none; box-sizing: border-box; height: 72px; border-radius: var(--sp-radius-2xl); background: var(--sp-hover); box-shadow: inset 0 0 0 1px var(--sp-line); animation: cr-wgap-in 140ms ease-out; }
+  .cr-wzone__gap[data-form="line"], .cr-wzone__gap[data-form="row"] { height: 36px; }
+  .cr-wzone__gap[data-form="chip"] { width: 96px; height: var(--sp-control-sm); border-radius: var(--sp-radius-full); }
+  .cr-wzone__gap[data-form="tile"] { width: 32px; height: 36px; }
+  .cr-wzone[data-layout="column"] > .cr-wzone__gap { width: 100%; }
+  @keyframes cr-wgap-in { from { opacity: 0; } }
+  .cr-wboard__ghost { position: fixed; z-index: 1000; box-sizing: border-box; border-radius: var(--sp-radius-2xl); background: var(--sp-raised); box-shadow: var(--sp-shadow); pointer-events: none; }
+  .cr-wboard__ghost[data-form="chip"] { border-radius: var(--sp-radius-full); }
+  @media (prefers-reduced-motion: reduce) { .cr-wzone__gap { animation: none; } }
+
+  /* A widget's settings, while editing. */
+  .cr-wsettings { width: 320px; }
+  .cr-wsettings[data-presentation="sheet"] { width: auto; }
+  .cr-wsettings__body { display: flex; flex-direction: column; gap: 4px; }
+  .cr-wsettings__head { display: flex; align-items: center; gap: 8px; min-height: var(--sp-control); margin-bottom: 4px; color: var(--sp-text-3); }
+  .cr-wsettings__title { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-item); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .cr-wsettings__row { display: grid; grid-template-columns: minmax(0, 1fr) 176px; align-items: center; gap: 8px; min-height: var(--sp-control); color: var(--sp-text-2); font-size: var(--sp-fs-label); }
+  .cr-wsettings__row > :last-child { justify-self: stretch; min-width: 0; }
+  .cr-wsettings__row > [data-part="switch"] { justify-self: end; }
+  :root[data-phone] .cr-wsettings__row { min-height: var(--sp-phone-hit); grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+
+  .cr-witem[data-sized] { overflow: hidden; }
+  .cr-witem[data-sized] > .cr-witem__body { display: flex; flex-direction: column; min-height: 0; }
+  .cr-witem[data-sized] > .cr-witem__body > * { flex: 1 1 auto; min-height: 0; }
+  .cr-witem__resize { position: absolute; right: 2px; bottom: 2px; z-index: 2; width: 14px; height: 14px; border-radius: var(--sp-radius-xs); color: var(--sp-text-3); cursor: ns-resize; background: linear-gradient(135deg, transparent 0 55%, currentColor 55% 62%, transparent 62% 72%, currentColor 72% 79%, transparent 79%); }
+  .cr-witem__resize:hover, .cr-witem[data-resizing] > .cr-witem__resize { color: var(--sp-text); }
+  .cr-wzone[data-layout="row"] .cr-witem__resize { top: 50%; right: -3px; bottom: auto; width: 4px; height: 14px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); cursor: ew-resize; transform: translateY(-50%); }
+
+  .cr-wrows { display: flex; flex-direction: column; gap: 8px; }
+  .cr-wrows > .cr-witem { width: 100%; }
+
+  /* The playground's board frame: a column beside the main area, with a bar over it; one column on a phone. */
+  .cr-wdemo { display: flex; flex-direction: column; gap: 12px; }
+  .cr-wdemo__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cr-wdemo__title { margin: 0; color: var(--sp-text); font-size: var(--sp-fs-item); font-weight: 600; }
+  .cr-wdemo__split { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .cr-wdemo__main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .cr-wdemo__chat { padding: 16px; border-radius: var(--sp-radius-lg); background: var(--sp-surface); color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  :root[data-phone] .cr-wdemo__split { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,70 @@
+{
+  "name": "@crow/kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crow's UI kit: the sparrow.*@1 parts, the nav model, tokens and the shared runtime (Solid 2, ui-sdk, xterm). Modules import it as @crow/kit; the page serves it at /lib/crow/kit.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "crow-lint-tokens": "scripts/lint-tokens.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./*.js": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    },
+    "./sparrow-ui.css": "./dist/sparrow-ui.css",
+    "./tokens.css": "./dist/tokens.css",
+    "./brand/*": "./dist/brand/*",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "lint:tokens": "node scripts/lint-tokens.mjs src",
+    "gen:icons": "node scripts/gen-icons.mjs"
+  },
+  "dependencies": {
+    "@aiviarium/sparrow": "workspace:*",
+    "@aiviarium/sparrow-client": "workspace:*"
+  },
+  "peerDependencies": {
+    "@solidjs/web": "2.0.3",
+    "solid-js": "2.0.3",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/solid": "0.1.0-beta.13",
+    "@xterm/xterm": "6.0.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
+    "@xterm/addon-unicode-graphemes": "0.4.0",
+    "@xterm/addon-webgl": "0.19.0"
+  },
+  "devDependencies": {
+    "@solidjs/web": "2.0.3",
+    "solid-js": "2.0.3",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/solid": "0.1.0-beta.13",
+    "@xterm/xterm": "6.0.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
+    "@xterm/addon-unicode-graphemes": "0.4.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@solidjs/compiler": "2.0.2",
+    "@types/node": "^20.19.43",
+    "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
+    "lucide": "1.77.0",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

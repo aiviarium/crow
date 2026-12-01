@@ -1,0 +1,135 @@
+name: release
+# The desktop apps for every system, with Crow's web client embedded. A tag vX.Y.Z publishes them as release X.Y.Z,
+# where the Electron app's updater finds them.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  # Linux and Windows builds need no cgo (Linux loads GTK 4 and WebKitGTK 6.0 at run time), so they
+  # cross-compile here. macOS needs cgo and its own runner.
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/web
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - name: Build
+        working-directory: desktop
+        run: |
+          mkdir -p ../dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -tags purego,production -ldflags "-s -w" -o ../dist/sparrow-desktop_linux_$arch .
+          done
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags production -ldflags "-s -w -H windowsgui" -o ../dist/sparrow-desktop_windows_amd64.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: dist/*
+
+  desktop-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/web
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - name: Build
+        working-directory: desktop
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for arch in amd64 arm64; do
+            CGO_ENABLED=1 GOARCH=$arch go build -trimpath -tags production -ldflags "-s -w" -o build/sparrow-desktop-$arch .
+          done
+          app=build/Sparrow.app
+          mkdir -p "$app/Contents/MacOS" ../dist
+          lipo -create -output "$app/Contents/MacOS/sparrow-desktop" build/sparrow-desktop-amd64 build/sparrow-desktop-arm64
+          sed "s/VERSION/${TAG#v}/g" darwin/Info.plist > "$app/Contents/Info.plist"
+          (cd build && zip -qry ../../dist/sparrow-desktop_darwin_universal.zip Sparrow.app)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: dist/*
+
+  # The primary desktop app: installers plus the latest*.yml files electron-updater reads from the release.
+  # TODO(release secrets): builds are unsigned. Add CSC_LINK and CSC_KEY_PASSWORD (Windows and macOS) and
+  # APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (notarization), drop CSC_IDENTITY_AUTO_DISCOVERY and
+  # mac.identity: null in desktop-electron/package.json, and turn macOS updates on in desktop-electron/lib/updates.js.
+  electron:
+    name: electron ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-latest, script: 'dist:linux'}
+          - {os: macos-latest, script: 'dist:mac'}
+          - {os: windows-latest, script: 'dist:win'}
+    defaults:
+      run:
+        working-directory: desktop-electron
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/web
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop-electron/sidecar/go.mod
+          cache-dependency-path: desktop-electron/sidecar/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Build
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          npm ci
+          npm version --no-git-tag-version --allow-same-version "${TAG#v}"
+          npm run ${{ matrix.script }} -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: electron-${{ runner.os }}
+          path: |
+            desktop-electron/dist/*.AppImage
+            desktop-electron/dist/*.deb
+            desktop-electron/dist/*.rpm
+            desktop-electron/dist/*.dmg
+            desktop-electron/dist/*.exe
+            desktop-electron/dist/*.blockmap
+            desktop-electron/dist/latest*.yml
+
+  publish:
+    needs: [desktop, desktop-macos, electron]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes

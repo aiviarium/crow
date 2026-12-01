@@ -1,0 +1,16 @@
+name: web client
+description: Installs the Bun workspace and builds every package, the integrations and Crow's web client, also into desktop/webdist/dist for the desktop apps to embed.
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.3
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Build the web client
+      shell: bash
+      run: |
+        bun install --frozen-lockfile
+        bun run desktop-web

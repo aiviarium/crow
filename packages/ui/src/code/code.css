@@ -1,0 +1,80 @@
+@layer components {
+  /* ---------- Diff view (DiffView.tsx) ---------- */
+  .cr-diffview { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-field); }
+  .cr-diffview__head { display: flex; align-items: center; gap: 8px; min-height: var(--sp-row-lg); padding: 2px 6px 2px 4px; border-bottom: 1px solid var(--sp-line); }
+  .cr-diffview[data-collapsed] .cr-diffview__head { border-bottom: 0; }
+  .cr-diffview__toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: var(--sp-control); padding: 0 8px 0 6px; border: 0; border-radius: var(--sp-radius); background: none; color: var(--sp-text-3); font: inherit; cursor: pointer; }
+  .cr-diffview__toggle:hover { background: var(--sp-hover); color: var(--sp-text-2); }
+  .cr-diffview__path { overflow: hidden; color: var(--sp-text); font-family: var(--sp-mono); font-size: var(--sp-fs-small); text-overflow: ellipsis; white-space: nowrap; }
+  .cr-diffview__count { flex: none; font-family: var(--sp-mono); font-size: var(--sp-fs-meta); }
+  .cr-diffview__count[data-kind="add"] { color: var(--sp-ok); }
+  .cr-diffview__count[data-kind="del"] { color: var(--sp-danger); }
+  .cr-diffview__actions { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
+  .cr-diffview__scroll { overflow-x: auto; }
+
+  .cr-diff { --cr-num-w: calc(5ch + 12px); display: grid; grid-template-columns: minmax(0, 1fr); min-width: 100%; width: max-content; color: var(--sp-text); font-family: var(--sp-mono); font-size: var(--sp-fs-label); line-height: var(--sp-lh-body); font-variant-ligatures: none; tab-size: 4; }
+  .cr-diffview[data-mode="split"] .cr-diff { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1px; width: 100%; background: var(--sp-line-faint); }
+  .cr-diff__pair { display: contents; }
+
+  .cr-diff__line { --cr-tint: transparent; --cr-sel: transparent; display: flex; min-width: 0; background: linear-gradient(var(--cr-sel), var(--cr-sel)), linear-gradient(var(--cr-tint), var(--cr-tint)), var(--sp-field); white-space: pre; }
+  .cr-diff__line[data-kind="add"] { --cr-tint: var(--sp-ok-soft); }
+  .cr-diff__line[data-kind="del"] { --cr-tint: var(--sp-danger-soft); }
+  .cr-diff__line[data-kind="empty"] { --cr-tint: var(--sp-fill-faint); }
+  .cr-diff__line[data-selected] { --cr-sel: var(--sp-active); }
+  .cr-diffview[data-mode="split"] .cr-diff__line { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* The number stays in view while a long line scrolls sideways. */
+  .cr-diff__num { position: sticky; left: 0; z-index: 1; flex: none; width: var(--cr-num-w); padding: 0 8px 0 4px; background: inherit; color: var(--sp-text-4); text-align: right; user-select: none; }
+  .cr-diff__sign { flex: none; width: 2ch; color: var(--sp-text-4); text-align: center; user-select: none; }
+  .cr-diff__line[data-kind="add"] :is(.cr-diff__num, .cr-diff__sign) { color: var(--sp-ok); }
+  .cr-diff__line[data-kind="del"] :is(.cr-diff__num, .cr-diff__sign) { color: var(--sp-danger); }
+  .cr-diff__line[data-selected] .cr-diff__num { color: var(--sp-text); }
+  .cr-diff__text { flex: 1; min-width: 0; padding-right: 12px; }
+  .cr-diff ins, .cr-diff del { border-radius: var(--sp-radius-2xs); text-decoration: none; }
+  .cr-diff ins { background: color-mix(in srgb, var(--sp-ok) 30%, transparent); }
+  .cr-diff del { background: color-mix(in srgb, var(--sp-danger) 30%, transparent); }
+
+  .cr-diff__pick { width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--sp-radius-xs); background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+  .cr-diff__pick:hover { background: var(--sp-hover); color: var(--sp-text-2); }
+
+  .cr-diff__gap { grid-column: 1 / -1; display: flex; background: var(--sp-raised); color: var(--sp-text-3); font-family: var(--sp-font); font-size: var(--sp-fs-meta); white-space: nowrap; }
+  .cr-diff__gap-cell { display: flex; align-items: center; gap: 12px; min-height: var(--sp-row-sm); padding: 0 12px; }
+  .cr-diff__gap-cell:has(.cr-diff__unfold) { padding-left: 4px; }
+  .cr-diff__unfold { display: inline-flex; align-items: center; gap: 6px; height: var(--sp-row-sm); padding: 0 8px; border: 0; border-radius: var(--sp-radius); background: none; color: var(--sp-text-2); font: inherit; font-family: var(--sp-font); cursor: pointer; }
+  .cr-diff__unfold:hover { background: var(--sp-hover); color: var(--sp-text); }
+  .cr-diff__header { color: var(--sp-info); font-family: var(--sp-mono); }
+
+  /* A list of files. */
+  .cr-difffiles { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cr-difffiles__head { display: flex; align-items: center; gap: 8px; min-height: var(--sp-control); }
+  .cr-difffiles__summary { color: var(--sp-text-2); font-size: var(--sp-fs-small); }
+
+  :root[data-phone] .cr-diffview__toggle, :root[data-phone] .cr-diff__unfold, :root[data-phone] .cr-diff__gap-cell { min-height: var(--sp-phone-hit); }
+  /* A phone puts Accept and Reject under the path when both do not fit. */
+  :root[data-phone] .cr-diffview__head { flex-wrap: wrap; }
+  :root[data-phone] .cr-diffview__toggle { flex: 1 1 55%; }
+
+  /* A column in the playground's demos (pages.tsx). */
+  .cr-code-demo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+  /* ---------- Code editor (CodeEditor.tsx) ---------- */
+  .cr-code-editor:focus-within { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  .cr-code-editor[data-readonly]:focus-within { border-color: var(--sp-line-strong); box-shadow: none; }
+  .cr-code-editor__scroll { overflow: auto; }
+  /* Room past the longest line, so a typed character never overflows before the copy grows to take it. */
+  .cr-code-editor__stack { position: relative; min-width: 100%; width: max-content; padding-right: 4ch; font-family: var(--sp-mono); font-size: var(--sp-fs-label); }
+  /* The highlighted copy lies over the textarea: it takes no pointer, and only its gutter is opaque. */
+  .cr-code-editor__view { position: relative; z-index: 1; pointer-events: none; }
+  .cr-code-editor__view .sp-code-block { overflow: visible; border: 0; border-radius: 0; background: transparent; }
+  .cr-code-editor__view .sp-code { overflow: visible; font-variant-ligatures: none; }
+  .cr-code-editor__view .sp-code__line { min-height: var(--sp-lh-body); }
+  .cr-code-editor__view .sp-code__line--current .sp-code__num { background: linear-gradient(var(--sp-active), var(--sp-active)), var(--sp-field); }
+  .cr-code-editor__input { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; margin: 0; padding: 8px 12px; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: transparent; caret-color: var(--sp-text); font-family: var(--sp-mono); font-size: var(--sp-fs-label); line-height: var(--sp-lh-body); font-variant-ligatures: none; tab-size: 2; white-space: pre; resize: none; outline: none; }
+  .cr-code-editor__input:focus-visible { box-shadow: none; }
+  .cr-code-editor__input::selection { background: var(--sp-selection); color: transparent; }
+  .cr-code-editor__input::placeholder { color: var(--sp-text-4); }
+  /* The text starts after the gutter: as wide as the kit's line numbers (at least 4ch, else the digits and 20px). */
+  .cr-code-editor[data-numbers] .cr-code-editor__input { padding-left: max(4ch, calc(var(--cr-digits) * 1ch + 20px)); }
+  /* 16px on a phone, so focusing doesn't zoom the page. */
+  :root[data-phone] .cr-code-editor :is(.cr-code-editor__stack, .sp-code, .cr-code-editor__input) { font-size: var(--sp-phone-fs-input); }
+}

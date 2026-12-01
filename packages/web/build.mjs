@@ -1,0 +1,43 @@
+// Builds the web client into dist/: the page (page/, its import map filled in), the integrations list, /lib from
+// the packages (lib.mjs) without source maps and type declarations, and the kit's playground at /playground. Build
+// the packages first (bun run build at the repository root). The desktop apps embed dist/, and a hub can serve it
+// as a static directory.
+//
+//   node build.mjs              into dist/
+//   node build.mjs --out <dir>  into <dir> instead
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { importMap, integrationsModule, libTree, webDir, withImportMap } from './lib.mjs';
+
+const outArg = process.argv.indexOf('--out');
+if (outArg > 0 && !process.argv[outArg + 1]) {
+  console.error('--out needs a directory.');
+  process.exit(1);
+}
+const out = outArg > 0 ? resolve(process.argv[outArg + 1]) : join(webDir, 'dist');
+
+const tree = libTree();
+for (const [prefix, dir] of tree) {
+  if (!existsSync(dir)) {
+    console.error(`${dir} (for ${prefix}) is missing: bun run build at the repository root first.`);
+    process.exit(1);
+  }
+}
+
+mkdirSync(out, { recursive: true });
+rmSync(join(out, 'lib'), { recursive: true, force: true });
+const shipped = (src) => !src.endsWith('.map') && !src.endsWith('.d.ts');
+// Most specific first in libTree, so a directory inside another (the kit's runtime) is left out of its parent.
+const nested = new Set(tree.map(([, dir]) => dir));
+for (const [prefix, dir] of tree) {
+  const inner = [...nested].filter((d) => d !== dir && d.startsWith(dir + '/'));
+  cpSync(dir, join(out, prefix), { recursive: true, filter: (src) => shipped(src) && !inner.some((d) => src === d || src.startsWith(d + '/')) });
+}
+
+const map = importMap();
+writeFileSync(join(out, 'index.html'), withImportMap(readFileSync(join(webDir, 'page', 'index.html'), 'utf8'), map));
+for (const f of ['host.js', 'integrations.js']) cpSync(join(webDir, 'page', f), join(out, f));
+writeFileSync(join(out, 'integrations.gen.js'), integrationsModule());
+mkdirSync(join(out, 'playground'), { recursive: true });
+writeFileSync(join(out, 'playground', 'index.html'), withImportMap(readFileSync(join(out, 'lib', 'crow', 'shell', 'playground', 'index.html'), 'utf8'), map));
+console.log(`web: built ${out}`);

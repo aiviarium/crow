@@ -1,5 +1,5 @@
 [install]
+# One node_modules at the root, as npm lays it out: the code editor's language client requires "vscode", which only
+# the Rookery integration names (an alias of @codingame/monaco-vscode-extension-api), and a page serves one copy of
+# Solid, ui-sdk and the kit's other peers anyway.
 linker = "hoisted"
-
-[test]
-preload = ["./shell/test/setup.ts"]

@@ -1,0 +1,367 @@
+// @vitest-environment happy-dom
+// Context menus (kit/menus.tsx, docs/ui.md 3.4): items declare their actions once and get the menu on a right-click,
+// the menu key and a long press; under a shell the browser's menu is suppressed and text gets the kit's text menu.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createComponent, flush, type Component } from 'solid-js';
+import { render, type JSX } from '@solidjs/web';
+import { ListRow, LONG_PRESS_MS, NavSidebar, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, textMenuEntries, type MenuItem } from '../src/index.js';
+
+const cleanups: (() => void)[] = [];
+afterEach(async () => {
+  closeMenu();
+  cleanups.splice(0).forEach((c) => c());
+  await tick();
+});
+
+function mount(view: () => JSX.Element): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'sp-ui';
+  document.body.appendChild(el);
+  const dispose = render(view, el);
+  cleanups.push(() => {
+    dispose();
+    el.remove();
+  });
+  flush();
+  return el;
+}
+
+const tick = async () => {
+  flush();
+  await new Promise((r) => setTimeout(r, 0));
+  flush();
+};
+
+const shell = () => cleanups.push(bindContextMenus());
+
+const rightClick = (el: Element, x = 30, y = 30) => {
+  // A mouse's button goes down before the browser sends contextmenu.
+  el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 2, clientX: x, clientY: y }));
+  const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 });
+  el.dispatchEvent(ev);
+  return ev;
+};
+
+const menu = () => document.querySelector<HTMLElement>('[data-part="context-menu"][role="menu"]');
+const entries = () => Array.from(menu()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+const labels = () => entries().map((e) => e.textContent);
+
+const actions = (ran: (l: string) => void): MenuItem[] => [
+  { label: 'Delete', danger: true, run: () => ran('Delete') },
+  { label: 'Open', run: () => ran('Open') },
+];
+
+describe('item menus', () => {
+  it('opens an element’s actions on a right-click, in order, and runs the chosen one', async () => {
+    const ran = vi.fn();
+    const el = mount(() => (
+      <div ref={itemMenu(() => actions(ran), { label: 'Machine actions' })}>
+        <span>build-01</span>
+      </div>
+    ));
+    const ev = rightClick(el.querySelector('span')!);
+    expect(ev.defaultPrevented).toBe(true);
+    await tick();
+    expect(menu()?.getAttribute('aria-label')).toBe('Machine actions');
+    expect(labels()).toEqual(['Open', 'Delete']);
+    entries()[0]!.click();
+    await tick();
+    expect(ran).toHaveBeenCalledWith('Open');
+  });
+
+  it('lets the innermost item answer, and one with no actions now passes to the item around it', async () => {
+    const el = mount(() => (
+      <div ref={itemMenu([{ label: 'Outer', run: () => {} }])}>
+        <p ref={itemMenu([{ label: 'Inner', run: () => {} }])}>inner</p>
+        <p ref={itemMenu([])}>empty</p>
+      </div>
+    ));
+    rightClick(el.querySelectorAll('p')[0]!);
+    await tick();
+    expect(labels()).toEqual(['Inner']);
+    closeMenu();
+    await tick();
+    rightClick(el.querySelectorAll('p')[1]!);
+    await tick();
+    expect(labels()).toEqual(['Outer']);
+  });
+
+  it('leaves an event a handler claimed with preventDefault alone', async () => {
+    const el = mount(() => (
+      <div ref={itemMenu([{ label: 'Open', run: () => {} }])}>
+        <canvas onContextMenu={(e) => e.preventDefault()} />
+      </div>
+    ));
+    rightClick(el.querySelector('canvas')!);
+    await tick();
+    expect(menu()).toBeNull();
+  });
+
+  it('opens from Shift+F10 and the menu key on anything focused in the item', async () => {
+    const el = mount(() => (
+      <div ref={itemMenu([{ label: 'Open', run: () => {} }])}>
+        <button type="button">build-01</button>
+      </div>
+    ));
+    const btn = el.querySelector('button')!;
+    btn.focus();
+    const ev = new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
+    btn.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    await tick();
+    expect(labels()).toEqual(['Open']);
+    closeMenu();
+    await tick();
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+    await tick();
+    expect(labels()).toEqual(['Open']);
+  });
+
+  it('opens on a long press by a finger, and swallows the click that ends it', async () => {
+    vi.useFakeTimers();
+    try {
+      const open = vi.fn();
+      const el = mount(() => (
+        <div ref={itemMenu([{ label: 'Open', run: () => {} }])}>
+          <button type="button" onClick={open}>
+            build-01
+          </button>
+        </div>
+      ));
+      const btn = el.querySelector('button')!;
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 }));
+      vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      flush();
+      btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+      btn.click();
+      expect(open).not.toHaveBeenCalled();
+      vi.useRealTimers();
+      await tick();
+      expect(labels()).toEqual(['Open']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not open when the finger moves, as a scroll does', async () => {
+    vi.useFakeTimers();
+    try {
+      const el = mount(() => <div ref={itemMenu([{ label: 'Open', run: () => {} }])}>row</div>);
+      const row = el.firstElementChild!;
+      row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 }));
+      row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'touch', clientX: 10, clientY: 40 }));
+      vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      vi.useRealTimers();
+      await tick();
+      expect(menu()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives list rows, tabs and WithMenu the same menus', async () => {
+    const el = mount(() => (
+      <>
+        {createComponent(ListRow as Component<any>, { id: 'a', label: 'build-01', menu: [{ label: 'Restart', run: () => {} }] })}
+        {createComponent(Tabs as Component<any>, {
+          label: 'Files',
+          tabs: [
+            { id: 'a', label: 'a.ts' },
+            { id: 'b', label: 'b.ts' },
+          ],
+          onClose: () => {},
+          menu: () => [{ label: 'Copy path', run: () => {} }],
+        })}
+        <WithMenu items={[{ label: 'Pin', run: () => {} }]}>
+          <button type="button" data-tile>
+            tile
+          </button>
+        </WithMenu>
+      </>
+    ));
+    rightClick(el.querySelector('[data-part="list-row"] .sp-list__name')!);
+    await tick();
+    expect(labels()).toEqual(['Restart']);
+    closeMenu();
+    await tick();
+    rightClick(el.querySelector('[role="tab"]')!);
+    await tick();
+    expect(labels()).toEqual(['Copy path', 'Close', 'Close others']);
+    expect(menu()!.querySelector('[role="separator"]')).not.toBeNull();
+    closeMenu();
+    await tick();
+    rightClick(el.querySelector('[data-tile]')!);
+    await tick();
+    expect(labels()).toEqual(['Pin']);
+  });
+
+  it('opens a nav entry’s actions in the sidebar', async () => {
+    const el = mount(() =>
+      createComponent(NavSidebar as Component<any>, {
+        sidebar: { key: 'places', lenses: [], sections: [{ id: 'places', rows: [{ id: 'm', label: 'Machines', current: false, open: () => {}, menu: [{ label: 'Make a machine', run: () => {} }] }] }] },
+      }),
+    );
+    rightClick(el.querySelector('.sp-side__label')!);
+    await tick();
+    expect(menu()?.getAttribute('aria-label')).toBe('Machines actions');
+    expect(labels()).toEqual(['Make a machine']);
+  });
+
+  it('opens a tree node’s actions, found from where the menu opened', async () => {
+    const el = mount(() =>
+      createComponent(Tree as Component<any>, {
+        label: 'Files',
+        items: [{ id: 'src', label: 'src', children: [] }, { id: 'readme', label: 'README.md' }],
+        menu: (n: { label: string }) => [{ label: `Rename ${n.label}`, run: () => {} }],
+      }),
+    );
+    rightClick(Array.from(el.querySelectorAll('.sp-tree__label')).find((l) => l.textContent === 'README.md')!);
+    await tick();
+    expect(labels()).toEqual(['Rename README.md']);
+  });
+
+  it('opens a menu from code at a point', async () => {
+    openMenu({ x: 10, y: 10 }, [{ label: 'Here', run: () => {} }], { label: 'Point' });
+    await tick();
+    expect(menu()?.getAttribute('aria-label')).toBe('Point');
+  });
+});
+
+describe('focus and Escape', () => {
+  it('takes focus from a text field into a menu opened from code, and stops Escape at the menu', async () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    cleanups.push(() => field.remove());
+    field.focus();
+    openMenu({ x: 10, y: 10 }, [{ label: 'Here', run: () => {} }], { label: 'Point' });
+    await tick();
+    await tick();
+    expect(menu()?.contains(document.activeElement)).toBe(true);
+    const seen = vi.fn();
+    window.addEventListener('keydown', seen);
+    cleanups.push(() => window.removeEventListener('keydown', seen));
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    (document.activeElement as HTMLElement).dispatchEvent(ev);
+    await tick();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(seen).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+  });
+});
+
+describe('under a shell', () => {
+  it('suppresses the browser’s menu where there is no item', async () => {
+    const el = mount(() => <p>Plain text</p>);
+    expect(rightClick(el.querySelector('p')!).defaultPrevented).toBe(false);
+    shell();
+    expect(rightClick(el.querySelector('p')!).defaultPrevented).toBe(true);
+    await tick();
+    expect(menu()).toBeNull();
+  });
+
+  it('keeps the browser’s menu under data-browser-menu', () => {
+    shell();
+    const el = mount(() => (
+      <div data-browser-menu>
+        <p>frame</p>
+      </div>
+    ));
+    expect(rightClick(el.querySelector('p')!).defaultPrevented).toBe(false);
+  });
+
+  it('gives a text field Cut, Copy, Paste and Select all, by its state', async () => {
+    shell();
+    const el = mount(() => (
+      <>
+        <input value="build-01" />
+        <input value="secret" readonly />
+      </>
+    ));
+    const [field, ro] = Array.from(el.querySelectorAll('input'));
+    field!.focus();
+    field!.setSelectionRange(0, 5);
+    rightClick(field!);
+    await tick();
+    expect(menu()?.getAttribute('aria-label')).toBe('Edit');
+    expect(labels()).toEqual(['Cut', 'Copy', 'Paste', 'Select all']);
+    expect(entries().map((e) => e.getAttribute('aria-disabled') === 'true')).toEqual([false, false, false, false]);
+    closeMenu();
+    await tick();
+    ro!.setSelectionRange(0, 0);
+    rightClick(ro!);
+    await tick();
+    expect(labels()).toEqual(['Copy', 'Select all']);
+    expect(entries()[0]!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('pastes from the clipboard into the field where it was, and selects all', async () => {
+    shell();
+    const readText = vi.fn(async () => 'XY');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText, writeText: vi.fn(async () => {}) } });
+    let value = '';
+    const el = mount(() => <input value="ab" onInput={(e) => (value = e.currentTarget.value)} />);
+    const field = el.querySelector('input')!;
+    field.focus();
+    field.setSelectionRange(1, 1);
+    rightClick(field);
+    await tick();
+    entries().find((e) => e.textContent === 'Paste')!.click();
+    await tick();
+    await tick();
+    expect(readText).toHaveBeenCalled();
+    expect(field.value).toBe('aXYb');
+    expect(value).toBe('aXYb');
+    rightClick(field);
+    await tick();
+    entries().find((e) => e.textContent === 'Select all')!.click();
+    await tick();
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 4]);
+  });
+
+  it('wins over the row in a text field inside an item', async () => {
+    shell();
+    const el = mount(() => (
+      <div ref={itemMenu([{ label: 'Open', run: () => {} }])}>
+        <textarea value="note" />
+      </div>
+    ));
+    rightClick(el.querySelector('textarea')!);
+    await tick();
+    expect(labels()).toContain('Paste');
+  });
+
+  it('leaves a long press on a text field to the system', () => {
+    shell();
+    const el = mount(() => <input value="x" />);
+    const field = el.querySelector('input')!;
+    field.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true }));
+    const ev = new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch' });
+    field.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+});
+
+describe('text menu', () => {
+  it('shows what can be done and enables what has something to act on', () => {
+    expect(textMenuEntries({ editable: true, selected: false, text: true })).toEqual([
+      { id: 'cut', label: 'Cut', disabled: true },
+      { id: 'copy', label: 'Copy', disabled: true },
+      { id: 'paste', label: 'Paste', disabled: false },
+      { id: 'select-all', label: 'Select all', disabled: false },
+    ]);
+    expect(textMenuEntries({ editable: false, selected: true, text: true }).map((e) => e.id)).toEqual(['copy', 'select-all']);
+    expect(textMenuEntries({ editable: true, selected: true, text: true, secret: true }).map((e) => e.id)).toEqual(['paste', 'select-all']);
+    expect(textMenuEntries({ editable: true, selected: false, text: false }).find((e) => e.id === 'select-all')!.disabled).toBe(true);
+  });
+
+  it('finds the text field or the editable root at a target', () => {
+    const box = document.createElement('div');
+    box.innerHTML = '<input type="checkbox"><input type="search"><div contenteditable="true"><b>bold</b></div><p>text</p>';
+    document.body.append(box);
+    cleanups.push(() => box.remove());
+    expect(editableAt(box.querySelector('[type="checkbox"]'))).toBeUndefined();
+    expect(editableAt(box.querySelector('[type="search"]'))?.tagName).toBe('INPUT');
+    expect(editableAt(box.querySelector('b'))).toBe(box.querySelector('[contenteditable]'));
+    expect(editableAt(box.querySelector('p'))).toBeUndefined();
+  });
+});

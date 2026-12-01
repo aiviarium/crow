@@ -1,82 +1,151 @@
-name: CI
+name: ci
+
 on:
   push:
-    branches: [main]
   pull_request:
+    # labeled too, so adding the platforms label runs the macOS and Windows jobs.
+    types: [opened, synchronize, reopened, labeled]
+  # Linux only by default. macOS and Windows (the Electron builds, the Windows desktop build) run nightly, on a
+  # manual run with "platforms" ticked, and on a pull request with the platforms label.
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Also run the macOS and Windows jobs
+        type: boolean
+        default: true
+  schedule:
+    - cron: '41 3 * * *'
+
 permissions:
   contents: read
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+
 jobs:
-  changes:
+  # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests,
+  # then the kit's playground and @crow/ui's pages in headless Chromium.
+  packages:
+    name: packages (lint, typecheck, tests, playground in Chromium)
     runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      router: ${{ steps.filter.outputs.router }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - id: filter
-        shell: bash
+          submodules: true
+      - uses: ./.github/actions/web
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
+      # @playwright/test 1.63 drives the playground's tests, playwright-core 1.65 @crow/ui's: each has its Chromium.
+      - name: Chromium
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "router=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-          else
-            BASE="${{ github.event.before }}"
-          fi
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            echo "router=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if git diff --name-only "$BASE" "${{ github.sha }}" | grep -qE '^(plugins/ai/router/|deps\.json$|scripts/sync-deps\.ts$|\.github/workflows/ci\.yml$)'; then
-            echo "router=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "router=false" >> "$GITHUB_OUTPUT"
-          fi
+          npx -y playwright@1.63.0 install --with-deps chromium
+          bunx playwright-core install --only-shell chromium
+      - name: The kit's playground, at desktop and phone size
+        working-directory: packages/shell
+        run: bun run e2e
+      - name: Crow's parts
+        working-directory: packages/ui
+        run: bun run e2e
 
-  check:
+  # The Rookery integration against Rookery's dev hub, built from the deps/rookery submodule.
+  rookery:
+    name: rookery (the console against Rookery's dev hub)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v4
         with:
-          bun-version: '1.3.14'
-      - name: Sync pinned cross-repo dependencies
-        run: bun run sync-deps
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Lint, typecheck, test, and build
-        run: bun run check
-      - name: Pack the shell and the plugins into a registry
-        run: bun run pack
+          submodules: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: deps/rookery/rookery/go.mod
+          cache-dependency-path: deps/rookery/go.work.sum
+      - uses: ./.github/actions/web
+      - name: Chromium
+        run: bunx playwright-core install --with-deps --only-shell chromium
+      - name: The console
+        working-directory: integrations/rookery
+        run: timeout 300 bun run e2e
+      - name: The code editor
+        working-directory: integrations/rookery
+        run: timeout 300 bun run e2e:code
 
-  router:
-    needs: changes
-    if: needs.changes.outputs.router == 'true'
+  desktop:
+    name: desktop (vet, tests, builds)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      CGO_ENABLED: '0'
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v4
         with:
-          bun-version: '1.3.14'
-      - name: Sync pinned cross-repo dependencies
-        run: bun run sync-deps
-      - uses: dtolnay/rust-toolchain@stable
+          submodules: true
+      - uses: ./.github/actions/web
+      - uses: actions/setup-go@v5
         with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - run: go vet -tags purego ./...
+      - run: go test -tags purego -count=1 ./...
+      - run: go build -tags purego,production -o /dev/null .
+      - name: Windows build
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platforms) || contains(github.event.pull_request.labels.*.name, 'platforms')
+        run: GOOS=windows go build -tags production -o /dev/null .
+      - name: Electron sidecar (vet, tests)
+        working-directory: desktop-electron/sidecar
+        run: go vet ./... && go test -count=1 ./...
+
+  # The primary desktop app. Linux runs its tests and the smoke test (the window, the sidecar, native
+  # WebTransport, single instance) and builds the packages; macOS and Windows build theirs, only when the
+  # platforms run (see on:). All unsigned.
+  electron:
+    name: electron (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platforms) || contains(github.event.pull_request.labels.*.name, 'platforms')) && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        working-directory: desktop-electron
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
         with:
-          workspaces: plugins/ai/router
-      - name: Test and lint ai-router
+          submodules: true
+      - uses: ./.github/actions/web
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop-electron/sidecar/go.mod
+          cache-dependency-path: desktop-electron/sidecar/go.sum
+      - run: npm ci
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Smoke test
+        if: runner.os == 'Linux'
         run: |
-          cargo test --manifest-path plugins/ai/router/Cargo.toml
-          cargo clippy --manifest-path plugins/ai/router/Cargo.toml --all-targets -- -D warnings
+          sudo apt-get update && sudo apt-get install -y xvfb rpm
+          SPARROW_SMOKE_DISPLAY=1 xvfb-run -a npm run test:smoke
+      - name: Linux packages (AppImage, deb, rpm), and the smoke test on the packaged build
+        if: runner.os == 'Linux'
+        run: |
+          node scripts/build-sidecar.mjs linux x64
+          npx electron-builder --linux --x64 --publish never
+          SPARROW_SMOKE_DISPLAY=1 SPARROW_SMOKE_APP="$PWD/dist/linux-unpacked/sparrow-desktop-electron" xvfb-run -a node --test test/smoke.test.mjs
+      - name: macOS dmg
+        if: runner.os == 'macOS'
+        run: npm run dist:mac -- --publish never
+      - name: Windows installer (NSIS)
+        if: runner.os == 'Windows'
+        run: npm run dist:win -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: electron-${{ runner.os }}
+          path: |
+            desktop-electron/dist/*.AppImage
+            desktop-electron/dist/*.deb
+            desktop-electron/dist/*.rpm
+            desktop-electron/dist/*.dmg
+            desktop-electron/dist/*.exe
+          if-no-files-found: error
+          retention-days: 7

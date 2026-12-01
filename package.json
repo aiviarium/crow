@@ -1,35 +1,25 @@
 {
   "name": "crow",
   "private": true,
+  "license": "MIT OR Apache-2.0",
   "type": "module",
   "workspaces": [
-    "shell",
-    "plugins/*"
+    "packages/*",
+    "integrations/*",
+    "deps/sparrow/packages/sparrow",
+    "deps/sparrow/packages/client",
+    "deps/rookery/api"
   ],
   "scripts": {
-    "sync-deps": "bun scripts/sync-deps.ts",
-    "bootstrap": "bun run sync-deps && bun install",
-    "dev": "bun run builtins && bun --cwd shell dev",
-    "build": "bun --cwd shell build",
-    "lint": "biome ci shell plugins scripts",
-    "format": "biome format --write shell plugins scripts",
-    "typecheck": "bun run builtins && bun scripts/typecheck.ts",
-    "test": "bun run builtins && bun test --timeout 30000 shell/test plugins",
-    "check": "bun run lint && bun run typecheck && bun run test && bun run build",
-    "builtins": "bun scripts/builtins.ts",
-    "pack": "bun scripts/pack.ts"
+    "build": "bun run --cwd packages/kit build && bun run --cwd packages/shell build && bun run --filter './integrations/*' build && bun run --cwd packages/web build",
+    "test": "bun run --filter './packages/*' --filter './integrations/*' test",
+    "typecheck": "bun run --filter './packages/*' --filter './integrations/*' typecheck",
+    "lint": "biome ci . && bun run --filter './packages/*' --filter './integrations/*' lint:tokens",
+    "playground": "bun run --cwd packages/ui playground",
+    "desktop-web": "bun run build && node packages/web/build.mjs --out desktop/webdist/dist",
+    "postinstall": "bun run --cwd deps/sparrow/packages/sparrow build && bun run --cwd deps/sparrow/packages/client build"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.13",
-    "@babel/preset-typescript": "^7.29.7",
-    "@biomejs/biome": "^2.4.12",
-    "@happy-dom/global-registrator": "^20.14.6",
-    "@types/bun": "^1.3.14",
-    "ajv": "8.20.0",
-    "babel-preset-solid": "^1.9.19",
-    "solid-js": "^1.9.19",
-    "typescript": "^5.9.3",
-    "vite": "^7.3.8",
-    "vite-plugin-solid": "^2.11.16"
+    "@biomejs/biome": "2.4.12"
   }
 }
