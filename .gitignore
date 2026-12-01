@@ -1,0 +1,6 @@
+node_modules/
+# The UI kit copied from Sparrow for tests and the type check (packages/ui/tools/solid.ts).
+.kit/
+# Built bundles and what browser tests leave when they fail.
+packages/*/dist/
+packages/*/e2e/out/

@@ -1,0 +1,6 @@
+// @crow/ui: Crow's parts (crow.*@1) on Sparrow's kit. Importing it registers every part's default layer on the
+// page's UI root; a shell may override any of them (Sparrow's spec/ui.md 2).
+
+export * from "./chat"
+export { crow, part } from "./part"
+export { CROW_CSS, ensureCrowStyles } from "./styles"

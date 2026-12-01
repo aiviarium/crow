@@ -1,0 +1,20 @@
+@layer components {
+  /* The choice menus of the composer's bottom row (lib/choice-menu.tsx). */
+  .cr-choice { min-width: 220px; }
+  .cr-choice .cr-choice__item { height: auto; min-height: var(--sp-control); padding-block: 6px; }
+  .cr-choice__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .cr-choice__desc { color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+  .cr-choice__check { display: inline-flex; flex: none; width: 16px; color: var(--sp-text-3); }
+  .cr-choice-btn { gap: 4px; }
+
+  /* The effort meter. */
+  .cr-effort { gap: 6px; }
+  .cr-effort__bars { display: inline-flex; flex: none; align-items: flex-end; gap: 2px; }
+  .cr-effort__bars > i { width: 2px; border-radius: var(--sp-radius-2xs); background: var(--sp-line-strong); }
+  .cr-effort__bars > i:nth-child(1) { height: 4px; }
+  .cr-effort__bars > i:nth-child(2) { height: 6px; }
+  .cr-effort__bars > i:nth-child(3) { height: 8px; }
+  .cr-effort__bars > i:nth-child(4) { height: 10px; }
+  .cr-effort__bars > i.cr-effort__bar--on { background: currentColor; }
+  :root[data-phone] .cr-effort, :root[data-phone] .cr-choice-btn { min-height: var(--sp-phone-hit); }
+}

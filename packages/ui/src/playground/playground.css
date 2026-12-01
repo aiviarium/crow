@@ -1,0 +1,10 @@
+@layer components {
+  .cr-pg { display: flex; flex-direction: column; gap: 20px; max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; color: var(--sp-text); }
+  .cr-pg__title { margin: 0; font-size: var(--sp-fs-display); font-weight: 650; }
+  .cr-pg__about { margin: -12px 0 0; color: var(--sp-text-2); }
+  .cr-pg__demo { display: flex; flex-direction: column; gap: 8px; }
+  .cr-pg__demo-title { margin: 0; font-size: var(--sp-fs-title); font-weight: 600; }
+  .cr-pg__note { margin: 0; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  .cr-pg__box { padding: 16px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-bg); }
+  :root[data-phone] .cr-pg__box { padding: 12px; }
+}

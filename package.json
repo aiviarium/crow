@@ -1,0 +1,18 @@
+{
+  "name": "crow",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "bun run --filter '*' test",
+    "typecheck": "bun run --filter '*' typecheck",
+    "lint": "biome ci . && bun run --cwd packages/ui lint:tokens",
+    "playground": "bun run --cwd packages/ui playground"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.12"
+  }
+}
