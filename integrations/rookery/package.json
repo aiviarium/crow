@@ -20,8 +20,8 @@
     "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src"
   },
   "dependencies": {
-    "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-    "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+    "@aiviarium/sparrow": "workspace:*",
+    "@aiviarium/sparrow-client": "workspace:*",
     "@codingame/monaco-vscode-api": "37.6.1",
     "@codingame/monaco-vscode-base-service-override": "37.6.1",
     "@codingame/monaco-vscode-configuration-service-override": "37.6.1",
@@ -51,7 +51,7 @@
     "@codingame/monaco-vscode-yaml-default-extension": "37.6.1",
     "@crow/kit": "workspace:*",
     "@novnc/novnc": "1.4.0",
-    "@rookery/api": "file:../../vendor/rookery/rookery-api-0.1.0.tgz",
+    "@rookery/api": "workspace:*",
     "@solidjs/web": "2.0.3",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/solid": "0.1.0-beta.13",

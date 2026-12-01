@@ -17,7 +17,7 @@ Three levels:
 
 No explanatory prose in views: labels, titles and errors only. Express a constraint in the UI (don't offer what isn't allowed), not in a sentence.
 
-Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit`). A generic widget the console is missing belongs in the kit, not here. The `crow-kit` skill covers the kit itself; ui-sdk's own skill (in `node_modules/@ui-sdk/core/skills`) covers the behaviours under it. The types of every Rookery interface come from `@rookery/api`, vendored in `vendor/rookery` (`bun run rookery-update`).
+Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit`). A generic widget the console is missing belongs in the kit, not here. The `crow-kit` skill covers the kit itself; ui-sdk's own skill (in `node_modules/@ui-sdk/core/skills`) covers the behaviours under it. The types of every Rookery interface come from `@rookery/api`, `deps/rookery/api` in the Rookery submodule.
 
 ## How the module starts
 
@@ -142,4 +142,4 @@ Caret, selection, composition (IME), paste and drag need a real browser: test th
 cd integrations/rookery && bun run typecheck && bun run test && bunx biome check --write src test && bun run build
 ```
 
-The e2e runs start Rookery's webdev hub from a Rookery checkout (`$ROOKERY_DIR`, else `../rookery`) and serve Crow's page from `packages/web/dist`, so run `bun run build` at the root first. To look at a change, run it yourself from Rookery: `make dev-hub FRONTEND=<crow>/packages/web/dist`, or `go run ./rookery/cmd/webdev -frontend <crow>/packages/web/dist -postgres URL` (from `make pg-up` there) for projects, settings and people.
+The e2e runs start Rookery's webdev hub from a Rookery checkout (`$ROOKERY_DIR`, else the `deps/rookery` submodule) and serve Crow's page from `packages/web/dist`, so run `bun run build` at the root first. To look at a change, run it yourself from Rookery: `make dev-hub FRONTEND=<crow>/packages/web/dist`, or `go run ./rookery/cmd/webdev -frontend <crow>/packages/web/dist -postgres URL` (from `make pg-up` there) for projects, settings and people.

@@ -17,6 +17,7 @@
       "integrations/*/tools/**",
       "**/*.json",
       "!**/node_modules",
+      "!deps",
       "!**/dist",
       "!packages/kit",
       "!packages/shell"

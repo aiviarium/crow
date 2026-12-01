@@ -8,12 +8,42 @@
         "@biomejs/biome": "2.4.12",
       },
     },
+    "deps/rookery/api": {
+      "name": "@rookery/api",
+      "version": "0.1.0",
+    },
+    "deps/sparrow/packages/client": {
+      "name": "@aiviarium/sparrow-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@aiviarium/sparrow": "0.1.0",
+      },
+      "devDependencies": {
+        "@types/node": "^20.19.43",
+        "@types/ws": "^8.18.2",
+        "typescript": "~5.9",
+        "vitest": "^3.2.7",
+        "ws": "^8.23.1",
+      },
+    },
+    "deps/sparrow/packages/sparrow": {
+      "name": "@aiviarium/sparrow",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/node": "^20.19.43",
+        "@types/ws": "^8.18.2",
+        "cbor2": "^2.4.2",
+        "typescript": "~5.9",
+        "vitest": "^3.2.7",
+        "ws": "^8.23.1",
+      },
+    },
     "integrations/rookery": {
       "name": "@crow/rookery",
       "version": "0.1.0",
       "dependencies": {
-        "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-        "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+        "@aiviarium/sparrow": "workspace:*",
+        "@aiviarium/sparrow-client": "workspace:*",
         "@codingame/monaco-vscode-api": "37.6.1",
         "@codingame/monaco-vscode-base-service-override": "37.6.1",
         "@codingame/monaco-vscode-configuration-service-override": "37.6.1",
@@ -43,7 +73,7 @@
         "@codingame/monaco-vscode-yaml-default-extension": "37.6.1",
         "@crow/kit": "workspace:*",
         "@novnc/novnc": "1.4.0",
-        "@rookery/api": "file:../../vendor/rookery/rookery-api-0.1.0.tgz",
+        "@rookery/api": "workspace:*",
         "@solidjs/web": "2.0.3",
         "@ui-sdk/core": "0.1.0-beta.13",
         "@ui-sdk/solid": "0.1.0-beta.13",
@@ -97,8 +127,8 @@
         "crow-lint-tokens": "scripts/lint-tokens.mjs",
       },
       "dependencies": {
-        "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-        "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+        "@aiviarium/sparrow": "workspace:*",
+        "@aiviarium/sparrow-client": "workspace:*",
       },
       "devDependencies": {
         "@solidjs/compiler": "2.0.2",
@@ -134,8 +164,8 @@
       "name": "@crow/shell",
       "version": "0.1.0",
       "dependencies": {
-        "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-        "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+        "@aiviarium/sparrow": "workspace:*",
+        "@aiviarium/sparrow-client": "workspace:*",
         "@crow/kit": "workspace:*",
       },
       "devDependencies": {
@@ -156,8 +186,8 @@
       "name": "@crow/ui",
       "version": "0.1.0",
       "dependencies": {
-        "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-        "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+        "@aiviarium/sparrow": "workspace:*",
+        "@aiviarium/sparrow-client": "workspace:*",
         "@crow/kit": "workspace:*",
         "@solidjs/web": "2.0.3",
         "@ui-sdk/core": "0.1.0-beta.13",
@@ -189,8 +219,8 @@
       "name": "@crow/web",
       "version": "0.1.0",
       "dependencies": {
-        "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-        "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+        "@aiviarium/sparrow": "workspace:*",
+        "@aiviarium/sparrow-client": "workspace:*",
         "@crow/kit": "workspace:*",
         "@crow/rookery": "workspace:*",
         "@crow/shell": "workspace:*",
@@ -200,14 +230,10 @@
       },
     },
   },
-  "overrides": {
-    "@aiviarium/sparrow": "file:./vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-    "@aiviarium/sparrow-client": "file:./vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
-  },
   "packages": {
-    "@aiviarium/sparrow": ["@aiviarium/sparrow@./vendor/sparrow/aiviarium-sparrow-0.1.0.tgz", {}, "sha512-a2EQWNkBpFxTGhaXepqV2pvBGIuFwyPH1AsQEB8qA6nh+Nq3PugfBCdMc/FEU/0TQ5zaluqqAprgk6as9sb8gw=="],
+    "@aiviarium/sparrow": ["@aiviarium/sparrow@workspace:deps/sparrow/packages/sparrow"],
 
-    "@aiviarium/sparrow-client": ["@aiviarium/sparrow-client@./vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz", { "dependencies": { "@aiviarium/sparrow": "0.1.0" } }, "sha512-3Zx1ZyH48PpJLBgeWNOYK0Bh52dYhxDjQYa+MCnvCk/MzxgpAvvdAXfV1AHm0NNGxFMfwZH41TBYLeEPQRh5OQ=="],
+    "@aiviarium/sparrow-client": ["@aiviarium/sparrow-client@workspace:deps/sparrow/packages/client"],
 
     "@biomejs/biome": ["@biomejs/biome@2.4.12", "", { "optionalDependencies": { "@biomejs/cli-darwin-arm64": "2.4.12", "@biomejs/cli-darwin-x64": "2.4.12", "@biomejs/cli-linux-arm64": "2.4.12", "@biomejs/cli-linux-arm64-musl": "2.4.12", "@biomejs/cli-linux-x64": "2.4.12", "@biomejs/cli-linux-x64-musl": "2.4.12", "@biomejs/cli-win32-arm64": "2.4.12", "@biomejs/cli-win32-x64": "2.4.12" }, "bin": { "biome": "bin/biome" } }, "sha512-Rro7adQl3NLq/zJCIL98eElXKI8eEiBtoeu5TbXF/U3qbjuSc7Jb5rjUbeHHcquDWeSf3HnGP7XI5qGrlRk/pA=="],
 
@@ -343,6 +369,8 @@
 
     "@crow/web": ["@crow/web@workspace:packages/web"],
 
+    "@cto.af/wtf8": ["@cto.af/wtf8@1.0.1", "", {}, "sha512-kl6pH/D6SOCqArCVBcx7E45urbzBAPNr4xkMMaRAjrFSeI3y/s2+x78x5H0/UNr6F4GCgdxooTutPCNRymVzMg=="],
+
     "@emnapi/core": ["@emnapi/core@1.11.3", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.3", "tslib": "^2.4.0" } }, "sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
@@ -463,7 +491,7 @@
 
     "@rollup/rollup-win32-x64-msvc": ["@rollup/rollup-win32-x64-msvc@4.69.2", "", { "os": "win32", "cpu": "x64" }, "sha512-fgFsmnRFyTzkNGdyAGloCpbMlBVeeajaz7njIovDfzaFZImR7ADo6TqoJ1xaP399bBT2JFH9cdONfP1De114aw=="],
 
-    "@rookery/api": ["@rookery/api@../../vendor/rookery/rookery-api-0.1.0.tgz", {}, "sha512-yu6Q2Iz2RPgQZwnzDQybeV2DcQzXhTOGRcjp/+sDNfLh74G+FERIf8vAQ6kfqF87QTQy/nz30tkDPZI+OJH+Qg=="],
+    "@rookery/api": ["@rookery/api@workspace:deps/rookery/api"],
 
     "@solidjs/compiler": ["@solidjs/compiler@2.0.2", "", { "optionalDependencies": { "@solidjs/compiler-darwin-arm64": "2.0.2", "@solidjs/compiler-darwin-x64": "2.0.2", "@solidjs/compiler-linux-arm64-gnu": "2.0.2", "@solidjs/compiler-linux-x64-gnu": "2.0.2", "@solidjs/compiler-wasm32-wasi": "2.0.2", "@solidjs/compiler-win32-x64-msvc": "2.0.2" } }, "sha512-z7ZlbBQaCeNt4wt12xLS86pdgwet2QwAjyB/+enhDkPL2LUF4jWt7Q8NIlLkXVxm6RJWvZRL5hwcVmrH6JZhZA=="],
 
@@ -552,6 +580,8 @@
     "bun-types": ["bun-types@1.3.14", "", { "dependencies": { "@types/node": "*" } }, "sha512-4N0ig0fEomHt5R0KCFWjovxow98rIoRwKolrYdCcknNwMekCXRnWEUvgu5soYV8QXtVsrUD8B95MBOZGPvr6KQ=="],
 
     "cac": ["cac@6.7.14", "", {}, "sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ=="],
+
+    "cbor2": ["cbor2@2.4.2", "", { "dependencies": { "@cto.af/wtf8": "1.0.1" } }, "sha512-fuz4FXnURAEvtFA8rS+3R85eSZAKZRL4vI9AU6eokOE1TghPsp7WZSh+VvB/3ltKaWZreWtjR/kahn/ogmsgsQ=="],
 
     "chai": ["chai@5.3.3", "", { "dependencies": { "assertion-error": "^2.0.1", "check-error": "^2.1.1", "deep-eql": "^5.0.1", "loupe": "^3.1.0", "pathval": "^2.0.0" } }, "sha512-4zNhdJD/iOjSH0A05ea+Ke6MU5mmpQcbQsSOkgdaUMJ9zTlDTD/GYlwohmIE2u0gaxHYiVHEn1Fw9mZ/ktJWgw=="],
 
@@ -663,7 +693,7 @@
 
     "semver": ["semver@7.8.6", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw=="],
 
-    "seroval": ["seroval@1.8.2", "", {}, "sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ=="],
+    "seroval": ["seroval@1.8.3", "", {}, "sha512-9rx30nsFFRbzDx6Vdky87kv0S2/IGXhWwd8qH6V2O2/cdbtBNChE0qemRW+lFAN4uOPOgMbAw5cSsW/L6o9wIw=="],
 
     "seroval-plugins": ["seroval-plugins@1.8.0", "", { "peerDependencies": { "seroval": "^1.8.0" } }, "sha512-96vBb12rDvPPwdKUgWw1op3fGq8AVBFOr0IllbnM72yR5J9WWXF18cQ4g1XfDO7HCyh2dt70P3XdtyRayP8FWg=="],
 

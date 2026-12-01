@@ -19,8 +19,8 @@
     "lint:tokens": "bun tools/lint-tokens.ts"
   },
   "dependencies": {
-    "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-    "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+    "@aiviarium/sparrow": "workspace:*",
+    "@aiviarium/sparrow-client": "workspace:*",
     "@crow/kit": "workspace:*",
     "@solidjs/web": "2.0.3",
     "@ui-sdk/core": "0.1.0-beta.13",

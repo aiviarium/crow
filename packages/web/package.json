@@ -15,8 +15,8 @@
     ]
   },
   "dependencies": {
-    "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-    "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+    "@aiviarium/sparrow": "workspace:*",
+    "@aiviarium/sparrow-client": "workspace:*",
     "@crow/kit": "workspace:*",
     "@crow/rookery": "workspace:*",
     "@crow/shell": "workspace:*"

@@ -24,9 +24,8 @@ export function solidTsx(opts: { dev?: boolean } = {}): BunPlugin {
 
 /**
  * A Rookery checkout, for what needs Rookery's Go side: the end-to-end tests' dev hub (rookery/cmd/webdev) and the
- * test that checks the permission words against Rookery's. $ROOKERY_DIR, else a `rookery` directory next to Crow's
- * checkout, found by walking up (so it works from a worktree under .claude/worktrees too). Undefined when there is
- * none.
+ * test that checks the permission words against Rookery's. $ROOKERY_DIR, else the deps/rookery submodule. Undefined
+ * when there is neither (the submodule not checked out).
  */
 export function rookeryDir(): string | undefined {
   const isRookery = (dir: string) => existsSync(join(dir, "rookery", "cmd", "webdev"))
@@ -35,11 +34,8 @@ export function rookeryDir(): string | undefined {
     if (!isRookery(env)) throw new Error(`ROOKERY_DIR=${env} is not a Rookery checkout (no rookery/cmd/webdev)`)
     return resolve(env)
   }
-  for (let dir = webDir; dir !== dirname(dir); dir = dirname(dir)) {
-    const candidate = join(dirname(dir), "rookery")
-    if (isRookery(candidate)) return candidate
-  }
-  return undefined
+  const submodule = resolve(webDir, "..", "..", "deps", "rookery")
+  return isRookery(submodule) ? submodule : undefined
 }
 
 /** A package's directory in the nearest node_modules up from here (the workspace hoists most to the root). */

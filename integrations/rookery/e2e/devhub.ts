@@ -3,7 +3,7 @@
 // address, tokens and the configuration a desktop app's Go side would give the page; the tests stand in for that Go
 // side with a window.sparrowHost made from it, so the page connects to the hub as the owner.
 //
-// ROOKERY_DIR picks the checkout (else ../rookery next to Crow's), WEBDEV a built webdev instead of building one.
+// ROOKERY_DIR picks the checkout (else the deps/rookery submodule), WEBDEV a built webdev instead of building one.
 
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
@@ -37,7 +37,7 @@ export async function build(out: string, log: (s: string) => void): Promise<stri
   }
   if (process.env.WEBDEV) return process.env.WEBDEV
   const rookery = rookeryDir()
-  if (!rookery) throw new Error("no Rookery checkout: set ROOKERY_DIR or check Rookery out next to Crow")
+  if (!rookery) throw new Error("no Rookery checkout: run git submodule update --init, or set ROOKERY_DIR")
   const bin = join(out, "webdev")
   const t = Date.now()
   const p = Bun.spawn(["go", "build", "-o", bin, "./rookery/cmd/webdev"], { cwd: rookery, stderr: "inherit", stdout: "inherit" })

@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: ./.github/actions/web
       - run: bun run lint
       - run: bun run typecheck
@@ -43,31 +45,23 @@ jobs:
         working-directory: packages/ui
         run: bun run e2e
 
-  # The Rookery integration against Rookery's dev hub, built from the Rookery commit vendor/rookery names.
+  # The Rookery integration against Rookery's dev hub, built from the deps/rookery submodule.
   rookery:
     name: rookery (the console against Rookery's dev hub)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Which Rookery
-        id: rookery
-        run: echo "ref=$(awk '{print $2}' vendor/rookery/SOURCE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
         with:
-          repository: aiviarium/rookery
-          ref: ${{ steps.rookery.outputs.ref }}
-          path: rookery
+          submodules: true
       - uses: actions/setup-go@v5
         with:
-          go-version-file: rookery/rookery/go.mod
-          cache-dependency-path: rookery/go.work.sum
+          go-version-file: deps/rookery/rookery/go.mod
+          cache-dependency-path: deps/rookery/go.work.sum
       - uses: ./.github/actions/web
       - name: Chromium
         run: bunx playwright-core install --with-deps --only-shell chromium
       - name: The console
         working-directory: integrations/rookery
-        env:
-          ROOKERY_DIR: ${{ github.workspace }}/rookery
         run: timeout 300 bun run e2e
       - name: The code editor
         working-directory: integrations/rookery
@@ -83,6 +77,8 @@ jobs:
       CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: ./.github/actions/web
       - uses: actions/setup-go@v5
         with:
@@ -115,6 +111,8 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: ./.github/actions/web
       - uses: actions/setup-go@v5
         with:

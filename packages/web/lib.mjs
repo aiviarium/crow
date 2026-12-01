@@ -1,8 +1,8 @@
 // Where the page finds its code: the tree under /lib and the import map that names it. The build (build.mjs) copies
 // this tree into dist/, and the shell's playground serves it straight from the packages.
 //
-//   /lib/sparrow/            @aiviarium/sparrow (vendored)
-//   /lib/sparrow-client/     @aiviarium/sparrow-client (vendored): the Web Profile client and the hull
+//   /lib/sparrow/            @aiviarium/sparrow (deps/sparrow)
+//   /lib/sparrow-client/     @aiviarium/sparrow-client (deps/sparrow): the Web Profile client and the hull
 //   /lib/crow/kit/           @crow/kit: the UI kit modules import as @crow/kit
 //   /lib/crow/runtime/       the shared runtime the kit builds: Solid 2, ui-sdk, xterm
 //   /lib/crow/shell/         @crow/shell: the stock shells, the hub screens and the playground

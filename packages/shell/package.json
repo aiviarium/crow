@@ -24,8 +24,8 @@
     "e2e": "playwright test -c e2e/playwright.config.ts --project desktop --project mobile"
   },
   "dependencies": {
-    "@aiviarium/sparrow": "file:../../vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-    "@aiviarium/sparrow-client": "file:../../vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz",
+    "@aiviarium/sparrow": "workspace:*",
+    "@aiviarium/sparrow-client": "workspace:*",
     "@crow/kit": "workspace:*"
   },
   "devDependencies": {

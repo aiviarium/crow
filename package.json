@@ -5,23 +5,21 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "integrations/*"
+    "integrations/*",
+    "deps/sparrow/packages/sparrow",
+    "deps/sparrow/packages/client",
+    "deps/rookery/api"
   ],
   "scripts": {
     "build": "bun run --cwd packages/kit build && bun run --cwd packages/shell build && bun run --filter './integrations/*' build && bun run --cwd packages/web build",
-    "test": "bun run --filter '*' test",
-    "typecheck": "bun run --filter '*' typecheck",
-    "lint": "biome ci . && bun run --filter '*' lint:tokens",
+    "test": "bun run --filter './packages/*' --filter './integrations/*' test",
+    "typecheck": "bun run --filter './packages/*' --filter './integrations/*' typecheck",
+    "lint": "biome ci . && bun run --filter './packages/*' --filter './integrations/*' lint:tokens",
     "playground": "bun run --cwd packages/ui playground",
-    "sparrow-update": "bun tools/sparrow-update.ts",
-    "rookery-update": "bun tools/rookery-update.ts",
-    "desktop-web": "bun run build && node packages/web/build.mjs --out desktop/webdist/dist"
+    "desktop-web": "bun run build && node packages/web/build.mjs --out desktop/webdist/dist",
+    "postinstall": "bun run --cwd deps/sparrow/packages/sparrow build && bun run --cwd deps/sparrow/packages/client build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.12"
-  },
-  "overrides": {
-    "@aiviarium/sparrow": "file:./vendor/sparrow/aiviarium-sparrow-0.1.0.tgz",
-    "@aiviarium/sparrow-client": "file:./vendor/sparrow/aiviarium-sparrow-client-0.1.0.tgz"
   }
 }
