@@ -100,7 +100,7 @@ async function run(t: Target, info: Info, webkitPath: string | undefined) {
   try {
     await page.goto(url)
     await page.waitForFunction(
-      () => (window as any).__sparrowHull?.loadedModules().some((m: { id: string }) => m.id === "rookery.console.web"),
+      () => (window as any).__sparrowHull?.localModules().some((m: { id: string }) => m.id === "rookery.console.web"),
       null,
       {
         timeout: 40_000,
