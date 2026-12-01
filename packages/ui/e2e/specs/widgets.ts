@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core"
-import { check, openPage, type Spec } from "../spec"
+import { check, openPage, type Spec, settled } from "../spec"
 
 const grid = (c: { page: Page }, demo: string) => c.page.locator(`[data-demo=${demo}] [data-part=widget-grid]`)
 const cellOf = (c: { page: Page }, demo: string, id: string) =>
@@ -122,8 +122,8 @@ export const specs: Spec[] = [
       await demo.getByRole("button", { name: "Add widget" }).click()
       const uptime = c.page.getByRole("menuitem", { name: /Uptime/ })
       await uptime.waitFor()
-      // A sheet slides in: let it settle.
-      await c.page.waitForTimeout(400)
+      // On a phone a sheet scrolls into place: let it land.
+      await settled(c, uptime)
       await uptime.click()
       await demo.locator("[data-part=widget-grid-item][data-widget-id=uptime]").waitFor()
       // The new widget's settings open, a sheet on a phone.
