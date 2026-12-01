@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/helightdev/crow/desktop/localhub"
+	"github.com/aiviarium/crow/desktop/localhub"
 	"github.com/aiviarium/sparrow/go/client"
 	"github.com/aiviarium/sparrow/go/names"
 )

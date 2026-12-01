@@ -15,7 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/helightdev/crow/desktop/core"
+	"github.com/aiviarium/crow/desktop/core"
 )
 
 type fake struct{}

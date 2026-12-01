@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/helightdev/crow/desktop/core"
-	"github.com/helightdev/crow/desktop/webdist"
+	"github.com/aiviarium/crow/desktop/core"
+	"github.com/aiviarium/crow/desktop/webdist"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )

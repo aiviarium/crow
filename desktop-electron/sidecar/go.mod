@@ -1,10 +1,10 @@
-module github.com/helightdev/crow/desktop-electron/sidecar
+module github.com/aiviarium/crow/desktop-electron/sidecar
 
 go 1.26.0
 
-replace github.com/helightdev/crow/desktop => ../../desktop
+replace github.com/aiviarium/crow/desktop => ../../desktop
 
-require github.com/helightdev/crow/desktop v0.0.0
+require github.com/aiviarium/crow/desktop v0.0.0
 
 require (
 	github.com/aiviarium/sparrow/go v0.0.0-20261201061456-1aa898f43541 // indirect

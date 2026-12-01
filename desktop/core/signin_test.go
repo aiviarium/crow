@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/helightdev/crow/desktop/localhub"
+	"github.com/aiviarium/crow/desktop/localhub"
 )
 
 func TestSignInError(t *testing.T) {

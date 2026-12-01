@@ -31,8 +31,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/helightdev/crow/desktop/core"
-	"github.com/helightdev/crow/desktop/webdist"
+	"github.com/aiviarium/crow/desktop/core"
+	"github.com/aiviarium/crow/desktop/webdist"
 )
 
 // shippedRoutes lists how this build may reach a remote hub, see core.ShippedRoutes. A distribution narrows it with

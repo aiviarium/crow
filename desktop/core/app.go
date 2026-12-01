@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/helightdev/crow/desktop/forward"
-	"github.com/helightdev/crow/desktop/localhub"
+	"github.com/aiviarium/crow/desktop/forward"
+	"github.com/aiviarium/crow/desktop/localhub"
 	"github.com/aiviarium/sparrow/go/cbor"
 	nd "github.com/aiviarium/sparrow/go/node"
 	"github.com/aiviarium/sparrow/go/session"

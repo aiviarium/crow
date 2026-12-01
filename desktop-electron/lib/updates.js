@@ -1,4 +1,4 @@
-// Auto-update through electron-updater, from the GitHub releases of helightdev/crow (build.publish in
+// Auto-update through electron-updater, from the GitHub releases of aiviarium/crow (build.publish in
 // package.json; the release workflow uploads latest*.yml next to the installers).
 //
 // Which builds update themselves:

@@ -76,7 +76,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "helightdev",
+        "owner": "aiviarium",
         "repo": "crow",
         "releaseType": "release"
       }
@@ -105,7 +105,7 @@
   "dependencies": {
     "electron-updater": "6.6.2"
   },
-  "homepage": "https://github.com/helightdev/crow",
+  "homepage": "https://github.com/aiviarium/crow",
   "author": {
     "name": "Aiviarium",
     "url": "https://github.com/aiviarium"

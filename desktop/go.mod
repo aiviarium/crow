@@ -1,4 +1,4 @@
-module github.com/helightdev/crow/desktop
+module github.com/aiviarium/crow/desktop
 
 go 1.26.0
 
