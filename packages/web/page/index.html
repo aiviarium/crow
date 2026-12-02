@@ -7,7 +7,7 @@
     <title>Crow</title>
     <link rel="icon" type="image/svg+xml" href="/lib/crow/kit/brand/crow-16.svg" />
     <link rel="stylesheet" href="/lib/crow/kit/sparrow-ui.css" data-sparrow-ui />
-    <!-- The only global style: the window's own background, matching the Wails window colour, until something
+    <!-- The only global style: the window's own background, matching the Electron window colour, until something
          mounts. Everything else is scoped to .sp-ui, so a shell module starts from a clean page. -->
     <style>
       html, body { height: 100%; margin: 0; background: var(--sp-bg, #0c0c0c); }
@@ -29,7 +29,7 @@
     <script type="importmap">
       { "imports": {} }
     </script>
-    <!-- The import map is filled in by build.mjs (lib.mjs). window.sparrowHost: the hub serves one for plain browsers, the desktop app one that calls its Go side. -->
+    <!-- The import map is filled in by build.mjs (lib.mjs). window.sparrowHost: the hub serves one for plain browsers, the desktop app one that calls the main process. -->
     <script type="module" src="/host.js"></script>
   </head>
   <body>

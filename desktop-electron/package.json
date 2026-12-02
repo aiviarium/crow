@@ -3,23 +3,26 @@
   "productName": "Crow",
   "version": "0.1.0",
   "private": true,
-  "description": "Crow's desktop app: the Electron app, with the Go side as a sidecar",
-  "main": "main.js",
+  "description": "Crow's desktop app: Electron with a TypeScript main process and a slim Go local hub sidecar",
+  "main": "build/app/main.js",
   "license": "Apache-2.0",
   "crowProduction": false,
   "scripts": {
+    "build:main": "node ../node_modules/typescript/bin/tsc -p tsconfig.json",
+    "typecheck": "node ../node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
     "build:sidecar": "node scripts/build-sidecar.mjs",
-    "start": "npm run build:sidecar && electron .",
+    "build": "npm run build:main && npm run build:sidecar",
+    "start": "npm run build && electron .",
     "dev": "node scripts/dev.mjs",
-    "start:prod": "npm run build:sidecar && CROW_ELECTRON_PRODUCTION=1 electron .",
+    "start:prod": "npm run build && CROW_ELECTRON_PRODUCTION=1 electron .",
     "test:go": "cd sidecar && go test -count=1 ./...",
-    "test:unit": "node --test test/unit.test.mjs",
-    "test:smoke": "npm run build:sidecar && node --test test/smoke.test.mjs",
-    "test": "npm run test:go && npm run test:unit && npm run test:smoke",
-    "pack": "node scripts/build-sidecar.mjs linux x64 && electron-builder --linux dir --x64",
-    "dist:linux": "node scripts/build-sidecar.mjs linux x64 && node scripts/build-sidecar.mjs linux arm64 && electron-builder --linux --x64 --arm64",
-    "dist:mac": "node scripts/build-sidecar.mjs mac x64 && node scripts/build-sidecar.mjs mac arm64 && electron-builder --mac --x64 --arm64",
-    "dist:win": "node scripts/build-sidecar.mjs win x64 && electron-builder --win --x64"
+    "test:unit": "npm run build:main && node --test test/unit.test.mjs test/app.test.mjs test/web.test.mjs test/oidc.test.mjs",
+    "test:smoke": "npm run build && node --test test/smoke.test.mjs",
+    "test": "npm run typecheck && npm run test:go && npm run test:unit && npm run test:smoke",
+    "pack": "npm run build:main && node scripts/build-sidecar.mjs linux x64 && electron-builder --linux dir --x64",
+    "dist:linux": "npm run build:main && node scripts/build-sidecar.mjs linux x64 && node scripts/build-sidecar.mjs linux arm64 && electron-builder --linux --x64 --arm64",
+    "dist:mac": "npm run build:main && node scripts/build-sidecar.mjs mac x64 && node scripts/build-sidecar.mjs mac arm64 && electron-builder --mac --x64 --arm64",
+    "dist:win": "npm run build:main && node scripts/build-sidecar.mjs win x64 && electron-builder --win --x64"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -35,9 +38,7 @@
       "buildResources": "build-res"
     },
     "files": [
-      "main.js",
-      "preload.js",
-      "lib/**",
+      "build/app/**",
       "package.json"
     ],
     "extraResources": [
@@ -47,6 +48,10 @@
         "filter": [
           "crow-electron-sidecar*"
         ]
+      },
+      {
+        "from": "../packages/web/dist",
+        "to": "web"
       }
     ],
     "extraMetadata": {

@@ -1,5 +1,5 @@
 name: release
-# The desktop apps for every system, with Crow's web client embedded. A tag vX.Y.Z publishes them as release X.Y.Z,
+# The desktop app for every system, with Crow's web client bundled. A tag vX.Y.Z publishes them as release X.Y.Z,
 # where the Electron app's updater finds them.
 
 on:
@@ -10,65 +10,10 @@ permissions:
   contents: write
 
 jobs:
-  # Linux and Windows builds need no cgo (Linux loads GTK 4 and WebKitGTK 6.0 at run time), so they
-  # cross-compile here. macOS needs cgo and its own runner.
-  desktop:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - uses: ./.github/actions/web
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: desktop/go.sum
-      - name: Build
-        working-directory: desktop
-        run: |
-          mkdir -p ../dist
-          for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -tags purego,production -ldflags "-s -w" -o ../dist/crow-desktop_linux_$arch .
-          done
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags production -ldflags "-s -w -H windowsgui" -o ../dist/crow-desktop_windows_amd64.exe .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop
-          path: dist/*
-
-  desktop-macos:
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - uses: ./.github/actions/web
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: desktop/go.sum
-      - name: Build
-        working-directory: desktop
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          for arch in amd64 arm64; do
-            CGO_ENABLED=1 GOARCH=$arch go build -trimpath -tags production -ldflags "-s -w" -o build/crow-desktop-$arch .
-          done
-          app=build/Crow.app
-          mkdir -p "$app/Contents/MacOS" ../dist
-          lipo -create -output "$app/Contents/MacOS/crow-desktop" build/crow-desktop-amd64 build/crow-desktop-arm64
-          sed "s/VERSION/${TAG#v}/g" darwin/Info.plist > "$app/Contents/Info.plist"
-          (cd build && zip -qry ../../dist/crow-desktop_darwin_universal.zip Crow.app)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-macos
-          path: dist/*
-
-  # The primary desktop app: installers plus the latest*.yml files electron-updater reads from the release.
+  # Installers plus the latest*.yml files electron-updater reads from the release.
   # TODO(release secrets): builds are unsigned. Add CSC_LINK and CSC_KEY_PASSWORD (Windows and macOS) and
   # APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (notarization), drop CSC_IDENTITY_AUTO_DISCOVERY and
-  # mac.identity: null in desktop-electron/package.json, and turn macOS updates on in desktop-electron/lib/updates.js.
+  # mac.identity: null in desktop-electron/package.json, and turn macOS updates on in desktop-electron/src/updates.ts.
   electron:
     name: electron ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -118,7 +63,7 @@ jobs:
             desktop-electron/dist/latest*.yml
 
   publish:
-    needs: [desktop, desktop-macos, electron]
+    needs: [electron]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

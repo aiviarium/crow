@@ -5,7 +5,7 @@ on:
   pull_request:
     # labeled too, so adding the platforms label runs the macOS and Windows jobs.
     types: [opened, synchronize, reopened, labeled]
-  # Linux only by default. macOS and Windows (the Electron builds, the Windows desktop build) run nightly, on a
+  # Linux only by default. macOS and Windows (the Electron builds) run nightly, on a
   # manual run with "platforms" ticked, and on a pull request with the platforms label.
   workflow_dispatch:
     inputs:
@@ -67,36 +67,9 @@ jobs:
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:code
 
-  desktop:
-    name: desktop (vet, tests, builds)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: desktop
-    env:
-      CGO_ENABLED: '0'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - uses: ./.github/actions/web
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: desktop/go.sum
-      - run: go vet -tags purego ./...
-      - run: go test -tags purego -count=1 ./...
-      - run: go build -tags purego,production -o /dev/null .
-      - name: Windows build
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platforms) || contains(github.event.pull_request.labels.*.name, 'platforms')
-        run: GOOS=windows go build -tags production -o /dev/null .
-      - name: Electron sidecar (vet, tests)
-        working-directory: desktop-electron/sidecar
-        run: go vet ./... && go test -count=1 ./...
-
-  # The primary desktop app. Linux runs its tests and the smoke test (the window, the sidecar, native
-  # WebTransport, single instance) and builds the packages; macOS and Windows build theirs, only when the
-  # platforms run (see on:). All unsigned.
+  # The desktop app. Linux runs typecheck, the Go sidecar tests, the Electron unit and smoke tests (the window,
+  # the sidecar, native WebTransport, single instance) and builds the packages; macOS and Windows build theirs,
+  # only when the platforms run (see on:). All unsigned.
   electron:
     name: electron (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -119,6 +92,12 @@ jobs:
           go-version-file: desktop-electron/sidecar/go.mod
           cache-dependency-path: desktop-electron/sidecar/go.sum
       - run: npm ci
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Go sidecar (vet, tests)
+        if: runner.os == 'Linux'
+        working-directory: desktop-electron/sidecar
+        run: go vet ./... && go test -count=1 ./...
       - name: Unit tests
         run: npm run test:unit
       - name: Smoke test
@@ -129,6 +108,7 @@ jobs:
       - name: Linux packages (AppImage, deb, rpm), and the smoke test on the packaged build
         if: runner.os == 'Linux'
         run: |
+          npm run build:main
           node scripts/build-sidecar.mjs linux x64
           npx electron-builder --linux --x64 --publish never
           CROW_SMOKE_DISPLAY=1 CROW_SMOKE_APP="$PWD/dist/linux-unpacked/crow-desktop-electron" xvfb-run -a node --test test/smoke.test.mjs

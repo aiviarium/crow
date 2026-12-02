@@ -83,7 +83,7 @@ test('Electron window loads the hub UI and calls a binding', { timeout: 120000 }
   const isolated = await page.evaluate(() => typeof window.require === 'undefined' && typeof window.process === 'undefined');
   assert.ok(isolated, 'renderer has no Node globals');
 
-  // One binding round trip through preload -> main -> sidecar -> core.App.
+  // One binding round trip through preload -> main -> DesktopApp.
   const cfg = await page.evaluate(() => window.sparrowHost.HubConfig());
   assert.match(cfg.local.baseUrl, /^http:\/\/127\.0\.0\.1:\d+/);
   assert.ok(cfg.configPath.startsWith(path.join(tmp, 'user-data')), `config in the test data dir: ${cfg.configPath}`);

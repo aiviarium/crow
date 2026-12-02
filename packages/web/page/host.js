@@ -1,6 +1,6 @@
-// The page's host in a plain browser: window.sparrowHost. The desktop app
-// serves its own host.js, which calls its Go side through the Wails runtime.
-// Served by a hub at /, there is no Go side: this module stands in for it, with the hub that
+// The page's host in a plain browser: window.sparrowHost. The Electron desktop app
+// serves its own host.js, which calls the main process through Electron IPC.
+// Served by a hub at /, there is no desktop host: this module stands in for it, with the hub that
 // served the page as the only hub, a static token or OIDC sign-in kept in
 // localStorage, and OIDC through the browser (authorization code with PKCE,
 // redirecting back to this page).

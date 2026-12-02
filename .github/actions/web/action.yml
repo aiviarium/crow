@@ -1,5 +1,5 @@
 name: web client
-description: Installs the Bun workspace and builds every package, the integrations and Crow's web client, also into desktop/webdist/dist for the desktop apps to embed.
+description: Installs the Bun workspace and builds every package, the integrations and Crow's web client into packages/web/dist.
 runs:
   using: composite
   steps:
@@ -13,4 +13,4 @@ runs:
       shell: bash
       run: |
         bun install --frozen-lockfile
-        bun run desktop-web
+        bun run build
