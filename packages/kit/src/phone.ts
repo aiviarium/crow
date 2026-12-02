@@ -21,8 +21,6 @@ export const TOUCH_QUERY = '(hover: none) and (pointer: coarse)';
 export const PHONE_SCALE = {
   /** The bar at the top of a screen. */
   bar: 44,
-  /** The bar at the bottom, without the home indicator's inset. */
-  tabBar: 50,
   /** The smallest hit area of anything tapped. The visible control may be smaller. */
   hit: 44,
   /** The visible size of a compact control (a bar button's glyph, a chip). */

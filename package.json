@@ -16,7 +16,6 @@
     "typecheck": "bun run --filter './packages/*' --filter './integrations/*' typecheck",
     "lint": "biome ci . && bun run --filter './packages/*' --filter './integrations/*' lint:tokens",
     "playground": "bun run --cwd packages/ui playground",
-    "desktop-web": "bun run build && node packages/web/build.mjs --out desktop/webdist/dist",
     "postinstall": "bun run --cwd deps/sparrow/packages/sparrow build && bun run --cwd deps/sparrow/packages/client build"
   },
   "devDependencies": {

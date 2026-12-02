@@ -18,6 +18,7 @@ import { HostTerminals, ProcessOutput } from "../src/views/session"
 import { FakeRpc, HOST_HEX, HOST_ID, hostFilesAsSchema, PROV_FACET } from "./fake"
 import {
   button,
+  collected,
   type Drawn,
   draw,
   fakeHost,
@@ -26,7 +27,6 @@ import {
   menuItem,
   NS,
   namedSwitch,
-  placed,
   testUi,
   text,
   toggle,
@@ -54,47 +54,55 @@ function submit(scope: ParentNode, label?: string) {
 }
 
 group("registration", () => {
-  test("places, views and commands under the module's namespace", () => {
+  test("nodes, pages and panels under the module's namespace", () => {
     const h = fakeHost()
     const { ui, dispose } = testUi()
     registerConsole(ui, new Api(new FakeRpc()), NS)
-    const placeIds = root.contributions.places.list().map((p) => p.id)
-    expect(placeIds).toEqual(
+    const nodes = root.contributions.nodes.list().filter((n) => n.id.startsWith(`${NS}.`))
+    const ids = nodes.map((n) => n.id)
+    expect(ids).toEqual(
       expect.arrayContaining(
-        ["overview", "hosts", "machines", "projects", "people", "activity", "settings", "plugins"].map((x) => `${NS}.${x}`),
+        ["overview", "hosts", "machines", "projects", "people", "jobs", "settings", "plugins"].map((x) => `${NS}.${x}`),
       ),
     )
-    const viewIds = root.contributions.views.list().map((v) => v.id)
-    expect(viewIds).toContain(`${NS}.host.sessions`)
-    expect(viewIds).toContain(`${NS}.session.terminal`)
-    expect(viewIds).toContain(`${NS}.space.settings`)
-    // Services, provisioners and the mesh come with their facets.
-    expect(placeIds.filter((p) => ![`${NS}.services`, `${NS}.provisioners`, `${NS}.mesh`].includes(p))).toHaveLength(8)
-    for (const v of root.contributions.views.list()) expect(v.for.startsWith(`${NS}.`)).toBe(true)
+    expect(ids).toContain(`${NS}.host.sessions`)
+    expect(ids).toContain(`${NS}.session.terminal`)
+    expect(ids).toContain(`${NS}.space.settings`)
+    // Every page of a thing is for one of the module's own kinds.
+    for (const n of nodes) if (n.for) expect(n.for.startsWith(`${NS}.`)).toBe(true)
+    // Its overview, hosts and settings join the hub's own screens.
+    const at = (id: string) => nodes.find((n) => n.id === `${NS}.${id}`)!
+    expect(at("overview").in).toBe("overview")
+    expect(at("hosts").in).toBe("nodes")
+    expect(at("settings").in).toBe("settings")
     h.dispose()
     dispose()
   })
-  test("the nav model: root lenses, scopes, a host's lenses, panels, and no commands to go to places", () => {
+  test("the nav model: collections, sections, a host's page groups, panels, and no commands to go places", () => {
     const { ui, dispose: h } = testUi()
     registerConsole(ui, new Api(new FakeRpc()), NS)
-    const place = (id: string) => root.contributions.places.list().find((p) => p.id === `${NS}.${id}`)!
-    // People and Activity are several screens, which the shell draws as the root's lenses.
-    expect(place("people").view).toBeUndefined()
-    expect(place("people").views!.map((v) => v.label)).toEqual(["People", "Groups", "Grants", "You"])
-    expect(place("activity").views!.map((v) => v.label)).toEqual(["Jobs", "Audit"])
-    // A host, a machine and a project are places to be in.
-    for (const id of ["hosts", "machines", "projects"]) expect(place(id).enters).toBe(true)
-    // Every host view is in one of its three lenses.
-    const lenses = root.contributions.lenses.list().filter((l) => l.for === `${NS}.host`)
-    expect(lenses.map((l) => l.label)).toEqual(["Use", "Run", "Set up"])
-    const hostViews = root.contributions.views
-      .list()
-      .filter((v) => v.for === `${NS}.host`)
-      .map((v) => v.id)
-    expect(lenses.flatMap((l) => l.views).sort()).toEqual([...hostViews].sort())
-    expect(root.contributions.views.list().some((v) => v.for === `${NS}.folder`)).toBe(true)
+    const nodes = () => root.contributions.nodes.list().filter((n) => n.id.startsWith(`${NS}.`))
+    const inGroup = (g: string) =>
+      nodes()
+        .filter((n) => n.group === g && !n.for)
+        .map((n) => n.label)
+    // Who may use the hub, and what happened on it, are sections.
+    expect(inGroup("Team")[0]).toBe("People")
+    expect(inGroup("Activity")[0]).toBe("Jobs")
+    // Hosts, machines and projects are collections whose items are things to be in.
+    for (const id of ["hosts", "machines", "projects"]) {
+      const n = nodes().find((x) => x.id === `${NS}.${id}`)!
+      expect(n.kind).toBe("collection")
+    }
+    // Every host page is in one of its three groups, each group's pages together.
+    const groups = nodes()
+      .filter((n) => n.for === `${NS}.host`)
+      .map((n) => n.group)
+    expect(groups.every(Boolean)).toBe(true)
+    expect([...new Set(groups)]).toEqual(["Use", "Run", "Set up"])
+    expect(nodes().some((n) => n.for === `${NS}.folder`)).toBe(true)
     expect(root.contributions.panels.list().map((p) => p.id)).toEqual(expect.arrayContaining([`${NS}.file`, `${NS}.unit`]))
-    // The palette lists places already.
+    // The palette lists destinations already.
     expect(root.contributions.commands.list().filter((c) => c.id.startsWith(`${NS}.go.`))).toEqual([])
     h()
   })
@@ -119,7 +127,7 @@ group("overview", () => {
 
 group("hosts", () => {
   test("lists hosts", async () => {
-    const d = keep(draw((c) => placed(hostsPlace(c, hostsStore(c)))))
+    const d = keep(draw((c) => collected(c, hostsPlace(c, hostsStore(c)))))
     await until(() => text(d.el).includes("web-1"), "the host list")
     expect(text(d.el)).toContain("online")
     expect(() => button(d.el, "Add host")).not.toThrow()
@@ -128,15 +136,15 @@ group("hosts", () => {
   test("shows rookeryd out of date, updates all, and turns updating as hosts link off", async () => {
     const fake = new FakeRpc()
     Object.assign(fake.w.hosts[0]!, { version: "1.0.0", behind: true })
-    const d = keep(draw((c) => placed(hostsPlace(c, hostsStore(c))), {}, fake))
+    const d = keep(draw((c) => collected(c, hostsPlace(c, hostsStore(c))), {}, fake))
     await until(() => text(d.el).includes("out of date"), "rookeryd out of date")
     expect(text(d.el)).toContain("1.0.0")
-    await until(() => text(d.el).includes("Auto-update: on"), "the auto-update switch")
-    button(d.el, "Update all").click()
+    await until(() => text(d.el).includes("Stop updating as hosts link"), "the release toggle")
+    button(d.el, "Update rookeryd everywhere").click()
     await until(() => fake.called("Actions.updateRookeryd").length === 1, "the update")
     expect(fake.called("Actions.updateRookeryd")[0]?.input).toMatchObject({ hosts: [], force: false })
-    button(d.el, "Auto-update: on").click()
-    await until(() => text(d.el).includes("Auto-update: off"), "auto-update off")
+    button(d.el, "Stop updating as hosts link").click()
+    await until(() => text(d.el).includes("Update as hosts link"), "updating as hosts link off")
     expect(fake.called("Release.setAutoUpdate")[0]?.input).toBe(false)
   })
 })
@@ -214,7 +222,7 @@ group("machines", () => {
     })
     fake.w.schemas[facet] = fake.w.schemas[PROV_FACET]!
     fake.facetNames.push(facet)
-    const d = keep(draw((c) => placed(machinesPlace(c)), {}, fake))
+    const d = keep(draw((c) => collected(c, machinesPlace(c)), {}, fake))
     await until(() => text(d.el).includes("ct-1"), "the machines")
     button(d.el, "Make a machine").click()
     const flow = () => document.body.querySelector(".sp-flow") as HTMLElement
@@ -230,7 +238,7 @@ group("machines", () => {
     const fake = new FakeRpc()
     const all = [...fake.facetNames]
     fake.facetNames = all.filter((n) => n !== "rookery.provisioners")
-    const d = keep(draw((c) => placed(machinesPlace(c)), {}, fake))
+    const d = keep(draw((c) => collected(c, machinesPlace(c)), {}, fake))
     // The place's first reads are done before the hub's facets arrive.
     await new Promise((r) => setTimeout(r, 20))
     fake.facetNames = all
@@ -248,7 +256,7 @@ group("machines", () => {
     fake.w.provisioners.push({ ...fake.w.provisioners[0]!, facet: vm, type: "incus/vm", label: "Incus VMs", machines: 0 })
     fake.w.schemas[vm] = fake.w.schemas[PROV_FACET]!
     fake.facetNames.push(vm)
-    const d = keep(draw((c) => placed(machinesPlace(c)), {}, fake))
+    const d = keep(draw((c) => collected(c, machinesPlace(c)), {}, fake))
     await until(
       () => text(d.el).includes("ct-1") && text(d.el).includes("Incus containers (incus/container)"),
       "the machine and its provisioner",
@@ -306,7 +314,7 @@ group("machines", () => {
   })
   test("a container's host is a workstation, managed or none, never a nest", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => placed(machinesPlace(c)), {}, fake))
+    const d = keep(draw((c) => collected(c, machinesPlace(c)), {}, fake))
     await until(() => text(d.el).includes("ct-1"), "the machines")
     button(d.el, "Make a machine").click()
     const flow = () => document.body.querySelector(".sp-flow") as HTMLElement
@@ -333,7 +341,7 @@ group("machines", () => {
     expect(fake.called("Machines.create")[0]?.input).toMatchObject({ host: { name: "ct-3", type: "managed", featureUses: [] } })
   })
   test("Esc leaves the flow", async () => {
-    const d = keep(draw((c) => placed(machinesPlace(c))))
+    const d = keep(draw((c) => collected(c, machinesPlace(c))))
     await until(() => text(d.el).includes("ct-1"), "the machines")
     button(d.el, "Make a machine").click()
     await until(() => !!document.body.querySelector(".sp-flow"), "the flow")
@@ -348,9 +356,20 @@ group("machines", () => {
     const d = keep(draw((c) => provisionersPlace(c), {}, fake))
     await until(() => text(d.el).includes(PROV_FACET) && text(d.el).includes("Incus containers"), "the provisioner")
   })
-  test("without rookery.machines it says so", () => {
-    const d = keep(draw((c) => placed(machinesPlace(c)), {}, new FakeRpc(undefined, ["rookery.hosts"])))
-    expect(text(d.el)).toContain("Machines are not available")
+  test("without rookery.machines the collection is not shown", () => {
+    let has: (() => boolean) | undefined
+    keep(
+      draw(
+        (c) => {
+          const place = machinesPlace(c)
+          has = place.has
+          return collected(c, place)
+        },
+        {},
+        new FakeRpc(undefined, ["rookery.hosts"]),
+      ),
+    )
+    expect(has?.()).toBe(false)
   })
 })
 
@@ -640,7 +659,7 @@ group("streams", () => {
       draw(
         (c) => {
           store = hostsStore(c)
-          return placed(hostsPlace(c, store))
+          return collected(c, hostsPlace(c, store))
         },
         {},
         fake,

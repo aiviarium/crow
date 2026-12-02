@@ -2,7 +2,7 @@
 
 import { createComponent, type Component } from 'solid-js';
 import { cell, once } from './cell.js';
-import { Contributions, Nav, type NavStore, type Lens, type Command, type Panel, type Place, type StatusItem, type View, type Widget } from './nav.js';
+import { Contributions, Nav, type ForPage, type NavNode, type NavStore, type PageNode, type TreePage, type Command, type Panel, type StatusItem, type Widget } from './nav.js';
 import { PartRegistry, type LayerInfo, type Props, type PartImpl, type Rank } from './parts.js';
 import type { ConfirmRequest, KitParts, PromptRequest, Toast, ToastOptions } from './types.js';
 
@@ -61,10 +61,17 @@ export class UiRoot {
   readonly overlays = new Overlays();
   /** Extra namespaces by module id, granted by the shell. */
   readonly grants = new Map<string, Set<string>>();
-  /** Which renderer draws the places now: views may lay themselves out for it (docs/ui.md section 5). */
+  /** Which renderer draws the pages now: pages may lay themselves out for it (docs/ui.md 5.4). */
   readonly renderer = cell<Renderer>('console');
-  /** Where a view's own rail buttons go (ViewRail), while the immersive renderer shows a thing. */
+  /** Where a page's own rail buttons go (ViewRail), while the immersive renderer shows a thing. */
   readonly railEnd = cell<HTMLElement | undefined>(undefined);
+
+  constructor() {
+    this.nav.setAsk({
+      toast: (o) => void this.overlays.toast(o),
+      confirm: (o) => this.overlays.ask<boolean>('confirm', o),
+    });
+  }
 }
 
 /** The built-in renderers: the immersive full-screen one, or the dense console. */
@@ -151,22 +158,18 @@ export class UiHandle {
     });
   }
 
-  place(p: Place): () => void {
-    this.check(p.id, 'register a place as');
-    if (!p.view && !p.views?.length) throw new Error(`${this.owner}: place "${p.id}" needs a view or views`);
-    for (const v of p.views ?? []) this.check(v.id, 'register a place view as');
-    return this.keep(this.r.contributions.places.add(p));
-  }
-
-  view(v: View): () => void {
-    this.check(v.id, 'register a view as');
-    return this.keep(this.r.contributions.views.add(v));
-  }
-
-  /** A lens over a kind's views (docs/ui.md 5.9). The kind may be another module's. */
-  lens(l: Lens): () => void {
-    this.check(l.id, 'register a lens as');
-    return this.keep(this.r.contributions.lenses.add(l));
+  /**
+   * Contributes a navigation node: a page, section, subject, collection or working set (docs/ui.md 5.2). A page `for`
+   * a kind is drawn with its thing as `target`; a page of the tree gets none.
+   */
+  node(n: ForPage): () => void;
+  node(n: Exclude<NavNode, PageNode> | TreePage): () => void;
+  node(n: NavNode): () => void {
+    this.check(n.id, `register a ${n.kind} as`);
+    if (n.kind === 'page' && !n.render) throw new Error(`${this.owner}: page "${n.id}" needs a render`);
+    if (n.kind === 'collection' && !n.items) throw new Error(`${this.owner}: collection "${n.id}" needs items`);
+    if (n.in && n.for) throw new Error(`${this.owner}: node "${n.id}" is either in a node or for a kind, not both`);
+    return this.keep(this.r.contributions.nodes.add(n));
   }
 
   panel(p: Panel): () => void {

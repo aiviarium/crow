@@ -1,18 +1,18 @@
 ---
 name: rookery-ui
-description: "Use when building or changing Crow's Rookery integration (integrations/rookery): the console's places, views and flows on the kit, and the mid-level parts it holds, such as the rich-text editor. Covers uiFor and Ctx, where each part lives, lazy modules, and how the console is tested in happy-dom and in real browsers."
+description: "Use when building or changing Crow's Rookery integration (integrations/rookery): the console's navigation nodes, pages and flows on the kit, and the mid-level parts it holds, such as the rich-text editor. Covers uiFor and Ctx, where each part lives, lazy modules, and how the console is tested in happy-dom and in real browsers."
 ---
 
 # Rookery's UI
 
-The Rookery console is Crow's Rookery integration, `@crow/rookery` in `integrations/rookery`. Rookery itself has no UI: the page mounts the integration with `hull.mountLocal` for every `rookery.console` facet the hub offers (`packages/web/page/integrations.js`). It draws everything with the kit and adds the platform's places: hosts, machines, mesh, services, projects, people, plugins and settings. It also holds the mid-level parts that sit between the kit and Crow's feature packages (`docs/plans/design-system.md`, "Where each part goes").
+The Rookery console is Crow's Rookery integration, `@crow/rookery` in `integrations/rookery`. Rookery itself has no UI: the page mounts the integration with `hull.mountLocal` for every `rookery.console` facet the hub offers (`packages/web/page/integrations.js`). It draws everything with the kit and adds the platform's pages and collections to the navigation tree: hosts, machines, mesh, services, projects, people, plugins and settings. It also holds the mid-level parts that sit between the kit and Crow's feature packages (`docs/plans/design-system.md`, "Where each part goes").
 
 Three levels:
 
 | Level | Where | What |
 | --- | --- | --- |
 | Core | `packages/kit` (`@crow/kit`) | The kit: buttons, fields, forms, tables, dialogs, the part registry, the nav model |
-| Mid | `integrations/rookery/src` | The platform's places, and parts others build on: the rich-text editor, and later people and space pickers, activity and comments, a plugin's settings UI |
+| Mid | `integrations/rookery/src` | The platform's pages and collections, and parts others build on: the rich-text editor, and later people and space pickers, activity and comments, a plugin's settings UI |
 | High | `packages/ui` (`@crow/ui`) | Feature packages: chat and agents, diffs, boards |
 
 No explanatory prose in views: labels, titles and errors only. Express a constraint in the UI (don't offer what isn't allowed), not in a sentence.
@@ -22,8 +22,8 @@ Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit
 ## How the module starts
 
 - `src/index.tsx` is the entry: `register(host)` gets the client's `ModuleHost`.
-- `uiFor(host)` gives the module its `Ui` handle: `ui.place`, `ui.view`, `ui.command`, `ui.part`, `ui.override`, `ui.toast`, `ui.confirm`, `ui.prompt`, `ui.nav`. Every id and part name it registers is under the facet's name, `rookery.console.*`. `sparrow.*` parts are the kit's: override them, never define them.
-- `registerConsole` in `src/app.tsx` registers the places and views. Each screen gets a `Ctx` (`src/views/common.tsx`):
+- `uiFor(host)` gives the module its `Ui` handle: `ui.node`, `ui.panel`, `ui.command`, `ui.part`, `ui.override`, `ui.toast`, `ui.confirm`, `ui.prompt`, `ui.nav`. Every id and part name it registers is under the facet's name, `rookery.console.*`. `sparrow.*` parts are the kit's: override them, never define them.
+- `registerConsole` in `src/app.tsx` registers the nodes (docs/ui.md 5.2): Hosts and Services as collections in the hub's `nodes` screen, Machines and Projects as collections in apps, Team and Activity as sections of pages, its overview and settings as pages of the hub's `overview` and `settings` screens, and a page `for` each kind of thing (a host's twelve pages in Use, Run and Set up). A list is a collection's `items`, `columns`, `filters` and `actions`, never a table a page draws; its `layer` loads or polls while the collection is shown and holds the dialogs its actions open, and `loading` and `error` come from the store. `test/render.ts`'s `collected` draws a collection spec in a test. Things open with `nav.open(ref, { from })`, `from` being the collection or page they are opened from (a folder from the host's Files page). Each screen gets a `Ctx` (`src/views/common.tsx`):
 
 | Field | What it is |
 | --- | --- |
@@ -39,7 +39,7 @@ Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit
 
 | Part | Files |
 | --- | --- |
-| A place and its views | `src/views/<place>.tsx` |
+| A collection or page and the pages of its things | `src/views/<area>.tsx` |
 | The rich-text editor | `src/editor/` (lazy module `rookery.console.editor`) |
 | The editor in a view | `src/views/richtext.tsx` (`RichText`) |
 | The code editor | `src/code/` (lazy module `rookery.console.code`) |

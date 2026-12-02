@@ -1,19 +1,20 @@
 /// <reference lib="dom" />
-// The place area (docs/ui.md 5): the current segment's view, a tab per view when a thing has several, the side
-// segment and an open panel next to it, and status items under it. The shell around it draws the trail.
+// The stage (docs/ui.md 5): what the location shows (a page with its target, or a collection's page), the layers of
+// everything on the path, the side segment and an open panel next to it, and status items under it. The shell around
+// it draws the navigation, the trail and the history.
 
 import { Errored, For, Show, createMemo, type Component } from 'solid-js';
 import { Dynamic, Portal, render, type JSX } from '@solidjs/web';
 import { Callout, Empty, Icon, IconButton, Outlet } from './kit.js';
-import type { Ref, ResolvedView, Segment } from './nav.js';
+import type { Ref, Segment, Shown } from './nav.js';
+import { Collection } from './nav-parts.js';
 import { root } from './root.js';
-import { Tabs } from './tabs.js';
 
 const nav = root.nav;
 const c = root.contributions;
 
 function labelOf(seg: Segment): string {
-  if (!seg.ref) return c.places.get(seg.place)?.label ?? seg.place;
+  if (!seg.ref) return c.nodes.get(seg.node)?.label ?? seg.node;
   return seg.ref.label ?? seg.ref.id;
 }
 
@@ -32,49 +33,47 @@ export function Guarded<P extends Record<string, any>>(props: { component: Compo
   );
 }
 
-export function SegmentView(props: { seg: Segment | undefined }): JSX.Element {
-  // The view and its target change together: a view is remounted for a new target instead of seeing it change, so
-  // a record's view never runs against another place's segment (or none) while the area switches.
-  let last: { key: string; view: ResolvedView; target: Ref | undefined } | undefined;
+/**
+ * Draws what a location shows. The content and its target change together: it is drawn anew for a new key instead of
+ * seeing its target change, so a page never runs against another thing while the stage switches.
+ */
+export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board' }): JSX.Element {
+  let last: Shown | undefined;
   const shown = createMemo(() => {
-    const view = nav.viewFor(props.seg);
-    if (!view) return undefined;
-    const target = props.seg?.ref;
-    const key = `${view.id}\u0000${target ? `${target.kind}\u0000${target.id}` : ''}`;
-    if (last?.key !== key || last.view !== view) last = { key, view, target };
+    const s = props.shown;
+    if (last?.key !== s.key || last.kind !== s.kind || (s.kind !== 'empty' && last.kind !== 'empty' && last.node !== s.node)) last = s;
     return last;
   });
   return (
-    <>
-      <Show when={shown()} keyed fallback={<Empty icon="file" title="Nothing can show this" />}>
-        {(s) => <Guarded component={s.view.render} props={{ target: s.target }} what={s.view.label} />}
-      </Show>
-      <PlaceLayer seg={props.seg} />
-    </>
-  );
-}
-
-/** A place's layer (Place.layer) while one of its segments without a ref is shown. */
-export function PlaceLayer(props: { seg: Segment | undefined }): JSX.Element {
-  const layer = createMemo(() => (props.seg && !props.seg.ref ? c.places.get(props.seg.place)?.layer : undefined));
-  return (
-    <Show when={layer()} keyed>
-      {(l) => <Guarded component={l} props={{}} what="the place's dialogs" />}
+    <Show when={shown()} keyed>
+      {(s) =>
+        s.kind === 'page' ? (
+          <Guarded component={s.node.render as Component<{ target?: Ref }>} props={{ target: s.target }} what={s.node.label} />
+        ) : s.kind === 'collection' ? (
+          s.node.page ? (
+            <Guarded component={s.node.page} props={{ collection: s.state, target: s.target }} what={s.node.label} />
+          ) : (
+            <Collection state={s.state} form={s.node.layout ?? props.collectionForm ?? 'list'} label={s.node.label} />
+          )
+        ) : (
+          <Empty icon="file" title="Nothing can show this" />
+        )
+      }
     </Show>
   );
 }
 
+/** The layers of what is on the path: the dialogs their actions and menus open. */
+export function Layers(): JSX.Element {
+  return <For each={nav.layers()}>{(l) => <Guarded component={l.layer} props={{}} what="its dialogs" />}</For>;
+}
+
 /**
- * The current place: its view, the side segment, an open panel and the status items. The shell draws where the
- * person is around it (docs/ui.md 5): the trail, the lenses and the history arrows come from the nav model, and
- * commands are in the palette. A thing with several views gets a tab per view over it, unless it is the scope the
- * person entered, whose views the sidebar lists. Draws nothing until a place is open.
+ * The current location's content, the side segment, an open panel and the status items. `collectionForm` is how a
+ * collection shown is laid out, when the collection does not say: the console's tables, the immersive tiles.
  */
-export function PlaceArea(): JSX.Element {
-  const cur = () => nav.current();
-  const views = createMemo(() => nav.viewsFor(cur()));
-  const active = createMemo(() => nav.viewFor(cur())?.id);
-  const tabbed = () => views().length > 1 && nav.scopeIndex() !== nav.location().stack.length - 1;
+/** The shown node with its panels. `home` is drawn while nothing is open (default: an empty state). */
+export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board'; home?: () => JSX.Element }): JSX.Element {
   const panel = createMemo(() => {
     const id = nav.panel();
     return id ? c.panels.get(id) : undefined;
@@ -82,16 +81,12 @@ export function PlaceArea(): JSX.Element {
   const status = () => c.status.list();
   return (
     <div class="sp-area">
-      <Show when={tabbed()}>
-        <div class="sp-area__tabs">
-          <Tabs label="Views" value={active()} onChange={(id) => nav.setView(id)} tabs={views().map((v) => ({ id: v.id, label: v.label, ...(v.icon ? { icon: v.icon } : {}) }))} />
-        </div>
-      </Show>
       <div class="sp-area__row">
         <div class="sp-area__main">
-          <Show when={cur()} fallback={<Empty title="Nothing is open" />}>
-            <SegmentView seg={cur()} />
+          <Show when={nav.location().stack.length > 0} fallback={props.home ? props.home() : <Empty title="Nothing is open" />}>
+            <ShownView shown={nav.shown()} collectionForm={props.collectionForm} />
           </Show>
+          <Layers />
         </div>
         <Show when={nav.side()}>
           {(side) => (
@@ -100,7 +95,7 @@ export function PlaceArea(): JSX.Element {
                 <span class="sp-area__side-title">{labelOf(side())}</span>
                 <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closeSide()} />
               </div>
-              <SegmentView seg={side()} />
+              <ShownView shown={nav.shownAt([side()], 0)} />
             </aside>
           )}
         </Show>
@@ -135,46 +130,6 @@ export function PlaceArea(): JSX.Element {
         </footer>
       </Show>
     </div>
-  );
-}
-
-/** A nav list of the registered places, for a shell that has a sidebar but nothing of its own to put in it. */
-export function PlaceList(props: { onPick?: (id: string) => void; active?: () => boolean }): JSX.Element {
-  const here = (id: string) => (props.active?.() ?? true) && nav.current()?.place === id;
-  return (
-    <For each={c.places.list()}>
-      {(p) => (
-        <>
-          <button
-            type="button"
-            class="sp-nav__item"
-            aria-current={here(p.id) ? 'page' : undefined}
-            onClick={() => {
-              nav.go(p.id);
-              props.onPick?.(p.id);
-            }}
-          >
-            <Show when={p.icon}>{(n) => <Icon name={n()} />}</Show>
-            <span class="sp-nav__text">{p.label}</span>
-            <Show when={p.count?.()}>{(n) => <span class="sp-nav__meta">{n()}</span>}</Show>
-          </button>
-          <Show when={here(p.id) && p.records?.().length}>
-            <div class="sp-nav__records">
-              <For each={p.records!()}>
-                {(r) => (
-                  <button type="button" class="sp-nav__item sp-nav__item--record" onClick={() => nav.open(r.ref, { place: p.id })}>
-                    <span class="sp-nav__text">{r.label}</span>
-                    <Show when={r.meta}>
-                      <span class="sp-nav__meta">{r.meta}</span>
-                    </Show>
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
-        </>
-      )}
-    </For>
   );
 }
 

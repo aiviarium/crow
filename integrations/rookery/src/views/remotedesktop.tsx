@@ -370,7 +370,7 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
                       <Button variant="primary" busy={act.busy()} disabled={!h.reachable()} onClick={() => void add()}>
                         Add it to the profile
                       </Button>
-                      <Button onClick={() => ctx.ui.nav.setView(`${ctx.ns}.host.profile`)}>Open the profile</Button>
+                      <Button onClick={() => ctx.ui.nav.setPage(`${ctx.ns}.host.profile`)}>Open the profile</Button>
                     </div>
                   </Empty>
                 }

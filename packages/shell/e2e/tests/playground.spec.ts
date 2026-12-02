@@ -2,6 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 
 const isPhone = (name: string) => name.startsWith('mobile');
 
+/** Goes back to the immersive shell's home. */
+const home = async (page: Page) => {
+  const back = page.locator('.pg-shell .sp-imm__back');
+  while (await back.isVisible()) await back.click();
+};
+
 const open = async (page: Page, hash: string) => {
   await page.goto(`/playground/${hash}`);
   await expect(page.locator('.pg')).toBeVisible();
@@ -54,22 +60,20 @@ test('fields use 16px text on a phone, so Safari does not zoom', async ({ page }
   expect(parseFloat(size)).toBeGreaterThanOrEqual(16);
 });
 
-test('the immersive shell on a phone: bottom bar, back button, and room for content', async ({ page }, info) => {
+test('the immersive shell on a phone: no bottom bar, a back button, and room for content', async ({ page }, info) => {
   test.skip(!isPhone(info.project.name), 'phones only');
   await open(page, '#/shell/immersive');
-  const bar = page.locator('.sp-imm-tabbar');
-  await expect(bar).toBeVisible();
+  await expect(page.locator('.sp-imm-tabbar')).toHaveCount(0);
   await expect(page.locator('.sp-imm__back')).toHaveCount(0);
 
   await page.locator('.sp-imm-tile', { hasText: 'Machines' }).click();
   await expect(page.locator('.sp-imm__back')).toBeVisible();
-  await expect(page.locator('.sp-imm-place h2', { hasText: 'Machines' })).toBeVisible();
+  await expect(page.locator('.sp-imm__title', { hasText: 'Machines' })).toBeVisible();
 
-  // The bars at the top and the bottom leave most of the screen to the content (kit/phone.ts PHONE_BOUNDS).
+  // The bar at the top leaves most of the screen to the content (kit/phone.ts PHONE_BOUNDS).
   const vp = page.viewportSize()!;
   const top = (await page.locator('.sp-imm__top').boundingBox())!.height;
-  const bottom = (await bar.boundingBox())!.height;
-  expect((top + bottom) / vp.height).toBeLessThanOrEqual(0.14);
+  expect(top / vp.height).toBeLessThanOrEqual(0.1);
 
   await page.locator('.sp-imm__back').click();
   await expect(page.locator('.sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
@@ -83,17 +87,17 @@ test('the phone shell: the sidebar as a drawer, full-screen search, a panel as a
   await expect(drawer.getByText('Nodes & peers')).toBeVisible();
   await drawer.locator('.sp-side__label', { hasText: 'Machines' }).click();
   await expect(drawer).toHaveCount(0);
-  await expect(page.locator('.sp-imm-place h2', { hasText: 'Machines' })).toBeVisible();
+  await expect(page.locator('.sp-imm__title', { hasText: 'Machines' })).toBeVisible();
   // Panels open from the palette, not from buttons in the bar.
   await expect(page.locator('.sp-imm__top').getByRole('button', { name: 'Notes' })).toHaveCount(0);
-  await page.locator('.sp-imm-tabbar').getByText('Search').click();
+  await page.locator('.sp-imm__top').getByRole('button', { name: 'Search' }).click();
   const palette = page.locator('[data-part="command-palette"]');
   await page.keyboard.type('>Notes');
   await palette.locator('.sp-palette__item', { hasText: 'Notes' }).click();
   await expect(page.locator('[data-part="sheet"]', { hasText: 'A panel' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-part="sheet"]', { hasText: 'A panel' })).toHaveCount(0);
-  await page.locator('.sp-imm-tabbar').getByText('Search').click();
+  await page.locator('.sp-imm__top').getByRole('button', { name: 'Search' }).click();
   const box = (await palette.boundingBox())!;
   expect(box.width).toBe(page.viewportSize()!.width);
   await page.keyboard.type('db');
@@ -115,6 +119,8 @@ test('both shells run on the fake hub, and a phone gets the immersive one', asyn
   if (isPhone(info.project.name)) await expect(page.locator('.pg-shell .sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
   else await expect(page.locator('.pg-shell .sp-side__label', { hasText: 'Machines' }).first()).toBeAttached();
   await open(page, '#/shell/immersive');
+  // Both shells show the same location; home is a step back from it.
+  await home(page);
   await expect(page.locator('.sp-imm-tile', { hasText: 'Projects' })).toBeVisible();
 });
 
@@ -254,17 +260,18 @@ test('the omnibox finds a place and opens it with Enter; Escape clears it', asyn
   await expect(list).toBeHidden();
   await search.fill('Machines');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.sp-imm-place h2', { hasText: 'Machines' })).toBeVisible();
+  await expect(page.locator('.sp-imm__title', { hasText: 'Machines' })).toBeVisible();
 });
 
 test('a record row opens its actions menu on a right-click', async ({ page }, info) => {
   test.skip(isPhone(info.project.name), 'a phone opens it with a long press');
   await open(page, '#/shell/immersive');
+  await home(page);
   await page.locator('.sp-imm-tile', { hasText: 'Machines' }).click();
-  await page.locator('.sp-imm-rows [data-part="list-row"]').first().click({ button: 'right' });
+  await page.locator('.sp-imm-col [role="list"] .sp-imm-tile').first().click({ button: 'right' });
   const menu = page.getByRole('menu', { name: /^Actions for/ });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('menuitem').last()).toHaveText('Delete');
+  await expect(menu.getByRole('menuitem').last()).toHaveText('Remove');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });

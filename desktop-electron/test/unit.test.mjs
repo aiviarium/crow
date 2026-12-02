@@ -7,8 +7,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { registerProtocol, appImageEntry } = require('../lib/protocol.js');
-const { canUpdate, startUpdates } = require('../lib/updates.js');
+const { registerProtocol, appImageEntry } = require('../build/app/protocol.js');
+const { canUpdate, startUpdates } = require('../build/app/updates.js');
 
 const fakeApp = (over = {}) => ({
   isPackaged: true,

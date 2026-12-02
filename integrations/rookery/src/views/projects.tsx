@@ -2,14 +2,14 @@
 // the spaces it sits in), and its settings are the settings at its level, which the spaces in it inherit unless they
 // set their own. Personal spaces are everyone's own and are not listed here.
 
-import type { Ref } from "@crow/kit"
-import { Actions, Badge, Button, Checkbox, Dialog, Empty, Form, Props, Rows, Table } from "@crow/kit"
+import type { Column, Filter, Item, Ref } from "@crow/kit"
+import { Actions, Badge, Button, Dialog, Empty, Form, Props, Rows } from "@crow/kit"
 import { createSignal, onCleanup, Show } from "solid-js"
-import type { Space, SpaceKind, Tone } from "../api"
+import type { Space, SpaceKind } from "../api"
 import { ago, atLeast } from "../format"
 import { load } from "../load"
 import { GrantsEditor } from "./access"
-import { type Ctx, kinds, Loading, Missing, Page, Section, useAction, usePeople } from "./common"
+import { type Ctx, kinds, Loading, Page, Section, useAction, usePeople } from "./common"
 import { imageSource } from "./images"
 import { peopleSource } from "./people"
 import { RichText } from "./richtext"
@@ -123,24 +123,64 @@ export function projectsPlace(ctx: Ctx) {
       run: () => setMaking({ kind: "project", parent: s.id }),
     },
   ]
-  const records = () =>
-    spaceTree(shown().filter((s) => !s.archived)).map(({ space: s, depth }) => ({
+  // The tree in its order, each space with its depth: the name column indents it.
+  const items = (): Item[] =>
+    spaceTree(shown()).map(({ space: s, depth }) => ({
       id: s.id,
-      label: `${"  ".repeat(depth)}${s.name}`,
+      label: s.name,
       icon: kindIcon(s.kind),
-      tone: "neutral" as Tone,
       meta: [kindLabel(s.kind), s.level].join(" · "),
+      archived: s.archived,
       ref: { kind: k.space, id: s.id, label: s.name },
-      menu: menu(s),
+      menu: menu(s).slice(1),
+      fields: {
+        depth,
+        key: s.key ?? "",
+        kind: kindLabel(s.kind),
+        level: s.level,
+        made: s.createdAt?.getTime() ?? 0,
+        madeAgo: ago(s.createdAt),
+      },
     }))
+  const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
+  const columns: Column<Item>[] = [
+    {
+      key: "name",
+      title: "Name",
+      sortable: false,
+      render: (it) => (
+        <span class="rk-indent" style={{ "--rk-depth": String(it.fields?.depth ?? 0) }}>
+          {it.label}
+          <Show when={it.archived}>
+            {" "}
+            <Badge>archived</Badge>
+          </Show>
+        </span>
+      ),
+    },
+    { key: "key", title: "Key", sortable: false, value: (it) => field(it, "key") },
+    { key: "kind", title: "Kind", sortable: false, value: (it) => field(it, "kind") },
+    { key: "level", title: "You can", sortable: false, value: (it) => field(it, "level") },
+    { key: "made", title: "Made", sortable: false, value: (it) => field(it, "madeAgo") },
+  ]
+  const filters: Filter[] = [
+    { kind: "facet", id: "kind", label: "Kind", field: "kind" },
+    { kind: "toggle", id: "archived", label: "Archived", reveals: (it) => !!it.archived },
+  ]
+  const error = () => {
+    const e = store.spaces.error()
+    return e ? { title: "Could not load the projects", detail: e, retry: () => store.reload() } : undefined
+  }
   const actions = () =>
     store.has()
       ? [
-          { label: "New project", icon: "plus", run: () => setMaking({ kind: "project" }) },
+          { label: "New project", icon: "plus", primary: true, run: () => setMaking({ kind: "project" }) },
           { label: "New team", icon: "plus", run: () => setMaking({ kind: "team" }) },
         ]
       : []
   function Layer() {
+    // Drawn while the projects are shown.
+    if (store.has()) store.reload()
     return (
       <NewSpace
         ctx={ctx}
@@ -152,61 +192,6 @@ export function projectsPlace(ctx: Ctx) {
           open(s)
         }}
       />
-    )
-  }
-  function Projects() {
-    if (!store.has()) return <Missing facet="rookery.spaces" what="Projects" />
-    store.reload()
-    const [archived, setArchived] = createSignal(false)
-    const rows = () => spaceTree(shown().filter((s) => archived() || !s.archived))
-    return (
-      <Page label="Projects">
-        <Section
-          title="Teams and projects"
-          end={
-            <div class="rk-row">
-              <Checkbox checked={archived()} onChange={setArchived} label="Archived" />
-              <Button size="sm" onClick={() => setMaking({ kind: "team" })}>
-                New team
-              </Button>
-              <Button size="sm" variant="primary" icon="plus" onClick={() => setMaking({ kind: "project" })}>
-                New project
-              </Button>
-            </div>
-          }
-        >
-          <Loading data={store.spaces} what="the projects">
-            {() => (
-              <Table
-                rows={rows()}
-                key={(r: { space: Space }) => r.space.id}
-                onOpen={(r: { space: Space }) => open(r.space)}
-                columns={[
-                  {
-                    key: "name",
-                    title: "Name",
-                    render: (r: { space: Space; depth: number }) => (
-                      <span class="rk-indent" style={{ "--rk-depth": String(r.depth) }}>
-                        {r.space.name}
-                        <Show when={r.space.archived}>
-                          {" "}
-                          <Badge>archived</Badge>
-                        </Show>
-                      </span>
-                    ),
-                  },
-                  { key: "key", title: "Key", value: (r: { space: Space }) => r.space.key ?? "" },
-                  { key: "kind", title: "Kind", value: (r: { space: Space }) => kindLabel(r.space.kind) },
-                  { key: "level", title: "You can", value: (r: { space: Space }) => r.space.level },
-                  { key: "created", title: "Made", value: (r: { space: Space }) => ago(r.space.createdAt) },
-                ]}
-                menu={(r: { space: Space }) => menu(r.space)}
-                empty={<Empty icon="folder" title="No projects yet" />}
-              />
-            )}
-          </Loading>
-        </Section>
-      </Page>
     )
   }
 
@@ -425,11 +410,14 @@ export function projectsPlace(ctx: Ctx) {
   }
 
   return {
-    view: Projects,
-    layer: Layer,
+    items,
+    columns,
+    filters,
     actions,
-    records,
-    count: () => shown().filter((s) => !s.archived).length,
+    layer: Layer,
+    has: store.has,
+    loading: store.spaces.loading,
+    error,
     reload: store.reload,
     stop: store.stop,
     views: { SpaceOverview, SpaceMembers, SpaceSettings },

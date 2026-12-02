@@ -57,26 +57,34 @@ async function step(page: Page, name: string, f: () => Promise<void>) {
 const sideRow = (page: Page, label: string) =>
   page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: new RegExp(`^${label}$`) }) }).first()
 
-/** A view in the sidebar: a place's root views, or the views of the thing entered, grouped under their lenses. */
-const viewRow = (page: Page, label: string) =>
-  page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: new RegExp(`^${label}$`) }) }).last()
+/** The hub's own screen each place that extends one is a page of (docs/ui.md 5.6). */
+const SCREEN: Record<string, string> = {
+  Rookery: "Overview",
+  Hosts: "Nodes & peers",
+  Services: "Nodes & peers",
+  Provisioners: "Nodes & peers",
+  Mesh: "Nodes & peers",
+  Hub: "Settings",
+  Plugins: "Settings",
+}
 
-/** Opens an app, and one of its root's views when it has them. */
-async function place(page: Page, label: string, view?: string) {
-  // Inside a thing the sidebar lists its views: go back up until the app's row shows.
-  for (let i = 0; i < 4 && !(await sideRow(page, label).isVisible()); i++) {
+/** Opens a place: its sidebar row, or its row under the screen it extends. */
+async function place(page: Page, label: string) {
+  // Inside a thing the sidebar lists its views: go back up until the screens show.
+  const row = sideRow(page, SCREEN[label] ?? label)
+  for (let i = 0; i < 4 && !(await row.isVisible()); i++) {
     const up = page.locator(".sp-side__up")
     if (!(await up.isVisible())) break
     await up.click()
   }
-  await sideRow(page, label).click()
-  if (view) await viewRow(page, view).click()
+  await row.click()
+  if (SCREEN[label]) await sideRow(page, label).click()
 }
 
-/** A view of the thing entered, from the sidebar, where it sits under its lens's heading. */
-async function thingView(page: Page, lensLabel: string, view: string) {
-  await page.locator(".sp-side").getByText(lensLabel, { exact: true }).first().waitFor()
-  await viewRow(page, view).click()
+/** A view of the thing entered, from the sidebar, where it sits under its group's heading. */
+async function thingView(page: Page, group: string, view: string) {
+  await page.locator(".sp-side").getByText(group, { exact: true }).first().waitFor()
+  await sideRow(page, view).click()
 }
 
 const area = "main, body"
@@ -101,13 +109,18 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "the page mounts the integration for rookery.console", async () => {
     await page.goto(info.url)
-    await sideRow(page, "Hosts").waitFor()
+    // The console opens on the hub's Overview, whose pages include Rookery's.
+    await sideRow(page, "Rookery").waitFor()
     const local = await page.evaluate(() =>
       (window as any).__sparrowHull.localModules().map((m: { id: string; facet: string }) => `${m.id} ${m.facet}`),
     )
     if (!local.includes("rookery.console.web rookery.console")) throw new Error(`mounted: ${local}`)
-    for (const p of ["Rookery", "Machines", "Projects", "Mesh", "Provisioners", "People", "Activity", "Plugins", "Settings"])
+    await page.locator(".sp-side__up").click()
+    // Projects needs rookery.spaces, which the in-memory platform doesn't offer.
+    for (const p of ["Overview", "Nodes & peers", "Settings", "Machines", "People", "Groups", "Jobs", "Audit"])
       await sideRow(page, p).waitFor()
+    await sideRow(page, "Nodes & peers").click()
+    for (const p of ["Hosts", "Services", "Provisioners", "Mesh"]) await sideRow(page, p).waitFor()
   })
 
   await step(page, "the overview counts web-1 online", async () => {
@@ -255,9 +268,9 @@ async function run(browser: Browser, info: Info) {
   })
 
   await step(page, "access: people and groups", async () => {
-    await place(page, "People", "People")
+    await place(page, "People")
     await sees(page, area, "ada")
-    await place(page, "People", "Groups")
+    await place(page, "Groups")
     await sees(page, area, "Groups")
   })
 
@@ -298,7 +311,7 @@ async function run(browser: Browser, info: Info) {
     await sees(page, area, "Docker container", "Incus container", ".prov.docker.container")
     await place(page, "Machines")
     await sees(page, area, "No machines yet")
-    await page.getByRole("button", { name: "Make a machine" }).click()
+    await page.locator(".sp-main__head").getByRole("button", { name: "Make a machine" }).click()
     const dlg = page.getByRole("dialog").last()
     await dlg.getByRole("button", { name: /^Docker container/ }).click()
     await dlg.getByRole("button", { name: "Next" }).click()
@@ -315,12 +328,12 @@ async function run(browser: Browser, info: Info) {
   })
 
   await step(page, "jobs show what the plugins did", async () => {
-    await place(page, "Activity", "Jobs")
+    await place(page, "Jobs")
     await sees(page, area, "plugins.read")
   })
 
   await step(page, "audit records the changes", async () => {
-    await place(page, "Activity", "Audit")
+    await place(page, "Audit")
     await sees(page, area, "rookery.")
   })
 
@@ -336,7 +349,7 @@ async function otherRoot(browser: Browser, info: Info) {
   const page = await ctx.newPage()
   await step(page, "under another root key the console is still there", async () => {
     await page.goto(info.url)
-    await sideRow(page, "Hosts").waitFor()
+    await sideRow(page, "Rookery").waitFor()
     const loaded = await page.evaluate(() => (window as any).__sparrowHull.loadedModules().length)
     if (loaded !== 0) throw new Error(`${loaded} hub modules loaded under a root the page doesn't trust`)
   })

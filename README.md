@@ -16,8 +16,7 @@ packages/shell/        @crow/shell: the stock shells (console and immersive), si
 packages/ui/           @crow/ui: Crow's own parts (chat, composer, dictation, diffs, board, widgets)
 packages/web/          The page: runs Sparrow's hull, the shell and the integrations; built into dist/
 integrations/rookery/  @crow/rookery: the Rookery console, mounted for every rookery.console facet
-desktop-electron/      The desktop app (primary): Electron, with the Go side as a sidecar
-desktop/               The slim desktop app on Wails and the system webview
+desktop-electron/      The desktop app: Electron with a TypeScript main process and a slim Go hub sidecar
 docs/                  ui.md (the UI contract for modules) and plans/
 deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install) and Rookery
                        (@rookery/api, and the dev hub the integration's browser tests run against)

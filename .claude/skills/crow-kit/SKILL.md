@@ -1,21 +1,21 @@
 ---
 name: crow-kit
-description: Builds and changes Crow's UI kit (@crow/kit, packages/kit), its shells (@crow/shell, packages/shell) and the views web modules draw with it, in Solid 2 on ui-sdk. Covers the part registry (sparrow.*@1 parts, ui.part, ui.override, uiFor), which part to use for each thing a view shows, the nav model (places, records, views, panels, extends), tokens and the token lint, the design rules, phones, Solid 2 pitfalls (cell, the deferred flush, async memos) and testing. Use whenever a change touches packages/kit or packages/shell, or a module draws UI through @crow/kit.
+description: Builds and changes Crow's UI kit (@crow/kit, packages/kit), its shells (@crow/shell, packages/shell) and the views web modules draw with it, in Solid 2 on ui-sdk. Covers the part registry (sparrow.*@1 parts, ui.part, ui.override, uiFor), which part to use for each thing a view shows, the navigation tree (pages, sections, subjects, collections, sets, panels), tokens and the token lint, the design rules, phones, Solid 2 pitfalls (cell, the deferred flush, async memos) and testing. Use whenever a change touches packages/kit or packages/shell, or a module draws UI through @crow/kit.
 ---
 
 # Build UI with Crow's kit
 
 Crow's kit (`@crow/kit`, taken over from Sparrow, which keeps only the protocol and the client) is a kit of named, overridable parts (`sparrow.*@1`) and a nav model. Web modules draw with the
-parts and register places, views and panels; a shell decides how all of it looks and may replace any part. The
+parts and contribute navigation nodes and panels; a shell decides how all of it looks and may replace any part. The
 behaviour of overlays and controls comes from ui-sdk, which has a skill of its own (`node_modules/@ui-sdk/core/skills/ui-sdk` after `bun install`).
 
 ## Read first
 
 - `docs/ui.md` is the contract: section 2 for parts and layers, section 3 for the kit's parts and their props,
-  section 4 for fields, section 5 for places, views and navigation. Where the code and the spec differ, the spec
+  section 4 for fields, section 5 for the navigation tree. Where the code and the spec differ, the spec
   wins and the code is the bug.
 - `packages/kit/src/`: `parts.ts` (the registry), `kit.tsx` (the default for every part), `types.ts` (their props),
-  `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the place area), `menus.tsx` (context menus), `root.ts` (the
+  `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the stage), `nav-parts.tsx` (the navigation parts), `menus.tsx` (context menus), `root.ts` (the
   page's one root and the handles), `cell.ts`.
 - The shells: `packages/shell/src/immersive.tsx` (Solid) and the console in `packages/shell/src/hub-ui.ts`, with
   `settings.ts` and `sign-in.ts`. Their string templates are being ported to Solid parts; don't add new ones.
@@ -40,7 +40,7 @@ behaviour of overlays and controls comes from ui-sdk, which has a skill of its o
 |---|---|
 | An action | `Button`; icon only: `IconButton` (its `label` is its name and tooltip) |
 | A record's or section's actions | `Actions`: one or two buttons and a "more" menu, destructive ones in the menu (section Record head actions) |
-| A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's or place's `menu`/`actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
+| A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's `menu`, a node's `actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |
 | Nothing to show | `Empty`: a title, one short line at most, and the action that starts it |
@@ -63,8 +63,8 @@ docs/ui.md 3.6), never a row of buttons:
   destructive ones. It shows the primary ones (else the first safe one) as buttons, up to `max` (default 2), and the
   rest in a menu; destructive actions are always in the menu, last.
 - `label` names the menu ("atelier actions"). In a table row use `max={1}`.
-- Hand the same items to the record's `menu`, so its context menu has them too. The immersive shell's chrome holds
-  no actions: a record's actions are in the head its view draws.
+- Hand the same items to the record's `menu`, so its context menu has them too. The immersive bar holds only the
+  page's or collection's `actions`: a record's actions are in the head its page draws.
 
 ## Context menus
 
@@ -72,7 +72,7 @@ The browser's context menu never shows in a shell (docs/ui.md 3.4). An item's ac
 its menu button and its context menu (right-click, long press, Shift+F10, the menu key):
 
 - Hand them to the part: `Table`'s `menu(row)`, `ListRow`/`Rows` items' `menu`, `Tabs`' `menu(tab)`, `Tree`'s
-  `menu(node)`, a `PlaceRecord`'s `menu`, a place's `actions` (its sidebar row and immersive tile).
+  `menu(node)`, a `PlaceRecord`'s `menu`, a node's `actions` and a collection's item `menu` (its sidebar row and immersive tile).
 - Anything else: `ref={itemMenu(() => actions)}` on the element, or `<WithMenu items={...}>` around it. A function
   is read when the menu opens and gets the element it was opened on. `openMenu(at, items)` opens it from code.
 - `sparrow.context-menu@1` is for an area with nothing focusable in it (it adds a tab stop); don't wrap rows in it.
@@ -82,35 +82,47 @@ its menu button and its context menu (right-click, long press, Shift+F10, the me
 - Don't add `onContextMenu` handlers that open menus of their own, and don't call `longPress` for menus.
 - A new shell calls `bindContextMenus()` once and disposes it on unmount.
 
-## Places, views and navigation
+## Navigation
 
-The contract says where the person is and what can be shown, never how it looks (docs/ui.md section 5).
+The contract says where the person is and what can be reached, never how it looks (docs/ui.md section 5). It is one
+typed tree of **nodes**, contributed with `ui.node(node)`. Navigation goes only through this tree and the navigation
+parts (`sparrow.nav-*@1`, `sparrow.collection@1`, `sparrow.collection-query@1`), so a shell that overrides them changes
+all navigation at once. Never draw a sidebar, tab strip, segmented switch, list of links or back button of your own
+to move between things.
 
-- A **place** is a top-level destination: `{ id, label, icon, view | views, records?, actions?, layer?, extends?,
-  section? }`. `records` are the things a renderer may list under it; each opens its `ref`. `actions` are what can
-  be done at the place itself. `layer` holds the dialogs its actions and menus open, since a renderer may list
-  records without drawing `view`.
-- A place root made of several screens gives `views: [{ id, label, icon?, when?, render, records?, noun?, enters? }]`
-  instead of `view`: the shell draws them as the root's lenses (⌘1 to ⌘9, the palette's `:`, remembered, in the
-  trail and history). `nav.go(place, { view })` opens one. Never draw a segmented control or tabs of your own for it.
-- A **view** draws refs of one kind: `{ id, for, label, icon?, order?, fill?, render }`. A kind may have several,
-  from several modules. `ui.renderer()` says which renderer draws them (`immersive` or `console`); in the immersive
-  one a view leaves out the detail the console is for. `fill` marks a view that is one big surface.
-- A **panel** is opened and closed through navigation: from an action or a menu with `nav.openPanel(id, ref)`, and
-  the shells list every panel in the palette about the thing shown. There is no rail of panel buttons; a panel
-  closes with Escape or its close button. **Commands**, **status items** and **widgets** are the other contributions.
-- `extends: 'overview' | 'nodes' | 'access' | 'settings'` makes a place a tab of one of the shell's own screens, and
-  `section: 'manage'` lists it with them.
-- Modules move only through `nav`: `go(place, { view })`, `open(ref, { view, place, as })`, `up`, `back`, `forward`,
-  `setView`, `setLens`, `openPanel`. They never touch the page URL or history, and never choose how a move is shown.
-- The shell draws the history arrows, the trail, the lenses, a thing's view tabs and the panels for every place, and
-  lists commands in its palette. A view never draws its own back button, title, trail, view switch or commands menu
-  (docs/ui.md section 5, the opening lists).
-- Keep the chrome small. The console's head is the history, the trail, Search and Immersive; lenses are headings in
-  its sidebar over their views, and a place root's views are entries under its row. The immersive head is back and
-  the title; a thing's views are a rail of icon tiles at the start edge (the lens that is on, the rest under "more"),
-  and no actions are in the chrome. A view's own tools in the immersive renderer go on its end rail through
-  `ViewRail` and `RailButton`, and nothing else does.
+- Every node: `id`, `label`, `icon?`, `order?`, `in?` (a node id, or the root slots `"apps"` (default) and
+  `"manage"`), or `for?` (a ref kind: a child of every thing of that kind, drawn with the thing as `target`), `group?`
+  (a heading among siblings), `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words
+  for something unusual).
+- **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (console
+  head, end of the immersive bar, palette); `layer` holds the dialogs they open.
+- **section**: a heading over its children, `fold?`. Usually just `group` on the children.
+- **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's screens are subjects in
+  `"manage"` (`overview`, `nodes`, `access`, `settings`); add to one with `in: 'settings'` (`order` below 0 comes
+  before the screen's own page).
+- **collection**: a list of things from data, with `noun`, `show: 'inline' | 'own'`, `items(q, target)`, and its
+  query (`search`, `filters`: folders, facets, toggles; `sort`, `groupBy`), `columns`, `actions`, `bulk`,
+  `groupActions`, `ops` (create, rename, pin, archive, remove with `restore` for Undo, reorder), `limit`, `layout`, and
+  `page` to draw something other than the default body. `inline` lists the items in the navigation (chats, a host's
+  sessions) and as a shelf at home; `own` is one entry that opens a page with the collection drawn by the shell
+  (a table in the console, tiles in immersive). Items are `{ id, label, icon?, avatar?, meta?, status?, unread?,
+  pinned?, archived?, dirty?, ref?, open?, menu?, fields?, children? }`; one with a `ref` opens that thing.
+- **set**: the working set (open files, terminals), drawn as tabs or rows by the shell.
+- A **thing** (a ref opened from a collection) whose kind has more than one child is a level of its own; with one
+  page it shows that page and the navigation stays put.
+- A **panel** opens through `nav.openPanel(id, ref)` from an action or menu, and from the palette. **Commands**,
+  **status items** and **widgets** are the other contributions.
+- Modules move only through `nav`: `go(id)`, `open(ref, { from?, page?, as? })` (`from` is the collection or node it
+  is opened from, default what is shown), `setPage(id)`, `up`, `back`, `forward`, `openPanel`. They never touch the
+  page URL or history, and never choose how a move is shown.
+- The shell draws the history arrows, the trail, the title, the level and the panels, and lists destinations,
+  collection items and commands in its palette. A page never draws its own back button, title, trail, page switch
+  or commands menu.
+- Both renderers draw one structure through `NavLevel`: the console's sidebar (`form="sidebar"`, `"drawer"` in a
+  sheet on a phone) lists the level's sections, rows and inline collections; immersive home (`"home"`) shows a shelf
+  per section and per inline collection; inside a subject or thing the level is a rail of icon tiles at the start edge
+  (`"rail"`), each section a box that folds. A page's own tools in immersive go on its end rail through `ViewRail`
+  and `RailButton`, and nothing else does.
 - Hubs are listed, switched, added and removed only in Settings > Hubs. Don't add hub switchers or keys elsewhere;
   link to Settings (`open('settings')` in a screen, the palette's Hubs command).
 - Ids and part names are in the module's namespace: its facet name without a hub's peer prefix.

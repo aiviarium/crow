@@ -84,7 +84,7 @@ Along the way the code should use ui-sdk and Solid 2 the way they are meant to b
    - Sparrow keeps its places, records, views, panels and `extends`.
    - We add Nocturne's navigation concepts to that model:
      - scopes you drill into, with a place's `enters`
-     - lenses: ways of looking at a scope, with ⌘1–9
+     - groups: headings over places and over a thing's views, with ⌘1–9 for the views
      - the trail in the view header, with a stepper
      - history as one list of stops, with ⌘[ ⌘]
      - sidebar sections with entries
@@ -142,7 +142,7 @@ Along the way the code should use ui-sdk and Solid 2 the way they are meant to b
 | Text and code | CodeBlock, LogViewer, JSON viewer, CopyBlock | Nocturne; Rookery `CopyBlock` |
 | Fields and forms | all 16 field kinds (adds currency, ref, richtext, blob, vector), `fieldsFor`, Form, SchemaForm (from Sparrow annotations), key-value row editor, SettingRow | Sparrow fields + Nocturne + Rookery `SchemaForm`/`EnvEditor` |
 | Widgets | Widget, Sparkline, Gauge, Ring, Uptime, Meters, for the existing `widget` contributions | Nocturne |
-| Navigation | Nav tree, sidebar sections with entries, Trail and stepper, LensSwitch, ScopePath, history arrows, drill panels | Nocturne shell |
+| Navigation | Nav tree, sidebar sections with entries, Trail and stepper, ScopePath, history arrows, drill panels | Nocturne shell |
 | Data loading | `load()`/`Loading` folded into Solid 2's async memos and `Loading`/`Errored` boundaries | Rookery `load.ts` |
 
 **Sparrow shell (core)**
@@ -219,7 +219,7 @@ Each phase lands as a few PRs. Each PR has tests ported from Nocturne's suites a
 - Widget parts.
 
 **3. Navigation, drills and the shell in Solid**
-- Nav model: scopes and drilling, lenses, history stops, trails, sidebar sections and drill panels, specified in `docs/ui.md` section 5.
+- Nav model: scopes and drilling, groups, history stops, trails, sidebar sections and drill panels, specified in `docs/ui.md` section 5.
 - `HubScreen` returns a component.
 - Port the console chrome, hub screens, connect dialog, settings editors and sign-in from string templates to Solid parts.
 - Add the command palette, panel rail, resizing, appearance, keyboard model and Esc stack.
@@ -256,7 +256,7 @@ Each phase lands as a few PRs. Each PR has tests ported from Nocturne's suites a
 
 Most systems will keep the default console as their main shell, so it has to work as one, not just look like Nocturne's.
 - Real navigation, on the phase 3 nav model:
-  - the shell draws the trail, lenses and history
+  - the shell draws the trail, groups and history
   - modules drill with scopes and `enters`
   - no module draws its own back button, page title or view menu inside the page
   - Rookery's places move onto it
@@ -292,7 +292,7 @@ A page that shows every part, each alone and in context, so you can check how a 
     - keyboard behaviour
     - the props table, generated from `kit/types.ts`
   - The same in both themes and at phone width, with live token overrides (accent, radius, density) to show the styling is customizable.
-- **In context:** an in-memory fake hub with sample places, records, scopes and panels. It runs in both shells, so drills, trails, lenses, history, the command palette and panels can be tried together.
+- **In context:** an in-memory fake hub with sample places, records, scopes and panels. It runs in both shells, so drills, trails, groups, history, the command palette and panels can be tried together.
 - **Tests:** a test fails when an exported part has no playground page, like Nocturne's demo-coverage test.
 - **Modules:** a hub module can register its own playground pages through the part registry. Rookery uses this for its mid-level parts.
 

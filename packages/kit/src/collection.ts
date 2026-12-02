@@ -1,0 +1,239 @@
+// Collections (docs/ui.md 5.3): the one data container of navigation. These are the pure parts, the query applied to
+// a collection's items: toggles, folders, facets, search, sorting, pinned first, trees and dynamic groups. Nav builds
+// each collection's state on top of them.
+
+import type { Tone } from './nav.js';
+
+/** One entry of a collection or a working set. */
+export interface Item {
+  id: string;
+  label: string;
+  icon?: string;
+  avatar?: { name: string; src?: string };
+  meta?: string;
+  /** A live state with a tone: working, blocked, failed. */
+  status?: { tone: Tone; label?: string };
+  /** A count, or a dot when true. */
+  unread?: boolean | number;
+  pinned?: boolean;
+  archived?: boolean;
+  /** Has changes not saved yet (an open file). */
+  dirty?: boolean;
+  /** What it opens. Without one, `open` runs instead. */
+  ref?: import('./nav.js').Ref;
+  open?: () => void;
+  menu?: import('./nav.js').MenuItem[];
+  /** What filters, sorting and columns read. */
+  fields?: Record<string, string | number | boolean | undefined>;
+  /** Its children, for a tree. */
+  children?: Item[];
+}
+
+export interface Query {
+  text?: string;
+  folder?: string;
+  facets?: Record<string, string[]>;
+  /** The toggles that are on. */
+  toggles?: string[];
+  /** null is the items' own order, chosen. */
+  sort?: { key: string; dir: 'asc' | 'desc' } | null;
+  group?: string;
+}
+
+export type Filter =
+  | { kind: 'folder'; id: string; label: string; icon?: string; match?: (it: Item) => boolean }
+  | { kind: 'facet'; id: string; label: string; field: string; options?: () => { value: string; label: string }[]; multi?: boolean }
+  | { kind: 'toggle'; id: string; label: string; reveals: (it: Item) => boolean };
+
+export interface SortKey {
+  key: string;
+  label: string;
+  compare?: (a: Item, b: Item) => number;
+}
+
+export interface Grouping {
+  id: string;
+  label: string;
+  by: (it: Item) => string | undefined;
+  order?: (a: string, b: string) => number;
+}
+
+export interface ItemGroup {
+  id: string;
+  label: string;
+  items: Item[];
+}
+
+/** The parts of a collection the query reads. */
+export interface QueryShape {
+  filters?: Filter[];
+  sort?: SortKey[];
+  groupBy?: Grouping[];
+}
+
+const lower = (s: unknown) => String(s ?? '').toLowerCase();
+
+/** Whether an item is hidden until a toggle that is on reveals it: archived ones, and any a toggle reveals. */
+function hidden(it: Item, shape: QueryShape, q: Query): boolean {
+  const toggles = (shape.filters ?? []).filter((f): f is Extract<Filter, { kind: 'toggle' }> => f.kind === 'toggle');
+  const on = new Set(q.toggles ?? []);
+  const revealedBy = toggles.filter((t) => t.reveals(it));
+  if (revealedBy.length > 0) return !revealedBy.some((t) => on.has(t.id));
+  return !!it.archived;
+}
+
+/** The folder the query is in: the one it names, else the first. */
+export function folderOf(shape: QueryShape, q: Query): Extract<Filter, { kind: 'folder' }> | undefined {
+  const folders = (shape.filters ?? []).filter((f): f is Extract<Filter, { kind: 'folder' }> => f.kind === 'folder');
+  return folders.find((f) => f.id === q.folder) ?? folders[0];
+}
+
+function matchesText(it: Item, text: string): boolean {
+  const t = text.trim().toLowerCase();
+  if (!t) return true;
+  if (lower(it.label).includes(t) || lower(it.meta).includes(t)) return true;
+  return Object.values(it.fields ?? {}).some((v) => typeof v === 'string' && lower(v).includes(t));
+}
+
+function matchesFacets(it: Item, shape: QueryShape, q: Query): boolean {
+  for (const f of shape.filters ?? []) {
+    if (f.kind !== 'facet') continue;
+    const want = q.facets?.[f.id];
+    if (!want || want.length === 0) continue;
+    if (!want.includes(String(it.fields?.[f.field] ?? ''))) return false;
+  }
+  return true;
+}
+
+/** Whether an item passes everything but the folder: toggles, facets and the search. */
+function passes(it: Item, shape: QueryShape, q: Query): boolean {
+  return !hidden(it, shape, q) && matchesFacets(it, shape, q) && matchesText(it, q.text ?? '');
+}
+
+/**
+ * Filters a tree: an item stays when it matches, or when one of its descendants does (so a match keeps its way
+ * there). Children are filtered the same way.
+ */
+function filterTree(items: readonly Item[], keep: (it: Item) => boolean): Item[] {
+  const out: Item[] = [];
+  for (const it of items) {
+    const kids = it.children ? filterTree(it.children, keep) : undefined;
+    if (keep(it) || (kids && kids.length > 0)) out.push(kids && it.children ? { ...it, children: kids } : it);
+  }
+  return out;
+}
+
+function compareBy(shape: QueryShape, sort: NonNullable<Query['sort']>): (a: Item, b: Item) => number {
+  const k = (shape.sort ?? []).find((s) => s.key === sort.key);
+  const dir = sort.dir === 'desc' ? -1 : 1;
+  if (k?.compare) return (a, b) => dir * k.compare!(a, b);
+  const val = (it: Item) => (sort.key === 'label' ? it.label : it.fields?.[sort.key]);
+  return (a, b) => {
+    const x = val(a);
+    const y = val(b);
+    if (x === y) return 0;
+    if (x === undefined) return 1;
+    if (y === undefined) return -1;
+    if (typeof x === 'number' && typeof y === 'number') return dir * (x - y);
+    return dir * String(x).localeCompare(String(y), undefined, { numeric: true });
+  };
+}
+
+function sortTree(items: Item[], cmp: ((a: Item, b: Item) => number) | undefined): Item[] {
+  // Pinned items first, keeping their order among themselves; then the rest, sorted when a sort is chosen.
+  const order = (list: Item[]) => {
+    const sorted = cmp ? [...list].sort(cmp) : list;
+    return [...sorted.filter((i) => i.pinned), ...sorted.filter((i) => !i.pinned)];
+  };
+  return order(items).map((it) => (it.children ? { ...it, children: sortTree(it.children, cmp) } : it));
+}
+
+/** The items a query shows, in order: filtered by the toggles, the folder, the facets and the search, then sorted. */
+export function applyQuery(items: readonly Item[], shape: QueryShape, q: Query): Item[] {
+  const folder = folderOf(shape, q);
+  const keep = (it: Item) => passes(it, shape, q) && (!folder?.match || folder.match(it));
+  const filtered = filterTree(items, keep);
+  return sortTree(filtered, q.sort ? compareBy(shape, q.sort) : undefined);
+}
+
+/** How many items each folder holds, after the toggles and facets (not the search). */
+export function folderCounts(items: readonly Item[], shape: QueryShape, q: Query): Record<string, number> {
+  const out: Record<string, number> = {};
+  const base = (it: Item) => !hidden(it, shape, q) && matchesFacets(it, shape, q);
+  const flat: Item[] = [];
+  const walk = (list: readonly Item[]) => {
+    for (const it of list) {
+      if (base(it)) flat.push(it);
+      if (it.children) walk(it.children);
+    }
+  };
+  walk(items);
+  for (const f of shape.filters ?? []) {
+    if (f.kind !== 'folder') continue;
+    out[f.id] = f.match ? flat.filter(f.match).length : flat.length;
+  }
+  return out;
+}
+
+/** The dynamic groups of the grouping the query picks, in the order their first item comes (or `order`). */
+export function groupItems(items: readonly Item[], shape: QueryShape, q: Query): ItemGroup[] | undefined {
+  const g = (shape.groupBy ?? []).find((x) => x.id === q.group);
+  if (!g) return undefined;
+  const groups = new Map<string, ItemGroup>();
+  for (const it of items) {
+    const value = g.by(it) ?? '';
+    let grp = groups.get(value);
+    if (!grp) groups.set(value, (grp = { id: `${g.id}:${value}`, label: value || 'Other', items: [] }));
+    grp.items.push(it);
+  }
+  const list = [...groups.values()];
+  if (g.order) list.sort((a, b) => g.order!(a.label, b.label));
+  return list;
+}
+
+/** The facet values to offer: the facet's own options, else every value its field takes, sorted. */
+export function facetOptions(items: readonly Item[], f: Extract<Filter, { kind: 'facet' }>): { value: string; label: string }[] {
+  if (f.options) return f.options();
+  const seen = new Set<string>();
+  const walk = (list: readonly Item[]) => {
+    for (const it of list) {
+      const v = it.fields?.[f.field];
+      if (v !== undefined && v !== '') seen.add(String(v));
+      if (it.children) walk(it.children);
+    }
+  };
+  walk(items);
+  return [...seen].sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: value }));
+}
+
+/** Every item of a tree, depth first. */
+export function flatten(items: readonly Item[]): Item[] {
+  const out: Item[] = [];
+  const walk = (list: readonly Item[]) => {
+    for (const it of list) {
+      out.push(it);
+      if (it.children) walk(it.children);
+    }
+  };
+  walk(items);
+  return out;
+}
+
+/** A query with nothing set, for comparing and storing. */
+export function cleanQuery(q: Query): Query {
+  const out: Query = {};
+  if (q.text?.trim()) out.text = q.text;
+  if (q.folder) out.folder = q.folder;
+  const facets = Object.fromEntries(Object.entries(q.facets ?? {}).filter(([, v]) => v.length > 0));
+  if (Object.keys(facets).length > 0) out.facets = facets;
+  if (q.toggles && q.toggles.length > 0) out.toggles = [...q.toggles];
+  if (q.sort !== undefined) out.sort = q.sort;
+  if (q.group) out.group = q.group;
+  return out;
+}
+
+/** Whether a query narrows the items at all (search, a folder other than the first, facets or toggles). */
+export function narrowed(shape: QueryShape, q: Query): boolean {
+  const first = folderOf(shape, {});
+  return !!q.text?.trim() || (!!q.folder && q.folder !== first?.id) || Object.values(q.facets ?? {}).some((v) => v.length > 0) || (q.toggles?.length ?? 0) > 0;
+}

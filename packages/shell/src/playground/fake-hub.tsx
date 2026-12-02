@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
-// An in-memory hub for the playground: a context the shells accept, and sample places with records and views, so
-// both shells run with no hub. Nothing leaves the page; calls to the hub's own facets fail the way an empty hub's do.
+// An in-memory hub for the playground: a context the shells accept, and sample navigation nodes (collections with
+// their things' pages, subjects, an inline collection of chats), so both shells run with no hub. Nothing leaves the page; calls to the hub's own facets fail the way an empty hub's do.
 
 import { createSignal } from 'solid-js';
 import type { JSX } from '@solidjs/web';
-import { Actions, Button, Callout, Empty, Props, RailButton, Rows, State, Table, ViewRail, root, shellUi, type ActionItem, type PlaceRecord, type Tone } from '@crow/kit';
+import { Actions, Button, Callout, Empty, Props, RailButton, Rows, State, ViewRail, root, shellUi, type ActionItem, type Item, type Tone } from '@crow/kit';
 import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
 import type { AdminConfig } from '../settings.js';
@@ -156,8 +156,8 @@ const HOSTS = [
 const HOST_TONE: Record<string, Tone> = { online: 'ok', offline: 'danger' };
 
 /**
- * Hosts entered as scopes, after Rookery's: a host has views under three lenses, a record head with four actions and
- * a remote desktop that fills the stage and puts its own tools on the view rail.
+ * Hosts, after Rookery's: a collection whose hosts have pages in three groups, a record head with four actions, a
+ * remote desktop that fills the stage and puts its own tools on the page rail, and an inline collection of sessions.
  */
 function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => () => void): void {
   const hostActions = (name: string) => [
@@ -166,42 +166,48 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     { label: 'Update rookeryd', icon: 'download', run: say(`Updating rookeryd on ${name}`) },
     { label: 'Remove', icon: 'trash', danger: true, run: () => void ui.confirm({ title: `Remove ${name}?`, danger: true, confirm: 'Remove' }) },
   ];
-  ui.place({
+  ui.node({
+    kind: 'collection',
     id: 'hosts',
     label: 'Hosts',
     icon: 'monitor',
     order: 4,
     noun: 'host',
-    enters: true,
-    count: () => HOSTS.length,
-    records: (): PlaceRecord[] =>
-      HOSTS.map((h) => ({ id: h.id, label: h.name, icon: 'monitor', tone: HOST_TONE[h.state], meta: h.state, ref: { kind: 'host', id: h.id, label: h.name }, menu: hostActions(h.name) })),
-    view: () => (
-      <Table
-        rows={HOSTS}
-        key={(h) => h.id}
-        columns={[
-          { key: 'name', title: 'Name' },
-          { key: 'state', title: 'State', render: (h) => <State tone={HOST_TONE[h.state] ?? 'neutral'}>{h.state}</State> },
-          { key: 'type', title: 'Type' },
-          { key: 'address', title: 'Address' },
-        ]}
-        menu={(h) => hostActions(h.name)}
-        onOpen={(h) => ui.nav.open({ kind: 'host', id: h.id, label: h.name })}
-      />
-    ),
+    show: 'own',
+    search: true,
+    badge: () => HOSTS.filter((h) => h.state === 'offline').length && { tone: 'danger', label: 'A host is offline' },
+    items: (): Item[] =>
+      HOSTS.map((h) => ({
+        id: h.id,
+        label: h.name,
+        icon: 'monitor',
+        status: { tone: HOST_TONE[h.state] ?? 'neutral', label: h.state },
+        meta: h.state,
+        fields: { state: h.state, type: h.type, address: h.address },
+        ref: { kind: 'host', id: h.id, label: h.name },
+        menu: hostActions(h.name),
+      })),
+    filters: [{ kind: 'facet', id: 'type', label: 'Type', field: 'type' }],
+    columns: [
+      { key: 'name', title: 'Name', value: (h) => h.label },
+      { key: 'state', title: 'State', render: (h) => <State tone={h.status?.tone ?? 'neutral'}>{h.meta}</State> },
+      { key: 'type', title: 'Type', value: (h) => h.fields?.type },
+      { key: 'address', title: 'Address', value: (h) => h.fields?.address },
+    ],
   });
   const host = (id: string) => HOSTS.find((h) => h.id === id);
-  ui.view({
+  ui.node({
+    kind: 'page',
     id: 'host.overview',
+    group: 'Use',
     for: 'host',
     label: 'Overview',
     icon: 'activity',
     order: 0,
     render: (p) => {
-      const h = () => host(p.target.id);
+      const h = () => host(p.target!.id);
       return (
-        <HostHead name={h()?.name ?? p.target.id} actions={hostActions(h()?.name ?? p.target.id)}>
+        <HostHead name={h()?.name ?? p.target!.id} actions={hostActions(h()?.name ?? p.target!.id)}>
           <Props
             items={[
               { label: 'Id', value: h()?.id ?? '', mono: true },
@@ -215,8 +221,10 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
       );
     },
   });
-  ui.view({
+  ui.node({
+    kind: 'page',
     id: 'host.desktop',
+    group: 'Use',
     for: 'host',
     label: 'Remote desktop',
     icon: 'monitor',
@@ -228,16 +236,32 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
           <RailButton icon="keyboard" label="Send keys" onClick={say('Ctrl+Alt+Del sent')} />
           <RailButton icon="clipboard" label="Clipboard" onClick={say('Clipboard sent')} />
         </ViewRail>
-        <span>{p.target.label ?? p.target.id}</span>
+        <span>{p.target?.label ?? p.target?.id}</span>
       </div>
     ),
   });
-  ui.view({ id: 'host.sessions', for: 'host', label: 'Sessions', icon: 'terminal', order: 2, render: () => <Empty icon="terminal" title="No sessions" /> });
-  ui.view({ id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', order: 3, render: () => <Empty icon="file" title="No logs yet" /> });
-  ui.view({ id: 'host.settings', for: 'host', label: 'Settings', icon: 'sliders', order: 4, render: (p) => <Props items={[{ label: 'Name', value: p.target.label ?? p.target.id }]} /> });
-  ui.lens({ id: 'host.lens.use', for: 'host', label: 'Use', icon: 'monitor', hue: 'sky', order: 0, views: ['host.overview', 'host.desktop', 'host.sessions'] });
-  ui.lens({ id: 'host.lens.run', for: 'host', label: 'Run', icon: 'zap', hue: 'teal', order: 1, views: ['host.logs'] });
-  ui.lens({ id: 'host.lens.setup', for: 'host', label: 'Set up', icon: 'sliders', hue: 'amber', order: 2, views: ['host.settings'] });
+  const [sessions, setSessions] = createSignal<Record<string, string[]>>({ h1: ['shell', 'logs -f'] });
+  ui.node({
+    kind: 'collection',
+    id: 'host.sessions',
+    for: 'host',
+    label: 'Sessions',
+    icon: 'terminal',
+    group: 'Use',
+    order: 2,
+    noun: 'session',
+    show: 'inline',
+    items: (_q, t) => (sessions()[t!.id] ?? []).map((name, i) => ({ id: `${t!.id}-${i}`, label: name, icon: 'terminal', ref: { kind: 'session', id: `${t!.id}-${i}`, label: name } })),
+    ops: {
+      create: () => {
+        const at = ui.nav.location().stack.find((x) => x.ref?.kind === 'host')?.ref?.id ?? 'h1';
+        setSessions({ ...sessions(), [at]: [...(sessions()[at] ?? []), `shell ${(sessions()[at]?.length ?? 0) + 1}`] });
+      },
+    },
+  });
+  ui.node({ kind: 'page', id: 'session.main', for: 'session', label: 'Session', icon: 'terminal', render: (p) => <div class="pg-desktop">{p.target?.label}</div> });
+  ui.node({ kind: 'page', id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', group: 'Run', order: 3, render: () => <Empty icon="file" title="No logs yet" /> });
+  ui.node({ kind: 'page', id: 'host.settings', for: 'host', label: 'Settings', icon: 'sliders', group: 'Set up', order: 4, render: (p) => <Props items={[{ label: 'Name', value: p.target?.label ?? p.target?.id ?? '' }]} /> });
 }
 
 /** A record's head: its title, one action as a button and the rest in the menu beside it (sparrow.actions@1). */
@@ -255,51 +279,136 @@ function HostHead(p: { name: string; actions: ActionItem[]; children: JSX.Elemen
   );
 }
 
+/** Chats, as an agent app lists them: an inline collection with search, folders, groups by day, and every operation. */
+function registerChats(ui: ReturnType<typeof shellUi>): void {
+  type Chat = { id: string; label: string; day: string; unread?: number; pinned?: boolean; archived?: boolean; working?: boolean };
+  let next = 7;
+  const [chats, setChats] = createSignal<Chat[]>([
+    { id: 'c1', label: 'Release notes for 0.32', day: 'Today', unread: 2, working: true },
+    { id: 'c2', label: 'Why is the mesh slow', day: 'Today', pinned: true },
+    { id: 'c3', label: 'Draft the storage plan', day: 'Yesterday' },
+    { id: 'c4', label: 'Rename the nest hosts', day: 'Yesterday' },
+    { id: 'c5', label: 'Backup schedule', day: 'Last week' },
+    { id: 'c6', label: 'Old migration', day: 'Last week', archived: true },
+  ]);
+  const patch = (ids: string[], p: Partial<Chat>): void => void setChats(chats().map((c) => (ids.includes(c.id) ? { ...c, ...p } : c)));
+  let removed: Chat[] = [];
+  ui.node({
+    kind: 'collection',
+    id: 'chats',
+    label: 'Chats',
+    icon: 'message-square',
+    order: 0,
+    noun: 'chat',
+    show: 'inline',
+    search: { placeholder: 'Find a chat' },
+    limit: 5,
+    items: () =>
+      chats().map((c) => ({
+        id: c.id,
+        label: c.label,
+        icon: 'message-square',
+        ...(c.unread ? { unread: c.unread } : {}),
+        ...(c.pinned ? { pinned: true } : {}),
+        ...(c.archived ? { archived: true } : {}),
+        ...(c.working ? { status: { tone: 'info' as const, label: 'Working' } } : {}),
+        fields: { day: c.day },
+        ref: { kind: 'chat', id: c.id, label: c.label },
+      })),
+    filters: [
+      { kind: 'folder', id: 'all', label: 'All' },
+      { kind: 'folder', id: 'unread', label: 'Unread', match: (it) => !!it.unread },
+      { kind: 'toggle', id: 'archived', label: 'Archived', reveals: (it) => !!it.archived },
+    ],
+    groupBy: [{ id: 'day', label: 'Day', by: (it) => String(it.fields?.day ?? '') }],
+    ops: {
+      create: () => {
+        const c = { id: `c${next++}`, label: 'New chat', day: 'Today' };
+        setChats([c, ...chats()]);
+        ui.nav.open({ kind: 'chat', id: c.id, label: c.label }, { from: 'chats' });
+      },
+      rename: (it, label) => patch([it.id], { label }),
+      pin: (it, on) => patch([it.id], { pinned: on }),
+      archive: (items, on) => patch(items.map((i) => i.id), { archived: on }),
+      remove: (items) => {
+        removed = chats().filter((c) => items.some((i) => i.id === c.id));
+        setChats(chats().filter((c) => !removed.includes(c)));
+      },
+      restore: () => void setChats([...removed, ...chats()]),
+    },
+  });
+  ui.node({
+    kind: 'page',
+    id: 'chat.main',
+    for: 'chat',
+    label: 'Chat',
+    icon: 'message-square',
+    render: (p) => <Callout title={p.target?.label ?? 'Chat'}>A chat would be drawn here.</Callout>,
+  });
+}
+
 let registered = false;
 
-/** Registers the sample places once per page. */
+/** Registers the sample nodes once per page. */
 export function registerFakeHub(): void {
   if (registered) return;
   registered = true;
   const ui = shellUi('playground-hub');
   const [machines, setMachines] = createSignal(MACHINES);
   const say = (title: string) => () => ui.toast({ title });
-  const machineMenu = (name: string) => [
-    { label: 'Restart', icon: 'refresh', run: say(`Restarting ${name}`) },
-    { label: 'Delete', icon: 'trash', danger: true, run: () => void ui.confirm({ title: `Delete ${name}?`, danger: true, confirm: 'Delete' }).then((ok) => ok && setMachines(machines().filter((m) => m.name !== name))) },
-  ];
+  const machineMenu = (name: string) => [{ label: 'Restart', icon: 'refresh', run: say(`Restarting ${name}`) }];
 
-  ui.place({
+  registerChats(ui);
+  ui.node({
+    kind: 'collection',
     id: 'machines',
     label: 'Machines',
     icon: 'server',
     order: 1,
-    count: () => machines().length,
-    records: (): PlaceRecord[] => machines().map((m) => ({ id: m.id, label: m.name, icon: 'server', tone: TONE[m.state], meta: m.state, ref: { kind: 'machine', id: m.id, label: m.name }, menu: machineMenu(m.name) })),
-    actions: () => [{ label: 'Make a machine', icon: 'plus', run: say('The playground makes no machines') }],
-    view: () => (
-      <Table
-        rows={machines()}
-        key={(m) => m.id}
-        columns={[
-          { key: 'name', title: 'Name' },
-          { key: 'state', title: 'State', render: (m) => <State tone={TONE[m.state] ?? 'neutral'}>{m.state}</State> },
-          { key: 'cpu', title: 'CPU', align: 'end', spec: { key: 'cpu', kind: 'number', unit: 'cores' } },
-          { key: 'memory', title: 'Memory', align: 'end', spec: { key: 'memory', kind: 'bytes' } },
-        ]}
-        menu={(m) => machineMenu(m.name)}
-        onOpen={(m) => ui.nav.open({ kind: 'machine', id: m.id, label: m.name })}
-        empty={<Empty icon="server" title="No machines" />}
-      />
-    ),
+    noun: 'machine',
+    show: 'own',
+    search: true,
+    items: (): Item[] =>
+      machines().map((m) => ({
+        id: m.id,
+        label: m.name,
+        icon: 'server',
+        status: { tone: TONE[m.state] ?? 'neutral', label: m.state },
+        meta: m.state,
+        fields: { state: m.state, cpu: m.cpu, memory: m.memory, created: m.created },
+        ref: { kind: 'machine', id: m.id, label: m.name },
+        menu: machineMenu(m.name),
+      })),
+    filters: [
+      { kind: 'folder', id: 'all', label: 'All' },
+      { kind: 'folder', id: 'running', label: 'Running', match: (it) => it.fields?.state === 'running' },
+      { kind: 'folder', id: 'stopped', label: 'Stopped', match: (it) => it.fields?.state !== 'running' },
+    ],
+    sort: [
+      { key: 'cpu', label: 'CPU' },
+      { key: 'created', label: 'Created' },
+    ],
+    groupBy: [{ id: 'state', label: 'State', by: (it) => String(it.fields?.state ?? '') }],
+    columns: [
+      { key: 'name', title: 'Name', value: (m) => m.label },
+      { key: 'state', title: 'State', render: (m) => <State tone={m.status?.tone ?? 'neutral'}>{m.meta}</State> },
+      { key: 'cpu', title: 'CPU', align: 'end', value: (m) => m.fields?.cpu, spec: { key: 'cpu', kind: 'number', unit: 'cores' } },
+      { key: 'memory', title: 'Memory', align: 'end', value: (m) => m.fields?.memory, spec: { key: 'memory', kind: 'bytes' } },
+    ],
+    bulk: () => [{ label: 'Restart', icon: 'refresh', run: (items) => ui.toast({ title: `Restarting ${items.length} machines` }) }],
+    ops: {
+      create: say('The playground makes no machines'),
+      remove: (items) => void setMachines(machines().filter((m) => !items.some((i) => i.id === m.id))),
+    },
   });
-  ui.view({
+  ui.node({
+    kind: 'page',
     id: 'machine-details',
     for: 'machine',
     label: 'Details',
     icon: 'info',
     render: (p) => {
-      const m = () => machines().find((x) => x.id === p.target.id);
+      const m = () => machines().find((x) => x.id === p.target!.id);
       return m() ? (
         <Props items={[{ label: 'Name', value: m()!.name }, { label: 'State', value: <State tone={TONE[m()!.state] ?? 'neutral'}>{m()!.state}</State> }, { label: 'CPU', value: `${m()!.cpu} cores` }, { label: 'Created', value: m()!.created }]} />
       ) : (
@@ -307,101 +416,108 @@ export function registerFakeHub(): void {
       );
     },
   });
-  ui.view({
+  ui.node({
+    kind: 'page',
     id: 'machine-console',
     for: 'machine',
     label: 'Console',
     icon: 'terminal',
-    render: (p) => <Callout title={`Console of ${p.target.label ?? p.target.id}`}>The playground has no machines to attach to.</Callout>,
+    render: (p) => <Callout title={`Console of ${p.target?.label ?? p.target?.id}`}>The playground has no machines to attach to.</Callout>,
   });
 
-  ui.place({
+  ui.node({
+    kind: 'collection',
     id: 'projects',
     label: 'Projects',
     icon: 'folder',
     order: 2,
-    count: () => PROJECTS.length,
-    records: () => PROJECTS.map((p) => ({ id: p.id, label: p.name, icon: 'folder', meta: `${p.machines} machines`, ref: { kind: 'project', id: p.id, label: p.name } })),
-    view: () => <Rows items={PROJECTS.map((p) => ({ id: p.id, label: p.name, sub: `${p.owner}, updated ${p.updated}`, icon: 'folder', end: `${p.machines} machines`, onOpen: say(`Open ${p.name}`) }))} />,
+    noun: 'project',
+    show: 'own',
+    layout: 'list',
+    items: () => PROJECTS.map((p) => ({ id: p.id, label: p.name, icon: 'folder', meta: `${p.machines} machines`, ref: { kind: 'project', id: p.id, label: p.name } })),
   });
-  ui.view({
+  ui.node({
+    kind: 'page',
     id: 'project-overview',
     for: 'project',
     label: 'Overview',
     icon: 'overview',
     render: (p) => {
-      const pr = PROJECTS.find((x) => x.id === p.target.id);
-      return <Props items={[{ label: 'Name', value: pr?.name ?? p.target.id }, { label: 'Owner', value: pr?.owner ?? '' }, { label: 'Updated', value: pr?.updated ?? '' }]} />;
+      const pr = PROJECTS.find((x) => x.id === p.target!.id);
+      return <Props items={[{ label: 'Name', value: pr?.name ?? p.target!.id }, { label: 'Owner', value: pr?.owner ?? '' }, { label: 'Updated', value: pr?.updated ?? '' }]} />;
     },
   });
 
-  // A place whose root has several views: the shell draws them as its lenses (docs/ui.md 5.9). Groups lists records
-  // that drill in, so the trail and the history have something to walk.
-  const openGroup = (g: (typeof GROUPS)[number]) => ui.nav.open({ kind: 'group', id: g.id, label: g.name });
-  ui.place({
+  // People, Groups and Grants are in one group, which both shells list under its name. Groups is a collection whose
+  // groups have two pages, so the trail and the history have something to walk.
+  ui.node({
+    kind: 'page',
     id: 'people',
     label: 'People',
     icon: 'users',
+    group: 'Team',
     order: 3,
-    noun: 'group',
-    views: [
-      {
-        id: 'people.people',
-        label: 'People',
-        icon: 'users',
-        render: () => <Rows items={PEOPLE.map((p) => ({ id: p.id, label: p.name, sub: p.handle, icon: 'user', end: p.role }))} />,
-      },
-      {
-        id: 'people.groups',
-        label: 'Groups',
-        icon: 'shield',
-        records: () => GROUPS.map((g) => ({ id: g.id, label: g.name, icon: 'shield', meta: `${g.members.length} members`, ref: { kind: 'group', id: g.id, label: g.name } })),
-        render: () => <Rows items={GROUPS.map((g) => ({ id: g.id, label: g.name, sub: g.about, icon: 'shield', end: `${g.members.length} members`, onOpen: () => openGroup(g) }))} />,
-      },
-      {
-        id: 'people.grants',
-        label: 'Grants',
-        icon: 'key',
-        render: () => <Empty icon="key" title="No grants" actions={<Button variant="primary" icon="plus" onClick={say('The playground grants nothing')}>Grant access</Button>} />,
-      },
-    ],
+    render: () => <Rows items={PEOPLE.map((p) => ({ id: p.id, label: p.name, sub: p.handle, icon: 'user', end: p.role }))} />,
   });
-  ui.view({
+  ui.node({
+    kind: 'collection',
+    id: 'groups',
+    label: 'Groups',
+    icon: 'shield',
+    group: 'Team',
+    order: 4,
+    noun: 'group',
+    show: 'own',
+    items: () => GROUPS.map((g) => ({ id: g.id, label: g.name, icon: 'shield', meta: `${g.members.length} members`, ref: { kind: 'group', id: g.id, label: g.name } })),
+  });
+  ui.node({
+    kind: 'page',
+    id: 'grants',
+    label: 'Grants',
+    icon: 'key',
+    group: 'Team',
+    order: 5,
+    render: () => <Empty icon="key" title="No grants" actions={<Button variant="primary" icon="plus" onClick={say('The playground grants nothing')}>Grant access</Button>} />,
+  });
+  ui.node({
+    kind: 'page',
     id: 'group-members',
     for: 'group',
     label: 'Members',
     icon: 'users',
     order: 1,
     render: (p) => {
-      const g = () => GROUPS.find((x) => x.id === p.target.id);
+      const g = () => GROUPS.find((x) => x.id === p.target!.id);
       return <Rows items={(g()?.members ?? []).map((m) => ({ id: m, label: PEOPLE.find((x) => x.id === m)?.name ?? m, icon: 'user' }))} empty={<Empty title="No members" />} />;
     },
   });
-  ui.view({
+  ui.node({
+    kind: 'page',
     id: 'group-settings',
     for: 'group',
     label: 'Settings',
     icon: 'sliders',
     order: 2,
-    render: (p) => <Props items={[{ label: 'Name', value: p.target.label ?? p.target.id }, { label: 'About', value: GROUPS.find((x) => x.id === p.target.id)?.about ?? '' }]} />,
+    render: (p) => <Props items={[{ label: 'Name', value: p.target?.label ?? p.target?.id ?? '' }, { label: 'About', value: GROUPS.find((x) => x.id === p.target?.id)?.about ?? '' }]} />,
   });
 
   registerHosts(ui, say);
 
-  ui.place({
+  ui.node({
+    kind: 'page',
     id: 'storage',
     label: 'Storage',
     icon: 'database',
-    extends: 'settings',
+    in: 'settings',
     order: 5,
-    view: () => <Callout tone="info" title="A place that extends a hub screen">It shows as a tab of Settings.</Callout>,
+    render: () => <Callout tone="info" title="A page in a hub screen">It shows as a page of Settings.</Callout>,
   });
 
   ui.panel({
     id: 'playground.notes',
     label: 'Notes',
     icon: 'file',
-    render: (p) => <Callout tone="info" title="A panel">{p.target ? `About ${p.target.label ?? p.target.id}.` : 'It opens beside the view: at the side in the console, and as a sheet on a phone.'}</Callout>,
+    render: (p) => <Callout tone="info" title="A panel">{p.target ? `About ${p.target.label ?? p.target.id}.` : 'It opens beside the page: at the side in the console, and as a sheet on a phone.'}</Callout>,
   });
   ui.command({ id: 'playground.hello', label: 'Say hello', icon: 'zap', run: say('Hello from the playground') });
 }

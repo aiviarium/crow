@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createComponent, flush, type Component } from 'solid-js';
 import { render, type JSX } from '@solidjs/web';
-import { ListRow, LONG_PRESS_MS, NavSidebar, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, textMenuEntries, type MenuItem } from '../src/index.js';
+import { ListRow, LONG_PRESS_MS, NavEntry, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, textMenuEntries, type MenuItem } from '../src/index.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
@@ -197,8 +197,9 @@ describe('item menus', () => {
 
   it('opens a nav entry’s actions in the sidebar', async () => {
     const el = mount(() =>
-      createComponent(NavSidebar as Component<any>, {
-        sidebar: { key: 'places', lenses: [], sections: [{ id: 'places', rows: [{ id: 'm', label: 'Machines', current: false, open: () => {}, menu: [{ label: 'Make a machine', run: () => {} }] }] }] },
+      createComponent(NavEntry as Component<any>, {
+        form: 'sidebar',
+        entry: { kind: 'page', id: 'm', label: 'Machines', current: false, within: false, open: () => {}, menu: [{ label: 'Make a machine', run: () => {} }] },
       }),
     );
     rightClick(el.querySelector('.sp-side__label')!);

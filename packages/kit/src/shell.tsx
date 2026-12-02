@@ -11,7 +11,7 @@ import { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/solid/resiza
 import { def } from './def.js';
 import { Field, Icon } from './kit.js';
 import { Kbd } from './primitives.js';
-import { Segmented, Slider } from './controls.js';
+import { Segmented, Slider, Switch } from './controls.js';
 import { phone } from './phone.js';
 import { appearance as shared, type ThemeChoice } from './appearance.js';
 import type { PaletteCommand, PaletteSection } from './types.js';
@@ -45,7 +45,7 @@ export function rankPalette(q: string, sections: PaletteSection[], limit: number
 
 /**
  * The command palette: a field over everything a shell can go to or do. Typing searches; `>` lists only actions
- * and `:` only lenses. ↑/↓ move, Enter runs, Esc clears the field and then closes. On a phone it fills the screen.
+ * and `:` only the views of what is open. ↑/↓ move, Enter runs, Esc clears the field and then closes. On a phone it fills the screen.
  */
 export const CommandPalette = def('sparrow.command-palette@1', (p) => (
   <DialogRoot
@@ -72,12 +72,12 @@ function PaletteSurface(p: Parameters<typeof CommandPalette>[0]): JSX.Element {
       if ((!now || now === document.body) && opener?.isConnected) opener.focus();
     }, 0),
   );
-  const mode = () => (query().startsWith('>') ? 'actions' : query().startsWith(':') ? 'lenses' : 'all');
+  const mode = () => (query().startsWith('>') ? 'actions' : query().startsWith(':') ? 'views' : 'all');
   const text = () => (mode() === 'all' ? query() : query().slice(1)).trim();
   const sections = createMemo((): PaletteSection[] => {
     const q = text();
     if (mode() === 'actions') return rankPalette(q, p.actions ?? [], 12);
-    if (mode() === 'lenses') return rankPalette(q, [{ title: 'Lenses', commands: p.lenses ?? [] }], 20);
+    if (mode() === 'views') return rankPalette(q, [{ title: 'Views', commands: p.views ?? [] }], 20);
     return rankPalette(q, p.search(q), q ? 8 : 6);
   });
   const run = (id: string) => {
@@ -145,9 +145,9 @@ function PaletteSurface(p: Parameters<typeof CommandPalette>[0]): JSX.Element {
               <span>
                 <Kbd>&gt;</Kbd> actions
               </span>
-              <Show when={p.lenses?.length}>
+              <Show when={p.views?.length}>
                 <span>
-                  <Kbd>:</Kbd> lenses
+                  <Kbd>:</Kbd> views
                 </span>
               </Show>
             </div>
@@ -209,6 +209,9 @@ export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
       </Field>
       <Field label="Density">
         <Slider value={a().get().density} min={0.75} max={1.5} step={0.125} onChange={(v) => a().set({ density: v })} label="Density" unit="×" />
+      </Field>
+      <Field label="Icon labels" for="sp-appearance-labels">
+        <Switch id="sp-appearance-labels" checked={!!a().get().labels} onChange={(v) => a().set({ labels: v })} />
       </Field>
     </div>
   );

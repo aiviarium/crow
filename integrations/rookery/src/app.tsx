@@ -1,4 +1,5 @@
-// What the console adds to the hub's UI: its places, the views of its refs, and commands. Every id is under the
+// What the console adds to the hub's UI: its pages and collections in the navigation tree, the pages of its refs,
+// and panels. Every id is under the
 // module's namespace, its facet's name (docs/ui.md 1.2).
 
 import type { Ui } from "@crow/kit"
@@ -36,26 +37,22 @@ export const placeIds = (ns: string) => ({
   provisioners: `${ns}.provisioners`,
   mesh: `${ns}.mesh`,
   people: `${ns}.people`,
-  activity: `${ns}.activity`,
+  groups: `${ns}.groups`,
+  grants: `${ns}.grants`,
+  me: `${ns}.me`,
+  jobs: `${ns}.jobs`,
+  audit: `${ns}.audit`,
   settings: `${ns}.settings`,
   plugins: `${ns}.plugins`,
   // Older ids, which links may still name.
   infrastructure: `${ns}.services`,
   access: `${ns}.people`,
-  jobs: `${ns}.activity`,
-  audit: `${ns}.activity`,
+  activity: `${ns}.jobs`,
 })
 
-type PlaceSpec = Parameters<Ui["place"]>[0]
-/** Sparrow's own screens a place can extend (docs/ui.md 5.6). */
-type Screen = "overview" | "nodes" | "access" | "settings"
-/**
- * A place that belongs to one of Sparrow's own screens, or is listed with them: Rookery adds to what Sparrow has
- * rather than beside it. A kit without these fields lists the place as an app.
- */
-const extending = (p: PlaceSpec, ext: { extends?: Screen; section?: "apps" | "manage" }) => ({ ...p, ...ext }) as PlaceSpec
-
 export const GROUP = "Rookery"
+export const TEAM = "Team"
+export const ACTIVITY = "Activity"
 
 /** Registers the console on a UI handle. Everything goes when the handle is disposed; the result stops the watches. */
 export function registerConsole(
@@ -74,161 +71,144 @@ export function registerConsole(
   const hosts = hostsStore(ctx)
 
   const name = hubName(ctx, nameHub)
-  // Rookery's overview is a tab of the hub's overview.
-  ui.place(
-    extending(
-      {
-        id: ids.overview,
-        label: "Rookery",
-        icon: "home",
-        group: GROUP,
-        order: 1,
-        view: overviewPlace(ctx, ids, name),
-        actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
-      },
-      { extends: "overview" },
-    ),
-  )
-  // Hosts and the infrastructure they run are tabs of Nodes & peers.
+  // Rookery's overview is a page of the hub's Overview.
+  ui.node({
+    kind: "page",
+    id: ids.overview,
+    label: "Rookery",
+    icon: "home",
+    in: "overview",
+    order: 1,
+    render: overviewPlace(ctx, ids, name),
+    actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
+  })
+  // Hosts and the infrastructure they run are in Nodes & peers, under Rookery. Each list is a collection: the shell
+  // draws it with its search, filters and actions; the module gives the items, columns and dialogs.
   const hp = hostsPlace(ctx, hosts)
-  ui.place(
-    extending(
-      {
-        id: ids.hosts,
-        label: "Hosts",
-        icon: "nodes",
-        group: GROUP,
-        order: 1,
-        view: hp.view,
-        layer: hp.layer,
-        actions: hp.actions,
-        noun: "host",
-        enters: true,
-        count: () => hosts.value()?.length,
-        records: () =>
-          (hosts.value() ?? []).map((h) => ({
-            id: h.id,
-            label: h.name,
-            icon: "nodes",
-            tone: h.state === "online" ? "ok" : h.state === "pending" ? "neutral" : "danger",
-            meta: h.state,
-            ref: { kind: k.host, id: h.id, label: h.name },
-            menu: hp.menu(h),
-          })),
-      },
-      { extends: "nodes" },
-    ),
-  )
+  ui.node({
+    kind: "collection",
+    id: ids.hosts,
+    label: "Hosts",
+    icon: "nodes",
+    in: "nodes",
+    group: GROUP,
+    order: 1,
+    noun: "host",
+    show: "own",
+    search: { placeholder: "Find a host" },
+    when: hp.has,
+    items: hp.items,
+    columns: hp.columns,
+    filters: hp.filters,
+    actions: hp.actions,
+    layer: hp.layer,
+    loading: hp.loading,
+    error: hp.error,
+    badge: () => {
+      const down = (hosts.value() ?? []).filter((h) => h.state !== "online" && h.state !== "pending").length
+      return down ? { tone: "danger", label: down === 1 ? "A host is down" : `${down} hosts are down` } : undefined
+    },
+  })
   const services = servicesStore(ctx)
-  if (api.has("rookery.services"))
-    ui.place(
-      extending(
-        {
-          id: ids.services,
-          label: "Services",
-          icon: "box",
-          group: GROUP,
-          order: 2,
-          view: servicesPlace(ctx, services),
-          noun: "service",
-          enters: true,
-          count: () => services.list()?.length,
-          records: () =>
-            (services.list() ?? []).map((v) => ({
-              id: v.id,
-              label: v.name,
-              icon: "box",
-              meta: v.state,
-              ref: { kind: k.service, id: v.id, label: v.name },
-            })),
-        },
-        { extends: "nodes" },
-      ),
-    )
+  const sp = servicesPlace(ctx, services)
+  ui.node({
+    kind: "collection",
+    id: ids.services,
+    label: "Services",
+    icon: "box",
+    in: "nodes",
+    group: GROUP,
+    order: 2,
+    noun: "service",
+    show: "own",
+    search: { placeholder: "Find a service" },
+    when: sp.has,
+    items: sp.items,
+    columns: sp.columns,
+    filters: sp.filters,
+    actions: sp.actions,
+    layer: sp.layer,
+    loading: sp.loading,
+    error: sp.error,
+  })
   const infra: [string, string, string, string, () => JSX.Element][] = [
     [ids.provisioners, "Provisioners", "server", "rookery.provisioners", provisionersPlace(ctx)],
     [ids.mesh, "Mesh", "nodes", "rookery.mesh", meshPlace(ctx)],
   ]
-  infra.forEach(([id, label, icon, facet, view], i) => {
-    if (api.has(facet)) ui.place(extending({ id, label, icon, group: GROUP, order: 3 + i, view }, { extends: "nodes" }))
-  })
+  for (const [i, [id, label, icon, facet, render]] of infra.entries())
+    ui.node({ kind: "page", id, label, icon, in: "nodes", group: GROUP, order: 3 + i, when: () => api.has(facet), render })
   const mp = machinesPlace(ctx)
-  ui.place({
+  ui.node({
+    kind: "collection",
     id: ids.machines,
     label: "Machines",
     icon: "overview",
     group: GROUP,
     order: 2,
     noun: "machine",
-    enters: true,
-    ...mp,
+    show: "own",
+    search: { placeholder: "Find a machine" },
+    when: mp.has,
+    items: mp.items,
+    columns: mp.columns,
+    filters: mp.filters,
+    actions: mp.actions,
+    layer: mp.layer,
+    loading: mp.loading,
+    error: mp.error,
   })
   const pp = projectsPlace(ctx)
-  ui.place({
+  ui.node({
+    kind: "collection",
     id: ids.projects,
     label: "Projects",
     icon: "folder",
     group: GROUP,
     order: 3,
-    view: pp.view,
-    layer: pp.layer,
-    actions: pp.actions,
-    records: pp.records,
-    count: pp.count,
     noun: "project",
-    enters: true,
+    show: "own",
+    search: { placeholder: "Find a team or project" },
+    when: pp.has,
+    items: pp.items,
+    columns: pp.columns,
+    filters: pp.filters,
+    actions: pp.actions,
+    layer: pp.layer,
+    loading: pp.loading,
+    error: pp.error,
   })
-  // People and Activity are each several screens, which the shell draws as the place's lenses (docs/ui.md 5.9).
+  // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
   const users = () => api.has("rookery.users")
-  ui.place({
-    id: ids.people,
-    label: "People",
-    icon: "users",
-    group: GROUP,
-    order: 5,
-    views: [
-      { id: `${ids.people}.people`, label: "People", icon: "users", render: accessPlace(ctx, "people") },
-      { id: `${ids.people}.groups`, label: "Groups", icon: "users", when: users, render: accessPlace(ctx, "groups") },
-      { id: `${ids.people}.grants`, label: "Grants", icon: "key", when: users, render: accessPlace(ctx, "grants") },
-      { id: `${ids.people}.you`, label: "You", icon: "user", when: users, render: () => MeView({ ctx }) },
-    ],
+  const team: [string, string, string, () => JSX.Element, boolean][] = [
+    [ids.people, "People", "users", accessPlace(ctx, "people"), false],
+    [ids.groups, "Groups", "shield", accessPlace(ctx, "groups"), true],
+    [ids.grants, "Grants", "key", accessPlace(ctx, "grants"), true],
+    [ids.me, "You", "user", () => MeView({ ctx }), true],
+  ]
+  for (const [i, [id, label, icon, render, needsUsers]] of team.entries())
+    ui.node({ kind: "page", id, label, icon, group: TEAM, order: 5 + i / 10, ...(needsUsers ? { when: users } : {}), render })
+  ui.node({ kind: "page", id: ids.jobs, label: "Jobs", icon: "zap", group: ACTIVITY, order: 7, render: jobsPlace(ctx) })
+  ui.node({
+    kind: "page",
+    id: ids.audit,
+    label: "Audit",
+    icon: "shield",
+    group: ACTIVITY,
+    order: 7.1,
+    when: () => api.has("rookery.audit"),
+    render: auditPlace(ctx),
   })
-  // What happened is listed with the hub's own screens.
-  ui.place(
-    extending(
-      {
-        id: ids.activity,
-        label: "Activity",
-        icon: "activity",
-        group: GROUP,
-        order: 6,
-        views: [
-          { id: `${ids.activity}.jobs`, label: "Jobs", icon: "zap", render: jobsPlace(ctx) },
-          {
-            id: `${ids.activity}.audit`,
-            label: "Audit",
-            icon: "shield",
-            when: () => api.has("rookery.audit"),
-            render: auditPlace(ctx),
-          },
-        ],
-      },
-      { section: "manage" },
-    ),
-  )
   // The hub's settings and plugins come first in Settings, before the client's own page.
-  ui.place(
-    extending(
-      { id: ids.settings, label: "Settings", icon: "sliders", group: GROUP, order: -2, view: () => SettingsPage({ ctx }) },
-      { extends: "settings" },
-    ),
-  )
-  ui.place(
-    extending(
-      { id: ids.plugins, label: "Plugins", icon: "box", group: GROUP, order: -1, view: pluginsPlace(ctx) },
-      { extends: "settings" },
-    ),
-  )
+  ui.node({
+    kind: "page",
+    id: ids.settings,
+    label: "Hub",
+    icon: "sliders",
+    in: "settings",
+    order: -2,
+    render: () => SettingsPage({ ctx }),
+  })
+  ui.node({ kind: "page", id: ids.plugins, label: "Plugins", icon: "box", in: "settings", order: -1, render: pluginsPlace(ctx) })
 
   // The client's own settings page points here, where they show as the app's level (docs/ui.md 5.5). Only the
   // hub's own Rookery offers it, as only it names the hub.
@@ -270,34 +250,29 @@ export function registerConsole(
   const unwatchMe = describeMe ? api.rpc.onChange(describeMe) : undefined
 
   const hv = hostViews(ctx, ids)
+  // A host's twelve pages in three groups: using it, running what is on it, and setting it up.
   const host = [
-    ["overview", "Overview", "activity", hv.HostOverview],
-    ["actions", "Actions", "zap", hv.HostActions],
-    ["profile", "Profile", "sliders", profileView(ctx)],
-    ["sessions", "Sessions", "terminal", hv.HostSessions],
-    ["files", "Files", "folder", hv.HostFiles],
-    ["desktop", "Remote desktop", "monitor", remoteDesktopView(ctx)],
-    ["services", "Services", "box", hostServicesView(ctx)],
-    ["volumes", "Volumes", "database", hostVolumesView(ctx)],
-    ["units", "Units", "list", hv.HostUnits],
-    ["logs", "Logs", "file", hv.HostLogs],
-    ["access", "Access", "key", hv.HostAccess],
-    ["settings", "Settings", "sliders", hv.HostSettings],
+    ["overview", "Overview", "activity", "Use", hv.HostOverview],
+    ["sessions", "Sessions", "terminal", "Use", hv.HostSessions],
+    ["files", "Files", "folder", "Use", hv.HostFiles],
+    ["desktop", "Remote desktop", "monitor", "Use", remoteDesktopView(ctx)],
+    ["services", "Services", "box", "Run", hostServicesView(ctx)],
+    ["volumes", "Volumes", "database", "Run", hostVolumesView(ctx)],
+    ["units", "Units", "list", "Run", hv.HostUnits],
+    ["logs", "Logs", "file", "Run", hv.HostLogs],
+    ["actions", "Actions", "zap", "Run", hv.HostActions],
+    ["profile", "Profile", "sliders", "Set up", profileView(ctx)],
+    ["access", "Access", "key", "Set up", hv.HostAccess],
+    ["settings", "Settings", "sliders", "Set up", hv.HostSettings],
   ] as const
-  // The desktop is one big thing; the other views keep the immersive renderer's reading column.
+  // The desktop is one big thing; the other pages keep the immersive renderer's reading column.
   const fills = new Set(["desktop"])
-  host.forEach(([id, label, icon, render], order) => {
-    ui.view({ id: `${ns}.host.${id}`, for: k.host, label, icon, order, fill: fills.has(id), render })
+  host.forEach(([id, label, icon, group, render], order) => {
+    ui.node({ kind: "page", id: `${ns}.host.${id}`, for: k.host, label, icon, group, order, fill: fills.has(id), render })
   })
-  // A host's twelve views under three lenses: using it, running what is on it, and setting it up.
-  const hostLens = (id: string, label: string, icon: string, hue: string, order: number, views: string[]) =>
-    ui.lens({ id: `${ns}.host.lens.${id}`, for: k.host, label, icon, hue, order, views: views.map((v) => `${ns}.host.${v}`) })
-  hostLens("use", "Use", "monitor", "sky", 0, ["overview", "sessions", "files", "desktop"])
-  hostLens("run", "Run", "zap", "teal", 1, ["services", "volumes", "units", "logs", "actions"])
-  hostLens("setup", "Set up", "sliders", "amber", 2, ["profile", "access", "settings"])
   // Folders drill in under a host's Files; a file is a segment of its own, and a unit opens in a panel beside the list.
-  ui.view({ id: `${ns}.folder.files`, for: k.folder, label: "Files", icon: "folder", render: hv.FolderFiles })
-  ui.view({ id: `${ns}.file.edit`, for: k.file, label: "File", icon: "file-text", fill: true, render: hv.FileView })
+  ui.node({ kind: "page", id: `${ns}.folder.files`, for: k.folder, label: "Files", icon: "folder", render: hv.FolderFiles })
+  ui.node({ kind: "page", id: `${ns}.file.edit`, for: k.file, label: "File", icon: "file-text", fill: true, render: hv.FileView })
   ui.panel({ id: `${ns}.file`, label: "File", icon: "file-text", render: hv.FilePanel })
   ui.panel({ id: `${ns}.unit`, label: "Unit", icon: "list", render: hv.UnitPanel })
   const sv = serviceViews(ctx, ids)
@@ -309,22 +284,22 @@ export function registerConsole(
     ["terminal", "Terminal", "terminal", sv.ServiceTerminal],
   ] as const
   service.forEach(([id, label, icon, render], order) => {
-    ui.view({ id: `${ns}.service.${id}`, for: k.service, label, icon, order, fill: id === "terminal", render })
+    ui.node({ kind: "page", id: `${ns}.service.${id}`, for: k.service, label, icon, order, fill: id === "terminal", render })
   })
-  ui.view({ id: `${ns}.session.terminal`, for: k.session, label: "Session", fill: true, render: sessionView(ctx) })
-  ui.view({ id: `${ns}.job.detail`, for: k.job, label: "Job", render: jobView(ctx) })
-  ui.view({ id: `${ns}.group.members`, for: k.group, label: "Members", render: groupView(ctx) })
-  ui.view({ id: `${ns}.plugin.detail`, for: k.plugin, label: "Plugin", render: pluginView(ctx) })
+  ui.node({ kind: "page", id: `${ns}.session.terminal`, for: k.session, label: "Session", fill: true, render: sessionView(ctx) })
+  ui.node({ kind: "page", id: `${ns}.job.detail`, for: k.job, label: "Job", render: jobView(ctx) })
+  ui.node({ kind: "page", id: `${ns}.group.members`, for: k.group, label: "Members", render: groupView(ctx) })
+  ui.node({ kind: "page", id: `${ns}.plugin.detail`, for: k.plugin, label: "Plugin", render: pluginView(ctx) })
   const space = [
     ["overview", "Overview", "activity", pp.views.SpaceOverview],
     ["members", "Members", "key", pp.views.SpaceMembers],
     ["settings", "Settings", "sliders", pp.views.SpaceSettings],
   ] as const
   space.forEach(([id, label, icon, render], order) => {
-    ui.view({ id: `${ns}.space.${id}`, for: k.space, label, icon, order, render })
+    ui.node({ kind: "page", id: `${ns}.space.${id}`, for: k.space, label, icon, order, render })
   })
 
-  // The hosts list feeds the place's count and records even before the place is opened.
+  // The lists feed the collections' items even before they are opened.
   if (api.has("rookery.hosts")) void hosts.reload()
   if (api.has("rookery.spaces")) pp.reload()
   if (api.has("rookery.services")) void services.reload()

@@ -1,7 +1,7 @@
 // Drawing the console's screens in happy-dom against the fake, through the module's real entry.
 
-import type { Ui } from "@crow/kit"
-import { root, uiFor } from "@crow/kit"
+import type { CollectionNode, Ui } from "@crow/kit"
+import { Button, Collection, root, uiFor } from "@crow/kit"
 import type { JSX } from "@solidjs/web"
 import { render } from "@solidjs/web"
 import type { Component } from "solid-js"
@@ -170,6 +170,35 @@ export async function choose(scope: ParentNode, name: string, option: string): P
 }
 
 /** A place drawn with its layer, as a renderer draws it: the view, and the dialogs its actions open. */
+let collections = 0
+
+/**
+ * A collection as a shell draws it: its actions as buttons, its query and items (a table, as in the console), and its
+ * layer. The node is registered on the drawing's ui handle and goes with it.
+ */
+export function collected(
+  ctx: Ctx,
+  spec: Pick<CollectionNode, "items"> & Partial<Omit<CollectionNode, "kind" | "id" | "items">>,
+  form: "table" | "tiles" | "list" = "table",
+): Component {
+  const id = `${NS}.test${++collections}`
+  ctx.ui.node({ label: "Test", noun: "item", show: "own", ...spec, kind: "collection", id })
+  const state = root.nav.collection(id)!
+  return () =>
+    [
+      createComponent(Actions, { state }),
+      createComponent(Collection, { state, form }),
+      spec.layer ? createComponent(spec.layer, {}) : null,
+    ] as unknown as JSX.Element
+}
+
+function Actions(p: { state: ReturnType<typeof root.nav.collection> & {} }): JSX.Element {
+  return (() =>
+    p.state
+      .actions()
+      .map((a) => createComponent(Button, { onClick: () => a.run(), children: a.label }))) as unknown as JSX.Element
+}
+
 export function placed(p: { view: Component; layer?: Component }): Component {
   return () => [createComponent(p.view, {}), p.layer ? createComponent(p.layer, {}) : null] as unknown as JSX.Element
 }

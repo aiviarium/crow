@@ -2,7 +2,7 @@
 // its settings (the spec, saved as revisions), revisions, logs and a shell in its container. A service is keyed by
 // its id; its name is for display.
 
-import type { Ref } from "@crow/kit"
+import type { Column, Filter, Item, Ref } from "@crow/kit"
 import {
   Actions,
   Badge,
@@ -695,80 +695,111 @@ function ServicesTable(p: {
   )
 }
 
-/** The services the caller may view, kept for the place's records and count. */
+/** The services the caller may view, for the Services collection: the list, whether it is loading, and why it failed. */
 export function servicesStore(ctx: Ctx) {
   const [list, setList] = createSignal<Service[]>()
+  const [error, setError] = createSignal<string>()
+  const [loading, setLoading] = createSignal(false)
   return {
     list,
+    error,
+    loading: () => loading() && list() === undefined,
     set: (v: Service[]) => setList(() => v),
-    reload: () =>
-      ctx.api.services
+    reload: () => {
+      setLoading(true)
+      return ctx.api.services
         .list()
-        .then((v) => setList(() => v))
-        .catch(() => {}),
+        .then((v) => {
+          setList(() => v)
+          setError(undefined)
+        })
+        .catch((e) => setError(describe(e)))
+        .finally(() => setLoading(false))
+    },
   }
 }
 
-/** The Services place: every service the caller may view, by host. */
-export function servicesPlace(ctx: Ctx, store?: ReturnType<typeof servicesStore>) {
-  return function Services() {
-    if (!ctx.api.has("rookery.services")) return <Missing facet="rookery.services" what="Services" />
-    const [host, setHost] = createSignal("")
-    const services = load(async () => {
-      const v = await ctx.api.services.list()
-      store?.set(v)
-      return v
-    })
-    const hosts = load(() => (ctx.api.has("rookery.hosts") ? ctx.api.hosts.list() : Promise.resolve([] as HostInfo[])))
-    const timer = setInterval(() => void services.reload(), SERVICES_EVERY_MS)
+/**
+ * Every service the caller may view, as a navigation collection: by host through its Host filter, each with its
+ * revision and state, and making one.
+ */
+export function servicesPlace(ctx: Ctx, store: ReturnType<typeof servicesStore>) {
+  const k = kinds(ctx.ns)
+  const act = useAction(ctx)
+  const has = () => ctx.api.has("rookery.services")
+  const hosts = load(() => (ctx.api.has("rookery.hosts") ? ctx.api.hosts.list() : Promise.resolve([] as HostInfo[])))
+  const hostName = (id: string) => hosts.value()?.find((h) => h.id === id)?.name ?? id.slice(0, 8)
+  const [making, setMaking] = createSignal(false)
+  const deploy = useDeploy(ctx, () => void store.reload())
+  const byId = () => new Map((store.list() ?? []).map((v) => [v.id, v]))
+  const svc = (it: Item) => byId().get(it.id)
+  const items = (): Item[] =>
+    (store.list() ?? []).map((v) => ({
+      id: v.id,
+      label: v.name,
+      icon: "box",
+      meta: [hostName(v.host), v.state].join(" · "),
+      ref: { kind: k.service, id: v.id, label: v.name },
+      menu: serviceActions(ctx, v, { act, deploy: () => deploy.open(v), changed: () => void store.reload() }),
+      fields: {
+        host: hostName(v.host),
+        image: v.image,
+        state: v.state,
+        updated: v.updatedAt?.getTime() ?? 0,
+        updatedAgo: ago(v.updatedAt),
+      },
+    }))
+  const columns: Column<Item>[] = [
+    { key: "name", title: "Name", value: (it) => it.label },
+    { key: "host", title: "Host", value: (it) => String(it.fields?.host ?? "") },
+    {
+      key: "image",
+      title: "Image",
+      sortValue: (it) => String(it.fields?.image ?? ""),
+      render: (it) => <span class="sp-mono">{String(it.fields?.image ?? "")}</span>,
+    },
+    {
+      key: "state",
+      title: "State",
+      sortValue: (it) => String(it.fields?.state ?? ""),
+      render: (it) => <Show when={svc(it)}>{(v) => <ServiceStateCell svc={v()} />}</Show>,
+    },
+    {
+      key: "revision",
+      title: "Revision",
+      sortable: false,
+      render: (it) => <Show when={svc(it)}>{(v) => <RevisionCell svc={v()} />}</Show>,
+    },
+    {
+      key: "updated",
+      title: "Changed",
+      value: (it) => String(it.fields?.updatedAgo ?? ""),
+      sortValue: (it) => it.fields?.updated,
+    },
+  ]
+  const filters: Filter[] = [
+    { kind: "facet", id: "host", label: "Host", field: "host" },
+    { kind: "facet", id: "state", label: "State", field: "state" },
+  ]
+  const error = () => {
+    const e = store.error()
+    return e ? { title: "Could not load the services", detail: e, retry: () => void store.reload() } : undefined
+  }
+  const actions = () => (has() ? [{ label: "New service", icon: "plus", primary: true, run: () => setMaking(true) }] : [])
+  function Layer() {
+    // Drawn while the services are shown: they are read again every few seconds.
+    void store.reload()
+    void hosts.reload()
+    const timer = setInterval(() => void store.reload(), SERVICES_EVERY_MS)
     onCleanup(() => clearInterval(timer))
-    const [making, setMaking] = createSignal(false)
-    const deploy = useDeploy(ctx, () => void services.reload())
-    const hostName = (id: string) => hosts.value()?.find((h) => h.id === id)?.name ?? id.slice(0, 8)
-    const hostOptions = () => {
-      const ids = new Set((services.value() ?? []).map((s) => s.host))
-      for (const h of hosts.value() ?? []) if (hasDocker(ctx, h.id)) ids.add(h.id)
-      return [
-        { value: "", label: "All hosts" },
-        ...[...ids].map((id) => ({ value: id, label: hostName(id) })).sort((a, b) => a.label.localeCompare(b.label)),
-      ]
-    }
     return (
-      <Page label="Services">
-        <Section
-          title="Services"
-          end={
-            <>
-              <Control
-                id="services-host"
-                spec={{ key: "host", kind: "enum", title: "Host", required: true, options: hostOptions() }}
-                value={host()}
-                onChange={(v) => setHost(String(v ?? ""))}
-              />
-              <Button variant="primary" icon="plus" onClick={() => setMaking(true)}>
-                New service
-              </Button>
-            </>
-          }
-        >
-          <Loading data={services} what="the services">
-            {(list) => (
-              <ServicesTable
-                ctx={ctx}
-                rows={host() ? list.filter((s) => s.host === host()) : list}
-                hostName={hostName}
-                onChanged={() => void services.reload()}
-                onDeploy={deploy.open}
-                empty={<Empty title="No services" />}
-              />
-            )}
-          </Loading>
-        </Section>
+      <>
         {deploy.view()}
-        <NewServiceFlow ctx={ctx} open={making()} onClose={() => setMaking(false)} onMade={() => void services.reload()} />
-      </Page>
+        <NewServiceFlow ctx={ctx} open={making()} onClose={() => setMaking(false)} onMade={() => void store.reload()} />
+      </>
     )
   }
+  return { items, columns, filters, actions, layer: Layer, has, loading: store.loading, error }
 }
 
 /** A host's Services tab: its services, and making one there. */
@@ -832,7 +863,7 @@ export function serviceViews(ctx: Ctx, places: { services: string }) {
   const k = kinds(ctx.ns)
   const volumesView = `${ctx.ns}.host.volumes`
   const openVolumes = (host: string, label?: string) =>
-    ctx.ui.nav.open({ kind: k.host, id: host, label: label ?? "Host" }, { view: volumesView })
+    ctx.ui.nav.open({ kind: k.host, id: host, label: label ?? "Host" }, { from: `${ctx.ns}.hosts`, page: volumesView })
 
   function ServiceOverview(p: Target) {
     const id = p.target.id

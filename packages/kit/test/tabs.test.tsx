@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSignal, flush } from 'solid-js';
 import { render, type JSX } from '@solidjs/web';
-import { PlaceArea, Tabs, root, scrollToReveal, shownTab, tabsOutOfView, type TabItem } from '../src/index.js';
+import { Tabs, scrollToReveal, shownTab, tabsOutOfView, type TabItem } from '../src/index.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
@@ -148,24 +148,5 @@ describe('sparrow.tabs@1', () => {
     expect(scrollToReveal(view, { left: 150, right: 200 })).toBe(0);
     expect(scrollToReveal(view, { left: 290, right: 350 })).toBe(58);
     expect(scrollToReveal(view, { left: 50, right: 90 })).toBe(-58);
-  });
-
-  it('draws the place area’s views as tabs that switch the view', () => {
-    const c = root.contributions;
-    const ref = { kind: 'tabs-test.host', id: 'h1', label: 'h1' };
-    cleanups.push(
-      c.places.add({ id: 'tabs-test.hosts', label: 'Hosts', view: () => 'hosts' }),
-      c.views.add({ id: 'tabs-test.overview', for: 'tabs-test.host', label: 'Overview', order: 1, render: () => 'overview view' }),
-      c.views.add({ id: 'tabs-test.logs', for: 'tabs-test.host', label: 'Logs', order: 2, render: () => 'logs view' }),
-    );
-    root.nav.go('tabs-test.hosts');
-    root.nav.open(ref);
-    const el = mount(() => <PlaceArea />);
-    expect(el.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Views');
-    expect(selected(el)).toBe('Overview');
-    tabs(el)[1]!.click();
-    flush();
-    expect(root.nav.viewFor(root.nav.current())?.id).toBe('tabs-test.logs');
-    expect(selected(el)).toBe('Logs');
   });
 });

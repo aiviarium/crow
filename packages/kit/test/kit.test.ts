@@ -133,12 +133,12 @@ describe('parts', () => {
   it('removes what a module registered when the module is disposed', () => {
     const m = moduleHost('acme', 'acme');
     m.ui.part('acme.y@1', () => 'y');
-    m.ui.place({ id: 'acme.home', label: 'Home', view: () => 'home' });
+    m.ui.node({ kind: 'page', id: 'acme.home', label: 'Home', render: () => 'home' });
     expect(root.parts.has('acme.y@1')).toBe(true);
-    expect(root.contributions.places.get('acme.home')).toBeDefined();
+    expect(root.contributions.nodes.get('acme.home')).toBeDefined();
     m.dispose();
     expect(root.parts.has('acme.y@1')).toBe(false);
-    expect(root.contributions.places.get('acme.home')).toBeUndefined();
+    expect(root.contributions.nodes.get('acme.home')).toBeUndefined();
     expect(() => m.ui.part('acme.z@1', () => 'z')).toThrow(/disposed/);
   });
 
@@ -498,18 +498,22 @@ describe('steps', () => {
 describe('navigation', () => {
   it('drills in, replaces, shows a side segment, goes up and through history', () => {
     const m = moduleHost('acme', 'acme');
-    m.ui.place({ id: 'acme.notes', label: 'Notes', view: () => 'list' });
-    m.ui.view({ id: 'acme.note.body', for: 'acme.note', label: 'Body', order: 1, render: () => 'body' });
-    m.ui.view({ id: 'acme.note.history', for: 'acme.note', label: 'History', order: 2, render: () => 'history' });
+    m.ui.node({ kind: 'collection', id: 'acme.notes', label: 'Notes', noun: 'note', show: 'own', items: () => [] });
+    m.ui.node({ kind: 'page', id: 'acme.note.body', for: 'acme.note', label: 'Body', order: 1, render: () => 'body' });
+    m.ui.node({ kind: 'page', id: 'acme.note.history', for: 'acme.note', label: 'History', order: 2, render: () => 'history' });
     const nav = m.ui.nav;
+    const shown = () => {
+      const s = nav.shown();
+      return s.kind === 'empty' ? undefined : s.node.id;
+    };
     nav.go('acme.notes');
     nav.open({ kind: 'acme.note', id: '1', label: 'One' });
-    expect(nav.location().stack.map((s) => s.ref?.id ?? s.place)).toEqual(['acme.notes', '1']);
-    expect(nav.viewsFor(nav.current()).map((v) => v.id)).toEqual(['acme.note.body', 'acme.note.history']);
-    nav.setView('acme.note.history');
-    expect(nav.viewFor(nav.current())?.id).toBe('acme.note.history');
+    expect(nav.location().stack.map((s) => s.ref?.id ?? s.node)).toEqual(['acme.notes', '1']);
+    expect(nav.pages().map((p) => p.id)).toEqual(['acme.note.body', 'acme.note.history']);
+    nav.setPage('acme.note.history');
+    expect(shown()).toBe('acme.note.history');
     nav.open({ kind: 'acme.note', id: '2' }, { as: 'replace' });
-    expect(nav.scope().map((s) => s.place)).toEqual(['acme.notes']);
+    expect(nav.scope().map((s) => s.node)).toEqual(['acme.notes']);
     expect(nav.current()?.ref?.id).toBe('2');
     nav.open({ kind: 'acme.note', id: '3' }, { as: 'side' });
     expect(nav.side()?.ref?.id).toBe('3');
@@ -517,18 +521,21 @@ describe('navigation', () => {
     nav.up();
     expect(nav.current()?.ref).toBeUndefined();
     expect(nav.canForward()).toBe(false);
-    expect(() => moduleHost('globex', 'globex').ui.place({ id: 'acme.other', label: 'x', view: () => '' })).toThrow(/outside its namespace/);
+    expect(() => moduleHost('globex', 'globex').ui.node({ kind: 'page', id: 'acme.other', label: 'x', render: () => '' })).toThrow(/outside its namespace/);
+    // The types refuse it too; a module in plain JS still gets told.
+    // @ts-expect-error a page is either in a node or for a kind
+    expect(() => m.ui.node({ kind: 'page', id: 'acme.both', label: 'x', in: 'acme.notes', for: 'acme.note', render: () => '' })).toThrow(/either in a node or for a kind/);
   });
 
   it('keeps one history entry per step down the hierarchy', () => {
     const m = moduleHost('acme', 'acme');
-    m.ui.place({ id: 'acme.hosts', label: 'Hosts', view: () => 'hosts' });
-    m.ui.place({ id: 'acme.jobs', label: 'Jobs', view: () => 'jobs' });
-    m.ui.view({ id: 'acme.host.main', for: 'acme.host', label: 'Host', render: () => 'host' });
-    m.ui.view({ id: 'acme.host.files', for: 'acme.host', label: 'Files', render: () => 'files' });
-    m.ui.view({ id: 'acme.job.main', for: 'acme.job', label: 'Job', render: () => 'job' });
+    m.ui.node({ kind: 'collection', id: 'acme.hosts', label: 'Hosts', noun: 'host', show: 'own', items: () => [] });
+    m.ui.node({ kind: 'page', id: 'acme.jobs', label: 'Jobs', render: () => 'jobs' });
+    m.ui.node({ kind: 'page', id: 'acme.host.main', for: 'acme.host', label: 'Host', order: 1, render: () => 'host' });
+    m.ui.node({ kind: 'page', id: 'acme.host.files', for: 'acme.host', label: 'Files', order: 2, render: () => 'files' });
+    m.ui.node({ kind: 'page', id: 'acme.job.main', for: 'acme.job', label: 'Job', render: () => 'job' });
     const nav = m.ui.nav;
-    const path = () => nav.location().stack.map((s) => s.ref?.id ?? s.place).join('/');
+    const path = () => nav.location().stack.map((s) => s.ref?.id ?? s.node).join('/');
     const trail = () => {
       const out: string[] = [];
       const here = path();
@@ -549,10 +556,10 @@ describe('navigation', () => {
     nav.open({ kind: 'acme.host', id: 'a' });
     expect(trail()).toEqual(['acme.hosts', 'acme.jobs']);
 
-    // Another view of the same thing replaces the entry.
-    nav.setView('acme.host.files');
-    nav.open({ kind: 'acme.host', id: 'a' }, { view: 'acme.host.main' });
-    expect(nav.current()?.view).toBe('acme.host.main');
+    // Another page of the same thing replaces the entry.
+    nav.setPage('acme.host.files');
+    nav.open({ kind: 'acme.host', id: 'a' }, { page: 'acme.host.main' });
+    expect(nav.current()?.page).toBe('acme.host.main');
     expect(trail()).toEqual(['acme.hosts', 'acme.jobs']);
 
     // A sibling takes the place of the current entry.
@@ -565,7 +572,7 @@ describe('navigation', () => {
     expect(path()).toBe('acme.hosts/b/j1');
     nav.open({ kind: 'acme.job', id: 'j2' });
     expect(trail()).toEqual(['acme.hosts/b', 'acme.hosts', 'acme.jobs']);
-    nav.open({ kind: 'acme.host', id: 'c' });
+    nav.open({ kind: 'acme.host', id: 'c' }, { from: 'acme.hosts' });
     expect(path()).toBe('acme.hosts/c');
     expect(trail()).toEqual(['acme.hosts', 'acme.jobs']);
 
@@ -590,7 +597,7 @@ describe('navigation', () => {
   });
 
   it('turns a location into a string and back', () => {
-    const loc = { stack: [{ place: 'acme.notes' }, { place: 'acme.notes', ref: { kind: 'acme.note', id: 'a/b', params: { v: '2' } }, view: 'x' }] };
+    const loc = { stack: [{ node: 'acme.notes' }, { node: 'acme.notes', ref: { kind: 'acme.note', id: 'a/b', params: { v: '2' } }, page: 'x' }] };
     expect(decodeLocation(encodeLocation(loc))).toEqual(loc);
     expect(decodeLocation('%7B')).toBeUndefined();
     expect(decodeLocation(encodeURIComponent('[{"nope":1}]'))).toBeUndefined();

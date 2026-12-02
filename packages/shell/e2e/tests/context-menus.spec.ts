@@ -86,16 +86,16 @@ test('a right-click on a tab opens its actions with Close and Close others', asy
   await expect(d.getByRole('tab')).toHaveText(['kit.tsx']);
 });
 
-test('a right-click on a nav entry in the console opens the place’s actions', async ({ page }, info) => {
+test('a right-click on a nav entry in the console opens the collection’s actions', async ({ page }, info) => {
   test.skip(isPhone(info.project.name), 'a phone gets the immersive shell');
   await open(page, '#/shell/console');
   const entry = page.locator('.pg-shell .sp-side__row', { hasText: 'Machines' }).first();
   await entry.click({ button: 'right' });
   const m = menu(page);
   await expect(m).toHaveAttribute('aria-label', 'Machines actions');
-  await expect(m.getByRole('menuitem')).toHaveText(['Make a machine']);
+  await expect(m.getByRole('menuitem')).toHaveText(['New machine']);
   await m.getByRole('menuitem').click();
-  // The action runs at its place, where its dialogs live.
+  // The action runs at its collection, where its dialogs live.
   await expect(page.locator('.pg-shell [data-part="trail"] .sp-trail__here')).toContainText('Machines');
   await expect(page.locator('[data-part="toast"]', { hasText: 'makes no machines' })).toBeVisible();
 });
@@ -194,8 +194,10 @@ test('a long press on a tab and on a nav entry opens their menus', async ({ page
   await expect(menu(page).getByRole('menuitem')).toHaveText(['Copy path', 'Close', 'Close others']);
   await page.keyboard.press('Escape');
   await open(page, '#/shell/immersive');
+  const back = page.locator('.pg-shell .sp-imm__back');
+  while (await back.isVisible()) await back.click();
   await longPress(page, page.locator('.pg-shell .sp-imm-tile', { hasText: 'Machines' }));
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['Make a machine']);
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['New machine']);
 });
 
 test('a long press in a text field leaves the system its own selection', async ({ page }, info) => {

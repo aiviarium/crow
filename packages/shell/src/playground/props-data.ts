@@ -934,7 +934,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "crumbs",
         "type": "Crumb[]",
         "optional": false,
-        "doc": "nav.trail(): the place, then each thing drilled into."
+        "doc": "nav.trail(): each level drilled into, with a thing's siblings to switch to."
       },
       {
         "name": "label",
@@ -974,51 +974,225 @@ export const PART_PROPS: Record<string, PartDoc> = {
       }
     ]
   },
-  "sparrow.lens-switch@1": {
-    "type": "LensSwitchProps",
+  "sparrow.nav-level@1": {
+    "type": "NavLevelProps",
     "doc": "",
     "props": [
       {
-        "name": "lenses",
-        "type": "LensChoice[]",
+        "name": "level",
+        "type": "Level",
         "optional": false,
-        "doc": "nav.lenses(). Hidden lenses are left out unless current; with fewer than two shown, nothing is drawn."
+        "doc": "nav.level() or nav.rootLevel(): the entries one level of navigation holds."
+      },
+      {
+        "name": "form",
+        "type": "NavForm",
+        "optional": false,
+        "doc": ""
       },
       {
         "name": "label",
         "type": "string",
         "optional": true,
-        "doc": ""
-      }
-    ]
-  },
-  "sparrow.nav-sidebar@1": {
-    "type": "NavSidebarProps",
-    "doc": "",
-    "props": [
-      {
-        "name": "sidebar",
-        "type": "Sidebar",
-        "optional": false,
-        "doc": "nav.sidebar(): the places, or the scope entered."
-      },
-      {
-        "name": "top",
-        "type": "NavSection[]",
-        "optional": true,
-        "doc": "The shell's own sections before the sidebar's: its screens."
+        "doc": "Names the navigation."
       },
       {
         "name": "header",
         "type": "JSX.Element",
         "optional": true,
-        "doc": "Drawn between the scope's header and the sections: a filter."
+        "doc": "Drawn between the level's header and its entries."
+      },
+      {
+        "name": "onPick",
+        "type": "() => void",
+        "optional": true,
+        "doc": "Runs after an entry or item is picked: a drawer closes."
+      }
+    ]
+  },
+  "sparrow.nav-section@1": {
+    "type": "NavSectionProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "entry",
+        "type": "SectionEntry",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "form",
+        "type": "NavForm",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "folded",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Its entries are hidden. A section holding the current entry never folds."
+      },
+      {
+        "name": "onFold",
+        "type": "(folded: boolean) => void",
+        "optional": true,
+        "doc": "Without it the heading does not fold."
+      },
+      {
+        "name": "children",
+        "type": "JSX.Element",
+        "optional": true,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.nav-entry@1": {
+    "type": "NavEntryProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "entry",
+        "type": "PageEntry | CollectionEntry",
+        "optional": false,
+        "doc": "A page, a subject, or a collection shown on a page of its own."
+      },
+      {
+        "name": "form",
+        "type": "NavForm",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "onPick",
+        "type": "() => void",
+        "optional": true,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.nav-collection@1": {
+    "type": "NavCollectionProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "entry",
+        "type": "CollectionEntry",
+        "optional": false,
+        "doc": "A collection shown inline: its items under its heading, with its search, folders, groups and actions."
+      },
+      {
+        "name": "form",
+        "type": "NavForm",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "onPick",
+        "type": "() => void",
+        "optional": true,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.nav-item@1": {
+    "type": "NavItemProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "item",
+        "type": "Item",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "state",
+        "type": "CollectionState",
+        "optional": false,
+        "doc": "The collection it is in: what opening, its menu and renaming go through."
+      },
+      {
+        "name": "form",
+        "type": "NavForm",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "depth",
+        "type": "number",
+        "optional": true,
+        "doc": "Its depth in a tree."
+      },
+      {
+        "name": "onPick",
+        "type": "() => void",
+        "optional": true,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.nav-set@1": {
+    "type": "NavSetProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "entry",
+        "type": "SetEntry",
+        "optional": false,
+        "doc": "The things open now: editor tabs, open chats."
+      },
+      {
+        "name": "form",
+        "type": "NavForm",
+        "optional": false,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.collection@1": {
+    "type": "CollectionProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "state",
+        "type": "CollectionState",
+        "optional": false,
+        "doc": "nav.collection(id, target)."
+      },
+      {
+        "name": "form",
+        "type": "'table' | 'tiles' | 'list' | 'board'",
+        "optional": false,
+        "doc": "How the items are laid out: columns, tiles, rows, or a column per group."
       },
       {
         "name": "label",
         "type": "string",
         "optional": true,
         "doc": ""
+      },
+      {
+        "name": "persist",
+        "type": "string",
+        "optional": true,
+        "doc": "Where a table keeps its sort and column widths. Default the collection's id."
+      }
+    ]
+  },
+  "sparrow.collection-query@1": {
+    "type": "CollectionQueryProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "state",
+        "type": "CollectionState",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "form",
+        "type": "'bar' | 'compact'",
+        "optional": false,
+        "doc": "A bar over a page, or a compact one in a narrow column."
       }
     ]
   },
@@ -1165,10 +1339,10 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "doc": "What `>` lists."
       },
       {
-        "name": "lenses",
+        "name": "views",
         "type": "PaletteCommand[]",
         "optional": true,
-        "doc": "What `:` lists: the lenses of what is open."
+        "doc": "What `:` lists: the views of what is open."
       },
       {
         "name": "placeholder",

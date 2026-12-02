@@ -5,11 +5,11 @@ import { afterEach, expect, describe as group, test } from "bun:test"
 import { flush } from "solid-js"
 import type { Revision, Service, ServiceSpec, Volume } from "../src/api"
 import { placeIds } from "../src/app"
-import { servicesPlace, serviceViews } from "../src/views/services"
+import { servicesPlace, servicesStore, serviceViews } from "../src/views/services"
 import { formatArgs, generatedName, parseArgs, specChanges } from "../src/views/servicespec"
 import { hostVolumesView } from "../src/views/volumes"
 import { FakeRpc, HOST_ID } from "./fake"
-import { button, type Drawn, draw, fill as fillNow, NS, text, until } from "./render"
+import { button, collected, type Drawn, draw, fill as fillNow, NS, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -219,7 +219,7 @@ group("services", () => {
   test("the list shows each service with its host, image, state and revisions", async () => {
     const { fake, st } = servicesFake()
     withService(st)
-    const d = keep(draw((c) => servicesPlace(c), {}, fake))
+    const d = keep(draw((c) => collected(c, servicesPlace(c, servicesStore(c))), {}, fake))
     await until(() => text(d.el).includes("web"), "the list")
     const t = text(d.el)
     expect(t).toContain("web-1")
@@ -231,7 +231,7 @@ group("services", () => {
 
   test("a new service: secret env, a mesh port and a new named volume, created and deployed", async () => {
     const { fake, st } = servicesFake()
-    const d = keep(draw((c) => servicesPlace(c), {}, fake))
+    const d = keep(draw((c) => collected(c, { noun: "service", ...servicesPlace(c, servicesStore(c)) }), {}, fake))
     // The new secret's name, then its value.
     Object.assign(d.ctx.ui, {
       prompt: async (o: { field: { key: string } }) => (o.field.key === "name" ? "db-pass" : "s3cret"),
