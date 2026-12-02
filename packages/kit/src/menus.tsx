@@ -28,6 +28,19 @@ let hostRoot: Root | undefined;
 let hostEl: HTMLDivElement | undefined;
 let hostSeq = 0;
 
+let popupEl: HTMLElement | null = null;
+
+/**
+ * Puts focus back where the menu was opened from, as the menu starts to close rather than after it fades: a late
+ * return would undo what happened meanwhile (a selection made, the next menu opened). An item that moved focus
+ * (Find focuses its field) keeps it; only focus in the menu or on the page goes back.
+ */
+function returnFocus(): void {
+  const active = document.activeElement;
+  if (active && active !== document.body && !popupEl?.contains(active)) return;
+  back?.focus({ preventScroll: true });
+}
+
 function MenuHost(): ReactElement {
   const s = useCell(shown);
   const open = useCell(opened);
@@ -67,7 +80,10 @@ function MenuHost(): ReactElement {
     <MenuBase.Root
       open={open}
       actionsRef={actionsRef}
-      onOpenChange={(next) => opened.set(next)}
+      onOpenChange={(next) => {
+        if (!next) returnFocus();
+        opened.set(next);
+      }}
     >
       <MenuBase.Portal>
         <MenuBase.Positioner anchor={anchor} side="bottom" align="start" collisionPadding={8}>
@@ -76,10 +92,12 @@ function MenuHost(): ReactElement {
             data-part="context-menu"
             data-presentation="popover"
             aria-label={s.label}
-            finalFocus={() => back}
+            finalFocus={() => false}
             ref={(el) => {
               popupRef.current = el;
+              popupEl = el;
               return holdEscape(() => {
+                returnFocus();
                 actionsRef.current?.close();
                 opened.set(false);
               })(el);
@@ -131,7 +149,9 @@ export function openMenu(at: { x: number; y: number } | Element, items: readonly
 
 /** Closes the menu `openMenu` opened, if it is open. */
 export function closeMenu(): void {
-  if (opened.peek()) opened.set(false);
+  if (!opened.peek()) return;
+  returnFocus();
+  opened.set(false);
 }
 
 /** Whether the menu `openMenu` opened is showing. */
