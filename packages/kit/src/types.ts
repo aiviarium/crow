@@ -895,6 +895,8 @@ export interface CollectionProps {
   label?: string;
   /** Where a table keeps its sort and column widths. Default the collection's id. */
   persist?: string;
+  /** False leaves out its search and filters, for a shell that draws them elsewhere with CollectionQuery. */
+  query?: boolean;
 }
 
 export interface CollectionQueryProps {

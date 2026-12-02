@@ -114,10 +114,21 @@
   :where(.sp-ui) :where(.sp-imm) { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--sp-bg); isolation: isolate; }
   :where(.sp-ui) :where(.sp-imm__glow) { position: absolute; inset: -30% 10% auto; height: 70%; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--sp-accent) 7%, transparent), transparent 65%); }
   :where(.sp-ui) :where(.sp-imm__top) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 56px; padding: 0 20px; flex: none; }
-  :where(.sp-ui) :where(.sp-imm__title) { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 4px; justify-content: center; max-width: min(40vw, 420px); min-width: 0; line-height: 1.25; }
-  :where(.sp-ui) :where(.sp-imm__name) { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
+  :where(.sp-ui) :where(.sp-imm__top:has(.sp-imm__query)) { height: auto; min-height: 56px; padding-block: 6px; }
+  /* The corners line up with the title's first line, not the middle of both. */
+  :where(.sp-ui) :where(.sp-imm__top:has(.sp-imm__query)) > :where(.sp-imm__corner) { align-self: start; min-height: 32px; }
+  :where(.sp-ui) :where(.sp-imm__top:has(.sp-imm__query) .sp-imm__line) { min-height: 32px; }
+  :where(.sp-ui) :where(.sp-imm__title) { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: min(50vw, 560px); min-width: 0; line-height: 1.25; }
+  :where(.sp-ui) :where(.sp-imm__line) { display: flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
+  :where(.sp-ui) :where(.sp-imm__name) { display: flex; flex-direction: column; align-items: center; min-width: 0; margin: 0; font: inherit; text-align: center; }
   :where(.sp-ui) :where(.sp-imm__name) b { max-width: 100%; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-large); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
   :where(.sp-ui) :where(.sp-imm__name) span { max-width: 100%; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-label); white-space: nowrap; text-overflow: ellipsis; }
+  :where(.sp-ui) :where(.sp-imm__title-acts) { display: inline-flex; align-items: center; gap: 2px; }
+  /* The search and filters of the collection shown, as the title's second line. The pick buttons count what is on, so the chips stay out of the bar. */
+  :where(.sp-ui) :where(.sp-imm__query) { display: flex; justify-content: center; max-width: 100%; min-width: 0; }
+  :where(.sp-ui) :where(.sp-imm__query .sp-coll-query) { flex-wrap: nowrap; }
+  :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__row) { flex-wrap: nowrap; }
+  :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__chips) { display: none; }
   :where(.sp-ui) :where(.sp-imm__corner) { grid-column: 1; grid-row: 1; justify-self: start; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
   :where(.sp-ui) :where(.sp-imm__corner--end) { grid-column: 3; justify-self: end; }
   :where(.sp-ui) :where(.sp-imm__logo) { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; cursor: pointer; }

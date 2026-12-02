@@ -104,8 +104,14 @@ test('the immersive shell: the way here and the title in the bar, the pages on o
   const top = page.locator('.pg-shell .sp-imm__top');
   await page.locator('.sp-imm-tile', { has: page.locator('.sp-imm-tile__label', { hasText: /^Hosts$/ }) }).click();
   // A collection: its name in the middle of the bar, its items as tiles, and no heading of its own.
-  await expect(top.locator('.sp-imm__title')).toHaveText('Hosts');
+  await expect(top.locator('.sp-imm__name')).toHaveText('Hosts');
   await expect(page.locator('.sp-imm-place, .sp-imm-sheet__head')).toHaveCount(0);
+  // A desktop draws the collection's search and filters as the title's second line, not over the tiles; a phone keeps them in the page.
+  if (!isPhone(info.project.name)) {
+    await expect(top.locator('.sp-imm__query [data-part="filter-bar"]')).toBeVisible();
+    await expect(page.locator('.sp-imm__stage [data-part="filter-bar"]')).toHaveCount(0);
+    await expect(top.getByRole('button', { name: 'Search' })).toHaveCount(0);
+  }
   await page.locator('.sp-imm-tile', { hasText: 'atelier' }).click();
   // A phone goes up by back; a desktop by its trail, which starts at the app's menu.
   if (isPhone(info.project.name)) await expect(top.locator('.sp-imm__back')).toBeVisible();
@@ -213,12 +219,12 @@ test('the immersive bar: each slash of the trail goes to what is before it, and 
   await page.locator('.sp-imm-tile', { has: page.locator('.sp-imm-tile__label', { hasText: /^Hosts$/ }) }).click();
   await page.locator('.sp-imm-tile', { hasText: 'atelier' }).click();
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Logs' }).click();
-  await expect(top.locator('.sp-imm__title')).toHaveText('Logs');
+  await expect(top.locator('.sp-imm__name')).toHaveText('Logs');
   // The slash after the host leads to the host, the one after Hosts to the list, the first one home.
   await top.getByRole('button', { name: 'Go to atelier' }).click();
-  await expect(top.locator('.sp-imm__title')).toHaveText('Overview');
+  await expect(top.locator('.sp-imm__name')).toHaveText('Overview');
   await top.getByRole('button', { name: 'Go to Hosts' }).click();
-  await expect(top.locator('.sp-imm__title')).toHaveText('Hosts');
+  await expect(top.locator('.sp-imm__name')).toHaveText('Hosts');
   await top.getByRole('button', { name: 'Go to Home' }).click();
   await expect(page.locator('.sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
   // The app's mark is a menu on every screen.

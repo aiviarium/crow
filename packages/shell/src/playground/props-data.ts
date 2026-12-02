@@ -1175,6 +1175,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "string",
         "optional": true,
         "doc": "Where a table keeps its sort and column widths. Default the collection's id."
+      },
+      {
+        "name": "query",
+        "type": "boolean",
+        "optional": true,
+        "doc": "False leaves out its search and filters, for a shell that draws them elsewhere with CollectionQuery."
       }
     ]
   },

@@ -64,7 +64,7 @@ export function Guarded<P extends Record<string, any>>(props: { component: Compo
  * Draws what a location shows. The content and its target change together: it is drawn anew for a new key instead of
  * seeing its target change, so a page never runs against another thing while the stage switches.
  */
-export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board' }): ReactNode {
+export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board'; collectionQuery?: boolean }): ReactNode {
   const s = props.shown;
   if (s.kind === 'page') {
     return <Guarded key={s.key} component={s.node.render as ComponentType<{ target?: Ref }>} props={{ target: s.target }} what={s.node.label} />;
@@ -73,7 +73,7 @@ export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'til
     return s.node.page ? (
       <Guarded key={s.key} component={s.node.page} props={{ collection: s.state, target: s.target }} what={s.node.label} />
     ) : (
-      <Collection key={s.key} state={s.state} form={s.node.layout ?? props.collectionForm ?? 'list'} label={s.node.label} />
+      <Collection key={s.key} state={s.state} form={s.node.layout ?? props.collectionForm ?? 'list'} label={s.node.label} query={props.collectionQuery} />
     );
   }
   return <Empty key={s.key} icon="file" title="Nothing can show this" />;

@@ -1092,7 +1092,7 @@ export const Collection = def('sparrow.collection@1', (p) => {
 
   return (
     <div className={cx('sp-coll', `sp-coll--${p.form}`)} data-part="collection">
-      <CollectionQuery state={s} form="bar" />
+      {p.query !== false && <CollectionQuery state={s} form="bar" />}
       <SelectionBar count={sel.length} actions={s.bulk()} onClear={() => s.select([])} noun={(n) => (n === 1 ? `1 ${node.noun} selected` : `${n} ${node.noun}s selected`)} />
       {groups ? (
         <div className={cx('sp-coll__groups', { 'sp-coll__board': p.form === 'board' })}>

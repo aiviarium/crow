@@ -11,12 +11,12 @@ import { BRAND, ICONS, cx } from '@crow/kit/common.js';
 import { useCell, type Cell } from '@crow/kit/cell.js';
 import { Guarded, Layers, ShownView } from '@crow/kit/area.js';
 import { bindNavKeys, keyTaken, keyTarget, type Level, type Segment, type Tone } from '@crow/kit/nav.js';
-import { NavLevel, SwitchMenu } from '@crow/kit/nav-parts.js';
+import { CollectionQuery, NavLevel, SwitchMenu } from '@crow/kit/nav-parts.js';
 import { flatten } from '@crow/kit/collection.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { phone, usePhone } from '@crow/kit/phone.js';
 import { Avatar, Kbd } from '@crow/kit/primitives.js';
-import { Actions, Dialog, Icon, Menu } from '@crow/kit/kit.js';
+import { Dialog, Icon, IconButton, Menu } from '@crow/kit/kit.js';
 import { Sheet } from '@crow/kit/overlays.js';
 import { appearance } from '@crow/kit/appearance.js';
 import type { MenuItem } from '@crow/kit/nav.js';
@@ -317,6 +317,9 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
   /** The thing the title's page belongs to, as a place: its first page, unless that is the one shown. */
   const first = identityInTrail ? nav.pages()[0] : undefined;
   const firstPage = first && !first.current ? () => first.open() : undefined;
+  /** The collection shown, when a desktop bar draws its search and filters under the title. */
+  const shownNow = atHome || onPhone ? undefined : nav.shown();
+  const barQuery = shownNow?.kind === 'collection' && !shownNow.node.page ? shownNow.state : undefined;
   /** The app's menu, behind its mark at the start of the bar. */
   const appMenu: MenuItem[] = [
     ...(atHome ? [] : [{ label: 'Home', icon: 'home', run: () => nav.home() }]),
@@ -437,26 +440,32 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
           ) : null}
         </div>
         {heading ? (
-          <h1 className="sp-imm__title" aria-live="polite">
-            <span className="sp-imm__name">
-              <b>{heading.title}</b>
-              {heading.sub && !identityInTrail ? <span>{heading.sub}</span> : null}
-            </span>
-            {titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
-          </h1>
+          <div className="sp-imm__title">
+            <div className="sp-imm__line">
+              <h1 className="sp-imm__name" aria-live="polite">
+                <b>{heading.title}</b>
+                {heading.sub && !identityInTrail ? <span>{heading.sub}</span> : null}
+              </h1>
+              {titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
+              {!onPhone ? <TitleActions items={barActions} label={`${heading.title} actions`} /> : null}
+            </div>
+            {/* A desktop draws the search and filters of a collection shown under its title, not over the items. */}
+            {barQuery ? (
+              <div className="sp-imm__query">
+                <CollectionQuery state={barQuery} form="compact" />
+              </div>
+            ) : null}
+          </div>
         ) : null}
         <div className="sp-imm__corner sp-imm__corner--end">
-          {barActions.length > 0 ? (
+          {/* A phone's bar has room for the title only: the actions go in a menu. */}
+          {onPhone && barActions.length > 0 ? (
             <div className="sp-imm__actions">
-              {/* A phone's bar has room for the title only: the actions go in a menu. */}
-              {onPhone ? (
-                <Menu items={barActions} label={`${heading?.title ?? 'Page'} actions`} />
-              ) : (
-                <Actions items={barActions} label={`${heading?.title ?? 'Page'} actions`} />
-              )}
+              <Menu items={barActions} label={`${heading?.title ?? 'Page'} actions`} />
             </div>
           ) : null}
-          {onPhone || !atHome ? (
+          {/* A phone has no keyboard for the palette, so its bar opens it; a desktop opens it with Ctrl K. */}
+          {onPhone ? (
             <button type="button" className="sp-imm__icon" aria-label="Search" onClick={() => setPalette(true)} data-nav="">
               <Ic name="search" lg />
             </button>
@@ -534,6 +543,19 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
         {openPanel ? <Guarded key={openPanel.id} component={openPanel.render} props={{ target: nav.panelTarget() }} what={openPanel.label} /> : null}
       </Sheet>
     </div>
+  );
+}
+
+/** The title's actions, as icons beside it: the first (the primary one, when there is one), then a menu of the rest. */
+function TitleActions(p: { items: MenuItem[]; label: string }): ReactElement | null {
+  if (!p.items.length) return null;
+  const first = p.items.find((a) => a.primary) ?? p.items[0]!;
+  const rest = p.items.filter((a) => a !== first);
+  return (
+    <span className="sp-imm__title-acts" data-part="actions">
+      <IconButton icon={first.icon ?? 'plus'} label={first.label} size="sm" disabled={first.disabled} onClick={() => first.run()} />
+      {rest.length ? <Menu items={rest} label={p.label} /> : null}
+    </span>
   );
 }
 
@@ -697,17 +719,18 @@ function ImmersiveHome(p: {
 /** What a top-level page or collection shows, with no level of its own: the content alone, in a column. */
 function ImmersivePage(): ReactElement {
   useNav(nav);
+  const onPhone = usePhone();
   const s = nav.shown();
   const fill = s.kind === 'page' && !!(s as { node: { fill?: boolean } }).node.fill;
   const tiles = s.kind === 'collection';
   return (
     <div className={cx('sp-imm-col', { 'sp-imm-col--wide': !tiles, 'sp-imm-col--fill': fill })}>
       {tiles ? (
-        <ShownView shown={s} collectionForm="tiles" />
+        <ShownView shown={s} collectionForm="tiles" collectionQuery={onPhone} />
       ) : (
         <div className="sp-imm-sheet">
           <div className="sp-imm-surface">
-            <ShownView shown={s} collectionForm="tiles" />
+            <ShownView shown={s} collectionForm="tiles" collectionQuery={onPhone} />
           </div>
         </div>
       )}
@@ -722,6 +745,7 @@ function ImmersivePage(): ReactElement {
  */
 function ImmersiveLeveled(p: { level: Level; rootRef: RefObject<HTMLDivElement | null> }): ReactElement {
   useNav(nav);
+  const onPhone = usePhone();
   const endRailRef = useRef<HTMLDivElement | null>(null);
   const railBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -752,7 +776,7 @@ function ImmersiveLeveled(p: { level: Level; rootRef: RefObject<HTMLDivElement |
       <section className="sp-imm-view">
         <div className={cx('sp-imm-view__col', { 'sp-imm-view__col--fill': fill })}>
           <div className="sp-imm-view__body sp-imm-surface">
-            <ShownView shown={s} collectionForm="tiles" />
+            <ShownView shown={s} collectionForm="tiles" collectionQuery={onPhone} />
           </div>
         </div>
       </section>
