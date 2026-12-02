@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, type Page } from "playwright-core"
-import { webDir } from "../tools/solid"
+import { webDir } from "../tools/shared"
 
 const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })

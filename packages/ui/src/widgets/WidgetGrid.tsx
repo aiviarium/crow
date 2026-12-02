@@ -3,9 +3,20 @@
 // reading order, one to a row; editing it there reorders them with the arrow keys or each item's Move buttons, never a
 // precise drag.
 
-import { IconButton } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { type Accessor, createEffect, createMemo, createSignal, For, omit, onSettled, Show } from "solid-js"
+import { cx, IconButton } from "@crow/kit"
+import {
+  type CSSProperties,
+  type HTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 import {
@@ -23,7 +34,7 @@ import {
 export type WidgetGridState = "idle" | "moving" | "resizing"
 
 export interface WidgetGridProps<T extends GridItem = GridItem>
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "children" | "onChange"> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChange"> {
   /** The layout. Items have a position and a size in cells (12 columns), and may name limits. */
   items: T[]
   /** Items can be arranged: dragged, resized by their corner, or moved with the arrow keys (Shift resizes). */
@@ -48,8 +59,8 @@ export interface WidgetGridProps<T extends GridItem = GridItem>
   stacked?: boolean
   /** The layout after a move or a resize ended. Dragging shows the result without calling this. */
   onChange?: (items: T[]) => void
-  /** An item's content. The item is an accessor: the content stays mounted while the item moves. */
-  children: (item: Accessor<T>, state: Accessor<WidgetGridState>) => JSX.Element
+  /** An item's content. */
+  children: (item: T, state: WidgetGridState) => ReactNode
 }
 
 /** Below this width of its own the grid stacks its items in reading order, one to a row. */
@@ -78,71 +89,84 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 }
 
-function WidgetGridImpl(props: WidgetGridProps<GridItem>): JSX.Element {
+function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
   ensureCrowStyles()
-  const rest = omit(
-    props,
-    "items",
-    "editing",
-    "rowHeight",
-    "empty",
-    "fit",
-    "stacked",
-    "label",
-    "itemLabel",
-    "onChange",
-    "children",
-    "class",
-  )
-  const [draft, setDraft] = createSignal<GridItem[] | null>(null)
-  const [drag, setDrag] = createSignal<{ id: string; mode: "move" | "resize" } | null>(null)
-  const [narrow, setNarrow] = createSignal(false)
-  let root: HTMLDivElement | undefined
-  let active: Drag<GridItem> | null = null
+  const {
+    items,
+    editing,
+    rowHeight,
+    empty,
+    fit,
+    stacked: stackedProp,
+    label,
+    itemLabel,
+    onChange,
+    children,
+    className,
+    ...rest
+  } = props
+
+  const [draft, setDraft] = useState<GridItem[] | null>(null)
+  const [drag, setDrag] = useState<{ id: string; mode: "move" | "resize" } | null>(null)
+  const [narrow, setNarrow] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const activeRef = useRef<Drag<GridItem> | null>(null)
+  const draftRef = useRef<GridItem[] | null>(null)
+  draftRef.current = draft
 
   const gap = WIDGET_GRID_GAP
-  const shown = () => draft() ?? props.items
-  const byId = createMemo(() => new Map(shown().map((i) => [i.id, i])))
-  const order = createMemo(() => new Map(gridReading(shown()).map((i, n) => [i.id, n])))
-  const ids = createMemo(() => props.items.map((i) => i.id))
-  const row = () => props.rowHeight ?? 80
-  const stacked = () => props.stacked ?? narrow()
+  const shown = draft ?? items
+  const byId = useMemo(() => new Map(shown.map((i) => [i.id, i])), [shown])
+  const order = useMemo(() => new Map(gridReading(shown).map((i, n) => [i.id, n])), [shown])
+  const ids = useMemo(() => items.map((i) => i.id), [items])
+  const row = rowHeight ?? 80
+  const stacked = stackedProp ?? narrow
   /** Dragged and resized on the grid. */
-  const editable = () => !!props.editing && !stacked()
+  const editable = !!editing && !stacked
   /** Stacked while editing: reordered by keys and buttons. */
-  const reordering = () => !!props.editing && stacked()
+  const reordering = !!editing && stacked
 
   // Outside editing: the stored layout drawn compacted, each item as tall as its content.
-  const hiddenIds = createMemo(() => new Set(props.editing ? [] : (props.empty ?? [])))
-  const [natural, setNatural] = createSignal<Record<string, number>>({})
-  const layout = createMemo(() =>
-    editable()
-      ? null
-      : fitGrid(shown(), {
-          row: row(),
-          gap,
-          hidden: hiddenIds(),
-          natural: props.fit === false && !reordering() ? undefined : (id) => natural()[id],
-          grow: reordering(),
-          stacked: stacked(),
-        }),
+  const hiddenIds = useMemo(() => new Set(editing ? [] : (empty ?? [])), [editing, empty])
+  const [natural, setNatural] = useState<Record<string, number>>({})
+  const naturalRef = useRef(natural)
+  naturalRef.current = natural
+
+  const layout = useMemo(
+    () =>
+      editable
+        ? null
+        : fitGrid(shown, {
+            row,
+            gap,
+            hidden: hiddenIds,
+            natural: fit === false && !reordering ? undefined : (id) => natural[id],
+            grow: reordering,
+            stacked,
+          }),
+    [editable, shown, row, hiddenIds, fit, reordering, natural, stacked],
   )
-  /** Reads the content height of items: each takes its natural height for one layout, before the next paint. */
-  const measure = (els: Iterable<HTMLElement>) => {
-    if ((props.fit === false && !reordering()) || editable()) return
+
+  const measureRef = useRef<(els: Iterable<HTMLElement>) => void>(() => {})
+  measureRef.current = (els: Iterable<HTMLElement>) => {
+    if ((fit === false && !reordering) || editable) return
     const list = [...els].filter((el) => el.isConnected && !el.hasAttribute("data-hidden"))
     if (!list.length) return
     for (const el of list) el.setAttribute("data-measure", "")
     const read = list.map((el) => [el.dataset.widgetId!, el.offsetHeight] as const)
     for (const el of list) el.removeAttribute("data-measure")
-    const prev = natural()
+    const prev = naturalRef.current
     if (read.some(([id, h]) => prev[id] !== h)) setNatural({ ...prev, ...Object.fromEntries(read) })
   }
-  const itemEls = () => (root ? [...root.querySelectorAll<HTMLElement>(":scope > [data-part=widget-grid-item]")] : [])
 
-  onSettled(() => {
-    if (!root) return
-    const el = root
+  const itemEls = useCallback(
+    () => (rootRef.current ? [...rootRef.current.querySelectorAll<HTMLElement>(":scope > [data-part=widget-grid-item]")] : []),
+    [],
+  )
+
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
     const stops: Array<() => void> = []
     const sense = () => setNarrow(el.clientWidth > 0 && el.clientWidth < WIDGET_GRID_STACK_BELOW)
     if (typeof ResizeObserver !== "undefined") {
@@ -152,7 +176,7 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): JSX.Element {
         // Text wraps differently at another width.
         if (el.clientWidth !== width) {
           width = el.clientWidth
-          measure(itemEls())
+          measureRef.current(itemEls())
         }
       })
       watch.observe(el)
@@ -170,43 +194,39 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): JSX.Element {
           const item = node?.closest<HTMLElement>("[data-part=widget-grid-item]")
           if (item && item.parentElement === el) dirty.add(item)
         }
-        measure(dirty)
+        measureRef.current(dirty)
       })
       changes.observe(el, { childList: true, characterData: true, attributes: true, subtree: true })
       stops.push(() => changes.disconnect())
     }
-    document.fonts?.ready.then(() => measure(itemEls())).catch(() => {})
+    document.fonts?.ready.then(() => measureRef.current(itemEls())).catch(() => {})
     return () => {
       for (const stop of stops) stop()
     }
-  })
-  // Leaving edit mode, items mounting or being revealed, a size changed: measure what is drawn now.
-  createEffect(
-    () => {
-      shown()
-      hiddenIds()
-      stacked()
-      return { editable: editable(), fit: reordering() ? true : props.fit, list: itemEls() }
-    },
-    ({ editable, fit, list }) => {
-      if (editable || fit === false) return
-      queueMicrotask(() => measure(list))
-    },
-  )
+  }, [itemEls])
 
-  const begin = (e: PointerEvent, id: string, mode: "move" | "resize") => {
-    if (!editable() || e.button !== 0 || !root) return
-    // An item's menus and popovers may draw inside it (top layer) or in a portal Solid still delivers events from.
+  // Leaving edit mode, items mounting or being revealed, a size changed: measure what is drawn now.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: shown, hiddenIds and stacked are what change the drawn items; the effect reads them from the DOM, so they are its triggers rather than its inputs
+  useLayoutEffect(() => {
+    if (editable || (fit === false && !reordering)) return
+    const els = itemEls()
+    queueMicrotask(() => measureRef.current(els))
+  }, [editable, fit, reordering, shown, hiddenIds, stacked, itemEls])
+
+  const begin = (e: ReactPointerEvent<HTMLElement>, id: string, mode: "move" | "resize") => {
+    const root = rootRef.current
+    if (!editable || e.button !== 0 || !root) return
+    // An item's menus and popovers may draw inside it (top layer) or in a portal React still bubbles events from.
     if (!(e.currentTarget as Node).contains(e.target as Node)) return
     if (mode === "move" && (e.target as Element).closest(NO_DRAG)) return
-    const from = byId().get(id)
+    const from = byId.get(id)
     if (!from) return
-    active = {
+    activeRef.current = {
       id,
       mode,
       px: e.clientX,
       py: e.clientY,
-      start: props.items,
+      start: items,
       from,
       cell: (root.clientWidth - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
     }
@@ -216,42 +236,41 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): JSX.Element {
     e.stopPropagation()
   }
 
-  const track = (e: PointerEvent) => {
-    const d = active
+  const track = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = activeRef.current
     if (!d) return
     const dx = gridCellDelta(e.clientX - d.px, d.cell, gap)
-    const dy = gridCellDelta(e.clientY - d.py, row(), gap)
+    const dy = gridCellDelta(e.clientY - d.py, row, gap)
     const next =
       d.mode === "move"
         ? moveGridItem(d.start, d.id, d.from.x + dx, d.from.y + dy)
         : resizeGridItem(d.start, d.id, d.from.w + dx, d.from.h + dy)
-    const prev = draft() ?? d.start
-    if (next.some((n, i) => n.x !== prev[i]!.x || n.y !== prev[i]!.y || n.w !== prev[i]!.w || n.h !== prev[i]!.h))
-      setDraft(() => next)
+    const prev = draftRef.current ?? d.start
+    if (next.some((n, i) => n.x !== prev[i]!.x || n.y !== prev[i]!.y || n.w !== prev[i]!.w || n.h !== prev[i]!.h)) setDraft(next)
   }
 
-  const finish = (e: PointerEvent, commit: boolean) => {
-    const d = active
+  const finish = (e: ReactPointerEvent<HTMLElement>, commit: boolean) => {
+    const d = activeRef.current
     if (!d) return
-    active = null
-    const result = draft()
+    activeRef.current = null
+    const result = draftRef.current
     setDraft(null)
     setDrag(null)
     ;(e.currentTarget as Element).releasePointerCapture?.(e.pointerId)
-    if (commit && result) props.onChange?.(result)
+    if (commit && result) onChange?.(result)
   }
 
   const step = (id: string, by: -1 | 1) => {
-    const next = stepGridItem(props.items, id, by)
-    if (next.some((n, i) => n.x !== props.items[i]!.x || n.y !== props.items[i]!.y)) props.onChange?.(next)
+    const next = stepGridItem(items, id, by)
+    if (next.some((n, i) => n.x !== items[i]!.x || n.y !== items[i]!.y)) onChange?.(next)
   }
 
-  const key = (e: KeyboardEvent, id: string) => {
-    if (!props.editing || e.target !== e.currentTarget) return
+  const key = (e: ReactKeyboardEvent<HTMLElement>, id: string) => {
+    if (!editing || e.target !== e.currentTarget) return
     const arrow = ARROWS[e.key]
-    const item = byId().get(id)
+    const item = byId.get(id)
     if (!arrow || !item) return
-    if (reordering()) {
+    if (reordering) {
       // Stacked, only the order shows: up and down step through it.
       if (arrow[1] === 0) return
       e.preventDefault()
@@ -260,99 +279,98 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): JSX.Element {
     }
     e.preventDefault()
     const next = e.shiftKey
-      ? resizeGridItem(props.items, id, item.w + arrow[0], item.h + arrow[1])
-      : moveGridItem(props.items, id, item.x + arrow[0], item.y + arrow[1])
-    props.onChange?.(next)
+      ? resizeGridItem(items, id, item.w + arrow[0], item.h + arrow[1])
+      : moveGridItem(items, id, item.x + arrow[0], item.y + arrow[1])
+    onChange?.(next)
   }
 
   return (
     <div
-      ref={(el) => {
-        root = el
-      }}
+      ref={rootRef}
       data-part="widget-grid"
-      data-editing={props.editing ? "" : undefined}
-      data-stacked={stacked() ? "" : undefined}
-      data-fit={layout() ? "" : undefined}
+      data-editing={editing ? "" : undefined}
+      data-stacked={stacked ? "" : undefined}
+      data-fit={layout ? "" : undefined}
       role="list"
-      aria-label={props.label}
-      class={["cr-wgrid", props.class]}
-      style={{
-        "--cr-wg-cols": GRID_COLUMNS,
-        "--cr-wg-row": `${row()}px`,
-        "--cr-wg-rows": gridRows(shown()),
-        "--cr-wg-height": layout() ? `${layout()!.height}px` : undefined,
-      }}
+      aria-label={label}
+      className={cx("cr-wgrid", className)}
+      style={
+        {
+          "--cr-wg-cols": GRID_COLUMNS,
+          "--cr-wg-row": `${row}px`,
+          "--cr-wg-rows": gridRows(shown),
+          "--cr-wg-height": layout ? `${layout.height}px` : undefined,
+        } as CSSProperties
+      }
       {...rest}
     >
-      <For each={ids()}>
-        {(id) => {
-          const item = () => byId().get(id)!
-          const state = (): WidgetGridState => (drag()?.id === id ? (drag()!.mode === "move" ? "moving" : "resizing") : "idle")
-          const box = () => layout()?.boxes.get(id)
-          const name = () => props.itemLabel?.(item()) ?? id
-          const at = () => order().get(id) ?? 0
-          return (
-            <div
-              role="listitem"
-              data-part="widget-grid-item"
-              data-widget-id={id}
-              data-grid={`${item().x},${item().y},${item().w},${item().h}`}
-              data-state={state()}
-              data-hidden={layout() && !box() ? "" : undefined}
-              tabindex={props.editing ? 0 : undefined}
-              aria-label={props.editing ? name() : undefined}
-              class="cr-wgrid__item"
-              style={{
-                "--cr-wg-x": item().x,
-                "--cr-wg-y": item().y,
-                "--cr-wg-w": item().w,
-                "--cr-wg-h": item().h,
-                "--cr-wg-fx": box()?.x,
-                "--cr-wg-fw": box()?.w,
-                "--cr-wg-top": box() ? `${box()!.top}px` : undefined,
-                "--cr-wg-fit-h": box() ? `${box()!.height}px` : undefined,
-              }}
-              onPointerDown={(e) => begin(e, id, "move")}
-              onPointerMove={track}
-              onPointerUp={(e) => finish(e, true)}
-              onPointerCancel={(e) => finish(e, false)}
-              onKeyDown={(e) => key(e, id)}
-            >
-              {props.children(item, state)}
-              <Show when={props.editing}>
-                <div class="cr-wgrid__veil" aria-hidden="true" />
-              </Show>
-              <Show when={editable()}>
-                <div
-                  class="cr-wgrid__resize"
-                  data-part="widget-grid-resize"
-                  aria-hidden="true"
-                  onPointerDown={(e) => begin(e, id, "resize")}
+      {ids.map((id) => {
+        const item = byId.get(id)!
+        const state: WidgetGridState = drag?.id === id ? (drag.mode === "move" ? "moving" : "resizing") : "idle"
+        const box = layout?.boxes.get(id)
+        const name = itemLabel?.(item) ?? id
+        const at = order.get(id) ?? 0
+        return (
+          <div
+            key={id}
+            role="listitem"
+            data-part="widget-grid-item"
+            data-widget-id={id}
+            data-grid={`${item.x},${item.y},${item.w},${item.h}`}
+            data-state={state}
+            data-hidden={layout && !box ? "" : undefined}
+            tabIndex={editing ? 0 : undefined}
+            aria-label={editing ? name : undefined}
+            className="cr-wgrid__item"
+            style={
+              {
+                "--cr-wg-x": item.x,
+                "--cr-wg-y": item.y,
+                "--cr-wg-w": item.w,
+                "--cr-wg-h": item.h,
+                "--cr-wg-fx": box?.x,
+                "--cr-wg-fw": box?.w,
+                "--cr-wg-top": box ? `${box.top}px` : undefined,
+                "--cr-wg-fit-h": box ? `${box.height}px` : undefined,
+              } as CSSProperties
+            }
+            onPointerDown={(e) => begin(e, id, "move")}
+            onPointerMove={track}
+            onPointerUp={(e) => finish(e, true)}
+            onPointerCancel={(e) => finish(e, false)}
+            onKeyDown={(e) => key(e, id)}
+          >
+            {children(item, state)}
+            {editing ? <div className="cr-wgrid__veil" aria-hidden="true" /> : null}
+            {editable ? (
+              <div
+                className="cr-wgrid__resize"
+                data-part="widget-grid-resize"
+                aria-hidden="true"
+                onPointerDown={(e) => begin(e, id, "resize")}
+              />
+            ) : null}
+            {reordering ? (
+              <div className="cr-wgrid__order" data-no-drag="">
+                <IconButton
+                  icon="arrow-up"
+                  label={`Move ${name} earlier`}
+                  size="sm"
+                  disabled={at === 0}
+                  onClick={() => step(id, -1)}
                 />
-              </Show>
-              <Show when={reordering()}>
-                <div class="cr-wgrid__order" data-no-drag>
-                  <IconButton
-                    icon="arrow-up"
-                    label={`Move ${name()} earlier`}
-                    size="sm"
-                    disabled={at() === 0}
-                    onClick={() => step(id, -1)}
-                  />
-                  <IconButton
-                    icon="arrow-down"
-                    label={`Move ${name()} later`}
-                    size="sm"
-                    disabled={at() === props.items.length - 1}
-                    onClick={() => step(id, 1)}
-                  />
-                </div>
-              </Show>
-            </div>
-          )
-        }}
-      </For>
+                <IconButton
+                  icon="arrow-down"
+                  label={`Move ${name} later`}
+                  size="sm"
+                  disabled={at === items.length - 1}
+                  onClick={() => step(id, 1)}
+                />
+              </div>
+            ) : null}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -364,4 +382,4 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): JSX.Element {
  */
 export const WidgetGrid = part<WidgetGridProps<GridItem>>("crow.widget-grid@1", WidgetGridImpl) as <T extends GridItem>(
   props: WidgetGridProps<T>,
-) => JSX.Element
+) => ReactNode

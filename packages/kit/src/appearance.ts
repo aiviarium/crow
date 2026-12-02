@@ -1,7 +1,9 @@
+/// <reference lib="dom" />
 // The person's appearance: theme, accent, corner radius, density and icon labels. Applied to the document element (so overlays
 // take it too) as data-theme and token overrides scaled from the stylesheet's own values, and kept on the device.
 // The playground's controls and the client's Appearance settings both go through here.
 
+import { useSyncExternalStore } from 'react';
 import { cell } from './cell.js';
 import type { NavStore } from './nav.js';
 
@@ -65,6 +67,7 @@ export interface Appearance {
   toggleTheme(): void;
   /** Back to the defaults, keeping the theme. */
   reset(): void;
+  subscribe(listener: () => void): () => void;
 }
 
 /** An appearance kept in `store` (localStorage by default) and applied to `doc` at once. */
@@ -91,12 +94,14 @@ export function createAppearance(store: NavStore | undefined = localStore(), doc
     });
   }
   applyAppearance(state.peek(), doc);
+  const get = () => state.get();
   return {
-    get: () => state.get(),
+    get,
     set: (patch) => put({ ...state.peek(), ...patch }),
     resolved: () => resolveTheme(state.get().theme, doc),
     toggleTheme: () => put({ ...state.peek(), theme: resolveTheme(state.peek().theme, doc) === 'light' ? 'dark' : 'light' }),
     reset: () => put({ ...APPEARANCE_DEFAULTS, theme: state.peek().theme }),
+    subscribe: state.subscribe,
   };
 }
 
@@ -113,4 +118,9 @@ let shared: Appearance | undefined;
 /** The page's appearance, created and applied on first use. */
 export function appearance(): Appearance {
   return (shared ??= createAppearance());
+}
+
+/** Subscribes a React component to an `Appearance` store (default: `appearance()`) and returns its `AppearanceChoice`. */
+export function useAppearance(app: Appearance = appearance()): AppearanceChoice {
+  return useSyncExternalStore(app.subscribe, app.get, app.get);
 }

@@ -3,15 +3,13 @@
 // (terminal-stream.ts). It draws with an emulator loaded on first use (terminal-xterm.ts), takes every key while
 // focused, fits its pane, and keeps the stream's flow control: credit only for bytes it has drawn.
 
-import { For, Show, createSignal, onSettled, untrack } from 'solid-js';
-import type { JSX } from '@solidjs/web';
+import { useCallback, useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { def } from './def.js';
 import { IconButton } from './kit.js';
 import { itemMenu } from './menus.js';
-import { phone } from './phone.js';
+import { usePhone } from './phone.js';
 import type { MenuItem } from './nav.js';
 import type { Emulator, EmulatorOptions } from './terminal-xterm.js';
-import type { TerminalStream } from './terminal-stream.js';
 
 export { FRAME, encodeFrame, frameReader, hcFrames, type ByteChannel, type TerminalProps, type TerminalStream } from './terminal-stream.js';
 
@@ -29,7 +27,10 @@ export function terminalLook(el: Element): { theme: Theme; fontFamily: string; f
     cursorAccent: v('--sp-term-bg'),
     selectionBackground: v('--sp-term-selection'),
   };
-  ANSI.forEach((name, i) => { const c = v(`--sp-term-${i}`); if (c) theme[name] = c; });
+  ANSI.forEach((name, i) => {
+    const c = v(`--sp-term-${i}`);
+    if (c) theme[name] = c;
+  });
   for (const k of Object.keys(theme)) if (!theme[k]) delete theme[k];
   const size = parseFloat(v('--sp-term-font-size')) || 13;
   return { theme: theme as Theme, fontFamily: v('--sp-mono') || 'monospace', fontSize: size };
@@ -37,7 +38,9 @@ export function terminalLook(el: Element): { theme: Theme; fontFamily: string; f
 
 /** Emulator loader; tests swap it. */
 export let loadEmulator: (el: HTMLElement, o: EmulatorOptions) => Promise<Emulator> = async (el, o) => (await import('./terminal-xterm.js')).createEmulator(el, o);
-export function setEmulatorLoader(f: typeof loadEmulator): void { loadEmulator = f; }
+export function setEmulatorLoader(f: typeof loadEmulator): void {
+  loadEmulator = f;
+}
 
 /** The phone key row: what each key sends, with Ctrl and Alt as sticky modifiers. */
 export const KEY_ROW: readonly { label: string; send?: string; mod?: 'ctrl' | 'alt'; name: string }[] = [
@@ -100,173 +103,276 @@ function emulatorStyles(doc: Document): void {
 }
 
 export const Terminal = def('sparrow.terminal@1', (p) => {
-  let host!: HTMLDivElement;
-  let screen!: HTMLDivElement;
-  let em: Emulator | undefined;
+  const hostRef = useRef<HTMLDivElement>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const emRef = useRef<Emulator | undefined>(undefined);
   // Read once: a stream is a live connection, and a prop written as a call would make a new one on every read.
-  const stream = untrack(() => p.stream);
-  const [ready, setReady] = createSignal(false);
-  const [closed, setClosed] = createSignal<string | undefined>();
-  const [searching, setSearching] = createSignal(false);
-  const [query, setQuery] = createSignal('');
-  const [ctrl, setCtrl] = createSignal(false);
-  const [alt, setAlt] = createSignal(false);
-  const showKeys = () => (p.keyRow ?? phone()) && !stream.observe;
+  const [stream] = useState(() => p.stream);
+  const propsRef = useRef(p);
+  propsRef.current = p;
 
-  const send = (data: string | Uint8Array, automatic: boolean) => {
-    if (stream.observe) return;
-    stream.input(typeof data === 'string' ? enc.encode(data) : data, automatic);
+  const [ready, setReady] = useState(false);
+  const [closed, setClosed] = useState<string | undefined>();
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [ctrl, setCtrl] = useState(false);
+  const [alt, setAlt] = useState(false);
+  const ctrlRef = useRef(false);
+  const altRef = useRef(false);
+
+  const onPhone = usePhone();
+  const showKeys = (p.keyRow ?? onPhone) && !stream.observe;
+
+  const updateCtrl = (next: boolean) => {
+    ctrlRef.current = next;
+    setCtrl(next);
   };
-  const openLink = (url: string) => {
-    if (!/^(https?|mailto):/i.test(url)) return;
-    if (p.onLink) p.onLink(url);
-    else window.open(url, '_blank', 'noopener');
+  const updateAlt = (next: boolean) => {
+    altRef.current = next;
+    setAlt(next);
   };
 
-  onSettled(() => {
+  const send = useCallback(
+    (data: string | Uint8Array, automatic: boolean) => {
+      if (stream.observe) return;
+      stream.input(typeof data === 'string' ? enc.encode(data) : data, automatic);
+    },
+    [stream],
+  );
+
+  useEffect(() => {
+    const host = hostRef.current;
+    const screen = screenRef.current;
+    if (!host || !screen) return;
+
     let disposed = false;
     const offs: (() => void)[] = [];
     emulatorStyles(host.ownerDocument);
     const look = terminalLook(host);
+
+    const openLink = (url: string) => {
+      if (!/^(https?|mailto):/i.test(url)) return;
+      if (propsRef.current.onLink) propsRef.current.onLink(url);
+      else window.open(url, '_blank', 'noopener');
+    };
+
     void loadEmulator(screen, {
       ...look,
-      fontSize: untrack(() => p.fontSize) ?? look.fontSize,
-      scrollback: untrack(() => p.scrollback) ?? 10000,
+      fontSize: propsRef.current.fontSize ?? look.fontSize,
+      scrollback: propsRef.current.scrollback ?? 10000,
       observe: Boolean(stream.observe),
       onLink: openLink,
-    }).then((e) => {
-      if (disposed) { e.dispose(); return; }
-      em = e;
-      e.onInput((d, automatic) => {
-        if (!automatic && (ctrl() || alt()) && typeof d === 'string') {
-          d = withModifiers(d, ctrl(), alt());
-          setCtrl(false);
-          setAlt(false);
+    }).then(
+      (e) => {
+        if (disposed) {
+          e.dispose();
+          return;
         }
-        send(d, automatic);
-      });
-      e.onTitle((t) => p.onTitle?.(t));
-      e.onOsc(7, (d) => { const c = osc7Path(d); if (c) p.onCwd?.(c); return true; });
-      e.onOsc(52, (d) => {
-        const text = osc52Text(d);
-        if (text !== undefined && p.confirmClipboard) {
-          void p.confirmClipboard(text).then((ok) => { if (ok) void navigator.clipboard?.writeText(text).catch(() => {}); });
+        emRef.current = e;
+        e.onInput((d, automatic) => {
+          if (!automatic && (ctrlRef.current || altRef.current) && typeof d === 'string') {
+            d = withModifiers(d, ctrlRef.current, altRef.current);
+            updateCtrl(false);
+            updateAlt(false);
+          }
+          send(d, automatic);
+        });
+        e.onTitle((t) => propsRef.current.onTitle?.(t));
+        e.onOsc(7, (d) => {
+          const c = osc7Path(d);
+          if (c) propsRef.current.onCwd?.(c);
+          return true;
+        });
+        e.onOsc(52, (d) => {
+          const text = osc52Text(d);
+          if (text !== undefined && propsRef.current.confirmClipboard) {
+            void propsRef.current.confirmClipboard(text).then((ok) => {
+              if (ok) void navigator.clipboard?.writeText(text).catch(() => {});
+            });
+          }
+          return true; // handled: never set without asking, never answer a read
+        });
+        offs.push(stream.onData((bytes) => e.write(bytes, () => stream.credit(bytes.length))));
+        if (stream.onClose) offs.push(stream.onClose((r) => setClosed(r ?? 'ended')));
+        if (stream.onResize) {
+          offs.push(
+            stream.onResize((c, r) => {
+              if (stream.observe) e.resize(c, r);
+            }),
+          );
         }
-        return true; // handled: never set without asking, never answer a read
-      });
-      offs.push(stream.onData((bytes) => e.write(bytes, () => stream.credit(bytes.length))));
-      if (stream.onClose) offs.push(stream.onClose((r) => setClosed(r ?? 'ended')));
-      if (stream.onResize) offs.push(stream.onResize((c, r) => { if (stream.observe) e.resize(c, r); }));
-      const fit = () => {
-        if (stream.observe) return;
-        const s = e.fit();
-        if (s) stream.resize(s.cols, s.rows);
-      };
-      const first = e.fit();
-      if (!stream.observe) stream.resize(first?.cols ?? e.cols, first?.rows ?? e.rows);
-      const ro = new ResizeObserver(() => fit());
-      ro.observe(screen);
-      offs.push(() => ro.disconnect());
-      // A theme switch restyles the page: follow it.
-      const mo = new MutationObserver(() => { const l = terminalLook(host); e.setTheme(l.theme, l.fontFamily, untrack(() => p.fontSize) ?? l.fontSize); });
-      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-      offs.push(() => mo.disconnect());
-      setReady(true);
-      if (untrack(() => p.autoFocus)) e.focus();
-    }, (err: unknown) => {
-      if (!disposed) setClosed(err instanceof Error ? err.message : String(err));
-    });
+        const fit = () => {
+          if (stream.observe) return;
+          const s = e.fit();
+          if (s) stream.resize(s.cols, s.rows);
+        };
+        const first = e.fit();
+        if (!stream.observe) stream.resize(first?.cols ?? e.cols, first?.rows ?? e.rows);
+        const ro = new ResizeObserver(() => fit());
+        ro.observe(screen);
+        offs.push(() => ro.disconnect());
+        // A theme switch restyles the page: follow it.
+        const mo = new MutationObserver(() => {
+          const l = terminalLook(host);
+          e.setTheme(l.theme, l.fontFamily, propsRef.current.fontSize ?? l.fontSize);
+        });
+        mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        offs.push(() => mo.disconnect());
+        setReady(true);
+        if (propsRef.current.autoFocus) e.focus();
+      },
+      (err: unknown) => {
+        if (!disposed) setClosed(err instanceof Error ? err.message : String(err));
+      },
+    );
+
     return () => {
       disposed = true;
       for (const f of offs) f();
-      em?.dispose();
-      em = undefined;
+      emRef.current?.dispose();
+      emRef.current = undefined;
     };
-  });
+  }, [stream, send]);
+
+  useEffect(() => {
+    if (!searching) return;
+    // After the menu that opened it has put focus back where it was.
+    const t = setTimeout(() => requestAnimationFrame(() => searchInputRef.current?.focus()), 0);
+    return () => clearTimeout(t);
+  }, [searching]);
 
   // Every key typed into the terminal is the program's, Esc included: none reaches the shell's bindings or the
   // Esc stack (docs/ui.md 5.14).
-  const keys = (e: KeyboardEvent) => e.stopPropagation();
+  const keys = (e: ReactKeyboardEvent) => e.stopPropagation();
 
-  const menu = (): MenuItem[] => [
-    { label: 'Copy', icon: 'copy', disabled: !em?.hasSelection(), run: () => { const s = em?.selection(); if (s) void navigator.clipboard?.writeText(s); } },
-    ...(stream.observe ? [] : [{ label: 'Paste', icon: 'clipboard', run: () => void navigator.clipboard?.readText().then((t) => t && em?.paste(t)) }]),
-    { label: 'Select all', run: () => em?.selectAll() },
+  const menuRef = useRef<() => MenuItem[]>(() => []);
+  menuRef.current = () => [
+    {
+      label: 'Copy',
+      icon: 'copy',
+      disabled: !emRef.current?.hasSelection(),
+      run: () => {
+        const s = emRef.current?.selection();
+        if (s) void navigator.clipboard?.writeText(s);
+      },
+    },
+    ...(stream.observe
+      ? []
+      : [
+          {
+            label: 'Paste',
+            icon: 'clipboard',
+            run: () => void navigator.clipboard?.readText().then((t) => t && emRef.current?.paste(t)),
+          },
+        ]),
+    { label: 'Select all', run: () => emRef.current?.selectAll() },
     { label: 'Find', icon: 'search', run: () => setSearching(true) },
-    { label: 'Clear', run: () => em?.clear() },
+    { label: 'Clear', run: () => emRef.current?.clear() },
   ];
 
-  const find = (back = false) => {
-    const q = query();
-    if (q) back ? em?.findPrevious(q) : em?.findNext(q);
+  const attachScreen = useCallback((el: HTMLDivElement | null) => {
+    screenRef.current = el;
+    if (el) itemMenu(() => menuRef.current(), { label: () => propsRef.current.label })(el);
+  }, []);
+
+  const find = (back = false, q = query) => {
+    if (q) back ? emRef.current?.findPrevious(q) : emRef.current?.findNext(q);
+  };
+
+  const onSearchValue = (v: string) => {
+    setQuery(v);
+    find(false, v);
   };
 
   return (
     <div
-      ref={host}
-      class="sp-terminal"
+      ref={hostRef}
+      className="sp-terminal"
       data-part="terminal"
-      data-ready={ready() ? '' : undefined}
+      data-ready={ready ? '' : undefined}
       data-observe={stream.observe ? '' : undefined}
-      data-closed={closed() !== undefined ? '' : undefined}
+      data-closed={closed !== undefined ? '' : undefined}
       onKeyDown={keys}
-      onFocusIn={() => stream.focus(true)}
-      onFocusOut={(e: FocusEvent) => { if (!host.contains(e.relatedTarget as Node | null)) stream.focus(false); }}
+      onFocus={() => stream.focus(true)}
+      onBlur={(e: ReactFocusEvent<HTMLDivElement>) => {
+        if (!hostRef.current?.contains(e.relatedTarget as Node | null)) stream.focus(false);
+      }}
     >
-      <Show when={searching()}>
-        <div class="sp-terminal__search" data-slot="search">
+      {searching && (
+        <div className="sp-terminal__search" data-slot="search">
           <input
-            class="sp-input"
+            ref={searchInputRef}
+            className="sp-input"
             type="search"
             aria-label="Find in terminal"
             placeholder="Find"
-            value={query()}
-            onInput={(e) => { setQuery(e.currentTarget.value); find(); }}
+            value={query}
+            onChange={(e) => onSearchValue(e.currentTarget.value)}
+            onInput={(e) => onSearchValue(e.currentTarget.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); find(e.shiftKey); }
-              if (e.key === 'Escape') { e.preventDefault(); setSearching(false); em?.clearSearch(); em?.focus(); }
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                find(e.shiftKey);
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setSearching(false);
+                emRef.current?.clearSearch();
+                emRef.current?.focus();
+              }
             }}
-            // After the menu that opened it has put focus back where it was.
-            ref={(el) => setTimeout(() => requestAnimationFrame(() => el.focus()), 0)}
           />
           <IconButton icon="chevron-up" size="sm" label="Previous match" onClick={() => find(true)} />
           <IconButton icon="chevron-down" size="sm" label="Next match" onClick={() => find()} />
-          <IconButton icon="x" size="sm" label="Close find" onClick={() => { setSearching(false); em?.clearSearch(); em?.focus(); }} />
+          <IconButton
+            icon="x"
+            size="sm"
+            label="Close find"
+            onClick={() => {
+              setSearching(false);
+              emRef.current?.clearSearch();
+              emRef.current?.focus();
+            }}
+          />
         </div>
-      </Show>
-      <div ref={(el) => { screen = el; itemMenu(menu, { label: p.label })(el); }} class="sp-terminal__screen" data-slot="screen" role="region" aria-label={p.label} />
-      <Show when={closed()}>
-        {(r) => (
-          <div class="sp-terminal__closed" data-slot="closed" role="status">
-            {r() === 'ended' ? 'The terminal ended.' : r()}
-          </div>
-        )}
-      </Show>
-      <Show when={showKeys()}>
-        <div class="sp-terminal__keys" data-slot="keys" role="toolbar" aria-label="Terminal keys">
-          <For each={KEY_ROW}>
-            {(k) => (
-              <button
-                type="button"
-                class="sp-terminal__key"
-                aria-label={k.name}
-                aria-pressed={k.mod ? String(k.mod === 'ctrl' ? ctrl() : alt()) as 'true' | 'false' : undefined}
-                onPointerDown={(e: PointerEvent) => e.preventDefault()}
-                onClick={() => {
-                  if (k.mod === 'ctrl') return setCtrl(!ctrl());
-                  if (k.mod === 'alt') return setAlt(!alt());
-                  send(withModifiers(k.send!, ctrl(), alt()), false);
-                  setCtrl(false);
-                  setAlt(false);
-                  em?.focus();
-                }}
-              >
-                {k.label}
-              </button>
-            )}
-          </For>
+      )}
+      <div ref={attachScreen} className="sp-terminal__screen" data-slot="screen" role="region" aria-label={p.label} />
+      {closed !== undefined && (
+        <div className="sp-terminal__closed" data-slot="closed" role="status">
+          {closed === 'ended' ? 'The terminal ended.' : closed}
         </div>
-      </Show>
+      )}
+      {showKeys && (
+        <div className="sp-terminal__keys" data-slot="keys" role="toolbar" aria-label="Terminal keys">
+          {KEY_ROW.map((k) => (
+            <button
+              key={k.name}
+              type="button"
+              className="sp-terminal__key"
+              aria-label={k.name}
+              aria-pressed={k.mod ? (k.mod === 'ctrl' ? ctrl : alt) : undefined}
+              onPointerDown={(e: ReactPointerEvent<HTMLButtonElement>) => e.preventDefault()}
+              onClick={() => {
+                if (k.mod === 'ctrl') {
+                  updateCtrl(!ctrl);
+                  return;
+                }
+                if (k.mod === 'alt') {
+                  updateAlt(!alt);
+                  return;
+                }
+                send(withModifiers(k.send!, ctrl, alt), false);
+                updateCtrl(false);
+                updateAlt(false);
+                emRef.current?.focus();
+              }}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
-  ) as JSX.Element;
+  );
 });

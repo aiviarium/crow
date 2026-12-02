@@ -3,12 +3,11 @@
 // through the host's file methods, as the agent or, for a manager, as another account (Files.*As).
 
 import type { Ref } from "@crow/kit"
-import { Badge, Button, Empty, Icon, IconButton, Popover, phone, RadioGroup, Switch, Table } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
+import { Badge, Button, Empty, Icon, IconButton, Popover, RadioGroup, Switch, Table, useNav, usePhone } from "@crow/kit"
+import { type DragEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import type { FileInfo, HostInfo, LocalAccount } from "../api"
 import { atLeast, bytes, cleanPath, joinPath, looksLikeText, parentPath, pathSteps, rootOf, when } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { describe } from "../rpc"
 import { copyText } from "./clipboard"
 import { CodeEditor } from "./code"
@@ -173,7 +172,7 @@ function saveAccount(host: string, account: string): void {
 export interface FilesDeps {
   /** The host's own handle and whether it is reachable, as host.tsx has them. */
   useHost: (ctx: Ctx, id: string) => { host: { value: () => HostInfo | undefined }; h: ReturnType<Ctx["api"]["host"]> }
-  WhenReachable: (p: { ctx: Ctx; id: string; children: () => JSX.Element }) => JSX.Element
+  WhenReachable: (p: { ctx: Ctx; id: string; children: () => ReactNode }) => ReactNode
   places: { hosts: string }
 }
 
@@ -198,16 +197,13 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
 
   /** The host's Files view: its roots, and the first one's folder; a folder opened from it drills in. */
   function HostFiles(p: { target: Ref }) {
-    return <FilesBrowser host={p.target.id} />
+    return <FilesBrowser key={p.target.id} host={p.target.id} />
   }
 
   /** A folder drilled into from Files, or from the folder above it. */
   function FolderFiles(p: { target: Ref }) {
-    return (
-      <Show when={p.target.params?.host} keyed>
-        {(host) => <FilesBrowser host={host} dir={p.target.params?.path ?? "/"} />}
-      </Show>
-    )
+    const host = p.target.params?.host
+    return host ? <FilesBrowser key={host} host={host} dir={p.target.params?.path ?? "/"} /> : null
   }
 
   // ---------- the browser ----------
@@ -215,22 +211,29 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
   function FilesBrowser(p: { host: string; dir?: string }) {
     const id = p.host
     const { h } = useHost(ctx, id)
+    const isPhone = usePhone()
     // The host's view browses here until a folder is opened; a folder segment shows its own path.
-    const [local, setLocal] = createSignal<string>()
-    const dir = () => p.dir ?? local()
-    const [prefs, setPrefs] = createSignal(savedPrefs())
+    const [local, setLocal] = useState<string>()
+    const dir = p.dir ?? local
+    const dirRef = useRef(dir)
+    dirRef.current = dir
+    const [prefs, setPrefs] = useState(savedPrefs)
     const update = (f: (x: Prefs) => Prefs) => {
-      const next = f(prefs())
-      setPrefs(next)
-      savePrefs(next)
+      setPrefs((cur) => {
+        const next = f(cur)
+        savePrefs(next)
+        return next
+      })
     }
     // Who the methods act as: the agent, or for a manager root or another of the host's accounts, through the
     // methods ending in As, which an older rookeryd lacks. The choice is kept per host.
-    const [account, setAccount] = createSignal(savedAccount(id))
-    const [accounts, setAccounts] = createSignal<LocalAccount[]>([])
+    const [account, setAccount] = useState(() => savedAccount(id))
+    const accountRef = useRef(account)
+    accountRef.current = account
+    const [accounts, setAccounts] = useState<LocalAccount[]>([])
     const find = (list: LocalAccount[], a: string) => (a === "agent" ? undefined : list.find((x) => x.name === a))
-    const picked = () => find(accounts(), account())
-    const as = () => picked()?.name
+    const picked = find(accounts, account)
+    const as = picked?.name
     const readAccounts = async () => {
       if (!h.filesAs()) return []
       try {
@@ -240,44 +243,43 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
         return []
       }
     }
-    const status = load(async () => {
+    const status = useLoad(async () => {
       const [s, list] = await Promise.all([h.status(), readAccounts()])
       setAccounts(list)
-      const first = (find(list, account())?.roots ?? s.roots)[0]
-      if (!dir() && first) queueMicrotask(() => browse(first.path))
+      const first = (find(list, accountRef.current)?.roots ?? s.roots)[0]
+      if (!dirRef.current && first) queueMicrotask(() => browse(first.path))
       return s
-    })
+    }, [id])
     const act = useAction(ctx)
-    const listing = load(async () => {
-      const d = dir()
-      return d ? h.list(d, as()) : null
-    })
+    // Loaded again when the folder or the account it is read as changes.
+    const listing = useLoad(async () => (dir ? h.list(dir, as) : null), [id, dir, as])
     /** Shows a folder here, without drilling: the host's own view picking a root. */
     const browse = (d: string) => {
       setLocal(d)
-      void listing.reload()
     }
     /** Opens a folder: in from the one shown, or in place of it when it is not under it (a root, a typed path). */
     const go = (d: string) => {
-      const here = dir()
+      const here = dirRef.current
       const under = !!here && d !== here && (here === "/" ? d.startsWith("/") : d.startsWith(`${here}/`))
       if (!p.dir && !under && d !== here) return browse(d)
       ctx.ui.nav.open(folderRef(id, d), { from: `${ctx.ns}.host.files`, as: under ? "push" : "replace" })
     }
-    const roots = () => picked()?.roots ?? status.value()?.roots ?? []
-    const rootHere = () => (dir() ? rootOf(roots(), dir()!) : undefined)
-    const writable = () => !!rootHere()?.writable
+    /** Goes to a typed path: in place of the folder shown, as a root is, in the host's own view. */
+    const goTyped = (d: string) => (p.dir ? go(d) : browse(d))
+    const roots = picked?.roots ?? status.value()?.roots ?? []
+    const rootHere = dir ? rootOf(roots, dir) : undefined
+    const writable = !!rootHere?.writable
     const pickAccount = (a: string) => {
       setAccount(a)
       saveAccount(id, a)
-      const first = (find(accounts(), a)?.roots ?? status.value()?.roots ?? [])[0]
+      const first = (find(accounts, a)?.roots ?? status.value()?.roots ?? [])[0]
       if (first) go(first.path)
       else void listing.reload()
     }
 
     // ---- opening, and what can be done to a file
-    const openFile = (f: FileInfo) => ctx.ui.nav.open(fileRef(id, f.path, as()), { from: `${ctx.ns}.host.files`, as: "push" })
-    const preview = (f: FileInfo) => ctx.ui.nav.openPanel(`${ctx.ns}.file`, fileRef(id, f.path, as()))
+    const openFile = (f: FileInfo) => ctx.ui.nav.open(fileRef(id, f.path, as), { from: `${ctx.ns}.host.files`, as: "push" })
+    const preview = (f: FileInfo) => ctx.ui.nav.openPanel(`${ctx.ns}.file`, fileRef(id, f.path, as))
     /** Where a link points, as an absolute path: the host's read and list do not follow links themselves. */
     const linkTarget = (f: FileInfo) => {
       const t = f.target ?? ""
@@ -287,7 +289,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       if (f.kind === "directory") return go(f.path)
       if (f.kind === "symlink") {
         const to = linkTarget(f)
-        const target = await h.stat(to, as()).catch(() => null)
+        const target = await h.stat(to, as).catch(() => null)
         return target?.kind === "directory" ? go(to) : openFile({ ...f, path: to })
       }
       openFile(f)
@@ -296,15 +298,14 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       act.run(
         "Uploading",
         async () => {
-          for (const file of files)
-            await h.write_(joinPath(dir()!, file.name), new Uint8Array(await file.arrayBuffer()), true, as())
+          for (const file of files) await h.write_(joinPath(dir!, file.name), new Uint8Array(await file.arrayBuffer()), true, as)
           await listing.reload()
         },
         files.length === 1 ? `Uploaded ${files[0]!.name}` : `Uploaded ${files.length} files`,
       )
     const download = (f: FileInfo) =>
       act.run("Downloading", async () => {
-        const { data } = await h.read(f.path, Math.max(f.size, 1), as())
+        const { data } = await h.read(f.path, Math.max(f.size, 1), as)
         const a = document.createElement("a")
         a.href = URL.createObjectURL(new Blob([data as BlobPart]))
         a.download = nameOf(f.path)
@@ -320,10 +321,10 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       })
       if (typeof to !== "string" || !to || to === nameOf(f.path) || to.includes("/")) return
       await act.run("Renaming", async () => {
-        const { data } = await h.read(f.path, Math.max(f.size, 1), as())
+        const { data } = await h.read(f.path, Math.max(f.size, 1), as)
         // Written without overwrite: a name that is taken is an error, not a loss.
-        await h.write_(joinPath(parentPath(f.path), to), data, false, as())
-        await h.remove(f.path, false, as())
+        await h.write_(joinPath(parentPath(f.path), to), data, false, as)
+        await h.remove(f.path, false, as)
         await listing.reload()
       })
     }
@@ -338,7 +339,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       })
       if (ok)
         await act.run("Deleting", async () => {
-          await h.remove(f.path, f.kind === "directory", as())
+          await h.remove(f.path, f.kind === "directory", as)
           await listing.reload()
         })
     }
@@ -349,32 +350,30 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
         ...(dirRow ? [] : [{ label: "Preview", icon: "eye", group: "open", run: () => preview(f) }]),
         { label: "Download", icon: "download", group: "copy", disabled: dirRow, run: () => void download(f) },
         { label: "Copy path", icon: "copy", group: "copy", run: () => void copyPath(f) },
-        { label: "Rename", icon: "pencil", group: "change", disabled: dirRow || !writable(), run: () => void rename(f) },
-        { label: "Delete", icon: "trash", danger: true, disabled: !writable(), run: () => void remove(f) },
+        { label: "Rename", icon: "pencil", group: "change", disabled: dirRow || !writable, run: () => void rename(f) },
+        { label: "Delete", icon: "trash", danger: true, disabled: !writable, run: () => void remove(f) },
       ]
     }
 
     // ---- the rows
     const rows = () => {
       const all = listing.value()?.entries ?? []
-      const shown = prefs().hidden ? all : all.filter((f) => !nameOf(f.path).startsWith("."))
-      return sortFiles(shown, prefs().sort)
+      const shown = prefs.hidden ? all : all.filter((f) => !nameOf(f.path).startsWith("."))
+      return sortFiles(shown, prefs.sort)
     }
     const byKey = (key: string) => (listing.value()?.entries ?? []).find((f) => f.path === key)
     const columns = () => {
-      const c = prefs().columns
+      const c = prefs.columns
       return [
         {
           key: "name",
           title: "Name",
           sortable: true,
           render: (f: FileInfo) => (
-            <span class="rk-files__name">
+            <span className="rk-files__name">
               <Icon name={iconFor(f)} size="sm" />
-              <span class="rk-files__label">{nameOf(f.path)}</span>
-              <Show when={f.kind === "symlink" && f.target}>
-                <span class="rk-files__target">{f.target}</span>
-              </Show>
+              <span className="rk-files__label">{nameOf(f.path)}</span>
+              {f.kind === "symlink" && f.target ? <span className="rk-files__target">{f.target}</span> : null}
             </span>
           ),
         },
@@ -386,7 +385,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                 align: "end" as const,
                 sortable: true,
                 width: "96px",
-                render: (f: FileInfo) => <span class="sp-muted">{f.kind === "file" ? bytes(f.size) : ""}</span>,
+                render: (f: FileInfo) => <span className="sp-muted">{f.kind === "file" ? bytes(f.size) : ""}</span>,
               },
             ]
           : []),
@@ -397,7 +396,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                 title: "Changed",
                 sortable: true,
                 width: "160px",
-                render: (f: FileInfo) => <span class="sp-muted">{when(f.modifiedAt)}</span>,
+                render: (f: FileInfo) => <span className="sp-muted">{when(f.modifiedAt)}</span>,
               },
             ]
           : []),
@@ -408,7 +407,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                 title: "Mode",
                 sortable: true,
                 width: "110px",
-                render: (f: FileInfo) => <span class="rk-files__mode">{perms(f.mode)}</span>,
+                render: (f: FileInfo) => <span className="rk-files__mode">{perms(f.mode)}</span>,
               },
             ]
           : []),
@@ -416,19 +415,25 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     }
 
     // ---- drop to upload, the keys of a browser
-    const [dropping, setDropping] = createSignal(false)
+    const [dropping, setDropping] = useState(false)
     const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files")
-    let root: HTMLDivElement | undefined
-    const [editing, setEditing] = createSignal(false)
-    const onWindowKey = (e: KeyboardEvent) => {
-      if (!root?.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "l" || e.shiftKey || e.altKey) return
-      const at = document.activeElement
-      if (at && at !== document.body && !root.contains(at)) return
-      e.preventDefault()
-      setEditing(true)
-    }
-    window.addEventListener("keydown", onWindowKey)
-    onCleanup(() => window.removeEventListener("keydown", onWindowKey))
+    const root = useRef<HTMLDivElement | null>(null)
+    const picker = useRef<HTMLInputElement | null>(null)
+    const [editing, setEditing] = useState(false)
+    const editingRef = useRef(editing)
+    editingRef.current = editing
+    useEffect(() => {
+      const onWindowKey = (e: KeyboardEvent) => {
+        const el = root.current
+        if (!el?.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "l" || e.shiftKey || e.altKey) return
+        const at = document.activeElement
+        if (at && at !== document.body && !el.contains(at)) return
+        e.preventDefault()
+        setEditing(true)
+      }
+      window.addEventListener("keydown", onWindowKey)
+      return () => window.removeEventListener("keydown", onWindowKey)
+    }, [])
     const rowOf = (el: EventTarget | null) => {
       const key = (el as HTMLElement | null)?.closest<HTMLElement>("tr[data-key]")?.dataset.key
       return key ? byKey(key) : undefined
@@ -442,33 +447,31 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
               {() => (
                 // biome-ignore lint/a11y/noStaticElementInteractions: the rows are the table's; this takes their double-click, Enter and drops
                 <div
-                  class="rk-files"
-                  data-dropping={dropping() ? "" : undefined}
-                  ref={(el: HTMLDivElement) => {
-                    root = el
-                  }}
-                  onDragOver={(e: DragEvent) => {
-                    if (!writable() || !hasFiles(e)) return
+                  className="rk-files"
+                  data-dropping={dropping ? "" : undefined}
+                  ref={root}
+                  onDragOver={(e) => {
+                    if (!writable || !hasFiles(e)) return
                     e.preventDefault()
                     setDropping(true)
                   }}
-                  onDragLeave={(e: DragEvent) => {
-                    if (e.relatedTarget && root?.contains(e.relatedTarget as Node)) return
+                  onDragLeave={(e) => {
+                    if (e.relatedTarget && root.current?.contains(e.relatedTarget as Node)) return
                     setDropping(false)
                   }}
-                  onDrop={(e: DragEvent) => {
+                  onDrop={(e) => {
                     setDropping(false)
-                    if (!writable() || !hasFiles(e)) return
+                    if (!writable || !hasFiles(e)) return
                     e.preventDefault()
                     const files = [...(e.dataTransfer?.files ?? [])]
                     if (files.length) void upload(files)
                   }}
-                  onDblClick={(e: MouseEvent) => {
+                  onDoubleClick={(e) => {
                     const f = rowOf(e.target)
                     if (f) void openEntry(f)
                   }}
-                  onKeyDown={(e: KeyboardEvent) => {
-                    if (e.key !== "Enter" || editing()) return
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || editingRef.current) return
                     const f = (e.target as HTMLElement).matches("tr[data-key]") ? rowOf(e.target) : undefined
                     if (f) {
                       e.preventDefault()
@@ -476,92 +479,106 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                     }
                   }}
                 >
-                  <div class="rk-files__bar">
+                  <div className="rk-files__bar">
                     <Location
-                      roots={roots()}
-                      dir={dir()}
-                      accounts={accounts()}
-                      account={as() ?? "agent"}
+                      roots={roots}
+                      dir={dir}
+                      accounts={accounts}
+                      account={as ?? "agent"}
                       onRoot={go}
                       onAccount={pickAccount}
                     />
-                    <PathBar dir={dir()} editing={editing()} onEditing={setEditing} onGo={go} />
+                    <PathBar dir={dir} editing={editing} onEditing={setEditing} onGo={goTyped} />
                     <Popover
                       title="View"
                       side="bottom"
                       trigger={(t) => (
-                        <button {...t} type="button" class="sp-icon-btn sp-icon-btn--sm" data-variant="ghost" aria-label="View">
+                        <button
+                          {...t}
+                          type="button"
+                          className="sp-icon-btn sp-icon-btn--sm"
+                          data-variant="ghost"
+                          aria-label="View"
+                        >
                           <Icon name="sliders-horizontal" size="sm" />
                         </button>
                       )}
                     >
-                      <div class="rk-files__view">
+                      <div className="rk-files__view">
                         <Switch
                           label="Hidden files"
-                          checked={prefs().hidden}
+                          checked={prefs.hidden}
                           onChange={(v) => update((x) => ({ ...x, hidden: v }))}
                         />
                         <Switch
                           label="Size"
-                          checked={prefs().columns.size}
+                          checked={prefs.columns.size}
                           onChange={(v) => update((x) => ({ ...x, columns: { ...x.columns, size: v } }))}
                         />
                         <Switch
                           label="Changed"
-                          checked={prefs().columns.modifiedAt}
+                          checked={prefs.columns.modifiedAt}
                           onChange={(v) => update((x) => ({ ...x, columns: { ...x.columns, modifiedAt: v } }))}
                         />
                         <Switch
                           label="Mode"
-                          checked={prefs().columns.mode}
+                          checked={prefs.columns.mode}
                           onChange={(v) => update((x) => ({ ...x, columns: { ...x.columns, mode: v } }))}
                         />
                       </div>
                     </Popover>
                     <IconButton icon="refresh" label="Refresh" size="sm" variant="ghost" onClick={() => void listing.reload()} />
-                    <Show when={writable()}>
-                      <IconButton icon="upload" label="Upload" size="sm" busy={act.busy()} onClick={() => picker?.click()} />
-                      <input
-                        ref={(el: HTMLInputElement) => {
-                          picker = el
-                        }}
-                        type="file"
-                        multiple
-                        hidden
-                        aria-label="Files to upload"
-                        onChange={(ev: Event) => {
-                          const input = ev.currentTarget as HTMLInputElement
-                          const files = [...(input.files ?? [])]
-                          input.value = ""
-                          if (files.length) void upload(files)
-                        }}
-                      />
-                    </Show>
+                    {writable ? (
+                      <>
+                        <IconButton
+                          icon="upload"
+                          label="Upload"
+                          size="sm"
+                          busy={act.busy()}
+                          onClick={() => picker.current?.click()}
+                        />
+                        <input
+                          ref={picker}
+                          type="file"
+                          multiple
+                          hidden
+                          aria-label="Files to upload"
+                          onChange={(ev) => {
+                            const input = ev.currentTarget
+                            const files = [...(input.files ?? [])]
+                            input.value = ""
+                            if (files.length) void upload(files)
+                          }}
+                        />
+                      </>
+                    ) : null}
                   </div>
-                  <Show when={dir()} fallback={<Empty title="Pick a root" />}>
+                  {dir ? (
                     <Loading data={listing} what="the folder">
                       {() => (
                         <Table
                           rows={rows()}
-                          key={(f: FileInfo) => f.path}
+                          rowKey={(f: FileInfo) => f.path}
                           label="Files"
                           columns={columns()}
-                          sort={prefs().sort}
+                          sort={prefs.sort}
                           onSort={(s) => update((x) => ({ ...x, sort: (s as Sorting | undefined) ?? defaults().sort }))}
                           // A touch has no double-click: on a phone a tap opens.
-                          onOpen={phone() ? (f: FileInfo) => void openEntry(f) : undefined}
+                          onOpen={isPhone ? (f: FileInfo) => void openEntry(f) : undefined}
                           menu={menu}
                           empty={<Empty icon="folder-open" title="Empty folder" />}
                         />
                       )}
                     </Loading>
-                  </Show>
-                  <Show when={dropping()}>
-                    <div class="rk-files__drop">
+                  ) : (
+                    <Empty title="Pick a root" />
+                  )}
+                  {dropping ? (
+                    <div className="rk-files__drop">
                       <Icon name="upload" />
                       <span>Drop to upload</span>
                     </div>
-                  </Show>
+                  ) : null}
                 </div>
               )}
             </Loading>
@@ -570,7 +587,6 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       </WhenReachable>
     )
   }
-  let picker: HTMLInputElement | undefined
 
   /** One switcher for where to browse and as whom: the roots, and for a manager the accounts. */
   function Location(p: {
@@ -581,50 +597,44 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     onRoot: (path: string) => void
     onAccount: (account: string) => void
   }) {
-    const [open, setOpen] = createSignal(false)
-    const current = () => (p.dir ? rootOf(p.roots, p.dir) : undefined)
-    const label = () => {
-      const r = current()
-      return r ? r.label || nameOf(r.path) : "Location"
-    }
+    const [open, setOpen] = useState(false)
+    const current = p.dir ? rootOf(p.roots, p.dir) : undefined
+    const label = current ? current.label || nameOf(current.path) : "Location"
     return (
       <Popover
         title="Location"
         side="bottom"
-        open={open()}
+        open={open}
         onOpenChange={setOpen}
         trigger={(t) => (
-          <button {...t} type="button" class="sp-btn sp-btn--sm rk-files__where-btn" aria-label="Location">
+          <button {...t} type="button" className="sp-btn sp-btn--sm rk-files__where-btn" aria-label="Location">
             <Icon name="hard-drive" size="sm" />
-            <span class="rk-files__label">{label()}</span>
+            <span className="rk-files__label">{label}</span>
             <Icon name="chevron-down" size="sm" />
           </button>
         )}
       >
-        <div class="rk-files__where">
-          <For each={p.roots}>
-            {(r) => (
-              <button
-                type="button"
-                class="rk-files__root"
-                data-current={current()?.path === r.path ? "" : undefined}
-                onClick={() => {
-                  setOpen(false)
-                  p.onRoot(r.path)
-                }}
-              >
-                <Icon name="folder" size="sm" />
-                <span class="rk-files__label">{r.label || nameOf(r.path)}</span>
-                <span class="rk-files__target">{r.path}</span>
-                <Show when={!r.writable}>
-                  <Badge>Read-only</Badge>
-                </Show>
-              </button>
-            )}
-          </For>
-          <Show when={p.accounts.length > 0}>
-            <div class="rk-files__acts">
-              <div class="rk-files__heading">Act as</div>
+        <div className="rk-files__where">
+          {p.roots.map((r) => (
+            <button
+              key={r.path}
+              type="button"
+              className="rk-files__root"
+              data-current={current?.path === r.path ? "" : undefined}
+              onClick={() => {
+                setOpen(false)
+                p.onRoot(r.path)
+              }}
+            >
+              <Icon name="folder" size="sm" />
+              <span className="rk-files__label">{r.label || nameOf(r.path)}</span>
+              <span className="rk-files__target">{r.path}</span>
+              {!r.writable ? <Badge>Read-only</Badge> : null}
+            </button>
+          ))}
+          {p.accounts.length > 0 ? (
+            <div className="rk-files__acts">
+              <div className="rk-files__heading">Act as</div>
               <RadioGroup
                 label="Act as"
                 value={p.account}
@@ -640,7 +650,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                 }}
               />
             </div>
-          </Show>
+          ) : null}
         </div>
       </Popover>
     )
@@ -648,88 +658,74 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
 
   /** The path as segments to click; a click on the rest of the bar, or Ctrl+L, makes it a field to type in. */
   function PathBar(p: { dir?: string; editing: boolean; onEditing: (on: boolean) => void; onGo: (path: string) => void }) {
-    let input: HTMLInputElement | undefined
-    let scroller: HTMLDivElement | undefined
-    const [bad, setBad] = createSignal(false)
-    createEffect(
-      () => p.editing,
-      (on) => {
-        if (on)
-          queueMicrotask(() => {
-            input?.focus()
-            input?.select()
-          })
-      },
-    )
-    // The end of a long path is the part that matters.
-    createEffect(
-      () => p.dir,
-      () =>
+    const input = useRef<HTMLInputElement | null>(null)
+    const scroller = useRef<HTMLDivElement | null>(null)
+    const [bad, setBad] = useState(false)
+    useEffect(() => {
+      if (p.editing)
         queueMicrotask(() => {
-          if (scroller) scroller.scrollLeft = scroller.scrollWidth
-        }),
-    )
+          input.current?.focus()
+          input.current?.select()
+        })
+    }, [p.editing])
+    // The end of a long path is the part that matters: scrolled to whenever the path changes.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the effect reads the DOM the new path drew, not p.dir itself; it must run when p.dir changes.
+    useEffect(() => {
+      queueMicrotask(() => {
+        const el = scroller.current
+        if (el) el.scrollLeft = el.scrollWidth
+      })
+    }, [p.dir])
     const commit = () => {
-      const d = cleanPath(input?.value ?? "")
+      const d = cleanPath(input.current?.value ?? "")
       if (!d) return setBad(true)
       setBad(false)
       p.onEditing(false)
       if (d !== p.dir) p.onGo(d)
     }
     return (
-      <div class="rk-path" data-editing={p.editing ? "" : undefined} data-bad={bad() ? "" : undefined}>
-        <Show
-          when={p.editing}
-          fallback={
-            // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click on the empty bar starts typing; Ctrl+L is the key for it
-            <div
-              class="rk-path__segs"
-              ref={(el: HTMLDivElement) => {
-                scroller = el
-              }}
-              onClick={(e: MouseEvent) => {
-                if (e.target === e.currentTarget) p.onEditing(true)
-              }}
-            >
-              <nav class="rk-path__trail" aria-label="Path">
-                <For each={pathSteps(p.dir ?? "/")}>
-                  {(s, i) => (
-                    <>
-                      <Show when={i() > 1}>
-                        <Icon name="chevron-right" size="sm" />
-                      </Show>
-                      <button
-                        type="button"
-                        class="rk-path__seg"
-                        data-here={s.path === p.dir ? "" : undefined}
-                        onClick={() => p.onGo(s.path)}
-                      >
-                        {s.name}
-                      </button>
-                    </>
-                  )}
-                </For>
-              </nav>
-            </div>
-          }
-        >
+      <div className="rk-path" data-editing={p.editing ? "" : undefined} data-bad={bad ? "" : undefined}>
+        {p.editing ? (
           <input
-            ref={(el: HTMLInputElement) => {
-              input = el
-            }}
-            class="rk-path__input"
+            ref={input}
+            className="rk-path__input"
             aria-label="Path"
-            spellcheck={false}
-            value={p.dir ?? ""}
+            spellCheck={false}
+            defaultValue={p.dir ?? ""}
             onInput={() => setBad(false)}
-            onKeyDown={(e: KeyboardEvent) => {
+            onKeyDown={(e) => {
               e.stopPropagation()
               if (e.key === "Enter") commit()
               else if (e.key === "Escape") p.onEditing(false)
             }}
             onBlur={() => p.onEditing(false)}
           />
-        </Show>
+        ) : (
+          // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click on the empty bar starts typing; Ctrl+L is the key for it
+          <div
+            className="rk-path__segs"
+            ref={scroller}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) p.onEditing(true)
+            }}
+          >
+            <nav className="rk-path__trail" aria-label="Path">
+              {pathSteps(p.dir ?? "/").map((s, i) => (
+                <Fragment key={s.path}>
+                  {i > 1 ? <Icon name="chevron-right" size="sm" /> : null}
+                  <button
+                    type="button"
+                    className="rk-path__seg"
+                    data-here={s.path === p.dir ? "" : undefined}
+                    onClick={() => p.onGo(s.path)}
+                  >
+                    {s.name}
+                  </button>
+                </Fragment>
+              ))}
+            </nav>
+          </div>
+        )}
       </div>
     )
   }
@@ -739,9 +735,17 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
   /** The roots the file may be written in, for the account it is opened as. */
   function useWritable(host: string, account: string | undefined) {
     const { h } = useHost(ctx, host)
-    return load(async () =>
-      account ? ((await h.fileAccounts()).find((a) => a.name === account)?.roots ?? []) : (await h.status()).roots,
+    return useLoad(
+      async () => (account ? ((await h.fileAccounts()).find((a) => a.name === account)?.roots ?? []) : (await h.status()).roots),
+      [host, account],
     )
+  }
+
+  /** An image's bytes as a URL, revoked when the image goes. */
+  function BlobImage(p: { data: Uint8Array; alt: string }) {
+    const src = useMemo(() => URL.createObjectURL(new Blob([p.data as BlobPart])), [p.data])
+    useEffect(() => () => URL.revokeObjectURL(src), [src])
+    return <img className="rk-file__image" alt={p.alt} src={src} />
   }
 
   /** What a file view needs of a host: its bytes, and where it may be written. */
@@ -750,10 +754,10 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     const path = p.target.params!.path!
     const account = p.target.params?.as
     const { h } = useHost(ctx, host)
-    const file = load(async () => {
+    const file = useLoad(async () => {
       const { info, data } = await h.read(path, undefined, account)
       return { info, data, text: looksLikeText(data) }
-    })
+    }, [host, path, account])
     const roots = useWritable(host, account)
     const download = async (info: FileInfo) => {
       try {
@@ -769,26 +773,8 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     }
     return (
       <Loading data={file} what="the file">
-        {(f) => (
-          <Show
-            when={f.text}
-            fallback={
-              <div class="rk-file__other">
-                <Show
-                  when={isImage(path)}
-                  fallback={
-                    <Empty icon="file" title={nameOf(path)}>
-                      <Button icon="download" onClick={() => void download(f.info)}>
-                        Download
-                      </Button>
-                    </Empty>
-                  }
-                >
-                  <img class="rk-file__image" alt={nameOf(path)} src={URL.createObjectURL(new Blob([f.data as BlobPart]))} />
-                </Show>
-              </div>
-            }
-          >
+        {(f) =>
+          f.text ? (
             <Loading data={roots} what="where the file may be written">
               {(rs) => (
                 <FileEditor
@@ -818,18 +804,31 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                 />
               )}
             </Loading>
-          </Show>
-        )}
+          ) : (
+            <div className="rk-file__other">
+              {isImage(path) ? (
+                <BlobImage data={f.data} alt={nameOf(path)} />
+              ) : (
+                <Empty icon="file" title={nameOf(path)}>
+                  <Button icon="download" onClick={() => void download(f.info)}>
+                    Download
+                  </Button>
+                </Empty>
+              )}
+            </div>
+          )
+        }
       </Loading>
     )
   }
 
   /** A file as a segment of its own: the editor fills the view. */
   function FileView(p: { target: Ref }) {
+    const t = p.target
     return (
       <Page label="File" fill>
-        <div class="rk-file-view">
-          <FileBody target={p.target} />
+        <div className="rk-file-view">
+          <FileBody key={`${t.params?.host}:${t.params?.path}:${t.params?.as ?? ""}`} target={t} />
         </div>
       </Page>
     )
@@ -843,43 +842,42 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
 
   /** A quick look at a file beside the folder: read-only, with a way to open it whole. */
   function FilePanel(p: { target?: Ref }) {
+    useNav(ctx.ui.nav)
+    const t = panelTarget(p)
+    if (!t) return <Empty icon="file-text" title="No file" />
     return (
-      <Show when={panelTarget(p)} keyed fallback={<Empty icon="file-text" title="No file" />}>
-        {(t) => (
-          <div class="rk-filepanel">
-            <div class="rk-filepanel__head">
-              <Icon name={iconFor({ kind: "file", path: t.params!.path! })} size="sm" />
-              <span class="rk-files__label" title={t.params!.path}>
-                {nameOf(t.params!.path!)}
-              </span>
-              <IconButton
-                icon="external-link"
-                label="Open"
-                size="sm"
-                variant="ghost"
-                onClick={() => ctx.ui.nav.open(t, { from: `${ctx.ns}.host.files`, as: "push" })}
-              />
-            </div>
-            <div class="rk-filepanel__body">
-              <FilePreview target={t} />
-            </div>
-          </div>
-        )}
-      </Show>
+      <div className="rk-filepanel">
+        <div className="rk-filepanel__head">
+          <Icon name={iconFor({ kind: "file", path: t.params!.path! })} size="sm" />
+          <span className="rk-files__label" title={t.params!.path}>
+            {nameOf(t.params!.path!)}
+          </span>
+          <IconButton
+            icon="external-link"
+            label="Open"
+            size="sm"
+            variant="ghost"
+            onClick={() => ctx.ui.nav.open(t, { from: `${ctx.ns}.host.files`, as: "push" })}
+          />
+        </div>
+        <div className="rk-filepanel__body">
+          <FilePreview key={`${t.params?.host}:${t.params?.path}:${t.params?.as ?? ""}`} target={t} />
+        </div>
+      </div>
     )
   }
 
   function FilePreview(p: { target: Ref }) {
     const { h } = useHost(ctx, p.target.params!.host!)
     const path = p.target.params!.path!
-    const file = load(async () => {
+    const file = useLoad(async () => {
       const { data } = await h.read(path, 256 << 10, p.target.params?.as)
       return looksLikeText(data) ? new TextDecoder().decode(data) : undefined
     })
     return (
       <Loading data={file} what="the file">
-        {(text) => (
-          <Show when={text !== undefined} fallback={<Empty icon="file" title={nameOf(path)} />}>
+        {(text) =>
+          text !== undefined ? (
             <CodeEditor
               ctx={ctx}
               bare
@@ -889,8 +887,10 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
               value={text ?? ""}
               options={{ wordWrap: "on" }}
             />
-          </Show>
-        )}
+          ) : (
+            <Empty icon="file" title={nameOf(path)} />
+          )
+        }
       </Loading>
     )
   }

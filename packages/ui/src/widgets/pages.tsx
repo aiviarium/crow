@@ -1,8 +1,7 @@
 // The widgets playground pages: the grid on its own, and boards with zones of each layout.
 
 import { Button, Gauge, Icon, Meters, Ring, Sparkline, Uptime, WidgetCard } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createSignal } from "solid-js"
+import { type ReactNode, useState } from "react"
 import { page } from "../playground/demo"
 import type { GridItem } from "./grid"
 import type { WidgetForm, WidgetType } from "./model"
@@ -17,10 +16,10 @@ const DAYS: ("up" | "down" | "none")[] = [
 ]
 
 /** One of the demo's readings in a form: a pill in a bar, one line, or the kit's card. */
-function reading(form: WidgetForm, title: string, value: string, chip: JSX.Element, card: () => JSX.Element) {
+function reading(form: WidgetForm, title: string, value: string, chip: ReactNode, card: () => ReactNode) {
   if (form === "chip" || form === "tile")
     return (
-      <span class="cr-wchip">
+      <span className="cr-wchip">
         {chip}
         {value}
       </span>
@@ -105,6 +104,67 @@ const GRID_TYPES: Record<string, WidgetType<Session>> = {
   uptime: { ...TYPES.uptime!, grid: { w: 6, h: 2, minW: 4 } },
 }
 
+function ColumnBarDemo() {
+  const [board] = useState(() =>
+    createWidgetBoard<Session>({
+      types: TYPES,
+      zones: [
+        { id: "side", label: "Column", forms: ["card", "line"], layout: "column" },
+        { id: "bar", label: "Bar", forms: ["chip", "line"], layout: "row" },
+      ],
+      initial: [
+        { id: "context", zone: "side" },
+        { id: "cost", zone: "side" },
+        { id: "tests", zone: "bar" },
+      ],
+      context: () => SESSION,
+    }),
+  )
+  return (
+    <WidgetBoard board={board}>
+      <div className="cr-wdemo" data-demo="column-bar">
+        <div className="cr-wdemo__head">
+          <h3 className="cr-wdemo__title">Session</h3>
+          <WidgetBoardActions board={board} />
+        </div>
+        <div className="cr-wdemo__split">
+          <WidgetZone board={board} zone="side" />
+          <div className="cr-wdemo__main">
+            <WidgetZone board={board} zone="bar" />
+            <div className="cr-wdemo__chat">The conversation</div>
+          </div>
+        </div>
+      </div>
+    </WidgetBoard>
+  )
+}
+
+function GridZoneDemo() {
+  const [board] = useState(() =>
+    createWidgetBoard<Session>({
+      types: GRID_TYPES,
+      zones: [{ id: "grid", label: "Dashboard", forms: ["card"], layout: "grid" }],
+      initial: [
+        { id: "context", zone: "grid", x: 0, y: 0, w: 4, h: 2 },
+        { id: "cost", zone: "grid", x: 4, y: 0, w: 4, h: 2 },
+        { id: "tests", zone: "grid", x: 8, y: 0, w: 4, h: 2 },
+      ],
+      context: () => SESSION,
+    }),
+  )
+  return (
+    <WidgetBoard board={board}>
+      <div className="cr-wdemo" data-demo="grid-zone">
+        <div className="cr-wdemo__head">
+          <h3 className="cr-wdemo__title">Dashboard</h3>
+          <WidgetBoardActions board={board} />
+        </div>
+        <WidgetZone board={board} zone="grid" rowHeight={72} />
+      </div>
+    </WidgetBoard>
+  )
+}
+
 page({
   id: "widget-board",
   title: "Widget board",
@@ -114,65 +174,12 @@ page({
     {
       title: "Column and bar",
       note: "The bar draws a widget as a chip that opens its card. Right-click or long-press a widget for its menu.",
-      render: () => {
-        const board = createWidgetBoard<Session>({
-          types: TYPES,
-          zones: [
-            { id: "side", label: "Column", forms: ["card", "line"], layout: "column" },
-            { id: "bar", label: "Bar", forms: ["chip", "line"], layout: "row" },
-          ],
-          initial: [
-            { id: "context", zone: "side" },
-            { id: "cost", zone: "side" },
-            { id: "tests", zone: "bar" },
-          ],
-          context: () => SESSION,
-        })
-        return (
-          <WidgetBoard board={board}>
-            <div class="cr-wdemo" data-demo="column-bar">
-              <div class="cr-wdemo__head">
-                <h3 class="cr-wdemo__title">Session</h3>
-                <WidgetBoardActions board={board} />
-              </div>
-              <div class="cr-wdemo__split">
-                <WidgetZone board={board} zone="side" />
-                <div class="cr-wdemo__main">
-                  <WidgetZone board={board} zone="bar" />
-                  <div class="cr-wdemo__chat">The conversation</div>
-                </div>
-              </div>
-            </div>
-          </WidgetBoard>
-        )
-      },
+      render: () => <ColumnBarDemo />,
     },
     {
       title: "Grid zone",
       note: "A dashboard: drag a widget or its corner, or focus it and use the arrow keys (Shift resizes). Add widget places a new one in the first free cell.",
-      render: () => {
-        const board = createWidgetBoard<Session>({
-          types: GRID_TYPES,
-          zones: [{ id: "grid", label: "Dashboard", forms: ["card"], layout: "grid" }],
-          initial: [
-            { id: "context", zone: "grid", x: 0, y: 0, w: 4, h: 2 },
-            { id: "cost", zone: "grid", x: 4, y: 0, w: 4, h: 2 },
-            { id: "tests", zone: "grid", x: 8, y: 0, w: 4, h: 2 },
-          ],
-          context: () => SESSION,
-        })
-        return (
-          <WidgetBoard board={board}>
-            <div class="cr-wdemo" data-demo="grid-zone">
-              <div class="cr-wdemo__head">
-                <h3 class="cr-wdemo__title">Dashboard</h3>
-                <WidgetBoardActions board={board} />
-              </div>
-              <WidgetZone board={board} zone="grid" rowHeight={72} />
-            </div>
-          </WidgetBoard>
-        )
-      },
+      render: () => <GridZoneDemo />,
     },
   ],
 })
@@ -184,31 +191,31 @@ const START: GridItem[] = [
   { id: "uptime", x: 0, y: 2, w: 6, h: 2, minW: 4 },
 ]
 
-function gridDemo(stacked?: boolean) {
-  const [items, setItems] = createSignal<GridItem[]>(START)
-  const [editing, setEditing] = createSignal(!!stacked)
+function GridDemo(props: { stacked?: boolean }) {
+  const [items, setItems] = useState<GridItem[]>(START)
+  const [editing, setEditing] = useState(!!props.stacked)
   return (
-    <div class="cr-wdemo" data-demo={stacked ? "stacked" : "grid"}>
-      <div class="cr-wdemo__head">
-        <h3 class="cr-wdemo__title">Overview</h3>
+    <div className="cr-wdemo" data-demo={props.stacked ? "stacked" : "grid"}>
+      <div className="cr-wdemo__head">
+        <h3 className="cr-wdemo__title">Overview</h3>
         <Button
-          icon={editing() ? undefined : "layout-dashboard"}
-          variant={editing() ? "primary" : "default"}
-          onClick={() => setEditing(!editing())}
+          icon={editing ? undefined : "layout-dashboard"}
+          variant={editing ? "primary" : "default"}
+          onClick={() => setEditing(!editing)}
         >
-          {editing() ? "Done" : "Edit widgets"}
+          {editing ? "Done" : "Edit widgets"}
         </Button>
       </div>
       <WidgetGrid
         label="Overview"
-        items={items()}
-        editing={editing()}
-        stacked={stacked}
+        items={items}
+        editing={editing}
+        stacked={props.stacked}
         rowHeight={72}
         itemLabel={(i) => TYPES[i.id]?.label ?? i.id}
         onChange={setItems}
       >
-        {(item) => TYPES[item().id]!.render(SESSION, "card", {})}
+        {(item) => TYPES[item.id]!.render(SESSION, "card", {})}
       </WidgetGrid>
     </div>
   )
@@ -223,12 +230,12 @@ page({
     {
       title: "Dashboard",
       note: "Edit, then drag a widget or its corner, or focus it and use the arrow keys (Shift resizes).",
-      render: () => gridDemo(),
+      render: () => <GridDemo />,
     },
     {
       title: "Stacked",
       note: "As on a phone: one column in reading order, reordered with the arrow keys or each widget's Move buttons.",
-      render: () => gridDemo(true),
+      render: () => <GridDemo stacked />,
     },
   ],
 })

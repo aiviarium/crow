@@ -5,11 +5,11 @@
 
 import type { FieldSpec, Ref } from "@crow/kit"
 import { Button, Callout, Control, CopyBlock, copyText, Empty, Flow, Props, RailButton, State, Table, ViewRail } from "@crow/kit"
-import { createSignal, For, onCleanup, Show } from "solid-js"
+import { useEffect, useRef, useState } from "react"
 import type { ForwardPort } from "../api"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { DesktopViewer, type FitMode, loadNovnc, type RfbFactory, type ViewerState } from "../vnc"
-import { type Ctx, immersive as inImmersive, kinds, Loading, Page, Section, useAction } from "./common"
+import { type Ctx, kinds, Loading, Page, Section, useAction, useImmersive } from "./common"
 
 /** Where workstation/remote-desktop keeps its username and password, below the agent's home. */
 export const DESKTOP_CREDENTIAL = ".config/rookery/remote-desktop"
@@ -100,40 +100,61 @@ export function DesktopView(p: {
   compact?: boolean
 }) {
   const h = p.ctx.api.host(p.host)
-  const [tick, setTick] = createSignal(0)
-  const [immersive, setImmersive] = createSignal(false)
-  const [focused, setFocused] = createSignal(false)
+  const [, setTick] = useState(0)
+  const [immersive, setImmersive] = useState(false)
+  const [, setFocused] = useState(false)
+
   // RFB draws into this element. It moves between the tab and the full window, and the connection stays.
-  const stage = document.createElement("div")
-  stage.dataset.desktop = p.host
-  Object.assign(stage.style, { width: "100%", height: "100%", background: "var(--sp-raised)" })
-  stage.addEventListener("focusin", () => setFocused(true))
-  stage.addEventListener("focusout", () => setFocused(false))
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  if (!stageRef.current) {
+    const el = document.createElement("div")
+    el.dataset.desktop = p.host
+    Object.assign(el.style, { width: "100%", height: "100%", background: "var(--sp-raised)" })
+    el.addEventListener("focusin", () => setFocused(true))
+    el.addEventListener("focusout", () => setFocused(false))
+    stageRef.current = el
+  }
+  const stage = stageRef.current
+
   // The agent's home is the host's first file root; Files.read acts as the agent.
-  const readPassword = async () => {
-    const base = (await h.status()).roots[0]?.path
-    if (!base) return undefined
-    return new TextDecoder().decode((await h.read(`${base}/${VNC_PASSWORD}`)).data).trim() || undefined
+  const viewerRef = useRef<DesktopViewer | null>(null)
+  if (!viewerRef.current) {
+    const readPassword = async () => {
+      const base = (await h.status()).roots[0]?.path
+      if (!base) return undefined
+      return new TextDecoder().decode((await h.read(`${base}/${VNC_PASSWORD}`)).data).trim() || undefined
+    }
+    viewerRef.current = new DesktopViewer(stage, {
+      open: () => h.connect(p.port),
+      password: readPassword,
+      rfb: p.rfb ?? loadNovnc,
+      onChange: () => setTick((t) => t + 1),
+    })
   }
-  const viewer = new DesktopViewer(stage, {
-    open: () => h.connect(p.port),
-    password: readPassword,
-    rfb: p.rfb ?? loadNovnc,
-    onChange: () => setTick((t) => t + 1),
-  })
-  viewer.mode = savedFit()
-  void viewer.connect()
-  onCleanup(() => viewer.disconnect())
-  const v = <T,>(f: () => T) => {
-    tick()
-    return f()
-  }
-  const state = () => v(() => viewer.state)
-  const live = () => state() === "connected"
-  let tabSlot: HTMLDivElement | undefined
+  const viewer = viewerRef.current
+
+  useEffect(() => {
+    viewer.mode = savedFit()
+    void viewer.connect()
+    return () => viewer.disconnect()
+  }, [viewer])
+
+  const compactSlotRef = useRef<HTMLDivElement | null>(null)
+  const tabSlotRef = useRef<HTMLDivElement | null>(null)
+  const fullSlotRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const slot = immersive ? fullSlotRef.current : p.compact ? compactSlotRef.current : tabSlotRef.current
+    if (slot && stage.parentNode !== slot) slot.appendChild(stage)
+    if (immersive) queueMicrotask(() => viewer.focus())
+  }, [immersive, p.compact, stage, viewer])
+
+  const state = viewer.state
+  const live = state === "connected"
   const enter = () => setImmersive(true)
   const leave = () => {
-    tabSlot?.appendChild(stage)
+    const slot = p.compact ? compactSlotRef.current : tabSlotRef.current
+    if (slot && stage.parentNode !== slot) slot.appendChild(stage)
     setImmersive(false)
     queueMicrotask(() => viewer.focus())
   }
@@ -166,57 +187,54 @@ export function DesktopView(p: {
       p.ctx.ui.toast({ title: "On the desktop's clipboard", tone: "ok", duration: 2000 })
     }
   }
-  const remoteClipboard = () => v(() => viewer.clipboard)
+  const remoteClipboard = viewer.clipboard
 
   const controls = () => (
-    <div class="rk-row">
-      <State tone={STATE[state()].tone}>{STATE[state()].text}</State>
-      <span class="rk-grow" />
+    <div className="rk-row">
+      <State tone={STATE[state].tone}>{STATE[state].text}</State>
+      <span className="rk-grow" />
       <Control
         id={`desktop-fit-${p.host}`}
         spec={FIT}
-        value={v(() => viewer.mode)}
+        value={viewer.mode}
         onChange={(m) => {
           viewer.setMode(m as FitMode)
           saveFit(m as FitMode)
         }}
       />
-      <Show
-        when={state() !== "idle" && state() !== "failed"}
-        fallback={
-          <Button size="sm" variant="primary" icon="refresh" onClick={() => void viewer.connect()}>
-            {state() === "failed" ? "Reconnect" : "Connect"}
-          </Button>
-        }
-      >
+      {state !== "idle" && state !== "failed" ? (
         <Button size="sm" onClick={() => viewer.disconnect()}>
           Disconnect
         </Button>
-      </Show>
-      <Button size="sm" disabled={!live()} onClick={() => viewer.ctrlAltDel()}>
+      ) : (
+        <Button size="sm" variant="primary" icon="refresh" onClick={() => void viewer.connect()}>
+          {state === "failed" ? "Reconnect" : "Connect"}
+        </Button>
+      )}
+      <Button size="sm" disabled={!live} onClick={() => viewer.ctrlAltDel()}>
         Ctrl+Alt+Del
       </Button>
-      <Button size="sm" disabled={!live()} onClick={() => void paste()}>
+      <Button size="sm" disabled={!live} onClick={() => void paste()}>
         Paste
       </Button>
       <Button
         size="sm"
         icon="copy"
-        disabled={!remoteClipboard()}
-        onClick={() => void copyText(remoteClipboard() ?? "", "The desktop's clipboard is on yours")}
+        disabled={!remoteClipboard}
+        onClick={() => void copyText(remoteClipboard ?? "", "The desktop's clipboard is on yours")}
       >
         Copy
       </Button>
-      <Show when={!immersive()}>
+      {!immersive ? (
         <Button size="sm" icon="external" onClick={enter}>
           Full window
         </Button>
-      </Show>
+      ) : null}
     </div>
   )
   const notice = () => (
     <>
-      <Show when={state() === "password"}>
+      {state === "password" ? (
         <Callout
           tone="warn"
           title="The desktop asks for its password"
@@ -225,11 +243,11 @@ export function DesktopView(p: {
               Enter it
             </Button>
           }
-        ></Callout>
-      </Show>
-      <Show when={(state() === "failed" || state() === "reconnecting") && v(() => viewer.message)}>
-        {(m) => <Callout tone={state() === "failed" ? "danger" : "warn"}>{m()}</Callout>}
-      </Show>
+        />
+      ) : null}
+      {(state === "failed" || state === "reconnecting") && viewer.message ? (
+        <Callout tone={state === "failed" ? "danger" : "warn"}>{viewer.message}</Callout>
+      ) : null}
     </>
   )
 
@@ -242,27 +260,21 @@ export function DesktopView(p: {
     <ViewRail>
       <RailButton
         icon="fit"
-        label={`${FIT_TEXT[v(() => viewer.mode)]}; next: ${FIT_TEXT[FIT_NEXT[v(() => viewer.mode)]]}`}
+        label={`${FIT_TEXT[viewer.mode]}; next: ${FIT_TEXT[FIT_NEXT[viewer.mode]]}`}
         onClick={() => setFit(FIT_NEXT[viewer.mode])}
       />
-      <Show
-        when={state() !== "idle" && state() !== "failed"}
-        fallback={<RailButton icon="refresh" label={`${STATE[state()].text}: connect`} onClick={() => void viewer.connect()} />}
-      >
-        <RailButton
-          icon="power"
-          label={`${STATE[state()].text}: disconnect`}
-          pressed={live()}
-          onClick={() => viewer.disconnect()}
-        />
-      </Show>
-      <RailButton icon="keyboard" label="Send Ctrl+Alt+Del" disabled={!live()} onClick={() => viewer.ctrlAltDel()} />
-      <RailButton icon="clipboard" label="Paste your clipboard to the desktop" disabled={!live()} onClick={() => void paste()} />
+      {state !== "idle" && state !== "failed" ? (
+        <RailButton icon="power" label={`${STATE[state].text}: disconnect`} pressed={live} onClick={() => viewer.disconnect()} />
+      ) : (
+        <RailButton icon="refresh" label={`${STATE[state].text}: connect`} onClick={() => void viewer.connect()} />
+      )}
+      <RailButton icon="keyboard" label="Send Ctrl+Alt+Del" disabled={!live} onClick={() => viewer.ctrlAltDel()} />
+      <RailButton icon="clipboard" label="Paste your clipboard to the desktop" disabled={!live} onClick={() => void paste()} />
       <RailButton
         icon="copy"
         label="Copy the desktop's clipboard"
-        disabled={!remoteClipboard()}
-        onClick={() => void copyText(remoteClipboard() ?? "", "The desktop's clipboard is on yours")}
+        disabled={!remoteClipboard}
+        onClick={() => void copyText(remoteClipboard ?? "", "The desktop's clipboard is on yours")}
       />
       <RailButton icon="expand" label="Full window" onClick={enter} />
     </ViewRail>
@@ -270,53 +282,38 @@ export function DesktopView(p: {
 
   return (
     <>
-      <Show when={p.compact}>
-        <div class="rk-desk">
-          <div class="rk-desk__stage">
-            <div class="rk-desk__notice">{notice()}</div>
+      {p.compact ? (
+        <div className="rk-desk">
+          <div className="rk-desk__stage">
+            <div className="rk-desk__notice">{notice()}</div>
             <div
-              ref={(el: HTMLDivElement) => {
-                tabSlot = el
-                if (!immersive()) el.appendChild(stage)
-              }}
+              ref={compactSlotRef}
               role="application"
               aria-label={`The desktop of ${p.name}`}
-              class="rk-full"
-              hidden={immersive()}
+              className="rk-full"
+              hidden={immersive}
             />
           </div>
           {rail()}
         </div>
-      </Show>
-      <div class="rk-stack" hidden={p.compact}>
+      ) : null}
+      <div className="rk-stack" hidden={p.compact}>
         {controls()}
         {notice()}
         <div
-          ref={(el: HTMLDivElement) => {
-            if (p.compact) return
-            tabSlot = el
-            if (!immersive()) el.appendChild(stage)
-          }}
+          ref={tabSlotRef}
           role="application"
           aria-label={`The desktop of ${p.name}`}
-          class="rk-desk__tab"
-          hidden={immersive()}
+          className="rk-desk__tab"
+          hidden={immersive}
         />
       </div>
       {/* size full is in Sparrow's kit from rookery-prereqs on; an older kit draws a column without a maximum width. */}
-      <Flow open={immersive()} onClose={leave} closeLabel="Leave full window" title={`${p.name}: desktop`} size={"full" as never}>
-        <div class="rk-stack rk-fill">
+      <Flow open={immersive} onClose={leave} closeLabel="Leave full window" title={`${p.name}: desktop`} size={"full" as never}>
+        <div className="rk-stack rk-fill">
           {controls()}
           {notice()}
-          <div
-            ref={(el: HTMLDivElement) => {
-              el.appendChild(stage)
-              queueMicrotask(() => viewer.focus())
-            }}
-            role="application"
-            aria-label={`The desktop of ${p.name}`}
-            class="rk-desk__full"
-          />
+          <div ref={fullSlotRef} role="application" aria-label={`The desktop of ${p.name}`} className="rk-desk__full" />
         </div>
       </Flow>
     </>
@@ -327,8 +324,10 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
   return function HostDesktop(p: { target: Ref }) {
     const id = p.target.id
     const h = ctx.api.host(id)
-    const name = () => p.target.label ?? id
-    const ports = load(() => (h.reachable() ? h.ports() : Promise.resolve([] as ForwardPort[])))
+    const name = p.target.label ?? id
+    const reachable = h.reachable()
+    const inImmersive = useImmersive(ctx)
+    const ports = useLoad(() => (reachable ? h.ports() : Promise.resolve([] as ForwardPort[])), [id, reachable])
     const readText = async (rel: string) => {
       try {
         const base = (await h.status()).roots[0]?.path
@@ -337,14 +336,15 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
         return undefined
       }
     }
-    const credential = load(async () => (h.reachable() ? parseCredential((await readText(DESKTOP_CREDENTIAL)) ?? "") : undefined))
+    const credential = useLoad(
+      async () => (reachable ? parseCredential((await readText(DESKTOP_CREDENTIAL)) ?? "") : undefined),
+      [id, reachable],
+    )
     const act = useAction(ctx)
-    const vnc = () => ports.value()?.find((x) => x.protocol === "vnc")
-    const rdp = () => ports.value()?.find((x) => x.protocol === "rdp")
     const add = () =>
       act.run("Adding the shared desktop", async () => {
         const ok = await ctx.ui.confirm({
-          title: `Add the shared desktop to ${name()}?`,
+          title: `Add the shared desktop to ${name}?`,
           body: `This adds ${DESKTOP_FEATURE} to the host's profile and applies it.`,
           confirm: "Add and apply",
         })
@@ -357,73 +357,71 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
         })
       })
 
+    const cred = credential.value()
+
     return (
-      <Page label="Remote desktop" fill={inImmersive(ctx)}>
+      <Page label="Remote desktop" fill={inImmersive}>
         <Loading data={ports} what="the host's ports">
-          {(list) => (
-            <>
-              <Show
-                when={vnc()}
-                fallback={
+          {(list) => {
+            const vnc = list.find((x) => x.protocol === "vnc")
+            const rdp = list.find((x) => x.protocol === "rdp")
+            return (
+              <>
+                {vnc ? (
+                  inImmersive ? (
+                    <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} compact />
+                  ) : (
+                    <Section title="Shared desktop">
+                      <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} />
+                    </Section>
+                  )
+                ) : (
                   <Empty icon="overview" title="No shared desktop">
-                    <div class="rk-row rk-row--center">
-                      <Button variant="primary" busy={act.busy()} disabled={!h.reachable()} onClick={() => void add()}>
+                    <div className="rk-row rk-row--center">
+                      <Button variant="primary" busy={act.busy()} disabled={!reachable} onClick={() => void add()}>
                         Add it to the profile
                       </Button>
                       <Button onClick={() => ctx.ui.nav.setPage(`${ctx.ns}.host.profile`)}>Open the profile</Button>
                     </div>
                   </Empty>
-                }
-              >
-                {(port) => (
-                  <Show
-                    when={!inImmersive(ctx)}
-                    fallback={<DesktopView ctx={ctx} host={id} name={name()} port={port().port} rfb={opts.rfb} compact />}
-                  >
-                    <Section title="Shared desktop">
-                      <DesktopView ctx={ctx} host={id} name={name()} port={port().port} rfb={opts.rfb} />
-                    </Section>
-                  </Show>
                 )}
-              </Show>
-              {/* RDP and the ports are the console's detail: the immersive renderer shows the desktop only. */}
-              <Show when={rdp() && !inImmersive(ctx)}>
-                <Section title="RDP">
-                  <Show when={credential.value()}>
-                    {(c) => (
+                {/* RDP and the ports are the console's detail: the immersive renderer shows the desktop only. */}
+                {rdp && !inImmersive ? (
+                  <Section title="RDP">
+                    {cred ? (
                       <Props
                         items={[
-                          { label: "Username", value: c().username, mono: true },
+                          { label: "Username", value: cred.username, mono: true },
                           { label: "Password", value: `in the agent's ~/${DESKTOP_CREDENTIAL}` },
                         ]}
                       />
-                    )}
-                  </Show>
-                  <CopyBlock text={`rookery desktop ${name()}`} label="Command" />
-                </Section>
-              </Show>
-              <Show when={list.length && !inImmersive(ctx)}>
-                <details>
-                  <summary class="sp-muted rk-summary">Ports</summary>
-                  <Section title="Ports">
-                    <Table
-                      rows={list}
-                      key={(x) => String(x.port)}
-                      columns={[
-                        { key: "port", title: "Port", value: (x) => String(x.port) },
-                        { key: "label", title: "What" },
-                        { key: "protocol", title: "Speaks" },
-                        { key: "feature", title: "Feature" },
-                      ]}
-                    />
-                    <For each={list.slice(0, 1)}>
-                      {(x) => <CopyBlock text={`rookery forward ${name()} ${x.name}`} label="Command" />}
-                    </For>
+                    ) : null}
+                    <CopyBlock text={`rookery desktop ${name}`} label="Command" />
                   </Section>
-                </details>
-              </Show>
-            </>
-          )}
+                ) : null}
+                {list.length > 0 && !inImmersive ? (
+                  <details>
+                    <summary className="sp-muted rk-summary">Ports</summary>
+                    <Section title="Ports">
+                      <Table
+                        rows={list}
+                        rowKey={(x) => String(x.port)}
+                        columns={[
+                          { key: "port", title: "Port", value: (x) => String(x.port) },
+                          { key: "label", title: "What" },
+                          { key: "protocol", title: "Speaks" },
+                          { key: "feature", title: "Feature" },
+                        ]}
+                      />
+                      {list.slice(0, 1).map((x) => (
+                        <CopyBlock key={x.port} text={`rookery forward ${name} ${x.name}`} label="Command" />
+                      ))}
+                    </Section>
+                  </details>
+                ) : null}
+              </>
+            )
+          }}
         </Loading>
       </Page>
     )

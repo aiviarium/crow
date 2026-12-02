@@ -1,23 +1,29 @@
 // Builds dist/: crow-ui.js (the parts) and crow-playground.js (the parts and their playground pages), each one
-// minified ES module. Solid, @solidjs/web, Sparrow's client, @crow/kit and ui-sdk stay imports: the page that loads
+// minified ES module. React 19, Base UI, Sparrow's client and @crow/kit stay imports: the page that loads
 // a bundle serves one copy of each (docs/ui.md 1). ProseMirror is in neither; the assistant's plugin
 // (./editor-assistant) is used from source by whoever has an editor.
 
 import { mkdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { pkgDir, solidTsx } from "./solid"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+export const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 export const external = [
-  "solid-js",
-  "solid-js/*",
-  "@solidjs/web",
-  "@solidjs/web/*",
-  "@aiviarium/sparrow-client",
-  "@aiviarium/sparrow-client/*",
-  "@aiviarium/sparrow",
+  "react",
+  "react/*",
+  "react-dom",
+  "react-dom/*",
+  "@base-ui/react",
+  "@base-ui/react/*",
+  "cmdk",
+  "react-resizable-panels",
   "@crow/kit",
   "@crow/kit/*",
-  "@ui-sdk/*",
+  "@aiviarium/sparrow",
+  "@aiviarium/sparrow/*",
+  "@aiviarium/sparrow-client",
+  "@aiviarium/sparrow-client/*",
   "prosemirror-*",
 ]
 
@@ -35,7 +41,9 @@ export async function bundle(opts: { minify?: boolean } = {}): Promise<string[]>
       format: "esm",
       minify: opts.minify ?? true,
       external,
-      plugins: [solidTsx()],
+      // The page's import map serves react/jsx-runtime only, never the development runtime.
+      jsx: { runtime: "automatic", importSource: "react", development: false },
+      define: { "process.env.NODE_ENV": '"production"' },
     })
     if (!res.success) {
       for (const l of res.logs) console.error(l)

@@ -1,23 +1,20 @@
 // @vitest-environment happy-dom
-// The console as a Solid component (console.tsx), mounted by mountWorkspace: screens, the navigation, the head, the hubs in
+// The console as a React component (console.tsx), mounted by mountWorkspace: screens, the navigation, the head, the hubs in
 // Settings and the pill.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flush } from 'solid-js';
+import { run, tick, type, until } from './react.js';
 import { mountSwitcher, mountWorkspace, root } from '../src/hub-ui.js';
 import { FAKE_CONTEXT, registerFakeHub } from '../src/playground/fake-hub.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
-  root.nav.home();
-  cleanups.splice(0).forEach((c) => c());
+  run(() => {
+    root.nav.home();
+    cleanups.splice(0).forEach((c) => c());
+  });
   document.body.innerHTML = '';
 });
 
-const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
-};
 const row = (el: ParentNode, label: string) =>
   [...el.querySelectorAll<HTMLElement>('.sp-side__label')].find((s) => s.textContent?.trim() === label)?.closest('button') ?? undefined;
 const title = (el: HTMLElement) => el.querySelector('.sp-main__head h1')?.textContent;
@@ -25,7 +22,7 @@ const title = (el: HTMLElement) => el.querySelector('.sp-main__head h1')?.textCo
 function mounted() {
   const el = document.createElement('div');
   document.body.append(el);
-  const ws = mountWorkspace(el, FAKE_CONTEXT, { onImmersive: vi.fn() });
+  const ws = run(() => mountWorkspace(el, FAKE_CONTEXT, { onImmersive: vi.fn() }));
   cleanups.push(() => ws.dispose());
   return { el, ws };
 }
@@ -36,7 +33,7 @@ describe('console', () => {
     const { el } = mounted();
     await tick();
     expect(root.nav.location().stack.length).toBeGreaterThan(0);
-    root.nav.home();
+    run(() => root.nav.home());
     await tick();
     await tick();
     expect(root.nav.location().stack).toEqual([]);
@@ -53,12 +50,12 @@ describe('console', () => {
     const side = el.querySelector('[data-part="nav-level"]')!;
     expect(row(side, 'Overview')).toBeDefined();
     expect(row(side, 'Nodes & peers')).toBeDefined();
-    row(side, 'Nodes & peers')!.click();
+    run(() => row(side, 'Nodes & peers')!.click());
     await tick();
     // A subject with one page shows it, and the sidebar stays where it was with its entry marked.
     expect(title(el)).toBe('Nodes & peers');
     expect(row(side, 'Nodes & peers')!.getAttribute('aria-current')).toBe('page');
-    row(side, 'Machines')!.click();
+    run(() => row(side, 'Machines')!.click());
     await tick();
     expect(title(el)).toBe('Machines');
     expect(el.querySelector('[data-part="collection"]')).not.toBeNull();
@@ -72,7 +69,7 @@ describe('console', () => {
     const side = el.querySelector('[data-part="nav-level"]')!;
     const head = el.querySelector('.sp-main__head')!;
     const crumbs = () => Array.from(head.querySelectorAll('.sp-trail__crumb')).map((c) => c.textContent?.trim());
-    row(side, 'Machines')!.click();
+    run(() => row(side, 'Machines')!.click());
     await tick();
     expect(crumbs()).toEqual(['Machines']);
     // The view draws no back button, trail or commands menu of its own.
@@ -85,19 +82,19 @@ describe('console', () => {
 
     // People, Groups and Grants are under their group's heading.
     expect(Array.from(side.querySelectorAll('.sp-side__heading')).map((h) => h.textContent?.trim())).toContain('Team');
-    row(side, 'Groups')!.click();
+    run(() => row(side, 'Groups')!.click());
     await tick();
     expect(crumbs()).toEqual(['Groups']);
     expect(title(el)).toBe('Groups');
 
     // A group drills in: the trail grows, back returns to Groups, forward to the group.
-    root.nav.open({ kind: 'group', id: 'ops', label: 'Operations' });
+    run(() => root.nav.open({ kind: 'group', id: 'ops', label: 'Operations' }));
     await tick();
     expect(crumbs().slice(0, 2)).toEqual(['Groups', 'Operations']);
-    (head.querySelector('[aria-label="Back"]') as HTMLButtonElement).click();
+    run(() => (head.querySelector('[aria-label="Back"]') as HTMLButtonElement).click());
     await tick();
     expect(crumbs()).toEqual(['Groups']);
-    (head.querySelector('[aria-label="Forward"]') as HTMLButtonElement).click();
+    run(() => (head.querySelector('[aria-label="Forward"]') as HTMLButtonElement).click());
     await tick();
     expect(crumbs().slice(0, 2)).toEqual(['Groups', 'Operations']);
   });
@@ -108,18 +105,18 @@ describe('console', () => {
     await tick();
     const side = el.querySelector('[data-part="nav-level"]')!;
     expect(row(side, 'Storage')).toBeUndefined();
-    row(side, 'Settings')!.click();
+    run(() => row(side, 'Settings')!.click());
     await tick();
     expect(side.querySelector('.sp-side__name')?.textContent).toBe('Settings');
     expect(row(side, 'This app')!.getAttribute('aria-current')).toBe('page');
     expect(row(side, 'Storage')).toBeDefined();
     expect(el.querySelector('[role="tab"]')).toBeNull();
-    row(side, 'Storage')!.click();
+    run(() => row(side, 'Storage')!.click());
     await tick();
     expect(title(el)).toBe('Storage');
     expect(row(side, 'Storage')!.getAttribute('aria-current')).toBe('page');
     expect(row(side, 'This app')!.getAttribute('aria-current')).toBeNull();
-    (side.querySelector('.sp-side__up') as HTMLButtonElement).click();
+    run(() => (side.querySelector('.sp-side__up') as HTMLButtonElement).click());
     await tick();
     expect(row(side, 'Nodes & peers')).toBeDefined();
   });
@@ -128,18 +125,18 @@ describe('console', () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    root.nav.go('hosts');
-    root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' });
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
     await tick();
     const side = el.querySelector('[data-part="nav-level"]')!;
     expect(side.querySelector('.sp-side__name')?.textContent).toBe('atelier');
     expect(Array.from(side.querySelectorAll('.sp-side__heading')).map((h) => h.textContent?.trim())).toEqual(expect.arrayContaining(['Use', 'Run', 'Set up']));
     // The hub's screens and the other destinations are a step up, not beside the scope.
     expect(row(side, 'Nodes & peers')).toBeUndefined();
-    row(side, 'Logs')!.click();
+    run(() => row(side, 'Logs')!.click());
     await tick();
     expect(root.nav.current()?.page).toBe('host.logs');
-    (side.querySelector('.sp-side__up') as HTMLButtonElement).click();
+    run(() => (side.querySelector('.sp-side__up') as HTMLButtonElement).click());
     await tick();
     expect(row(side, 'Nodes & peers')).toBeDefined();
   });
@@ -153,11 +150,11 @@ describe('console', () => {
     expect(el.textContent).not.toContain('Connect a hub');
     // Ctrl+Shift+K no longer switches hubs.
     const ev = new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, cancelable: true });
-    window.dispatchEvent(ev);
+    run(() => window.dispatchEvent(ev));
     await tick();
     expect(ev.defaultPrevented).toBe(false);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    row(el.querySelector('[data-part="nav-level"]')!, 'Settings')!.click();
+    run(() => row(el.querySelector('[data-part="nav-level"]')!, 'Settings')!.click());
     await tick();
     await tick();
     const hubs = el.querySelector('[data-screen="settings"]')!;
@@ -169,14 +166,13 @@ describe('console', () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }));
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true })));
     await tick();
     const input = document.querySelector<HTMLInputElement>('.sp-palette__input')!;
     expect(input).not.toBeNull();
-    input.value = 'nodes';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    type(input, 'nodes');
     await tick();
-    (document.querySelector('.sp-palette__item') as HTMLElement).click();
+    run(() => (document.querySelector('.sp-palette__item') as HTMLElement).click());
     await tick();
     expect(title(el)).toBe('Nodes & peers');
     expect(document.querySelector('.sp-palette__input')).toBeNull();
@@ -186,38 +182,37 @@ describe('console', () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    row(el.querySelector('[data-part="nav-level"]')!, 'Machines')!.click();
+    run(() => row(el.querySelector('[data-part="nav-level"]')!, 'Machines')!.click());
     await tick();
-    root.nav.open({ kind: 'machine', id: 'm1', label: 'build-01' });
+    run(() => root.nav.open({ kind: 'machine', id: 'm1', label: 'build-01' }));
     await tick();
     const ev = new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, cancelable: true });
-    window.dispatchEvent(ev);
+    run(() => window.dispatchEvent(ev));
     await tick();
     expect(ev.defaultPrevented).toBe(true);
     const input = document.querySelector<HTMLInputElement>('.sp-palette__input')!;
     expect(input).not.toBeNull();
-    input.value = '>Notes';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    type(input, '>Notes');
     await tick();
-    [...document.querySelectorAll<HTMLElement>('.sp-palette__item')].find((i) => i.textContent?.includes('Notes'))!.click();
+    run(() => [...document.querySelectorAll<HTMLElement>('.sp-palette__item')].find((i) => i.textContent?.includes('Notes'))!.click());
     await tick();
     expect(el.querySelector('.sp-area__side')?.textContent).toContain('About build-01');
-    root.nav.closePanel();
-    root.nav.go('overview');
+    run(() => root.nav.closePanel());
+    run(() => root.nav.go('overview'));
     await tick();
   });
 
   it('shows the pill, and the shell over the app with Ctrl+.', async () => {
-    const stop = mountSwitcher(FAKE_CONTEXT, { name: 'Notes' });
+    const stop = run(() => mountSwitcher(FAKE_CONTEXT, { name: 'Notes' }));
     cleanups.push(stop);
     await tick();
     const pill = document.querySelector<HTMLButtonElement>('.sp-fab')!;
     expect(pill.textContent).toContain('Crow');
-    pill.click();
+    run(() => pill.click());
     await tick();
     expect(pill.hidden).toBe(true);
     expect(document.querySelector('.sp-tabout .sp-imm')).not.toBeNull();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true }));
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true })));
     await tick();
     expect(pill.hidden).toBe(false);
   });

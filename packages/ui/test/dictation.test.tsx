@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { root } from "@crow/kit"
-import { createSignal, flush } from "solid-js"
+import { cell, root, useCell } from "@crow/kit"
+import { act } from "react"
 import {
   Composer,
   type ComposerValue,
@@ -32,23 +32,27 @@ function one<T extends Element = HTMLElement>(selector: string): T {
   return el
 }
 function click(el: Element): void {
-  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
-  flush()
+  act(() => {
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+  })
 }
 const pttKey = (el: Element, type: "keydown" | "keyup") =>
-  el.dispatchEvent(
-    new KeyboardEvent(type, { code: "Space", key: " ", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }),
-  )
+  act(() => {
+    el.dispatchEvent(
+      new KeyboardEvent(type, { code: "Space", key: " ", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }),
+    )
+  })
 
 /** A transcriber that records nothing and answers with `text`, under the test's control. */
 function fake(text = "hello world") {
-  const [available, setAvailable] = createSignal(true)
+  const available = cell(true)
   const calls: string[] = []
   let opts: TranscriberStartOptions | undefined
   let finish: ((t: string) => void) | undefined
   let blocked = false
   const t: Transcriber = {
-    available,
+    available: () => available.get(),
+    subscribe: (listener) => available.subscribe(listener),
     async start(o) {
       calls.push("start")
       if (blocked) throw new DictationBlockedError()
@@ -68,10 +72,10 @@ function fake(text = "hello world") {
   return {
     t,
     calls,
-    setAvailable,
-    level: (l: number) => opts?.onLevel?.(l),
-    partial: (p: string) => opts?.onPartial?.(p),
-    answer: (over?: string) => finish?.(over ?? text),
+    setAvailable: (v: boolean) => act(() => available.set(v)),
+    level: (l: number) => act(() => opts?.onLevel?.(l)),
+    partial: (p: string) => act(() => opts?.onPartial?.(p)),
+    answer: (over?: string) => act(() => finish?.(over ?? text)),
     block: () => {
       blocked = true
     },
@@ -106,12 +110,12 @@ describe("dictation logic", () => {
 describe("crow.dictation@1", () => {
   test("is registered and draws each state", async () => {
     expect(root.parts.list().some((l) => l.name === "crow.dictation@1")).toBe(true)
-    const [state, setState] = createSignal<"recording" | "transcribing" | "blocked" | "idle">("recording")
+    const state = cell<"recording" | "transcribing" | "blocked" | "idle">("recording")
     let settings = 0
     const m = mount(() => (
       <Dictation
         dictation={{
-          state: state(),
+          state: useCell(state),
           elapsed: 65,
           level: 0.6,
           partial: "so far",
@@ -124,14 +128,14 @@ describe("crow.dictation@1", () => {
     expect(one("[data-part=dictation]").getAttribute("aria-label")).toBe("Recording")
     expect(one("[data-part=dictation]").textContent).toContain("1:05")
     expect(one("[data-part=dictation-live]").textContent).toBe("so far")
-    setState("transcribing")
+    act(() => state.set("transcribing"))
     await tick()
     expect(one("[data-part=dictation]").textContent).toContain("Transcribing")
-    setState("blocked")
+    act(() => state.set("blocked"))
     await tick()
     click(one("[data-part=dictation] button"))
     expect(settings).toBe(1)
-    setState("idle")
+    act(() => state.set("idle"))
     await tick()
     expect(one("[data-part=dictation]").textContent).toContain("Dictation failed: offline")
   })
@@ -140,19 +144,20 @@ describe("crow.dictation@1", () => {
 describe("dictation in the composer", () => {
   test("the composer dictates by itself under a TranscriberProvider and puts the text at the caret", async () => {
     const f = fake("brave new")
-    const [value, setValue] = createSignal<ComposerValue>([{ type: "text", text: "Hello world" }])
+    const value = cell<ComposerValue>([{ type: "text", text: "Hello world" }])
     const m = mount(() => (
       <TranscriberProvider transcriber={f.t}>
-        <Composer value={value()} onValueChange={setValue} />
+        <Composer value={useCell(value)} onValueChange={(v) => value.set(v)} />
       </TranscriberProvider>
     ))
     cleanup.push(m.dispose)
     await tick()
     const editor = one<HTMLElement>("[data-part=composer-input]")
-    editor.focus()
-    selectFlat(editor, 6)
-    editor.dispatchEvent(new Event("keyup", { bubbles: true }))
-    flush()
+    act(() => {
+      editor.focus()
+      selectFlat(editor, 6)
+      editor.dispatchEvent(new Event("keyup", { bubbles: true }))
+    })
     click(one("button[aria-label='Start dictation']"))
     await tick()
     expect(one("[data-part=dictation]").getAttribute("aria-label")).toBe("Recording")
@@ -165,17 +170,17 @@ describe("dictation in the composer", () => {
     expect(one("[data-part=dictation]").textContent).toContain("Transcribing")
     f.answer()
     await tick(4)
-    expect(value()).toEqual([{ type: "text", text: "Hello brave new world" }])
+    expect(value.peek()).toEqual([{ type: "text", text: "Hello brave new world" }])
     expect(f.calls).toEqual(["start", "finish"])
   })
 
   test("live text is shown, never inserted; the final text goes in once", async () => {
     const said = "Please summarize the open bugs and group them by area."
     const f = fake(said)
-    const [value, setValue] = createSignal<ComposerValue>([])
+    const value = cell<ComposerValue>([])
     const m = mount(() => (
       <TranscriberProvider transcriber={f.t}>
-        <Composer value={value()} onValueChange={setValue} />
+        <Composer value={useCell(value)} onValueChange={(v) => value.set(v)} />
       </TranscriberProvider>
     ))
     cleanup.push(m.dispose)
@@ -186,7 +191,7 @@ describe("dictation in the composer", () => {
       f.partial(p)
       await tick()
     }
-    expect(value()).toEqual([])
+    expect(value.peek()).toEqual([])
     expect(one("[data-part=dictation-live]").textContent).toBe(said)
     // The dot, time and wave sit with Cancel and Finish in the bottom row.
     expect(one("[data-part=dictation][aria-label=Recording]").closest(".cr-composer__bar")).not.toBeNull()
@@ -194,7 +199,7 @@ describe("dictation in the composer", () => {
     await tick()
     f.answer()
     await tick(4)
-    expect((value()[0] as { text: string } | undefined)?.text).toBe(said)
+    expect((value.peek()[0] as { text: string } | undefined)?.text).toBe(said)
     expect(f.calls).toEqual(["start", "finish"])
   })
 
@@ -217,28 +222,30 @@ describe("dictation in the composer", () => {
 
   test("push-to-talk records while held and transcribes on letting go", async () => {
     const f = fake("dictated")
-    const [value, setValue] = createSignal<ComposerValue>([{ type: "text", text: "Start end" }])
+    const value = cell<ComposerValue>([{ type: "text", text: "Start end" }])
     const m = mount(() => (
       <TranscriberProvider transcriber={f.t}>
-        <Composer value={value()} onValueChange={setValue} />
+        <Composer value={useCell(value)} onValueChange={(v) => value.set(v)} />
       </TranscriberProvider>
     ))
     cleanup.push(m.dispose)
     await tick()
     const editor = one<HTMLElement>("[data-part=composer-input]")
-    editor.focus()
-    selectFlat(editor, 5)
-    document.dispatchEvent(new Event("selectionchange"))
+    act(() => {
+      editor.focus()
+      selectFlat(editor, 5)
+      document.dispatchEvent(new Event("selectionchange"))
+    })
     pttKey(editor, "keydown")
     await tick()
     expect(one(".cr-composer__box").dataset.dictation).toBe("recording")
-    await new Promise((r) => setTimeout(r, 450))
+    await tick(450)
     pttKey(editor, "keyup")
     await tick()
     expect(f.calls).toEqual(["start", "finish"])
     f.answer()
     await tick(4)
-    expect(value()).toEqual([{ type: "text", text: "Start dictated end" }])
+    expect(value.peek()).toEqual([{ type: "text", text: "Start dictated end" }])
   })
 
   test("a tap of the key starts, a second tap finishes; cancel drops it", async () => {

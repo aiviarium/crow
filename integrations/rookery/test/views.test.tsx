@@ -1,6 +1,5 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
 import { root } from "@crow/kit"
-import { flush } from "solid-js"
 import { Api } from "../src/api"
 import { registerConsole } from "../src/app"
 import { accessPlace, GrantsEditor } from "../src/views/access"
@@ -23,10 +22,14 @@ import {
   draw,
   fakeHost,
   fill,
+  fire,
+  flush,
   isOn,
   menuItem,
   NS,
   namedSwitch,
+  press,
+  setValue,
   testUi,
   text,
   toggle,
@@ -50,7 +53,7 @@ function submit(scope: ParentNode, label?: string) {
   const forms = [...scope.querySelectorAll("form")]
   const form = label ? forms.find((f) => text(f).includes(label)) : forms.at(-1)
   if (!form) throw new Error(`no form${label ? ` with ${label}` : ""}`)
-  form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  fire(form, new Event("submit", { bubbles: true, cancelable: true }))
 }
 
 group("registration", () => {
@@ -272,12 +275,12 @@ group("machines", () => {
     // A bad name is caught here, not by the server.
     expect((flow().querySelector("#make-machine-name") as HTMLInputElement).value).toMatch(/^[a-z]+-[a-z]+$/)
     fill(flow(), "Name", "-bad")
-    flush()
+    await flush()
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("not starting with -"), "the name's problem")
     fill(flow(), "Name", "ct-2")
     ;([...flow().querySelectorAll(".sp-flow__choice")].find((b) => text(b).startsWith("Nest")) as HTMLElement).click()
-    flush()
+    await flush()
     button(flow(), "Next").click()
     await until(() => !!namedSwitch(flow(), "Use Incus backups"), "the feature picker")
     // A feature brings what it needs before it.
@@ -309,7 +312,7 @@ group("machines", () => {
     await until(() => text(flow()).includes("ct-2 is ready"), "the machine online")
     expect(() => button(flow(), "Open its host")).not.toThrow()
     button(flow(), "Close").click()
-    flush()
+    await flush()
     expect(document.body.querySelector(".sp-flow")).toBeNull()
   })
   test("a container's host is a workstation, managed or none, never a nest", async () => {
@@ -333,7 +336,7 @@ group("machines", () => {
     expect(choices()[0]!.getAttribute("aria-pressed")).toBe("true")
     fill(flow(), "Name", "ct-3")
     choices()[1]!.click()
-    flush()
+    await flush()
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Make it?"), "the review, with no features for a managed host")
     button(flow(), "Make it").click()
@@ -348,7 +351,7 @@ group("machines", () => {
     document.body
       .querySelector(".sp-flow")!
       .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
-    flush()
+    await flush()
     expect(document.body.querySelector(".sp-flow")).toBeNull()
   })
   test("the provisioners nodes offer", async () => {
@@ -412,8 +415,7 @@ group("host", () => {
   /** Opens the Location popover as a person does. */
   const openLocation = async (el: Element) => {
     const trigger = button(el, "Location")
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-    trigger.click()
+    press(trigger)
     let where: HTMLElement | null = null
     await until(() => {
       where = document.body.querySelector<HTMLElement>(".rk-files__where")
@@ -424,12 +426,9 @@ group("host", () => {
   /** Types a path in the path bar: a click on the bar makes it a field, Enter goes. */
   const typePath = (el: Element, path: string) => {
     el.querySelector<HTMLElement>(".rk-path__segs")!.click()
-    flush()
     const input = el.querySelector<HTMLInputElement>("input[aria-label=Path]")!
-    input.value = path
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    flush()
+    setValue(input, path)
+    fire(input, new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
   }
   test("files open the first root, and go to any path or root", async () => {
     const d = keep(draw((c) => hostViews(c, places).HostFiles, { target: { kind: `${NS}.host`, id: HOST_ID, label: "web-1" } }))
@@ -495,7 +494,7 @@ group("host", () => {
     await until(() => text(d.el).includes("Update the system") && text(d.el).includes("Reboot"), "the built-in actions")
     await until(() => ![...d.el.querySelectorAll("button")].some((b) => b.disabled), "the actions enabled for a manager")
     ;[...d.el.querySelectorAll("button")].find((b) => text(b) === "Run")?.click()
-    flush()
+    await flush()
     submit(document.body)
     await until(() => d.fake.called("Host.update").length === 1, "Host.update called")
   })
@@ -538,7 +537,7 @@ group("terminals", () => {
     expect(fake.called("Sessions.watch")).toHaveLength(1)
     const start = [...d.el.querySelectorAll("button")].find((b) => text(b) === "Start an agent") as HTMLElement
     start.click()
-    flush()
+    await flush()
     await until(() => !!document.body.querySelector(".sp-dialog form"), "the agent dialog")
     fill(document.body, "Task", "fix the test")
     submit(document.body.querySelector(".sp-dialog") as Element)
@@ -554,9 +553,9 @@ group("profile", () => {
     const d = keep(draw((c) => profileView(c), target, fake))
     await until(() => text(d.el).includes("Revision 1"), "the profile")
     // A managed host takes no features: make it a nest first.
-    const nest = [...d.el.querySelectorAll("[role=radio]")].find((b) => text(b) === "Nest") as HTMLElement
+    const nest = [...d.el.querySelectorAll(".sp-segmented__item")].find((b) => text(b) === "Nest") as HTMLElement
     nest.click()
-    flush()
+    await flush()
     await until(() => !!d.el.querySelector("[aria-label='Find a feature']"), "the feature picker")
     fill(d.el, "Find a feature", "backups")
     await until(() => !namedSwitch(d.el, "Use Incus server"), "the search")
@@ -593,7 +592,7 @@ group("profile", () => {
     expect(fake.called("Actions.apply")[0]?.input).toMatchObject({ host: HOST_ID })
     await until(() => text(document.body).includes("Revision 2 is applied"), "the job followed to its end")
     button(document.body, "Close").click()
-    flush()
+    await flush()
     expect(text(document.body)).not.toContain("Revision 2 is applied")
   })
   test("Later leaves the saved revision unapplied; Apply again in the menu offers it again", async () => {
@@ -601,12 +600,12 @@ group("profile", () => {
     const d = keep(draw((c) => profileView(c), target, fake))
     await until(() => text(d.el).includes("Revision 1"), "the profile")
     expect(() => button(d.el, "Save")).toThrow()
-    ;([...d.el.querySelectorAll("[role=radio]")].find((b) => text(b) === "Workstation") as HTMLElement).click()
-    flush()
+    ;([...d.el.querySelectorAll(".sp-segmented__item")].find((b) => text(b) === "Workstation") as HTMLElement).click()
+    await flush()
     button(d.el, "Save").click()
     await until(() => text(document.body).includes("Apply it now?"), "the offer")
     button(document.body, "Later").click()
-    flush()
+    await flush()
     expect(fake.called("Actions.apply")).toHaveLength(0)
     await menuItem(d.el, "Profile actions", "Apply again")
     await until(() => text(document.body).includes("Apply revision 2 again?"), "the offer again")
@@ -625,7 +624,7 @@ group("profile", () => {
     const input = [...d.el.querySelectorAll("input")].find((i) => i.value === "64")
     expect(input).toBeDefined()
     toggle(d.el, "Use Incus server")
-    flush()
+    await flush()
     expect(text(d.el)).not.toContain("Storage driver")
   })
 })

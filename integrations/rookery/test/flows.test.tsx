@@ -1,13 +1,12 @@
 // The console's flows (sparrow.flow@1) against the fake: adding a host over SSH and with an invite, invites.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
-import { flush } from "solid-js"
 import { accessPlace } from "../src/views/access"
 import { hostsPlace, hostsStore } from "../src/views/hosts"
 import { meshPlace } from "../src/views/mesh"
 import { InstallFlow } from "../src/views/plugins"
 import { FakeRpc } from "./fake"
-import { button, collected, type Drawn, draw, fill as fillNow, isOn, namedSwitch, text, until } from "./render"
+import { button, collected, type Drawn, draw, fill as fillNow, flush, isOn, namedSwitch, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -20,21 +19,18 @@ afterEach(() => {
   document.body.innerHTML = ""
 })
 
-// As a person types, then clicks: Solid has flushed in between.
+// As a person types, then clicks: React has drawn in between (fill and click run under act).
 const fill = (scope: ParentNode, label: string, value: string) => {
   fillNow(scope, label, value)
-  flush()
 }
 const flow = () => document.body.querySelector(".sp-flow") as HTMLElement
 const choose = (label: string) => {
   const c = [...flow().querySelectorAll(".sp-flow__choice")].find((b) => text(b).includes(label)) as HTMLButtonElement
   if (!c) throw new Error(`no choice ${label} in ${text(flow()).slice(0, 300)}`)
   c.click()
-  flush()
 }
 const radio = (label: string) => {
-  ;([...flow().querySelectorAll("[role=radio]")].find((b) => text(b) === label) as HTMLElement).click()
-  flush()
+  ;([...flow().querySelectorAll(".sp-segmented__item")].find((b) => text(b) === label) as HTMLElement).click()
 }
 
 async function openAddHost(fake = new FakeRpc()) {
@@ -85,7 +81,7 @@ group("add a host", () => {
     expect(text(flow())).toContain("has not seen this host before")
     expect(button(flow(), "Next").disabled).toBe(true)
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     expect(button(flow(), "Next").disabled).toBe(false)
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add it?"), "the review")
@@ -107,7 +103,7 @@ group("add a host", () => {
     expect(d.fake.called("Hosts.probe")[0]?.input).toMatchObject({ address: "203.0.113.7" })
     expect(() => button(flow(), "Open the host")).not.toThrow()
     button(flow(), "Close").click()
-    flush()
+    await flush()
     expect(document.body.querySelector(".sp-flow")).toBeNull()
   })
 
@@ -244,7 +240,7 @@ group("invites", () => {
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("What may they do?"), "the access step")
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     button(flow(), "Add them").click()
     await until(() => text(flow()).includes("INVITE-LINK"), "the set-up link")
     const groups = fake.w.groups.map((g) => g.id)
@@ -278,12 +274,12 @@ group("plugins", () => {
     )
     await until(() => !!flow() && text(flow()).includes("Which plugins?"), "the flow")
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     button(flow(), "Review").click()
     await until(() => text(flow()).includes("Choose a plugin."), "nothing chosen")
     await new Promise((r) => setTimeout(r, 0))
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     button(flow(), "Review").click()
     await until(() => text(flow()).includes("Install them?") && text(flow()).includes("What it may do"), "the review")
     expect(fake.called("Plugins.review")[0]?.input).toMatchObject({ plugins: ["caddy"] })
@@ -339,7 +335,7 @@ group("roll-out", () => {
     button(flow(), "Back").click()
     await until(() => text(flow()).includes("Which hosts?"), "back")
     ;(flow().querySelector("#rollout-host-00000000-0000-4000-8000-0000000000a1") as HTMLInputElement).click()
-    flush()
+    await flush()
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Apply 1 host?"), "the review of one")
     button(flow(), "Roll out").click()

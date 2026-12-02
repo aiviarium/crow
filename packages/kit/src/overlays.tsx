@@ -1,46 +1,64 @@
 /// <reference lib="dom" />
-// Overlays (docs/ui.md section 3): popovers, hover cards, context menus and sheets. ui-sdk opens, places, traps
+// Overlays (docs/ui.md section 3): popovers, hover cards, context menus and sheets. Base UI opens, places, traps
 // focus and dismisses them; these give them Sparrow's look. On a phone a popover becomes a bottom sheet; a context
-// menu stays by the finger, as ui-sdk keeps it.
+// menu stays by the finger.
 
-import { Show, onCleanup } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHandle,
-  DrawerTitle,
-} from '@ui-sdk/solid/drawer';
-import { HoverCard as HoverCardRoot, HoverCardContent, HoverCardTrigger } from '@ui-sdk/solid/hover-card';
-import { MenuContent, Menu as MenuRoot, createMenuController } from '@ui-sdk/solid/menu';
-import { Popover as PopoverRoot, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/solid/popover';
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Drawer } from '@base-ui/react/drawer';
+import { Menu as MenuBase } from '@base-ui/react/menu';
+import { Popover as PopoverBase } from '@base-ui/react/popover';
+import { PreviewCard } from '@base-ui/react/preview-card';
 import { def } from './def.js';
-import { Icon, Menu, MenuEntries, entryJustRan, ordered, runLater } from './kit.js';
+import { Icon, Menu, MenuEntries, ordered } from './kit.js';
 import type { MenuItem } from './nav.js';
-import { sheetOr } from './phone.js';
+import { usePhone } from './phone.js';
 
-export const Popover = def('sparrow.popover@1', (p) => (
-  <PopoverRoot open={p.open} onOpenChange={(open: boolean) => p.onOpenChange?.(open)} presentation={sheetOr('popover')}>
-    <PopoverTrigger render={(t: Record<string, unknown>) => p.trigger(t)} />
-    <PopoverContent class="sp-ui sp-pop" data-part="popover" side={p.side ?? 'bottom'} align="start" sideOffset={6} collisionPadding={8}>
-      <Show when={p.title}>
-        <PopoverTitle class="sp-pop__title">{p.title}</PopoverTitle>
-      </Show>
-      {p.children}
-    </PopoverContent>
-  </PopoverRoot>
-));
+export const Popover = def('sparrow.popover@1', (p) => {
+  const isPhone = usePhone();
+  if (isPhone) {
+    return (
+      <Drawer.Root open={p.open} onOpenChange={(open) => p.onOpenChange?.(open)} swipeDirection="down">
+        <Drawer.Trigger render={(props) => p.trigger(props as Record<string, unknown>) as ReactElement} />
+        <Drawer.Portal>
+          <Drawer.Backdrop className="sp-ui sp-scrim" />
+          <Drawer.Viewport>
+            <Drawer.Popup className="sp-ui sp-pop" data-part="popover" data-presentation="sheet">
+              <Drawer.Content>
+                {p.title ? <Drawer.Title className="sp-pop__title">{p.title}</Drawer.Title> : null}
+                {p.children}
+              </Drawer.Content>
+            </Drawer.Popup>
+          </Drawer.Viewport>
+        </Drawer.Portal>
+      </Drawer.Root>
+    );
+  }
+  return (
+    <PopoverBase.Root open={p.open} onOpenChange={(open) => p.onOpenChange?.(open)}>
+      <PopoverBase.Trigger render={(props) => p.trigger(props as Record<string, unknown>) as ReactElement} />
+      <PopoverBase.Portal>
+        <PopoverBase.Positioner side={p.side ?? 'bottom'} align="start" sideOffset={6} collisionPadding={8}>
+          <PopoverBase.Popup className="sp-ui sp-pop" data-part="popover">
+            {p.title ? <PopoverBase.Title className="sp-pop__title">{p.title}</PopoverBase.Title> : null}
+            {p.children}
+          </PopoverBase.Popup>
+        </PopoverBase.Positioner>
+      </PopoverBase.Portal>
+    </PopoverBase.Root>
+  );
+});
 
 export const HoverCard = def('sparrow.hover-card@1', (p) => (
-  <HoverCardRoot delay={p.delay ?? 500} closeDelay={150}>
-    <HoverCardTrigger render={(t: Record<string, unknown>) => p.trigger(t)} />
-    <HoverCardContent class="sp-ui sp-pop sp-hover-card" data-part="hover-card" side={p.side ?? 'bottom'} align="start" sideOffset={6} collisionPadding={8}>
-      {p.children}
-    </HoverCardContent>
-  </HoverCardRoot>
+  <PreviewCard.Root>
+    <PreviewCard.Trigger delay={p.delay ?? 500} closeDelay={150} render={(props) => p.trigger(props as Record<string, unknown>) as ReactElement} />
+    <PreviewCard.Portal>
+      <PreviewCard.Positioner side={p.side ?? 'bottom'} align="start" sideOffset={6} collisionPadding={8}>
+        <PreviewCard.Popup className="sp-ui sp-pop sp-hover-card" data-part="hover-card">
+          {p.children}
+        </PreviewCard.Popup>
+      </PreviewCard.Positioner>
+    </PreviewCard.Portal>
+  </PreviewCard.Root>
 ));
 
 // The context trigger of sparrow.menu@1 under its own name, so overriding the menu restyles both.
@@ -52,6 +70,17 @@ export const ContextMenu = def('sparrow.context-menu@1', (p) => (
 
 type PointAt = { x: number; y: number; items: MenuItem[]; back?: HTMLElement | null };
 
+const pointIds = new WeakMap<PointAt, number>();
+let nextPointId = 1;
+const idOfPoint = (at: PointAt): number => {
+  let id = pointIds.get(at);
+  if (!id) {
+    id = nextPointId++;
+    pointIds.set(at, id);
+  }
+  return id;
+};
+
 /**
  * A menu opened at a point by code, for a surface that finds its actions itself (the immersive shell's rows and
  * rails, an editor). It takes focus when it opens, so the arrows and Escape reach it from a text field too, and
@@ -59,66 +88,86 @@ type PointAt = { x: number; y: number; items: MenuItem[]; back?: HTMLElement | n
  * opening draws a menu of its own, so one opened while the last is still closing (a group opened from an entry)
  * starts from nothing of the old one's.
  */
-export function PointMenu(p: { at?: PointAt; onClose: () => void; label?: string }): JSX.Element {
+export function PointMenu(p: { at?: PointAt; onClose: () => void; label?: string }): ReactNode {
+  const latestRef = useRef(p.at);
+  latestRef.current = p.at;
+  if (!p.at) return null;
+  const at = p.at;
   return (
-    <Show when={p.at} keyed>
-      {(at: PointAt) => (
-        <OnePointMenu
-          at={at}
-          label={p.label ?? 'Actions'}
-          onClose={() => {
-            // A menu that a newer opening replaced closes without closing that one.
-            if (p.at === at) p.onClose();
-          }}
-        />
-      )}
-    </Show>
+    <OnePointMenu
+      key={idOfPoint(at)}
+      at={at}
+      label={p.label ?? 'Actions'}
+      onClose={() => {
+        // A menu that a newer opening replaced closes without closing that one.
+        if (latestRef.current === at) p.onClose();
+      }}
+    />
   );
 }
 
-function OnePointMenu(p: { at: PointAt; label: string; onClose: () => void }): JSX.Element {
-  const ctl = createMenuController();
-  const items = () => ordered(p.at.items);
-  const back = p.at.back !== undefined ? p.at.back : (document.activeElement as HTMLElement | null);
-  const presentation = sheetOr('popover');
-  // A sheet opened by an entry of the one that just closed (a group, as an editor's "Turn into…") takes its place
-  // at once rather than sliding up again: it is drawn open, which ui-sdk shows without the slide. A sheet still
-  // sliding in sits below the screen for its first frames, and a tap or a test aimed at an entry then misses it.
-  const inPlace = presentation === 'sheet' && entryJustRan();
-  if (!inPlace) {
-    // After the flush, so the entries are drawn when it opens and focus can land in it.
-    const timer = setTimeout(() => void ctl.open({ anchor: { x: p.at.x, y: p.at.y }, focus: 'popup' }), 0);
-    onCleanup(() => clearTimeout(timer));
-  }
-  const takeFocus = (el: HTMLElement) => {
-    // Drawn open, ui-sdk leaves focus where it is; the menu takes it, as an opened one does.
-    if (inPlace) requestAnimationFrame(() => el.isConnected && el.focus({ preventScroll: true }));
+function OnePointMenu(p: { at: PointAt; label: string; onClose: () => void }): ReactElement {
+  const isPhone = usePhone();
+  const [open, setOpen] = useState(true);
+  const closedRef = useRef(false);
+  const actionsRef = useRef<MenuBase.Root.Actions | null>(null);
+  const backRef = useRef<HTMLElement | null>(
+    p.at.back !== undefined ? p.at.back : typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null,
+  );
+  const items = ordered(p.at.items);
+
+  const closeOnce = () => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    setOpen(false);
+    p.onClose();
   };
+
+  const anchor = useMemo(
+    () => ({
+      getBoundingClientRect: () => ({
+        x: p.at.x,
+        y: p.at.y,
+        top: p.at.y,
+        left: p.at.x,
+        right: p.at.x,
+        bottom: p.at.y,
+        width: 0,
+        height: 0,
+        toJSON() {
+          return this;
+        },
+      }),
+    }),
+    [p.at.x, p.at.y],
+  );
+
   return (
-    <MenuRoot
-      controller={ctl}
-      defaultOpen={inPlace}
-      presentation={presentation}
-      onOpenChange={(open: boolean) => {
-        if (!open) p.onClose();
+    <MenuBase.Root
+      open={open}
+      actionsRef={actionsRef}
+      onOpenChange={(next) => {
+        if (!next) closeOnce();
       }}
-      onAction={runLater(items)}
     >
-      <MenuContent
-        class="sp-ui sp-menu"
-        data-part="point-menu"
-        aria-label={p.label}
-        anchor={{ x: p.at.x, y: p.at.y }}
-        collisionPadding={8}
-        finalFocus={() => back}
-        ref={(el: HTMLElement) => {
-          holdEscape(() => ctl.close({ reason: 'escape-key' }))(el);
-          takeFocus(el);
-        }}
-      >
-        <MenuEntries items={items()} />
-      </MenuContent>
-    </MenuRoot>
+      <MenuBase.Portal>
+        <MenuBase.Positioner anchor={anchor} side="bottom" align="start" collisionPadding={8}>
+          <MenuBase.Popup
+            className="sp-ui sp-menu"
+            data-part="point-menu"
+            data-presentation={isPhone ? 'sheet' : 'popover'}
+            aria-label={p.label}
+            finalFocus={() => backRef.current}
+            ref={holdEscape(() => {
+              actionsRef.current?.close();
+              closeOnce();
+            })}
+          >
+            <MenuEntries items={items} />
+          </MenuBase.Popup>
+        </MenuBase.Positioner>
+      </MenuBase.Portal>
+    </MenuBase.Root>
   );
 }
 
@@ -129,44 +178,54 @@ function OnePointMenu(p: { at: PointAt; label: string; onClose: () => void }): J
  */
 export const holdEscape =
   (close: () => void) =>
-  (el: HTMLElement): void => {
-    el.addEventListener('keydown', (e) => {
+  (el: HTMLElement | null): (() => void) | void => {
+    if (!el) return;
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
       e.preventDefault();
       e.stopPropagation();
       close();
-    });
+    };
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
   };
 
-export const Sheet = def('sparrow.sheet@1', (p) => (
-  <Drawer
-    open={p.open}
-    side={p.side ?? 'bottom'}
-    snapPoints={p.snapPoints}
-    onOpenChange={(open: boolean) => {
-      if (!open) p.onClose();
-    }}
-  >
-    <DrawerBackdrop class="sp-ui sp-scrim" />
-    <DrawerContent class="sp-ui sp-sheet" data-part="sheet" data-side={p.side ?? 'bottom'}>
-      <Show when={(p.snapPoints?.length ?? 0) > 1} fallback={<span class="sp-sheet__grip" aria-hidden="true" />}>
-        <DrawerHandle class="sp-sheet__handle" aria-label="Resize" />
-      </Show>
-      <div class="sp-sheet__head">
-        <div class="sp-dialog__titles">
-          <DrawerTitle class="sp-dialog__title">{p.title}</DrawerTitle>
-          <Show when={p.description}>
-            <DrawerDescription class="sp-dialog__sub">{p.description}</DrawerDescription>
-          </Show>
-        </div>
-        <DrawerClose class="sp-icon-btn" aria-label="Close">
-          <Icon name="x" />
-        </DrawerClose>
-      </div>
-      <div class="sp-sheet__body">{p.children}</div>
-      <Show when={p.footer}>
-        <div class="sp-sheet__foot">{p.footer}</div>
-      </Show>
-    </DrawerContent>
-  </Drawer>
-));
+export const Sheet = def('sparrow.sheet@1', (p) => {
+  const swipeDirection = p.side === 'start' ? 'left' : p.side === 'end' ? 'right' : 'down';
+  return (
+    <Drawer.Root
+      open={p.open}
+      swipeDirection={swipeDirection}
+      snapPoints={p.snapPoints as Drawer.Root.Props['snapPoints']}
+      onOpenChange={(open) => {
+        if (!open) p.onClose();
+      }}
+    >
+      <Drawer.Portal>
+        <Drawer.Backdrop className="sp-ui sp-scrim" />
+        <Drawer.Viewport>
+          <Drawer.Popup className="sp-ui sp-sheet" data-part="sheet" data-side={p.side ?? 'bottom'}>
+            <Drawer.Content>
+              {(p.snapPoints?.length ?? 0) > 1 ? (
+                <span className="sp-sheet__handle" aria-label="Resize" />
+              ) : (
+                <span className="sp-sheet__grip" aria-hidden="true" />
+              )}
+              <div className="sp-sheet__head">
+                <div className="sp-dialog__titles">
+                  <Drawer.Title className="sp-dialog__title">{p.title}</Drawer.Title>
+                  {p.description ? <Drawer.Description className="sp-dialog__sub">{p.description}</Drawer.Description> : null}
+                </div>
+                <Drawer.Close className="sp-icon-btn" aria-label="Close">
+                  <Icon name="x" />
+                </Drawer.Close>
+              </div>
+              <div className="sp-sheet__body">{p.children}</div>
+              {p.footer ? <div className="sp-sheet__foot">{p.footer}</div> : null}
+            </Drawer.Content>
+          </Drawer.Popup>
+        </Drawer.Viewport>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+});

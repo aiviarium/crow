@@ -3,10 +3,10 @@
 
 import type { Ref } from "@crow/kit"
 import { Badge, Button, Dialog, Empty, Form, Menu, Table } from "@crow/kit"
-import { createSignal, For, Show } from "solid-js"
+import { useState } from "react"
 import type { Service, Volume } from "../api"
 import { bytes } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { type Ctx, kinds, Loading, Missing, Page, Section, useAction } from "./common"
 import { hasDocker, NoDocker } from "./services"
 
@@ -15,14 +15,13 @@ export const mounted = (v: Volume) => v.services.length > 0 || v.containers.leng
 
 export function hostVolumesView(ctx: Ctx) {
   const k = kinds(ctx.ns)
-  return function HostVolumes(p: { target: Ref }) {
+  function HostVolumesInner(p: { target: Ref }) {
     const host = p.target.id
-    if (!ctx.api.has("rookery.services")) return <Missing facet="rookery.services" what="Volumes" />
-    const [sizes, setSizes] = createSignal(false)
-    const volumes = load(() => ctx.api.volumes.list(host, sizes()))
-    const services = load(() => ctx.api.services.list({ host }).catch(() => [] as Service[]))
+    const [sizes, setSizes] = useState(false)
+    const volumes = useLoad(() => ctx.api.volumes.list(host, sizes), [host, sizes])
+    const services = useLoad(() => ctx.api.services.list({ host }).catch(() => [] as Service[]), [host])
     const act = useAction(ctx)
-    const [making, setMaking] = createSignal(false)
+    const [making, setMaking] = useState(false)
     const serviceName = (id: string) => services.value()?.find((s) => s.id === id)?.name ?? id.slice(0, 8)
     const remove = async (v: Volume) => {
       const ok = await ctx.ui.confirm({
@@ -82,11 +81,8 @@ export function hostVolumesView(ctx: Ctx) {
                 label="Volume actions"
                 items={[
                   {
-                    label: sizes() ? "Hide sizes" : "Measure sizes",
-                    run: () => {
-                      setSizes(!sizes())
-                      void volumes.reload()
-                    },
+                    label: sizes ? "Hide sizes" : "Measure sizes",
+                    run: () => setSizes(!sizes),
                   },
                   { label: "Prune orphaned", icon: "trash", danger: true, run: () => void prune() },
                 ]}
@@ -94,35 +90,39 @@ export function hostVolumesView(ctx: Ctx) {
             </>
           }
         >
-          <Show when={hasDocker(ctx, host) || volumes.value()?.length} fallback={<NoDocker />}>
+          {hasDocker(ctx, host) || (volumes.value()?.length ?? 0) > 0 ? (
             <Loading data={volumes} what="the volumes">
               {(list) => (
                 <Table
                   rows={list}
-                  key={(v: Volume) => v.name}
+                  rowKey={(v: Volume) => v.name}
                   columns={[
-                    { key: "name", title: "Name", sortable: true, render: (v: Volume) => <span class="sp-mono">{v.name}</span> },
+                    {
+                      key: "name",
+                      title: "Name",
+                      sortable: true,
+                      render: (v: Volume) => <span className="sp-mono">{v.name}</span>,
+                    },
                     { key: "sizeBytes", title: "Size", align: "end", value: (v: Volume) => bytes(v.sizeBytes) },
-                    { key: "owner", title: "Owner", render: (v: Volume) => <span class="sp-mono">{v.owner ?? ""}</span> },
+                    { key: "owner", title: "Owner", render: (v: Volume) => <span className="sp-mono">{v.owner ?? ""}</span> },
                     {
                       key: "services",
                       title: "Used by",
                       render: (v: Volume) => (
-                        <span class="rk-row rk-row--tight">
-                          <For each={v.services}>
-                            {(id) => (
-                              <button
-                                type="button"
-                                class="sp-link"
-                                onClick={() => ctx.ui.nav.open({ kind: k.service, id, label: serviceName(id) })}
-                              >
-                                {serviceName(id)}
-                              </button>
-                            )}
-                          </For>
-                          <Show when={!v.services.length && v.containers.length}>
-                            <span class="sp-mono">{v.containers.join(", ")}</span>
-                          </Show>
+                        <span className="rk-row rk-row--tight">
+                          {v.services.map((id) => (
+                            <button
+                              key={id}
+                              type="button"
+                              className="sp-link"
+                              onClick={() => ctx.ui.nav.open({ kind: k.service, id, label: serviceName(id) })}
+                            >
+                              {serviceName(id)}
+                            </button>
+                          ))}
+                          {!v.services.length && v.containers.length > 0 ? (
+                            <span className="sp-mono">{v.containers.join(", ")}</span>
+                          ) : null}
                         </span>
                       ),
                     },
@@ -140,9 +140,11 @@ export function hostVolumesView(ctx: Ctx) {
                 />
               )}
             </Loading>
-          </Show>
+          ) : (
+            <NoDocker />
+          )}
         </Section>
-        <Show when={making()}>
+        {making ? (
           <Dialog open size="sm" title="New volume" onClose={() => setMaking(false)}>
             <Form
               fields={[
@@ -155,8 +157,12 @@ export function hostVolumesView(ctx: Ctx) {
               onSubmit={create}
             />
           </Dialog>
-        </Show>
+        ) : null}
       </Page>
     )
+  }
+  return function HostVolumes(p: { target: Ref }) {
+    if (!ctx.api.has("rookery.services")) return <Missing facet="rookery.services" what="Volumes" />
+    return <HostVolumesInner target={p.target} />
   }
 }

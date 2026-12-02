@@ -3,7 +3,7 @@ import { root } from "@crow/kit"
 import { Schema, Slice } from "prosemirror-model"
 import { EditorState, TextSelection } from "prosemirror-state"
 import { EditorView } from "prosemirror-view"
-import { flush } from "solid-js"
+import { act } from "react"
 import {
   AI_ACTIONS,
   AI_COPY_DEFAULTS,
@@ -109,10 +109,8 @@ describe("assist session", () => {
     const asked: AiRequest[] = []
     const s = createAssistSession(() => scripted(["Hello", " world"], asked))
     const run = s.run({ action: "improve", instruction: "Do it.", label: "Improve" }, { selection: "hi", before: "", after: "" })
-    flush()
     expect(s.status()).toBe("streaming")
     await run
-    flush()
     expect(s.status()).toBe("done")
     expect(s.text()).toBe("Hello world")
     expect(asked[0]).toMatchObject({ action: "improve", instruction: "Do it.", selection: "hi" })
@@ -125,15 +123,12 @@ describe("assist session", () => {
     await tick()
     s.stop()
     await run
-    flush()
     expect(s.status()).toBe("done")
     expect(asked[0]?.signal.aborted).toBe(true)
     await s.retry()
-    flush()
     expect(asked.length).toBe(2)
     expect(s.text()).toBe("abc")
     s.reset()
-    flush()
     expect([s.status(), s.text(), s.asked()]).toEqual(["idle", "", undefined])
   })
 
@@ -148,7 +143,6 @@ describe("assist session", () => {
       (m) => errors.push(m),
     )
     await s.run({ action: "custom", instruction: "x", label: "x" }, { selection: "", before: "", after: "" })
-    flush()
     expect([s.status(), s.error()]).toEqual(["error", "down"])
     expect(errors).toEqual(["down"])
   })
@@ -206,10 +200,15 @@ describe("crow.writing-assistant-panel@1", () => {
     press(m.el.querySelector("[data-action=shorten]"))
     const input = m.el.querySelector<HTMLInputElement>("input:not([aria-hidden])")!
     expect(input.placeholder).toBe(AI_COPY_DEFAULTS.editPlaceholder)
-    input.value = "Make it formal"
-    input.dispatchEvent(new Event("input", { bubbles: true }))
+    act(() => {
+      // Through the prototype's setter, as typing does, so React sees the change.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "Make it formal")
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    })
     await tick()
-    m.el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    act(() => {
+      m.el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
     expect(asks).toEqual(["shorten:Make it shorter. Keep its meaning.", "custom:Make it formal"])
     m.dispose()
   })
@@ -224,9 +223,11 @@ describe("crow.writing-assistant-panel@1", () => {
   test("Mod+Enter accepts a finished answer", () => {
     let accepted = 0
     const m = mount(() => <WritingAssistantPanel status="done" text="Hi" onAccept={() => accepted++} />)
-    m.el
-      .querySelector("[data-part=writing-assistant-panel]")!
-      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }))
+    act(() => {
+      m.el
+        .querySelector("[data-part=writing-assistant-panel]")!
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }))
+    })
     expect(accepted).toBe(1)
     m.dispose()
   })
@@ -243,7 +244,9 @@ describe("crow.writing-assistant@1", () => {
     expect(dialog?.getAttribute("role")).toBe("dialog")
     expect(dialog?.getAttribute("aria-label")).toBe("Assist")
     expect(dialog?.querySelector("[data-part=writing-assistant-panel]")).not.toBeNull()
-    dialog?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    act(() => {
+      dialog?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
     await tick()
     expect(closed).toBeGreaterThan(0)
     m.dispose()
@@ -263,10 +266,12 @@ describe("the editor plugin", () => {
     return {
       view,
       select(from: number, to: number) {
-        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+        act(() => {
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+        })
       },
       destroy() {
-        view.destroy()
+        act(() => view.destroy())
         el.remove()
       },
     }
@@ -278,7 +283,10 @@ describe("the editor plugin", () => {
     const e = editor()
     e.select(1, 4)
     const key = new KeyboardEvent("keydown", { key: "j", ctrlKey: true, metaKey: false })
-    const handled = e.view.someProp("handleKeyDown", (f) => f(e.view, key))
+    let handled: boolean | undefined
+    act(() => {
+      handled = e.view.someProp("handleKeyDown", (f) => f(e.view, key)) ?? undefined
+    })
     expect(handled).toBe(true)
     await tick()
     expect(assistantState(e.view.state)).toMatchObject({ open: true, range: { from: 1, to: 4 } })
@@ -290,7 +298,11 @@ describe("the editor plugin", () => {
   test("an action streams an answer that Accept puts in place of the selection, in one undo step", async () => {
     const e = editor()
     e.select(1, 13)
-    expect(openAssistant(e.view)).toBe(true)
+    let opened = false
+    act(() => {
+      opened = openAssistant(e.view)
+    })
+    expect(opened).toBe(true)
     await tick()
     press(overlay()!.querySelector("[data-action=fix]"))
     await tick()
@@ -308,7 +320,9 @@ describe("the editor plugin", () => {
   test("Discard leaves the document as it was", async () => {
     const e = editor()
     e.select(1, 4)
-    openAssistant(e.view)
+    act(() => {
+      openAssistant(e.view)
+    })
     await tick()
     press(overlay()!.querySelector("[data-action=improve]"))
     for (let i = 0; i < 10 && !button("Accept"); i++) await tick(5)
@@ -323,7 +337,9 @@ describe("the editor plugin", () => {
   test("at the cursor, a multi-line answer becomes paragraphs", async () => {
     const e = editor(scripted(["One.\n\nTwo."]))
     e.select(13, 13)
-    openAssistant(e.view)
+    act(() => {
+      openAssistant(e.view)
+    })
     await tick()
     press(overlay()!.querySelector("[data-action=continue]"))
     for (let i = 0; i < 10 && !button("Accept"); i++) await tick(5)
@@ -342,7 +358,9 @@ describe("the editor plugin", () => {
       },
     })
     e.select(1, 4)
-    openAssistant(e.view)
+    act(() => {
+      openAssistant(e.view)
+    })
     await tick()
     press(overlay()!.querySelector("[data-action=improve]"))
     for (let i = 0; i < 10 && !button("Accept"); i++) await tick(5)
@@ -357,14 +375,20 @@ describe("the editor plugin", () => {
     const asked: AiRequest[] = []
     const e = editor(scripted(["a", "b", "c", "d"], asked))
     e.select(5, 8)
-    openAssistant(e.view)
-    e.view.dispatch(e.view.state.tr.insertText("Big ", 1))
+    act(() => {
+      openAssistant(e.view)
+    })
+    act(() => {
+      e.view.dispatch(e.view.state.tr.insertText("Big ", 1))
+    })
     expect(assistantState(e.view.state)?.range).toEqual({ from: 9, to: 12 })
     await tick()
     press(overlay()!.querySelector("[data-action=improve]"))
     await tick()
     expect(asked[0]?.selection).toBe("cat")
-    closeAssistant(e.view)
+    act(() => {
+      closeAssistant(e.view)
+    })
     await tick()
     expect(asked[0]?.signal.aborted).toBe(true)
     e.destroy()

@@ -4,8 +4,7 @@
 // one says so. A file bigger than one read opens read-only (labelled), never cut.
 
 import { Badge, Button, Callout, IconButton } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createSignal, onCleanup, Show } from "solid-js"
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import type { FileInfo } from "../api"
 import { attachFor, type LspHost, type LspStatus } from "../lsp"
 import { Code, describe } from "../rpc"
@@ -47,114 +46,146 @@ export interface FileEditorProps {
   /** Language servers on the host: the file's own server runs in its workspace while it is open. */
   lsp?: { host: LspHost; key: string }
   /** More buttons in the toolbar, before Save. */
-  actions?: JSX.Element
+  actions?: ReactNode
   /** Called when the file has been read or saved, for the view's size and date. */
   onInfo?: (info: FileInfo) => void
 }
 
 type State = { text: string; saved: string; sha?: Uint8Array; info: FileInfo; partial: boolean }
 
-export function FileEditor(p: FileEditorProps): JSX.Element {
-  const enc = new TextEncoder()
-  const [state, setState] = createSignal<State>()
-  const [text, setText] = createSignal("")
-  const [error, setError] = createSignal<string>()
-  const [conflict, setConflict] = createSignal(false)
-  const [changed, setChanged] = createSignal(false)
-  const [busy, setBusy] = createSignal(false)
-  const dirty = () => !!state() && text() !== state()!.saved
-  const [lspStatus, setLspStatus] = createSignal<LspStatus>()
-  let releaseLsp: (() => void) | undefined
-  let gone = false
-  onCleanup(() => {
-    gone = true
-    releaseLsp?.()
-  })
+const enc = new TextEncoder()
+
+export function FileEditor(p: FileEditorProps): ReactNode {
+  const [state, setState] = useState<State | undefined>()
+  const [text, setText] = useState("")
+  const [error, setError] = useState<string | undefined>()
+  const [conflict, setConflict] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [lspStatus, setLspStatus] = useState<LspStatus | undefined>()
+  const [wrap, setWrap] = useState(savedWrap)
+
+  const dirty = !!state && text !== state.saved
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const textRef = useRef(text)
+  textRef.current = text
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+  const goneRef = useRef(false)
+  const releaseLspRef = useRef<(() => void) | undefined>(undefined)
+  // The store and onInfo as the async reads and the watch see them: a caller may pass new ones on every draw, and
+  // that must not read the file again (which would drop unsaved changes). Another file is another FileEditor (key).
+  const storeRef = useRef(p.store)
+  storeRef.current = p.store
+  const onInfoRef = useRef(p.onInfo)
+  onInfoRef.current = p.onInfo
+
+  const adopt = useCallback(async (info: FileInfo, data: Uint8Array, sha?: Uint8Array) => {
+    const s = new TextDecoder().decode(data)
+    const sum = sha ?? (await sha256(data))
+    if (goneRef.current) return
+    setState({ text: s, saved: s, sha: sum, info, partial: info.size > data.length })
+    setText(s)
+    setConflict(false)
+    setChanged(false)
+    onInfoRef.current?.(info)
+  }, [])
+
+  const open = useCallback(async () => {
+    try {
+      setError(undefined)
+      const r = await storeRef.current.read()
+      await adopt(r.info, r.data, r.sha256)
+    } catch (e) {
+      if (!goneRef.current) setError(describe(e))
+    }
+  }, [adopt])
+
+  useEffect(() => {
+    goneRef.current = false
+    void open()
+    return () => {
+      goneRef.current = true
+      releaseLspRef.current?.()
+      releaseLspRef.current = undefined
+    }
+  }, [open])
+
   // Once Monaco is up, the host's server for this file's language (if installed) is attached to it.
   const startLsp = async () => {
-    if (!p.lsp || !p.ctx.code || releaseLsp) return
+    if (!p.lsp || !p.ctx.code || releaseLspRef.current) return
     try {
       const code = await p.ctx.code()
       const release = await attachFor(code, p.lsp.host, p.lsp.key, p.path, setLspStatus)
-      if (gone) release?.()
-      else releaseLsp = release
+      if (goneRef.current) release?.()
+      else releaseLspRef.current = release
     } catch {
       // No language server is no reason to stop editing; the badge simply isn't there.
     }
   }
 
-  const adopt = async (info: FileInfo, data: Uint8Array, sha?: Uint8Array) => {
-    const s = new TextDecoder().decode(data)
-    setState({ text: s, saved: s, sha: sha ?? (await sha256(data)), info, partial: info.size > data.length })
-    setText(s)
-    setConflict(false)
-    setChanged(false)
-    p.onInfo?.(info)
-  }
-  const open = async () => {
-    try {
-      setError(undefined)
-      const r = await p.store.read()
-      await adopt(r.info, r.data, r.sha256)
-    } catch (e) {
-      setError(describe(e))
-    }
-  }
-  void open()
-
   const save = async (force = false) => {
-    const s = state()
-    if (!s || busy() || s.partial || !p.writable) return
+    const s = stateRef.current
+    if (!s || busyRef.current || s.partial || !p.writable) return
+    busyRef.current = true
     setBusy(true)
     try {
-      const data = enc.encode(text())
-      const info = await p.store.write(data, force ? undefined : s.sha)
-      setState({ ...s, saved: text(), sha: await sha256(data), info })
+      const t = textRef.current
+      const data = enc.encode(t)
+      const info = await storeRef.current.write(data, force ? undefined : s.sha)
+      const nextSha = await sha256(data)
+      if (goneRef.current) return
+      setState({ ...s, saved: t, sha: nextSha, info })
       setConflict(false)
       setChanged(false)
       setError(undefined)
-      p.onInfo?.(info)
+      onInfoRef.current?.(info)
     } catch (e) {
+      if (goneRef.current) return
       if (isConflict(e)) setConflict(true)
       else setError(describe(e))
     } finally {
-      setBusy(false)
+      busyRef.current = false
+      if (!goneRef.current) setBusy(false)
     }
   }
 
   // Watch the file: a clean editor takes what is on disk, a dirty one is told.
   const every = p.watch ?? 5000
-  if (every > 0) {
+  useEffect(() => {
+    if (every <= 0) return
     const timer = setInterval(async () => {
-      const s = state()
-      if (!s || busy()) return
+      const s = stateRef.current
+      if (!s || busyRef.current) return
       try {
-        const now = await p.store.stat()
+        const now = await storeRef.current.stat()
         if (!now || same(now, s.info)) return
-        if (dirty()) setChanged(true)
+        if (dirtyRef.current) setChanged(true)
         else await open()
       } catch {
         // A host that doesn't answer is shown by the next save, not by the watch.
       }
     }, every)
-    onCleanup(() => clearInterval(timer))
-  }
+    return () => clearInterval(timer)
+  }, [every, open])
 
-  const [wrap, setWrap] = createSignal(savedWrap())
   const toggleWrap = () => {
-    const w = !wrap()
+    const w = !wrap
     setWrap(w)
     saveWrap(w)
   }
   const copy = async () =>
-    p.ctx.ui.toast((await copyText(text())) ? { title: "Copied", tone: "ok" } : { title: "Could not copy", tone: "danger" })
+    p.ctx.ui.toast((await copyText(text)) ? { title: "Copied", tone: "ok" } : { title: "Could not copy", tone: "danger" })
 
   return (
-    <div class="rk-file" data-file={dirty() ? "dirty" : "clean"}>
-      <Show when={error()}>{(m) => <Callout tone="danger">{m()}</Callout>}</Show>
-      <Show when={conflict()}>
+    <div className="rk-file" data-file={dirty ? "dirty" : "clean"}>
+      {error ? <Callout tone="danger">{error}</Callout> : null}
+      {conflict ? (
         <Callout tone="warn" title="Changed on the host">
-          <div class="rk-row rk-row--tight">
+          <div className="rk-row rk-row--tight">
             <Button size="sm" variant="danger" onClick={() => void save(true)}>
               Overwrite
             </Button>
@@ -163,71 +194,57 @@ export function FileEditor(p: FileEditorProps): JSX.Element {
             </Button>
           </div>
         </Callout>
-      </Show>
-      <Show when={changed() && !conflict()}>
+      ) : null}
+      {changed && !conflict ? (
         <Callout tone="info" title="Changed on the host">
-          <div class="rk-row rk-row--tight">
+          <div className="rk-row rk-row--tight">
             <Button size="sm" onClick={() => void open()}>
               Reload
             </Button>
           </div>
         </Callout>
-      </Show>
-      <Show when={state()}>
-        {(s) => (
-          <>
-            <div class="rk-file__bar">
-              <Show when={dirty()} fallback={<Badge>Saved</Badge>}>
-                <Badge tone="warn">Unsaved changes</Badge>
-              </Show>
-              <Show when={!p.writable || s().partial}>
-                <Badge>Read-only</Badge>
-              </Show>
-              <Show when={lspStatus()}>
-                {(l) => (
-                  <Badge tone={l().state === "ready" ? "ok" : "warn"}>
-                    {l().state === "ready" ? l().server : `${l().server}: ${l().state}`}
-                  </Badge>
-                )}
-              </Show>
-              <span class="rk-grow" />
-              <IconButton
-                icon="wrap-text"
-                label="Wrap lines"
-                size="sm"
-                variant={wrap() ? "primary" : "ghost"}
-                onClick={toggleWrap}
-              />
-              <IconButton icon="copy" label="Copy contents" size="sm" variant="ghost" onClick={() => void copy()} />
-              {p.actions}
-              <Show when={dirty()}>
-                <Button size="sm" onClick={() => setText(s().saved)}>
-                  Revert
-                </Button>
-              </Show>
-              <Show when={p.writable && !s().partial}>
-                <Button size="sm" variant="primary" icon="check" busy={busy()} disabled={!dirty()} onClick={() => void save()}>
-                  Save
-                </Button>
-              </Show>
-            </div>
-            <div class="rk-file__body">
-              <CodeEditor
-                ctx={p.ctx}
-                bare
-                label={`Editing ${p.path}`}
-                path={p.path}
-                value={text()}
-                readOnly={!p.writable || s().partial}
-                options={{ wordWrap: wrap() ? "on" : "off" }}
-                onChange={setText}
-                onSave={() => void save()}
-                onReady={() => void startLsp()}
-              />
-            </div>
-          </>
-        )}
-      </Show>
+      ) : null}
+      {state ? (
+        <>
+          <div className="rk-file__bar">
+            {dirty ? <Badge tone="warn">Unsaved changes</Badge> : <Badge>Saved</Badge>}
+            {!p.writable || state.partial ? <Badge>Read-only</Badge> : null}
+            {lspStatus ? (
+              <Badge tone={lspStatus.state === "ready" ? "ok" : "warn"}>
+                {lspStatus.state === "ready" ? lspStatus.server : `${lspStatus.server}: ${lspStatus.state}`}
+              </Badge>
+            ) : null}
+            <span className="rk-grow" />
+            <IconButton icon="wrap-text" label="Wrap lines" size="sm" variant={wrap ? "primary" : "ghost"} onClick={toggleWrap} />
+            <IconButton icon="copy" label="Copy contents" size="sm" variant="ghost" onClick={() => void copy()} />
+            {p.actions}
+            {dirty ? (
+              <Button size="sm" onClick={() => setText(state.saved)}>
+                Revert
+              </Button>
+            ) : null}
+            {p.writable && !state.partial ? (
+              <Button size="sm" variant="primary" icon="check" busy={busy} disabled={!dirty} onClick={() => void save()}>
+                Save
+              </Button>
+            ) : null}
+          </div>
+          <div className="rk-file__body">
+            <CodeEditor
+              ctx={p.ctx}
+              bare
+              label={`Editing ${p.path}`}
+              path={p.path}
+              value={text}
+              readOnly={!p.writable || state.partial}
+              options={{ wordWrap: wrap ? "on" : "off" }}
+              onChange={setText}
+              onSave={() => void save()}
+              onReady={() => void startLsp()}
+            />
+          </div>
+        </>
+      ) : null}
     </div>
   )
 }

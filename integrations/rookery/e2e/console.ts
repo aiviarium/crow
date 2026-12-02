@@ -8,7 +8,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { type Browser, chromium, type Page } from "playwright-core"
-import { webDir } from "../tools/solid"
+import { webDir } from "../tools/shared"
 import { build, hostFor, type Info, start } from "./devhub"
 
 const out = join(webDir, "e2e", "out")
@@ -154,6 +154,7 @@ async function run(browser: Browser, info: Info) {
     // webdev's rookeryd has no build, so updating it is the one button.
     await page.getByRole("button", { name: "Update rookeryd" }).waitFor()
     await page.getByRole("button", { name: "web-1 actions" }).click()
+    await page.getByRole("menuitem").first().waitFor()
     const items = await page.getByRole("menuitem").allTextContents()
     if (items.map((t) => t.trim()).join(",") !== "Rename,Labels,Remove") throw new Error(`the menu is ${items}`)
     await page.keyboard.press("Escape")

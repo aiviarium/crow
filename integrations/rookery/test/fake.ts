@@ -102,7 +102,7 @@ export function hostFilesAsSchema(): Facet {
 }
 const t0 = new Date("2026-11-01T10:00:00Z")
 
-type Handler = (input: any) => unknown | Promise<unknown>
+type Handler = (input: unknown) => unknown | Promise<unknown>
 type Typed<I extends Iface, M extends MethodOf<I>> = (input: In<I, M>) => Out<I, M> | Promise<Out<I, M>>
 
 export interface World {

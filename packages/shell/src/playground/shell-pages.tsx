@@ -1,7 +1,6 @@
 // Playground pages for the shell parts: the command palette, a split and the appearance settings.
 
-import { createSignal } from 'solid-js';
-import type { JSX } from '@solidjs/web';
+import { useState } from 'react';
 import { AppearanceSettings, CommandPalette, Split } from '@crow/kit/shell.js';
 import { Button } from '@crow/kit/kit.js';
 import { shellUi } from '@crow/kit';
@@ -10,7 +9,6 @@ import type { Page } from './pages.js';
 
 const ui = shellUi('playground-shell');
 const say = (title: string) => () => ui.toast({ title });
-const Note = (p: { children: JSX.Element }) => <p class="pg-note">{p.children}</p>;
 
 const HOSTS = ['build-01', 'db-primary', 'staging-web', 'gpu-lab', 'edge-ams', 'edge-fra'];
 const search = (): PaletteSection[] => [
@@ -36,13 +34,13 @@ export const SHELL_PAGES: Record<'sparrow.command-palette@1' | 'sparrow.split@1'
         title: 'Palette',
         note: 'Ctrl+K (⌘K on a Mac) opens it in the console, and Ctrl+Shift+P opens it from anywhere, a text field too. Type “db”, or “>” for actions. On a phone it fills the screen.',
         render: () => {
-          const [open, setOpen] = createSignal(false);
+          const [open, setOpen] = useState(false);
           return (
             <>
               <Button icon="search" onClick={() => setOpen(true)}>
                 Open the palette
               </Button>
-              <CommandPalette open={open()} onClose={() => setOpen(false)} search={search} actions={actions} />
+              <CommandPalette open={open} onClose={() => setOpen(false)} search={search} actions={actions} />
             </>
           );
         },
@@ -56,8 +54,8 @@ export const SHELL_PAGES: Record<'sparrow.command-palette@1' | 'sparrow.split@1'
       {
         title: 'Sidebar and content',
         render: () => (
-          <div class="pg-split">
-            <Split id="playground" collapsible label="Resize the sidebar" first={<div class="pg-pane">Sidebar</div>} second={<div class="pg-pane">Content</div>} />
+          <div className="pg-split">
+            <Split id="playground" collapsible label="Resize the sidebar" first={<div className="pg-pane">Sidebar</div>} second={<div className="pg-pane">Content</div>} />
           </div>
         ),
       },

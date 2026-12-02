@@ -4,12 +4,12 @@
 // from, and edits one layer at a time, which the picker at the top chooses.
 
 import type { FieldSpec } from "@crow/kit"
-import { Badge, Button, Checkbox, Control, Empty, Select, SettingRow, Table } from "@crow/kit"
-import { createMemo, createSignal, onCleanup, Show } from "solid-js"
+import { Badge, Button, Checkbox, Control, cell, Empty, Select, SettingRow, Table, useCell } from "@crow/kit"
+import { useEffect, useMemo, useState } from "react"
 import type { Setting, SettingLayer, SettingLayerRef, SettingPlace, SettingScope, Space } from "../api"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { fromValue, show, toValue } from "../value"
-import { type Ctx, Loading, Missing, Page, Section, useAction } from "./common"
+import { type Ctx, Loading, Missing, Page, useAction } from "./common"
 
 /** A layer the picker offers, with what it is called and who it reaches. */
 export interface LayerChoice extends SettingLayerRef {
@@ -40,29 +40,35 @@ export interface AppSettings {
 }
 
 const APP = "app"
-const [appAsked, askApp] = createSignal(false)
+const appAskedCell = cell(false)
 
 /** Opens the settings view at the client's level next time it is drawn, or now while it is. */
-export const showAppLevel = () => askApp(true)
+export const showAppLevel = () => appAskedCell.set(true)
 
 /** The client's settings, while the client offers them, and a count that moves on every change. */
 function useAppSettings(ctx: Ctx) {
-  const [app, setApp] = createSignal<AppSettings | undefined>(ctx.caps?.get<AppSettings>("sparrow.app.settings"))
-  const [version, bump] = createSignal(0)
-  let stopChange: (() => void) | undefined
-  const watch = (a: AppSettings | undefined) => {
-    stopChange?.()
-    stopChange = a?.onChange(() => bump((n) => n + 1))
-  }
-  watch(app())
-  const stop = ctx.caps?.on<AppSettings>("sparrow.app.settings", (a) => {
-    setApp(() => a)
-    watch(a)
-  })
-  onCleanup(() => {
-    stop?.()
-    stopChange?.()
-  })
+  const [app, setApp] = useState<AppSettings | undefined>(() => ctx.caps?.get<AppSettings>("sparrow.app.settings"))
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    let stopChange: (() => void) | undefined
+    const watch = (a: AppSettings | undefined) => {
+      stopChange?.()
+      stopChange = a?.onChange(() => setVersion((n) => n + 1))
+    }
+    const current = ctx.caps?.get<AppSettings>("sparrow.app.settings")
+    setApp(() => current)
+    watch(current)
+    const stop = ctx.caps?.on<AppSettings>("sparrow.app.settings", (a) => {
+      setApp(() => a)
+      watch(a)
+    })
+    return () => {
+      stop?.()
+      stopChange?.()
+    }
+  }, [ctx.caps])
+
   return { app, version }
 }
 
@@ -82,9 +88,9 @@ function appField(s: AppSetting): FieldSpec {
 
 function AppRow(p: { ctx: Ctx; app: AppSettings; s: AppSetting }) {
   const act = useAction(p.ctx)
-  const [draft, setDraft] = createSignal<unknown>(undefined)
-  const value = () => (draft() === undefined ? p.s.value : draft())
-  const dirty = () => draft() !== undefined && show(draft()) !== show(p.s.value)
+  const [draft, setDraft] = useState<unknown>(undefined)
+  const value = draft === undefined ? p.s.value : draft
+  const dirty = draft !== undefined && show(draft) !== show(p.s.value)
   const save = (v: unknown) =>
     void act.run(
       `Saving ${p.s.title}`,
@@ -98,41 +104,37 @@ function AppRow(p: { ctx: Ctx; app: AppSettings; s: AppSetting }) {
     <SettingRow
       for={`app-setting-${p.s.key}`}
       label={
-        <span class="rk-row">
+        <span className="rk-row">
           <span>
-            <span class="sp-muted rk-plain">{p.s.category} › </span>
+            <span className="sp-muted rk-plain">{p.s.category} › </span>
             {p.s.title}
           </span>
-          <Show when={p.s.restart}>
-            <Badge tone="neutral">after a restart</Badge>
-          </Show>
+          {p.s.restart ? <Badge tone="neutral">after a restart</Badge> : null}
         </span>
       }
       description={
         <>
-          <Show when={p.s.description}>
-            <span class="sp-small sp-muted">{p.s.description} </span>
-          </Show>
-          <span class="sp-small sp-faint">
-            <span class="sp-mono">{p.s.key}</span>
+          {p.s.description ? <span className="sp-small sp-muted">{p.s.description} </span> : null}
+          <span className="sp-small sp-faint">
+            <span className="sp-mono">{p.s.key}</span>
           </span>
         </>
       }
     >
-      <div class="rk-stack">
+      <div className="rk-stack">
         <Control
           id={`app-setting-${p.s.key}`}
           spec={appField(p.s)}
-          value={value()}
+          value={value}
           onChange={(v) => (p.s.kind === "boolean" ? save(v) : setDraft(v))}
         />
-        <Show when={p.s.kind !== "boolean"}>
-          <div class="rk-row rk-row--end">
-            <Button size="sm" variant="primary" disabled={!dirty() || act.busy()} onClick={() => save(value())}>
+        {p.s.kind !== "boolean" ? (
+          <div className="rk-row rk-row--end">
+            <Button size="sm" variant="primary" disabled={!dirty || act.busy()} onClick={() => save(value)}>
               Save
             </Button>
           </div>
-        </Show>
+        ) : null}
       </div>
     </SettingRow>
   )
@@ -212,44 +214,39 @@ export function fieldOf(s: Setting): FieldSpec {
 
 function Row(p: { ctx: Ctx; s: Setting; layer: LayerChoice; choices: LayerChoice[]; reload: () => Promise<void> }) {
   const act = useAction(p.ctx)
-  const d = () => p.s.declaration
-  const here = () => p.s.layers?.find((l) => sameLayer(l, p.layer))
-  const editable = () => (p.s.editable ?? []).some((l) => sameLayer(l, p.layer))
-  const allowed = () => !!here()
-  const won = () => winner(p.s)
-  const lockedAbove = () => {
-    const w = won()
-    if (!w?.locked || sameLayer(w, p.layer)) return undefined
+  const d = p.s.declaration
+  const here = p.s.layers?.find((l) => sameLayer(l, p.layer))
+  const editable = (p.s.editable ?? []).some((l) => sameLayer(l, p.layer))
+  const allowed = !!here
+  const won = winner(p.s)
+  const lockedAbove = (() => {
+    if (!won?.locked || sameLayer(won, p.layer)) return undefined
     // The server's config fixes a value for every level.
-    if (w.scope === "fixed") return w
+    if (won.scope === "fixed") return won
     const layers = p.s.layers ?? []
     // A lock holds over the layers after it in the chain.
-    return layers.indexOf(w) < layers.findIndex((l) => sameLayer(l, p.layer)) ? w : undefined
-  }
-  const secret = () => d()?.type === "secret"
+    return layers.indexOf(won) < layers.findIndex((l) => sameLayer(l, p.layer)) ? won : undefined
+  })()
+  const secret = d?.type === "secret"
   // A lock means something only where a later layer could set the value.
-  const canLock = () => {
+  const canLock = (() => {
     const layers = p.s.layers ?? []
     const at = layers.findIndex((l) => sameLayer(l, p.layer))
     return LOCKABLE.includes(p.layer.scope) && at >= 0 && at < layers.length - 1
-  }
-  const initial = () => {
-    if (secret()) return ""
-    if (here()?.set) return fromValue(here()?.value)
-    return fromValue(p.s.value)
-  }
-  const [draft, setDraft] = createSignal<unknown>(undefined)
-  const [lock, setLock] = createSignal<boolean | undefined>(undefined)
-  const value = () => (draft() === undefined ? initial() : draft())
-  const locking = () => lock() ?? !!here()?.locked
-  const dirty = () =>
-    (draft() !== undefined && show(draft()) !== show(here()?.set ? fromValue(here()?.value) : undefined)) ||
-    (lock() !== undefined && lock() !== !!here()?.locked)
+  })()
+  const initial = secret ? "" : here?.set ? fromValue(here.value) : fromValue(p.s.value)
+  const [draft, setDraft] = useState<unknown>(undefined)
+  const [lock, setLock] = useState<boolean | undefined>(undefined)
+  const value = draft === undefined ? initial : draft
+  const locking = lock ?? !!here?.locked
+  const dirty =
+    (draft !== undefined && show(draft) !== show(here?.set ? fromValue(here.value) : undefined)) ||
+    (lock !== undefined && lock !== !!here?.locked)
   const save = () =>
     void act.run(
       "Saving",
       async () => {
-        await p.ctx.api.settings.set(p.s.namespace, p.s.key, toValue(value()), p.layer, canLock() ? locking() : undefined)
+        await p.ctx.api.settings.set(p.s.namespace, p.s.key, toValue(value), p.layer, canLock ? locking : undefined)
         setDraft(undefined)
         setLock(undefined)
         await p.reload()
@@ -267,80 +264,65 @@ function Row(p: { ctx: Ctx; s: Setting; layer: LayerChoice; choices: LayerChoice
       },
       "Taken away",
     )
-  const controlId = () => `setting-${p.s.key}-${p.layer.scope}`
-  const from = () => {
-    const w = won()
-    if (!w) return p.s.from === "default" ? "Default" : "Not set"
-    return sameLayer(w, p.layer) ? "Set here" : `From ${layerName(w, p.choices)}`
-  }
+  const controlId = `setting-${p.s.key}-${p.layer.scope}`
+  const from = (() => {
+    if (!won) return p.s.from === "default" ? "Default" : "Not set"
+    return sameLayer(won, p.layer) ? "Set here" : `From ${layerName(won, p.choices)}`
+  })()
   return (
     <SettingRow
-      for={controlId()}
+      for={controlId}
       label={
-        <span class="rk-row">
+        <span className="rk-row">
           <span>
-            <Show when={d()?.category}>
-              <span class="sp-muted rk-plain">{d()?.category} › </span>
-            </Show>
-            {d()?.title ?? p.s.key}
+            {d?.category ? <span className="sp-muted rk-plain">{d.category} › </span> : null}
+            {d?.title ?? p.s.key}
           </span>
-          <Show when={here()?.set}>
-            <Badge tone="info">Modified here</Badge>
-          </Show>
-          <Show when={lockedAbove()}>{(w) => <Badge tone="warn">Locked by {layerName(w(), p.choices)}</Badge>}</Show>
-          <Show when={here()?.locked}>
-            <Badge tone="warn">Locked here</Badge>
-          </Show>
+          {here?.set ? <Badge tone="info">Modified here</Badge> : null}
+          {lockedAbove ? <Badge tone="warn">Locked by {layerName(lockedAbove, p.choices)}</Badge> : null}
+          {here?.locked ? <Badge tone="warn">Locked here</Badge> : null}
         </span>
       }
       description={
         <>
-          <Show when={d()?.description}>
-            <span class="sp-small sp-muted">{d()?.description} </span>
-          </Show>
-          <span class="sp-small sp-faint">
-            <span class="sp-mono">{p.s.key}</span> · {from()}
-            <Show when={!secret() && p.s.value !== undefined}> · is {show(fromValue(p.s.value)) || "empty"}</Show>
-            <Show when={secret() && p.s.from}> · a secret is set</Show>
+          {d?.description ? <span className="sp-small sp-muted">{d.description} </span> : null}
+          <span className="sp-small sp-faint">
+            <span className="sp-mono">{p.s.key}</span> · {from}
+            {!secret && p.s.value !== undefined ? <> · is {show(fromValue(p.s.value)) || "empty"}</> : null}
+            {secret && p.s.from ? <> · a secret is set</> : null}
           </span>
         </>
       }
     >
-      <div class="rk-stack">
-        <Show when={allowed()}>
-          <Show when={editable() && !lockedAbove()}>
+      <div className="rk-stack">
+        {allowed && editable && !lockedAbove ? (
+          <>
             <Control
-              id={controlId()}
-              spec={{ ...fieldOf(p.s), stored: secret() && !!here()?.set }}
-              value={value()}
+              id={controlId}
+              spec={{ ...fieldOf(p.s), stored: secret && !!here?.set }}
+              value={value}
               onChange={(v) => setDraft(v)}
             />
-            <div class="rk-row rk-row--tight">
-              <Show when={canLock()}>
-                <Checkbox checked={locking()} onChange={setLock} label="Lock" />
-              </Show>
-              <span class="rk-grow" />
-              <Show when={here()?.set}>
+            <div className="rk-row rk-row--tight">
+              {canLock ? <Checkbox checked={locking} onChange={setLock} label="Lock" /> : null}
+              <span className="rk-grow" />
+              {here?.set ? (
                 <Button size="sm" variant="ghost" onClick={reset}>
                   Reset
                 </Button>
-              </Show>
-              <Button size="sm" variant="primary" disabled={!dirty()} onClick={save}>
+              ) : null}
+              <Button size="sm" variant="primary" disabled={!dirty} onClick={save}>
                 Save
               </Button>
             </div>
-          </Show>
-        </Show>
+          </>
+        ) : null}
       </div>
     </SettingRow>
   )
 }
 
-/**
- * Every setting at a place: in a space, on a machine, or neither (the server and you). `namespace` limits it to one
- * namespace; `initial` picks the layer it opens at.
- */
-export function SettingsPage(p: {
+interface SettingsProps {
   ctx: Ctx
   space?: string
   host?: string
@@ -348,62 +330,68 @@ export function SettingsPage(p: {
   namespace?: string
   initial?: SettingScope
   title?: string
-}) {
+}
+
+function SettingsInner(p: SettingsProps) {
   const ctx = p.ctx
-  if (!ctx.api.has("rookery.settings")) return <Missing facet="rookery.settings" what="Settings" />
   const place: SettingPlace = { space: p.space, host: p.host }
-  const spaces = load(() => (p.space && ctx.api.has("rookery.spaces") ? ctx.api.spaces.list() : Promise.resolve([] as Space[])))
-  const all = load(async () => {
+  const spaces = useLoad(
+    () => (p.space && ctx.api.has("rookery.spaces") ? ctx.api.spaces.list() : Promise.resolve([] as Space[])),
+    [p.space],
+  )
+  const all = useLoad(async () => {
     const names = p.namespace ? [p.namespace] : (await ctx.api.settings.namespaces()).map((n) => n.namespace)
     const out: { namespace: string; settings: Setting[] }[] = []
     for (const ns of names) out.push({ namespace: ns, settings: await ctx.api.settings.list(ns, place) })
     return out
-  })
-  const choices = createMemo(() => layerChoices(place, spaceChain(spaces.value() ?? [], p.space), p.hostName))
-  const [picked, pick] = createSignal<LayerChoice>()
-  const layer = () =>
-    picked() ?? choices().find((c) => c.scope === (p.initial ?? "user")) ?? choices().find((c) => c.scope === "user")!
-  const [query, setQuery] = createSignal("")
-  const [modified, setModified] = createSignal(false)
+  }, [p.namespace, p.space, p.host])
+  const spaceList = spaces.value()
+  const choices = useMemo(
+    () => layerChoices({ space: p.space, host: p.host }, spaceChain(spaceList ?? [], p.space), p.hostName),
+    [spaceList, p.space, p.host, p.hostName],
+  )
+  const [picked, pick] = useState<LayerChoice | undefined>()
+  const layer = picked ?? choices.find((c) => c.scope === (p.initial ?? "user")) ?? choices.find((c) => c.scope === "user")!
+  const [query, setQuery] = useState("")
+  const [modified, setModified] = useState(false)
   const matches = (s: Setting) => {
-    const q = query().trim().toLowerCase()
-    if (modified() && !s.layers?.find((l) => sameLayer(l, layer()))?.set) return false
+    const q = query.trim().toLowerCase()
+    if (modified && !s.layers?.find((l) => sameLayer(l, layer))?.set) return false
     if (!q) return true
     return [s.key, s.declaration?.title, s.declaration?.description, s.declaration?.category].some((x) =>
       x?.toLowerCase().includes(q),
     )
   }
-  const changedHere = () =>
-    (all.value() ?? []).reduce(
-      (n, g) => n + g.settings.filter((s) => s.layers?.find((l) => sameLayer(l, layer()))?.set).length,
-      0,
-    )
+  const changedHere = (all.value() ?? []).reduce(
+    (n, g) => n + g.settings.filter((s) => s.layers?.find((l) => sameLayer(l, layer))?.set).length,
+    0,
+  )
   const choiceKey = (c: LayerChoice) => `${c.scope}:${c.space ?? ""}:${c.host ?? ""}`
-  const { app, version } = useAppSettings(ctx)
+  const { app, version: _appVer } = useAppSettings(ctx)
+  const appAsked = useCell(appAskedCell)
   // The client's level is the first one, when the client has settings and this page is not a space's or a machine's.
-  const offersApp = () => !!app() && !p.space && !p.host
-  const onApp = () => offersApp() && appAsked()
-  const appRows = () => {
-    version()
-    const q = query().trim().toLowerCase()
-    return (app()?.list() ?? []).filter(
+  const offersApp = !!app && !p.space && !p.host
+  const onApp = offersApp && appAsked
+  const appRows = (() => {
+    const q = query.trim().toLowerCase()
+    return (app?.list() ?? []).filter(
       (s) => !q || [s.key, s.title, s.description, s.category].some((x) => x?.toLowerCase().includes(q)),
     )
-  }
+  })()
   const levelPicker = (current: string) => (
     <span>
       <Select
         id="settings-level"
         label="Level"
         options={[
-          ...(offersApp() ? [{ value: APP, label: "This app" }] : []),
-          ...choices().map((c) => ({ value: choiceKey(c), label: c.label })),
+          ...(offersApp ? [{ value: APP, label: "This app" }] : []),
+          ...choices.map((c) => ({ value: choiceKey(c), label: c.label })),
         ]}
         value={current}
         onChange={(v) => {
-          if (v === APP) return askApp(true)
-          askApp(false)
-          const c = choices().find((x) => choiceKey(x) === v)
+          if (v === APP) return showAppLevel()
+          appAskedCell.set(false)
+          const c = choices.find((x) => choiceKey(x) === v)
           if (c) pick(c)
         }}
       />
@@ -412,59 +400,68 @@ export function SettingsPage(p: {
   const rows = (groups: { namespace: string; settings: Setting[] }[]) =>
     groups.flatMap((g) => g.settings.filter(matches).map((s) => ({ group: g.namespace, s })))
   const groupName = (ns: string) => (ns === "rookery" ? "Rookery" : ns)
+
   return (
     <Page label={p.title ?? "Settings"}>
-      <Show when={onApp() && app()}>
-        {(a) => (
-          <Table
-            label="This app's settings"
-            rows={appRows()}
-            key={(r) => r.key}
-            search={{ value: query(), onChange: setQuery, placeholder: "Find a setting" }}
-            head={false}
-            tools={levelPicker(APP)}
-            empty={<Empty icon="search" title="Nothing matches" />}
-            columns={[{ key: "setting", title: "Setting", render: (r) => <AppRow ctx={ctx} app={a()} s={r} /> }]}
-          />
-        )}
-      </Show>
-      <Show when={!onApp()}>
+      {onApp && app ? (
+        <Table
+          key={APP}
+          label="This app's settings"
+          rows={appRows}
+          rowKey={(r) => r.key}
+          search={{ value: query, onChange: setQuery, placeholder: "Find a setting" }}
+          head={false}
+          tools={levelPicker(APP)}
+          empty={<Empty icon="search" title="Nothing matches" />}
+          columns={[{ key: "setting", title: "Setting", render: (r) => <AppRow ctx={ctx} app={app} s={r} /> }]}
+        />
+      ) : (
         <Loading data={all} what="the settings">
-          {(groups) => (
-            <Show when={groups.some((g) => g.settings.length)} fallback={<Empty title="No settings" />}>
-              <Show when={layer()} keyed>
-                {(l) => (
-                  <Table
-                    label="Settings"
-                    rows={rows(groups)}
-                    key={(r) => `${r.s.namespace}/${r.s.key}`}
-                    group={groups.length > 1 ? (r) => groupName(r.group) : undefined}
-                    search={{ value: query(), onChange: setQuery, placeholder: "Find a setting" }}
-                    dim={(r: { s: Setting }) => !r.s.layers?.some((x) => sameLayer(x, l))}
-                    head={false}
-                    tools={
-                      <>
-                        {levelPicker(choiceKey(l))}
-                        <span class="rk-nowrap">
-                          <Checkbox checked={modified()} onChange={setModified} label={`Only changed here (${changedHere()})`} />
-                        </span>
-                      </>
-                    }
-                    empty={<Empty icon="search" title="Nothing matches" />}
-                    columns={[
-                      {
-                        key: "setting",
-                        title: "Setting",
-                        render: (r) => <Row ctx={ctx} s={r.s} layer={l} choices={choices()} reload={all.reload} />,
-                      },
-                    ]}
-                  />
-                )}
-              </Show>
-            </Show>
-          )}
+          {(groups) =>
+            groups.some((g) => g.settings.length) ? (
+              layer ? (
+                <Table
+                  key={choiceKey(layer)}
+                  label="Settings"
+                  rows={rows(groups)}
+                  rowKey={(r) => `${r.s.namespace}/${r.s.key}`}
+                  group={groups.length > 1 ? (r) => groupName(r.group) : undefined}
+                  search={{ value: query, onChange: setQuery, placeholder: "Find a setting" }}
+                  dim={(r: { s: Setting }) => !r.s.layers?.some((x) => sameLayer(x, layer))}
+                  head={false}
+                  tools={
+                    <>
+                      {levelPicker(choiceKey(layer))}
+                      <span className="rk-nowrap">
+                        <Checkbox checked={modified} onChange={setModified} label={`Only changed here (${changedHere})`} />
+                      </span>
+                    </>
+                  }
+                  empty={<Empty icon="search" title="Nothing matches" />}
+                  columns={[
+                    {
+                      key: "setting",
+                      title: "Setting",
+                      render: (r) => <Row ctx={ctx} s={r.s} layer={layer} choices={choices} reload={all.reload} />,
+                    },
+                  ]}
+                />
+              ) : null
+            ) : (
+              <Empty title="No settings" />
+            )
+          }
         </Loading>
-      </Show>
+      )}
     </Page>
   )
+}
+
+/**
+ * Every setting at a place: in a space, on a machine, or neither (the server and you). `namespace` limits it to one
+ * namespace; `initial` picks the layer it opens at.
+ */
+export function SettingsPage(p: SettingsProps) {
+  if (!p.ctx.api.has("rookery.settings")) return <Missing facet="rookery.settings" what="Settings" />
+  return <SettingsInner {...p} />
 }

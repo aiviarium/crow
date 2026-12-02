@@ -1,16 +1,17 @@
 // @vitest-environment happy-dom
 // sparrow.terminal@1: hc's frames, the stream, and the part over a stand-in emulator.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRoot, flush } from 'solid-js';
-import { render } from '@solidjs/web';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { FRAME, encodeFrame, frameReader, hcFrames, type ByteChannel, type TerminalStream } from '../src/terminal-stream.js';
 import { KEY_ROW, Terminal, osc52Text, osc7Path, setEmulatorLoader, withModifiers } from '../src/terminal.js';
 import type { Emulator } from '../src/terminal-xterm.js';
 
-void createRoot;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
-const settle = () => new Promise((r) => setTimeout(r, 0));
+const flush = () => act(async () => { await Promise.resolve(); });
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 describe('hc frames', () => {
   it('encodes the header little endian and reads frames split across chunks', () => {
@@ -155,14 +156,22 @@ describe('sparrow.terminal@1', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const title = vi.fn();
-    disposers.push(render(() => <Terminal label="Shell" stream={stream} onTitle={title} {...extra} />, host));
+    const r = createRoot(host);
+    act(() => {
+      r.render(<Terminal label="Shell" stream={stream} onTitle={title} {...extra} />);
+    });
+    disposers.push(() => {
+      act(() => {
+        r.unmount();
+      });
+    });
     return { em, host, title };
   };
 
   it('draws the stream, gives credit for what it drew, fits and sends typing and replies apart', async () => {
     const { s, stream } = fakeStream();
     const { em, host, title } = mount(stream);
-    await vi.waitFor(() => { flush(); expect(host.querySelector('[data-part="terminal"][data-ready]')).not.toBeNull(); });
+    await vi.waitFor(async () => { await flush(); expect(host.querySelector('[data-part="terminal"][data-ready]')).not.toBeNull(); });
     expect(s.sizes).toEqual([[100, 30]]);
     s.emit('hello');
     expect(em.written).toEqual(['hello']);
@@ -173,27 +182,33 @@ describe('sparrow.terminal@1', () => {
     em.title!('vim');
     expect(title).toHaveBeenCalledWith('vim');
     expect(host.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Shell');
-    s.end('core restarted');
-    flush();
+    act(() => { s.end('core restarted'); });
+    await flush();
     expect(host.querySelector('[data-slot="closed"]')?.textContent).toBe('core restarted');
   });
 
   it('keeps keys from the shell and sends the key row with sticky modifiers', async () => {
     const { s, stream } = fakeStream();
     const { host } = mount(stream, { keyRow: true });
-    await vi.waitFor(() => { flush(); expect(host.querySelector('[data-ready]')).not.toBeNull(); });
+    await vi.waitFor(async () => { await flush(); expect(host.querySelector('[data-ready]')).not.toBeNull(); });
     const outer = vi.fn();
     document.body.addEventListener('keydown', outer);
-    host.querySelector('[data-slot="screen"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    act(() => {
+      host.querySelector('[data-slot="screen"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
     expect(outer).not.toHaveBeenCalled();
     document.body.removeEventListener('keydown', outer);
     const key = (name: string) => host.querySelector<HTMLButtonElement>(`[data-slot="keys"] [aria-label="${name}"]`)!;
     expect(host.querySelectorAll('[data-slot="keys"] button')).toHaveLength(KEY_ROW.length);
-    key('Escape').click();
-    key('Control').click();
-    flush();
+    act(() => {
+      key('Escape').click();
+      key('Control').click();
+    });
+    await flush();
     expect(key('Control').getAttribute('aria-pressed')).toBe('true');
-    key('Up').click();
+    act(() => {
+      key('Up').click();
+    });
     expect(s.inputs).toEqual([['\x1b', false], ['\x1b[A', false]]);
   });
 
@@ -201,7 +216,7 @@ describe('sparrow.terminal@1', () => {
     const { s, stream } = fakeStream(true);
     const confirm = vi.fn(async () => false);
     const { em, host } = mount(stream, { confirmClipboard: confirm, keyRow: true });
-    await vi.waitFor(() => { flush(); expect(host.querySelector('[data-ready]')).not.toBeNull(); });
+    await vi.waitFor(async () => { await flush(); expect(host.querySelector('[data-ready]')).not.toBeNull(); });
     em.input!('x', false);
     expect(s.inputs).toEqual([]);
     expect(s.sizes).toEqual([]);

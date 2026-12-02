@@ -3,9 +3,10 @@
 // prompt and the quick actions), then shows crow.writing-suggestion@1: the answer as it streams in, with Accept, Try
 // again and Discard. The parts are controlled: the editor's plugin (assist-plugin.tsx) owns the session and the text.
 
-import { Button, Icon, phone, sheetOr, TextField } from "@crow/kit"
-import { PopoverContent, Popover as PopoverRoot } from "@ui-sdk/solid/popover"
-import { createEffect, createSignal, For, Show } from "solid-js"
+import { Drawer } from "@base-ui/react/drawer"
+import { Popover } from "@base-ui/react/popover"
+import { Button, Icon, TextField, usePhone } from "@crow/kit"
+import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 import { type AssistAsk, type AssistStatus, actionsFor } from "./session"
@@ -35,51 +36,43 @@ function heading(p: WritingSuggestionProps): string {
 
 export const WritingSuggestion = part<WritingSuggestionProps>("crow.writing-suggestion@1", (props) => {
   ensureCrowStyles()
-  const canAccept = () => props.status === "done" && props.text.trim() !== ""
+  const canAccept = props.status === "done" && props.text.trim() !== ""
   return (
-    <div class="cr-assist__suggestion" data-part="writing-suggestion" data-status={props.status} tabindex={-1}>
-      <div class="cr-assist__head">
+    <div className="cr-assist__suggestion" data-part="writing-suggestion" data-status={props.status} tabIndex={-1}>
+      <div className="cr-assist__head">
         <Icon name="sparkles" size="sm" />
-        <span class="cr-assist__heading" role="status">
+        <span className="cr-assist__heading" role="status">
           {heading(props)}
         </span>
-        <Show when={props.asked}>
-          <span class="cr-assist__asked">{props.asked}</span>
-        </Show>
+        {props.asked ? <span className="cr-assist__asked">{props.asked}</span> : null}
       </div>
-      <Show when={props.text || props.status === "streaming"}>
-        <p class="cr-assist__text" aria-busy={props.status === "streaming" ? "true" : "false"}>
-          <span class="cr-assist__new">{props.text}</span>
-          <Show when={props.status === "streaming"}>
-            <span class="cr-assist__caret" aria-hidden="true" />
-          </Show>
+      {props.text || props.status === "streaming" ? (
+        <p className="cr-assist__text" aria-busy={props.status === "streaming"}>
+          <span className="cr-assist__new">{props.text}</span>
+          {props.status === "streaming" ? <span className="cr-assist__caret" aria-hidden="true" /> : null}
         </p>
-      </Show>
-      <Show when={props.status === "done" && !props.text.trim()}>
-        <p class="cr-assist__none">No suggestion came back</p>
-      </Show>
-      <Show when={props.status === "error"}>
-        <p class="cr-assist__error">{props.error || "Something went wrong"}</p>
-      </Show>
-      <div class="cr-assist__actions">
-        <Show when={props.status === "streaming"}>
+      ) : null}
+      {props.status === "done" && !props.text.trim() ? <p className="cr-assist__none">No suggestion came back</p> : null}
+      {props.status === "error" ? <p className="cr-assist__error">{props.error || "Something went wrong"}</p> : null}
+      <div className="cr-assist__actions">
+        {props.status === "streaming" ? (
           <Button size="sm" variant="ghost" onClick={() => props.onStop?.()}>
             Stop
           </Button>
-        </Show>
+        ) : null}
         <Button size="sm" variant="ghost" onClick={() => props.onDiscard?.()}>
           Discard
         </Button>
-        <Show when={props.status !== "streaming"}>
+        {props.status !== "streaming" ? (
           <Button size="sm" icon="rotate-ccw" onClick={() => props.onRetry?.()}>
             Try again
           </Button>
-        </Show>
-        <Show when={canAccept()}>
+        ) : null}
+        {canAccept ? (
           <Button size="sm" variant="primary" icon="check" onClick={() => props.onAccept?.()}>
             Accept
           </Button>
-        </Show>
+        ) : null}
       </div>
     </div>
   )
@@ -98,41 +91,42 @@ export interface WritingAssistantPanelProps extends Omit<WritingSuggestionProps,
 
 export const WritingAssistantPanel = part<WritingAssistantPanelProps>("crow.writing-assistant-panel@1", (props) => {
   ensureCrowStyles()
-  const [prompt, setPrompt] = createSignal("")
-  const copy = (): Required<AiCopy> => ({ ...AI_COPY_DEFAULTS, ...props.copy })
-  const actions = () => actionsFor(!!props.hasSelection, props.actions ?? AI_ACTIONS)
-  let root: HTMLDivElement | undefined
+  const [prompt, setPrompt] = useState("")
+  const copy: Required<AiCopy> = { ...AI_COPY_DEFAULTS, ...props.copy }
+  const actions = actionsFor(!!props.hasSelection, props.actions ?? AI_ACTIONS)
+  const rootRef = useRef<HTMLDivElement | null>(null)
 
-  const ask = (e: SubmitEvent) => {
+  const ask = (e: FormEvent) => {
     e.preventDefault()
-    const q = prompt().trim()
+    const q = prompt.trim()
     if (q) props.onAsk?.({ action: "custom", instruction: q, label: q })
   }
 
   // Keep the keyboard in the panel as it changes under it: on the answer while it streams, then on Accept (or Try
-  // again) once it ends. Only when the focus was in the panel, or lost with the part it was on.
-  let before: AssistStatus | undefined
-  createEffect(
-    () => props.status,
-    (s) => {
-      const first = before === undefined
-      before = s
-      if (first || !root || s === "idle") return
-      const active = root.ownerDocument.activeElement
-      if (active && active !== root.ownerDocument.body && !root.contains(active)) return
-      queueMicrotask(() => {
-        if (!root) return
-        const target =
-          s === "streaming"
-            ? root.querySelector<HTMLElement>(".cr-assist__suggestion")
-            : (root.querySelector<HTMLElement>(".cr-assist__actions [data-variant=primary]") ??
-              root.querySelector<HTMLElement>(".cr-assist__actions [data-variant=default]"))
-        target?.focus()
-      })
-    },
-  )
+  // again) once it ends. Only when the focus was in the panel, or lost with the part it was on (to the page, or to the
+  // popup holding the panel, where Base UI puts it when the focused element goes away).
+  const beforeRef = useRef<AssistStatus | undefined>(undefined)
+  useEffect(() => {
+    const first = beforeRef.current === undefined
+    beforeRef.current = props.status
+    const root = rootRef.current
+    if (first || !root || props.status === "idle") return
+    const active = root.ownerDocument.activeElement
+    if (active && active !== root.ownerDocument.body && !root.contains(active) && !active.contains(root)) return
+    const s = props.status
+    queueMicrotask(() => {
+      const el = rootRef.current
+      if (!el) return
+      const target =
+        s === "streaming"
+          ? el.querySelector<HTMLElement>(".cr-assist__suggestion")
+          : (el.querySelector<HTMLElement>(".cr-assist__actions [data-variant=primary]") ??
+            el.querySelector<HTMLElement>(".cr-assist__actions [data-variant=default]"))
+      target?.focus()
+    })
+  }, [props.status])
 
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     // Mod+Enter accepts a finished answer.
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && props.status === "done" && props.text.trim()) {
       e.preventDefault()
@@ -142,61 +136,59 @@ export const WritingAssistantPanel = part<WritingAssistantPanelProps>("crow.writ
 
   return (
     <div
-      ref={root}
-      class="cr-assist__panel"
+      ref={rootRef}
+      className="cr-assist__panel"
       role="group"
-      aria-label={copy().label}
+      aria-label={copy.label}
       data-part="writing-assistant-panel"
       data-status={props.status}
       onKeyDown={onKeyDown}
     >
-      <Show
-        when={props.status === "idle"}
-        fallback={
-          <WritingSuggestion
-            status={props.status}
-            text={props.text}
-            error={props.error}
-            asked={props.asked?.label}
-            hasSelection={props.hasSelection}
-            onStop={props.onStop}
-            onRetry={props.onRetry}
-            onAccept={props.onAccept}
-            onDiscard={props.onDiscard}
-          />
-        }
-      >
-        <form class="cr-assist__ask" onSubmit={ask}>
-          <div class="cr-assist__prompt">
-            <TextField
-              icon="sparkles"
-              label={copy().label}
-              placeholder={props.hasSelection ? copy().editPlaceholder : copy().writePlaceholder}
-              value={prompt()}
-              onChange={setPrompt}
-            />
-          </div>
-          <Button type="submit" size="sm" variant="primary" disabled={!prompt().trim()}>
-            Ask
-          </Button>
-        </form>
-        <Show when={actions().length}>
-          <div class="cr-assist__actions-list" role="group" aria-label="Quick actions">
-            <For each={actions()}>
-              {(a) => (
+      {props.status === "idle" ? (
+        <>
+          <form className="cr-assist__ask" onSubmit={ask}>
+            <div className="cr-assist__prompt">
+              <TextField
+                icon="sparkles"
+                label={copy.label}
+                placeholder={props.hasSelection ? copy.editPlaceholder : copy.writePlaceholder}
+                value={prompt}
+                onChange={setPrompt}
+              />
+            </div>
+            <Button type="submit" size="sm" variant="primary" disabled={!prompt.trim()}>
+              Ask
+            </Button>
+          </form>
+          {actions.length > 0 ? (
+            <div className="cr-assist__actions-list" role="group" aria-label="Quick actions">
+              {actions.map((a) => (
                 <button
+                  key={a.id}
                   type="button"
-                  class="cr-assist__action"
+                  className="cr-assist__action"
                   data-action={a.id}
                   onClick={() => props.onAsk?.({ action: a.id, instruction: a.instruction, label: a.label })}
                 >
                   {a.label}
                 </button>
-              )}
-            </For>
-          </div>
-        </Show>
-      </Show>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <WritingSuggestion
+          status={props.status}
+          text={props.text}
+          error={props.error}
+          asked={props.asked?.label}
+          hasSelection={props.hasSelection}
+          onStop={props.onStop}
+          onRetry={props.onRetry}
+          onAccept={props.onAccept}
+          onDiscard={props.onDiscard}
+        />
+      )}
     </div>
   )
 })
@@ -219,49 +211,95 @@ const ACCIDENTAL = new Set(["outside-press", "focus-out", "window-blur"])
 
 export const WritingAssistant = part<WritingAssistantProps>("crow.writing-assistant@1", (props) => {
   ensureCrowStyles()
-  const copy = (): Required<AiCopy> => ({ ...AI_COPY_DEFAULTS, ...props.copy })
-  return (
-    <PopoverRoot
-      open={props.open}
-      presentation={sheetOr("popover")}
-      // A popover leaves the editor usable, so the text can be read and scrolled; a sheet is modal.
-      modal={phone() ? undefined : false}
-      onOpenChange={(open: boolean, d: { reason: string; cancel: () => void }) => {
-        if (open) return
-        // Focus or the window leaving never closes it; a press outside does only before anything was asked.
-        if (d.reason === "focus-out" || d.reason === "window-blur" || (ACCIDENTAL.has(d.reason) && props.status !== "idle")) {
-          d.cancel()
-          return
-        }
-        props.onClose?.()
-      }}
-    >
-      <PopoverContent
-        class="sp-ui sp-pop cr-assist"
-        data-part="writing-assistant"
-        aria-label={copy().label}
-        anchor={props.anchor ?? null}
-        side="bottom"
-        align="start"
-        sideOffset={8}
-        collisionPadding={8}
-        finalFocus={props.finalFocus ?? "none"}
+  const isPhone = usePhone()
+  const copy: Required<AiCopy> = { ...AI_COPY_DEFAULTS, ...props.copy }
+
+  const handleOpenChange = (open: boolean, details: { reason: string; cancel: () => void }) => {
+    if (open) return
+    // Focus or the window leaving never closes it; a press outside does only before anything was asked.
+    if (
+      details.reason === "focus-out" ||
+      details.reason === "window-blur" ||
+      (ACCIDENTAL.has(details.reason) && props.status !== "idle")
+    ) {
+      details.cancel()
+      return
+    }
+    props.onClose?.()
+  }
+
+  const finalFocus = () => props.finalFocus ?? false
+
+  // On a desktop the prompt takes the keyboard as soon as the popover is in the page, so what is typed straight after
+  // Mod-J lands in it rather than in the editor (Base UI moves the focus a frame later).
+  const focusPrompt = useCallback((popup: HTMLDivElement | null) => {
+    popup?.querySelector<HTMLInputElement>(".cr-assist__prompt input")?.focus()
+  }, [])
+
+  const panel = (
+    <WritingAssistantPanel
+      status={props.status}
+      text={props.text}
+      error={props.error}
+      asked={props.asked}
+      hasSelection={props.hasSelection}
+      copy={props.copy}
+      actions={props.actions}
+      onAsk={props.onAsk}
+      onStop={props.onStop}
+      onRetry={props.onRetry}
+      onAccept={props.onAccept}
+      onDiscard={props.onDiscard}
+    />
+  )
+
+  if (isPhone) {
+    return (
+      <Drawer.Root
+        open={props.open}
+        swipeDirection="down"
+        disablePointerDismissal={props.status !== "idle"}
+        onOpenChange={handleOpenChange}
       >
-        <WritingAssistantPanel
-          status={props.status}
-          text={props.text}
-          error={props.error}
-          asked={props.asked}
-          hasSelection={props.hasSelection}
-          copy={props.copy}
-          actions={props.actions}
-          onAsk={props.onAsk}
-          onStop={props.onStop}
-          onRetry={props.onRetry}
-          onAccept={props.onAccept}
-          onDiscard={props.onDiscard}
-        />
-      </PopoverContent>
-    </PopoverRoot>
+        <Drawer.Portal>
+          <Drawer.Backdrop className="sp-ui sp-scrim" />
+          <Drawer.Viewport>
+            <Drawer.Popup
+              className="sp-ui sp-sheet sp-pop cr-assist"
+              data-part="writing-assistant"
+              data-presentation="sheet"
+              aria-label={copy.label}
+              finalFocus={finalFocus}
+            >
+              <Drawer.Content>{panel}</Drawer.Content>
+            </Drawer.Popup>
+          </Drawer.Viewport>
+        </Drawer.Portal>
+      </Drawer.Root>
+    )
+  }
+
+  return (
+    <Popover.Root
+      open={props.open}
+      // A popover leaves the editor usable, so the text can be read and scrolled; a sheet is modal.
+      modal={false}
+      onOpenChange={handleOpenChange}
+    >
+      <Popover.Portal>
+        <Popover.Positioner anchor={props.anchor ?? null} side="bottom" align="start" sideOffset={8} collisionPadding={8}>
+          <Popover.Popup
+            ref={focusPrompt}
+            className="sp-ui sp-pop cr-assist"
+            data-part="writing-assistant"
+            data-presentation="popover"
+            aria-label={copy.label}
+            finalFocus={finalFocus}
+          >
+            {panel}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 })

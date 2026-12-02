@@ -4,7 +4,7 @@
 
 import { Button, Callout, Kbd } from "@crow/kit"
 import type { EditorView } from "prosemirror-view"
-import { createSignal, onSettled, Show } from "solid-js"
+import { useEffect, useRef, useState } from "react"
 import { page } from "../playground/demo"
 import { makeAssistantPlugin, openAssistant } from "./assist-plugin"
 import { fakeHandler } from "./fake"
@@ -19,15 +19,15 @@ const SAMPLE = [
 const loadProsemirror = () => Promise.all([import("prosemirror-model"), import("prosemirror-state"), import("prosemirror-view")])
 
 function EditorDemo() {
-  const [problem, setProblem] = createSignal("")
-  let host: HTMLDivElement | undefined
-  let view: EditorView | undefined
+  const [problem, setProblem] = useState("")
+  const hostRef = useRef<HTMLDivElement | null>(null)
+  const viewRef = useRef<EditorView | undefined>(undefined)
 
-  onSettled(() => {
+  useEffect(() => {
     let gone = false
     loadProsemirror().then(
       ([model, state, pmView]) => {
-        if (gone || !host) return
+        if (gone || !hostRef.current) return
         const schema = new model.Schema({
           nodes: {
             doc: { content: "paragraph+" },
@@ -50,7 +50,7 @@ function EditorDemo() {
           },
           { handler: fakeHandler() },
         )
-        view = new pmView.EditorView(host, {
+        viewRef.current = new pmView.EditorView(hostRef.current, {
           state: state.EditorState.create({ doc, plugins: [plugin] }),
           attributes: { "aria-label": "Text", role: "textbox", "aria-multiline": "true", spellcheck: "false" },
         })
@@ -59,35 +59,34 @@ function EditorDemo() {
     )
     return () => {
       gone = true
-      view?.destroy()
-      view = undefined
+      viewRef.current?.destroy()
+      viewRef.current = undefined
     }
-  })
+  }, [])
 
   return (
-    <div class="cr-assist-demo" data-demo="assistant-editor">
-      <Show
-        when={!problem()}
-        fallback={
-          <Callout tone="warn" title="ProseMirror isn't loaded on this page">
-            {problem()}
-          </Callout>
-        }
-      >
-        <div class="cr-assist-demo__bar">
-          <Button
-            size="sm"
-            icon="sparkles"
-            onClick={() => {
-              if (view) openAssistant(view)
-            }}
-          >
-            Assist
-          </Button>
-          <Kbd keys="mod+j" />
-        </div>
-        <div ref={host} class="cr-assist-demo__editor" />
-      </Show>
+    <div className="cr-assist-demo" data-demo="assistant-editor">
+      {problem ? (
+        <Callout tone="warn" title="ProseMirror isn't loaded on this page">
+          {problem}
+        </Callout>
+      ) : (
+        <>
+          <div className="cr-assist-demo__bar">
+            <Button
+              size="sm"
+              icon="sparkles"
+              onClick={() => {
+                if (viewRef.current) openAssistant(viewRef.current)
+              }}
+            >
+              Assist
+            </Button>
+            <Kbd keys="mod+j" />
+          </div>
+          <div ref={hostRef} className="cr-assist-demo__editor" />
+        </>
+      )}
     </div>
   )
 }

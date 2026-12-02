@@ -1,9 +1,10 @@
+/// <reference lib="dom" />
 // Navigation (docs/ui.md section 5): the typed tree of nodes modules contribute (pages, sections, subjects,
 // collections, working sets), the location in it with its history, the levels and the trail a shell draws, and each
 // collection's state. Panels, commands, status items and widgets are contributed here too.
 
-import { untrack, type Component } from 'solid-js';
-import { cell, once, type Cell } from './cell.js';
+import { useSyncExternalStore, type ComponentType } from 'react';
+import { StoreHub, cell, once, type Cell } from './cell.js';
 import {
   applyQuery,
   cleanQuery,
@@ -85,7 +86,7 @@ interface NodeBase {
 export interface PageNode extends NodeBase {
   kind: 'page';
   /** A page `for` a kind is always drawn with its thing as `target`. */
-  render: Component<{ target?: Ref }> | Component<{ target: Ref }>;
+  render: ComponentType<{ target?: Ref }> | ComponentType<{ target: Ref }>;
   /** One big surface (a desktop, a terminal) that takes the whole stage. */
   fill?: boolean;
   /** Panels whose content the page already is. */
@@ -93,7 +94,7 @@ export interface PageNode extends NodeBase {
   /** What can be done here; the shell draws them. */
   actions?: () => MenuItem[];
   /** Drawn while the page is shown: the dialogs its actions open. */
-  layer?: Component;
+  layer?: ComponentType;
 }
 
 export interface SectionNode extends NodeBase {
@@ -104,7 +105,7 @@ export interface SectionNode extends NodeBase {
 export interface SubjectNode extends NodeBase {
   kind: 'subject';
   actions?: () => MenuItem[];
-  layer?: Component;
+  layer?: ComponentType;
 }
 
 /** An action on the items selected. */
@@ -141,8 +142,8 @@ export interface CollectionNode extends NodeBase, QueryShape {
   /** Inline: how many items show before "Show N more". Default 8. */
   limit?: number;
   /** Drawn as the collection's page in place of the default body. */
-  page?: Component<{ collection: CollectionState; target?: Ref }>;
-  layer?: Component;
+  page?: ComponentType<{ collection: CollectionState; target?: Ref }>;
+  layer?: ComponentType;
   /** Whether it is still loading its items, for the empty and loading states. */
   loading?: () => boolean;
   /** Why its items could not be loaded, drawn in place of them. */
@@ -166,9 +167,9 @@ export interface SetNode extends NodeBase {
 
 export type NavNode = PageNode | SectionNode | SubjectNode | CollectionNode | SetNode;
 /** A page of every thing of a kind, drawn with the thing as `target`. */
-export type ForPage = Omit<PageNode, 'for' | 'in' | 'render'> & { for: string; render: Component<{ target: Ref }> };
+export type ForPage = Omit<PageNode, 'for' | 'in' | 'render'> & { for: string; render: ComponentType<{ target: Ref }> };
 /** A page in the tree, with no thing of its own. */
-export type TreePage = Omit<PageNode, 'for' | 'render'> & { for?: undefined; render: Component<{ target?: Ref }> };
+export type TreePage = Omit<PageNode, 'for' | 'render'> & { for?: undefined; render: ComponentType<{ target?: Ref }> };
 type Destination = PageNode | SubjectNode | CollectionNode;
 
 export interface Panel {
@@ -177,7 +178,7 @@ export interface Panel {
   icon?: string;
   side?: 'right' | 'bottom';
   /** `target` is the ref the panel has drilled to, if any (docs/ui.md 5.9). */
-  render: Component<{ target?: Ref }>;
+  render: ComponentType<{ target?: Ref }>;
 }
 
 export interface Command {
@@ -194,7 +195,7 @@ export interface StatusItem {
   id: string;
   align?: 'start' | 'end';
   order?: number;
-  render: Component;
+  render: ComponentType;
 }
 
 export type WidgetForm = 'card' | 'line' | 'chip' | 'tile' | 'row';
@@ -204,7 +205,7 @@ export interface Widget {
   label: string;
   icon?: string;
   forms: WidgetForm[];
-  render: Component<{ form: WidgetForm }>;
+  render: ComponentType<{ form: WidgetForm }>;
 }
 
 export interface OpenOptions {
@@ -228,9 +229,21 @@ interface Owned {
 
 /** A reactive set of contributions with unique ids, listed by order and then label. */
 export class Registry<T extends Owned> {
-  private readonly items: Cell<readonly T[]> = cell([]);
+  private readonly hub = new StoreHub();
+  private readonly items: Cell<readonly T[]>;
 
-  constructor(private readonly what: string) {}
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
+
+  constructor(
+    private readonly what: string,
+    onChange?: () => void,
+  ) {
+    this.items = cell<readonly T[]>([], () => {
+      this.hub.notify();
+      onChange?.();
+    });
+  }
 
   add(item: T): () => void {
     if (this.items.peek().some((x) => x.id === item.id)) throw new Error(`${this.what} "${item.id}" is already registered`);
@@ -251,11 +264,15 @@ export class Registry<T extends Owned> {
 }
 
 export class Contributions {
-  readonly nodes = new Registry<NavNode>('node');
-  readonly panels = new Registry<Panel>('panel');
-  readonly commands = new Registry<Command>('command');
-  readonly status = new Registry<StatusItem>('status item');
-  readonly widgets = new Registry<Widget>('widget');
+  private readonly hub = new StoreHub();
+  readonly nodes = new Registry<NavNode>('node', this.hub.notify);
+  readonly panels = new Registry<Panel>('panel', this.hub.notify);
+  readonly commands = new Registry<Command>('command', this.hub.notify);
+  readonly status = new Registry<StatusItem>('status item', this.hub.notify);
+  readonly widgets = new Registry<Widget>('widget', this.hub.notify);
+
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
 }
 
 // ---------- what a shell draws ----------
@@ -387,6 +404,8 @@ export interface CollectionState {
   commitRename(item: Item, label: string): void;
   cancelRename(): void;
   reorder?: (ids: string[]) => void;
+  subscribe(listener: () => void): () => void;
+  version(): number;
 }
 
 /** What the kit asks the person through, set by the root. */
@@ -421,19 +440,25 @@ const isDestination = (n: NavNode): n is Destination => n.kind === 'page' || n.k
 
 /** Navigation state, shared by every module and the shell (docs/ui.md 5.5). */
 export class Nav {
-  private readonly history = cell<{ entries: readonly Location[]; index: number }>({ entries: [], index: -1 });
-  private readonly sideSeg = cell<Segment | undefined>(undefined);
-  private readonly panelId = cell<string | undefined>(undefined);
-  private readonly panelRefs = cell<readonly Ref[]>([]);
-  private readonly lists = cell<Readonly<Record<string, ListPrefs>>>({});
-  private readonly queries = cell<Readonly<Record<string, Query>>>({});
+  private readonly hub = new StoreHub();
+  private readonly history = cell<{ entries: readonly Location[]; index: number }>({ entries: [], index: -1 }, this.hub.notify);
+  private readonly sideSeg = cell<Segment | undefined>(undefined, this.hub.notify);
+  private readonly panelId = cell<string | undefined>(undefined, this.hub.notify);
+  private readonly panelRefs = cell<readonly Ref[]>([], this.hub.notify);
+  private readonly lists = cell<Readonly<Record<string, ListPrefs>>>({}, this.hub.notify);
+  private readonly queries = cell<Readonly<Record<string, Query>>>({}, this.hub.notify);
   private readonly states = new Map<string, CollectionState>();
   private ask?: NavAsk;
+
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
 
   constructor(
     private readonly c: Contributions,
     private readonly store?: NavStore,
-  ) {}
+  ) {
+    this.c.subscribe(this.hub.notify);
+  }
 
   /** Lets collections ask for confirmation and show Undo (the root sets it). */
   setAsk(ask: NavAsk): void {
@@ -612,9 +637,9 @@ export class Nav {
   }
 
   /** The layers of everything on the path: the subjects' and the page's or collection's. */
-  layers(): { id: string; layer: Component }[] {
+  layers(): { id: string; layer: ComponentType }[] {
     const stack = this.location().stack;
-    const out: { id: string; layer: Component }[] = [];
+    const out: { id: string; layer: ComponentType }[] = [];
     for (const seg of stack) {
       const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
       if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer });
@@ -1070,11 +1095,12 @@ export class Nav {
 
   private makeState(id: string, key: string, target: Ref | undefined): CollectionState {
     const nav = this;
+    const hub = new StoreHub();
     // The last node seen under the id, so parts still drawing it while it is removed read what they drew.
     let last: CollectionNode | undefined;
     const node = () => (last = (nav.c.nodes.get(id) as CollectionNode | undefined) ?? last) as CollectionNode;
-    const selected = cell<readonly string[]>([]);
-    const renaming = cell<string | undefined>(undefined);
+    const selected = cell<readonly string[]>([], hub.notify);
+    const renaming = cell<string | undefined>(undefined, hub.notify);
     // The query: the one in the location while this collection is shown, else the one kept for it.
     const shownSeg = (): Segment | undefined => {
       const stack = nav.location().stack;
@@ -1094,23 +1120,20 @@ export class Nav {
       node,
       query,
       setQuery(patch) {
-        // A write: what it reads is not a dependency of whoever calls it.
-        untrack(() => {
-          const next = cleanQuery({ ...query(), ...patch });
-          nav.queries.set({ ...nav.queries.peek(), [key]: next });
-          try {
-            const { text: _t, ...kept } = next;
-            nav.store?.set(`sparrow.ui.query.${key}`, JSON.stringify(kept));
-          } catch {
-            // Kept for this page only.
-          }
-          const stack = nav.peekLocation().stack;
-          const last = stack[stack.length - 1];
-          if (last && shownSeg()) {
-            const { q: _q, ...rest } = last;
-            nav.replaceTop({ stack: [...stack.slice(0, -1), Object.keys(next).length ? { ...rest, q: next } : rest] });
-          }
-        });
+        const next = cleanQuery({ ...query(), ...patch });
+        nav.queries.set({ ...nav.queries.peek(), [key]: next });
+        try {
+          const { text: _t, ...kept } = next;
+          nav.store?.set(`sparrow.ui.query.${key}`, JSON.stringify(kept));
+        } catch {
+          // Kept for this page only.
+        }
+        const stack = nav.peekLocation().stack;
+        const last = stack[stack.length - 1];
+        if (last && shownSeg()) {
+          const { q: _q, ...rest } = last;
+          nav.replaceTop({ stack: [...stack.slice(0, -1), Object.keys(next).length ? { ...rest, q: next } : rest] });
+        }
       },
       all,
       items,
@@ -1172,6 +1195,15 @@ export class Nav {
       },
       cancelRename: () => renaming.set(undefined),
       ...(node()?.ops?.reorder ? { reorder: (ids: string[]) => node()?.ops?.reorder?.(ids) } : {}),
+      subscribe: (listener) => {
+        const off1 = hub.subscribe(listener);
+        const off2 = nav.subscribe(listener);
+        return () => {
+          off1();
+          off2();
+        };
+      },
+      version: () => hub.version() + nav.version(),
     };
     return state;
   }
@@ -1429,4 +1461,10 @@ export function bindNavKeys(nav: Nav, target: Pick<Window, 'addEventListener' | 
     target.removeEventListener('keydown', key);
     target.removeEventListener('mouseup', mouse);
   };
+}
+
+/** Subscribes a React component to a `CollectionState` and returns it. */
+export function useCollection(state: CollectionState): CollectionState {
+  useSyncExternalStore(state.subscribe, state.version, state.version);
+  return state;
 }

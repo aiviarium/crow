@@ -3,8 +3,8 @@
 // app's own connection settings through Connections.
 
 import { cbor } from '@aiviarium/sparrow';
-import { createComponent } from 'solid-js';
-import { render } from '@solidjs/web';
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, errText, esc, icon, note, q, qa } from '@crow/kit/common.js';
 import { AccessScreen, AdminNodes, AppSettingsScreen } from './settings-screens.js';
 import { mountScreen } from './hub-screens.js';
@@ -97,7 +97,7 @@ export async function commitConfig(sess: HubSession, snap: AdminSnapshot, next: 
 }
 
 // -------------------------------------------------------------------------------------------------------------
-// The editors are Solid components in settings-screens.tsx; these draw them into an element.
+// The editors are React components in settings-screens.tsx; these draw them into an element.
 // -------------------------------------------------------------------------------------------------------------
 
 function problemsNote(e: unknown): string {
@@ -172,13 +172,15 @@ export function formDialog(opts: FormDialogOptions): Promise<boolean> {
 
 /** Nodes table rows and their actions (AdminNodes), for code that draws into an element of its own. */
 export function renderAdminNodes(el: HTMLElement, sess: HubSession, snap: AdminSnapshot, redraw: () => Promise<void>, hidden?: ReadonlySet<string>): Promise<void> {
-  drawn.get(el)?.();
+  drawn.get(el)?.unmount();
   el.textContent = '';
-  drawn.set(el, render(() => createComponent(AdminNodes, { sess, snap, hidden, reload: () => void redraw() }), el));
+  const r = createRoot(el);
+  drawn.set(el, r);
+  r.render(createElement(AdminNodes, { sess, snap, hidden, reload: () => void redraw() }));
   return Promise.resolve();
 }
 
-const drawn = new WeakMap<HTMLElement, () => void>();
+const drawn = new WeakMap<HTMLElement, Root>();
 
 /** The access policy and the hub's secrets (AccessScreen). */
 export function renderAccess(el: HTMLElement, ctx: HubContext): Promise<void> {

@@ -3,13 +3,13 @@
 // set their own. Personal spaces are everyone's own and are not listed here.
 
 import type { Column, Filter, Item, Ref } from "@crow/kit"
-import { Actions, Badge, Button, Dialog, Empty, Form, Props, Rows } from "@crow/kit"
-import { createSignal, onCleanup, Show } from "solid-js"
+import { Actions, Badge, Button, cell, Dialog, Empty, Form, Props, Rows, useCell, useVersion } from "@crow/kit"
+import { type CSSProperties, useEffect, useState } from "react"
 import type { Space, SpaceKind } from "../api"
 import { ago, atLeast } from "../format"
-import { load } from "../load"
+import { load, useLoad } from "../load"
 import { GrantsEditor } from "./access"
-import { type Ctx, kinds, Loading, Page, Section, useAction, usePeople } from "./common"
+import { type Ctx, kinds, Loading, Page, Section, useAction, useNotifyCollection, usePeople } from "./common"
 import { imageSource } from "./images"
 import { peopleSource } from "./people"
 import { RichText } from "./richtext"
@@ -67,42 +67,41 @@ function NewSpace(p: {
   const parents = () => (p.store.spaces.value() ?? []).filter((s) => !s.personal && !s.archived && atLeast(s.level, "manage"))
   return (
     <Dialog open={!!p.open} onClose={p.onClose} title={p.open?.kind === "team" ? "New team" : "New project"}>
-      <Show when={p.open} keyed>
-        {(o) => (
-          <Form
-            fields={[
-              { key: "name", kind: "text", title: "Name", required: true },
-              { key: "kind", kind: "enum", title: "Kind", required: true, segmented: true, options: kindOptions() },
-              {
-                key: "key",
-                kind: "text",
-                title: "Key",
-                placeholder: "ROOK",
-              },
-              {
-                key: "parent",
-                kind: "enum",
-                title: "In",
-                options: [{ value: "", label: "Top level" }, ...parents().map((s) => ({ value: s.id, label: s.name }))],
-              },
-              { key: "description", kind: "longtext", title: "Description" },
-            ]}
-            value={{ kind: o.kind, parent: o.parent ?? "" }}
-            submit="Make it"
-            onSubmit={async (v) => {
-              const s = await p.ctx.api.spaces.create({
-                name: String(v.name).trim(),
-                kind: String(v.kind),
-                key: v.key ? String(v.key).trim().toUpperCase() : undefined,
-                parent: v.parent ? String(v.parent) : undefined,
-                description: v.description ? String(v.description) : undefined,
-              })
-              await p.store.spaces.reload()
-              p.onMade(s)
-            }}
-          />
-        )}
-      </Show>
+      {p.open ? (
+        <Form
+          key={`${p.open.kind}:${p.open.parent ?? ""}`}
+          fields={[
+            { key: "name", kind: "text", title: "Name", required: true },
+            { key: "kind", kind: "enum", title: "Kind", required: true, segmented: true, options: kindOptions() },
+            {
+              key: "key",
+              kind: "text",
+              title: "Key",
+              placeholder: "ROOK",
+            },
+            {
+              key: "parent",
+              kind: "enum",
+              title: "In",
+              options: [{ value: "", label: "Top level" }, ...parents().map((s) => ({ value: s.id, label: s.name }))],
+            },
+            { key: "description", kind: "longtext", title: "Description" },
+          ]}
+          value={{ kind: p.open.kind, parent: p.open.parent ?? "" }}
+          submit="Make it"
+          onSubmit={async (v) => {
+            const s = await p.ctx.api.spaces.create({
+              name: String(v.name).trim(),
+              kind: String(v.kind),
+              key: v.key ? String(v.key).trim().toUpperCase() : undefined,
+              parent: v.parent ? String(v.parent) : undefined,
+              description: v.description ? String(v.description) : undefined,
+            })
+            await p.store.spaces.reload()
+            p.onMade(s)
+          }}
+        />
+      ) : null}
     </Dialog>
   )
 }
@@ -111,7 +110,7 @@ function NewSpace(p: {
 export function projectsPlace(ctx: Ctx) {
   const k = kinds(ctx.ns)
   const store = spacesStore(ctx)
-  const [making, setMaking] = createSignal<{ kind: string; parent?: string }>()
+  const making = cell<{ kind: string; parent?: string } | undefined>(undefined)
   const open = (s: Space) => ctx.ui.nav.open({ kind: k.space, id: s.id, label: s.name })
   const shown = () => (store.spaces.value() ?? []).filter((s) => !s.personal)
   const kindLabel = (kind: string) => store.kinds.value()?.find((x) => x.kind === kind)?.label ?? kind
@@ -120,7 +119,7 @@ export function projectsPlace(ctx: Ctx) {
     {
       label: "New project in it",
       disabled: !atLeast(s.level, "manage") || s.archived,
-      run: () => setMaking({ kind: "project", parent: s.id }),
+      run: () => making.set({ kind: "project", parent: s.id }),
     },
   ]
   // The tree in its order, each space with its depth: the name column indents it.
@@ -149,12 +148,14 @@ export function projectsPlace(ctx: Ctx) {
       title: "Name",
       sortable: false,
       render: (it) => (
-        <span class="rk-indent" style={{ "--rk-depth": String(it.fields?.depth ?? 0) }}>
+        <span className="rk-indent" style={{ ["--rk-depth" as string]: String(it.fields?.depth ?? 0) } as CSSProperties}>
           {it.label}
-          <Show when={it.archived}>
-            {" "}
-            <Badge>archived</Badge>
-          </Show>
+          {it.archived ? (
+            <>
+              {" "}
+              <Badge>archived</Badge>
+            </>
+          ) : null}
         </span>
       ),
     },
@@ -174,21 +175,27 @@ export function projectsPlace(ctx: Ctx) {
   const actions = () =>
     store.has()
       ? [
-          { label: "New project", icon: "plus", primary: true, run: () => setMaking({ kind: "project" }) },
-          { label: "New team", icon: "plus", run: () => setMaking({ kind: "team" }) },
+          { label: "New project", icon: "plus", primary: true, run: () => making.set({ kind: "project" }) },
+          { label: "New team", icon: "plus", run: () => making.set({ kind: "team" }) },
         ]
       : []
   function Layer() {
+    const spacesVer = useVersion(store.spaces)
+    const kindsVer = useVersion(store.kinds)
+    const open_ = useCell(making)
     // Drawn while the projects are shown.
-    if (store.has()) store.reload()
+    useEffect(() => {
+      if (store.has()) store.reload()
+    }, [])
+    useNotifyCollection(ctx, Layer, [spacesVer, kindsVer])
     return (
       <NewSpace
         ctx={ctx}
         store={store}
-        open={making()}
-        onClose={() => setMaking(undefined)}
+        open={open_}
+        onClose={() => making.set(undefined)}
         onMade={(s) => {
-          setMaking(undefined)
+          making.set(undefined)
           open(s)
         }}
       />
@@ -196,20 +203,22 @@ export function projectsPlace(ctx: Ctx) {
   }
 
   /** One space, from the store or by asking: a space the caller can view may not be in their list yet. */
-  const spaceOf = (id: string) =>
-    load(async () => store.spaces.value()?.find((s) => s.id === id) ?? (await ctx.api.spaces.get(id)))
+  const useSpace = (id: string) =>
+    useLoad(async () => store.spaces.value()?.find((s) => s.id === id) ?? (await ctx.api.spaces.get(id)), [id])
 
   /** While a page of a space is open, it is the current space that calls to plugins carry. */
-  const inSpace = (id: string) => onCleanup(ctx.api.enterSpace(id))
+  const useEnterSpace = (id: string) => useEffect(() => ctx.api.enterSpace(id), [id])
 
   function SpaceOverview(p: { target: Ref }) {
-    inSpace(p.target.id)
-    const space = spaceOf(p.target.id)
+    useEnterSpace(p.target.id)
+    useVersion(store.spaces)
+    useVersion(store.kinds)
+    const space = useSpace(p.target.id)
     const act = useAction(ctx)
     const people = usePeople(ctx)
-    const [editing, setEditing] = createSignal(false)
+    const [editing, setEditing] = useState(false)
     // The place's layer is not drawn on a space's own page, so the page has its own dialog for a space in it.
-    const [makingHere, setMakingHere] = createSignal<{ kind: string; parent?: string }>()
+    const [makingHere, setMakingHere] = useState<{ kind: string; parent?: string }>()
     const reload = async () => {
       await store.spaces.reload()
       await space.reload()
@@ -249,7 +258,7 @@ export function projectsPlace(ctx: Ctx) {
               <Section
                 title={kindLabel(s.kind)}
                 end={
-                  <Show when={manage()}>
+                  manage() ? (
                     <Actions
                       label={`${s.name} actions`}
                       max={1}
@@ -268,7 +277,7 @@ export function projectsPlace(ctx: Ctx) {
                             ]),
                       ]}
                     />
-                  </Show>
+                  ) : null
                 }
               >
                 <Props
@@ -289,20 +298,18 @@ export function projectsPlace(ctx: Ctx) {
                     { label: "Made", value: ago(s.createdAt) },
                   ]}
                 />
-                <Show when={s.archived}>
-                  <div class="sp-small sp-muted">Archived</div>
-                </Show>
+                {s.archived ? <div className="sp-small sp-muted">Archived</div> : null}
               </Section>
-              <About space={s} editable={manage() && !s.archived} />
-              <Show when={!s.personal}>
+              <About key={s.id} space={s} editable={manage() && !s.archived} />
+              {!s.personal ? (
                 <Section
                   title="Inside"
                   end={
-                    <Show when={manage() && !s.archived}>
+                    manage() && !s.archived ? (
                       <Button size="sm" icon="plus" onClick={() => setMakingHere({ kind: "project", parent: s.id })}>
                         New project in it
                       </Button>
-                    </Show>
+                    ) : null
                   }
                 >
                   <Rows
@@ -311,18 +318,18 @@ export function projectsPlace(ctx: Ctx) {
                     empty={<Empty title="Nothing inside" />}
                   />
                 </Section>
-              </Show>
+              ) : null}
               <NewSpace
                 ctx={ctx}
                 store={store}
-                open={makingHere()}
+                open={makingHere}
                 onClose={() => setMakingHere(undefined)}
                 onMade={(made) => {
                   setMakingHere(undefined)
                   open(made)
                 }}
               />
-              <Dialog open={editing()} onClose={() => setEditing(false)} title={`Edit ${s.name}`}>
+              <Dialog open={editing} onClose={() => setEditing(false)} title={`Edit ${s.name}`}>
                 <Form
                   fields={[{ key: "name", kind: "text", title: "Name", required: true }]}
                   value={{ name: s.name }}
@@ -343,13 +350,13 @@ export function projectsPlace(ctx: Ctx) {
 
   /** What a space is for, in the rich-text editor: Markdown, saved when the person says so. */
   function About(p: { space: Space; editable: boolean }) {
-    const [draft, setDraft] = createSignal(p.space.description ?? "")
-    const [base, setBase] = createSignal(p.space.description ?? "")
+    const [draft, setDraft] = useState(p.space.description ?? "")
+    const [base, setBase] = useState(p.space.description ?? "")
     const act = useAction(ctx)
-    const changed = () => draft().trim() !== base().trim()
+    const changed = () => draft.trim() !== base.trim()
     const save = () =>
       act.run("Saving", async () => {
-        const text = draft().trim()
+        const text = draft.trim()
         await ctx.api.spaces.update({ id: p.space.id, description: text })
         setBase(text)
         await store.spaces.reload()
@@ -358,23 +365,23 @@ export function projectsPlace(ctx: Ctx) {
       <Section
         title="About"
         end={
-          <Show when={p.editable && changed()}>
-            <div class="rk-row rk-row--tight">
-              <Button size="sm" onClick={() => setDraft(base())}>
+          p.editable && changed() ? (
+            <div className="rk-row rk-row--tight">
+              <Button size="sm" onClick={() => setDraft(base)}>
                 Discard
               </Button>
               <Button size="sm" variant="primary" onClick={() => void save()}>
                 Save
               </Button>
             </div>
-          </Show>
+          ) : null
         }
       >
-        <Show when={p.editable || base()} fallback={<div class="sp-small sp-muted">No description</div>}>
+        {p.editable || base ? (
           <RichText
             ctx={ctx}
             label={`About ${p.space.name}`}
-            value={draft()}
+            value={draft}
             onChange={setDraft}
             placeholder="Description"
             readOnly={!p.editable}
@@ -390,13 +397,15 @@ export function projectsPlace(ctx: Ctx) {
             mentions={peopleSource(ctx)}
             images={imageSource(ctx)}
           />
-        </Show>
+        ) : (
+          <div className="sp-small sp-muted">No description</div>
+        )}
       </Section>
     )
   }
 
   function SpaceMembers(p: { target: Ref }) {
-    inSpace(p.target.id)
+    useEnterSpace(p.target.id)
     return (
       <Page label="Members">
         <GrantsEditor ctx={ctx} resource={spaceResource(p.target.id)} title="Members" />
@@ -405,7 +414,7 @@ export function projectsPlace(ctx: Ctx) {
   }
 
   function SpaceSettings(p: { target: Ref }) {
-    inSpace(p.target.id)
+    useEnterSpace(p.target.id)
     return <SettingsPage ctx={ctx} space={p.target.id} initial="space" title={`Settings · ${p.target.label ?? ""}`} />
   }
 

@@ -3,12 +3,14 @@
 // everything on the path, the side segment and an open panel next to it, and status items under it. The shell around
 // it draws the navigation, the trail and the history.
 
-import { Errored, For, Show, createMemo, type Component } from 'solid-js';
-import { Dynamic, Portal, render, type JSX } from '@solidjs/web';
+import { Component, createElement, type ComponentType, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { cx } from './common.js';
 import { Callout, Empty, Icon, IconButton, Outlet } from './kit.js';
 import type { Ref, Segment, Shown } from './nav.js';
 import { Collection } from './nav-parts.js';
-import { root } from './root.js';
+import { root, useContributions, useNav, useRailEnd } from './root.js';
 
 const nav = root.nav;
 const c = root.contributions;
@@ -18,18 +20,43 @@ function labelOf(seg: Segment): string {
   return seg.ref.label ?? seg.ref.id;
 }
 
-/** Draws something a module registered, so that its failure stays inside its own box. */
-export function Guarded<P extends Record<string, any>>(props: { component: Component<P>; props: P; what: string }): JSX.Element {
-  return (
-    <Errored
-      fallback={(err, reset) => (
-        <Callout tone="danger" title={`${props.what} failed`} actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={reset} />}>
-          {String(err() instanceof Error ? (err() as Error).message : err())}
+class ErrorBoundary extends Component<{ what: string; resetKey?: unknown; children: ReactNode }, { error: unknown }> {
+  override state: { error: unknown } = { error: null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+
+  override componentDidUpdate(prevProps: { resetKey?: unknown }) {
+    if (this.state.error !== null && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
+  }
+
+  override render() {
+    if (this.state.error !== null) {
+      const err = this.state.error;
+      return (
+        <Callout
+          tone="danger"
+          title={`${this.props.what} failed`}
+          actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => this.setState({ error: null })} />}
+        >
+          {String(err instanceof Error ? err.message : err)}
         </Callout>
-      )}
-    >
-      <Dynamic component={props.component} {...props.props} />
-    </Errored>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+/** Draws something a module registered, so that its failure stays inside its own box. */
+export function Guarded<P extends Record<string, any>>(props: { component: ComponentType<P>; props: P; what: string }): ReactNode {
+  const C = props.component;
+  return (
+    <ErrorBoundary what={props.what} resetKey={C}>
+      <C {...props.props} />
+    </ErrorBoundary>
   );
 }
 
@@ -37,35 +64,25 @@ export function Guarded<P extends Record<string, any>>(props: { component: Compo
  * Draws what a location shows. The content and its target change together: it is drawn anew for a new key instead of
  * seeing its target change, so a page never runs against another thing while the stage switches.
  */
-export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board' }): JSX.Element {
-  let last: Shown | undefined;
-  const shown = createMemo(() => {
-    const s = props.shown;
-    if (last?.key !== s.key || last.kind !== s.kind || (s.kind !== 'empty' && last.kind !== 'empty' && last.node !== s.node)) last = s;
-    return last;
-  });
-  return (
-    <Show when={shown()} keyed>
-      {(s) =>
-        s.kind === 'page' ? (
-          <Guarded component={s.node.render as Component<{ target?: Ref }>} props={{ target: s.target }} what={s.node.label} />
-        ) : s.kind === 'collection' ? (
-          s.node.page ? (
-            <Guarded component={s.node.page} props={{ collection: s.state, target: s.target }} what={s.node.label} />
-          ) : (
-            <Collection state={s.state} form={s.node.layout ?? props.collectionForm ?? 'list'} label={s.node.label} />
-          )
-        ) : (
-          <Empty icon="file" title="Nothing can show this" />
-        )
-      }
-    </Show>
-  );
+export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board' }): ReactNode {
+  const s = props.shown;
+  if (s.kind === 'page') {
+    return <Guarded key={s.key} component={s.node.render as ComponentType<{ target?: Ref }>} props={{ target: s.target }} what={s.node.label} />;
+  }
+  if (s.kind === 'collection') {
+    return s.node.page ? (
+      <Guarded key={s.key} component={s.node.page} props={{ collection: s.state, target: s.target }} what={s.node.label} />
+    ) : (
+      <Collection key={s.key} state={s.state} form={s.node.layout ?? props.collectionForm ?? 'list'} label={s.node.label} />
+    );
+  }
+  return <Empty key={s.key} icon="file" title="Nothing can show this" />;
 }
 
 /** The layers of what is on the path: the dialogs their actions and menus open. */
-export function Layers(): JSX.Element {
-  return <For each={nav.layers()}>{(l) => <Guarded component={l.layer} props={{}} what="its dialogs" />}</For>;
+export function Layers(): ReactNode {
+  useNav();
+  return nav.layers().map((l) => <Guarded key={l.id} component={l.layer} props={{}} what="its dialogs" />);
 }
 
 /**
@@ -73,70 +90,76 @@ export function Layers(): JSX.Element {
  * collection shown is laid out, when the collection does not say: the console's tables, the immersive tiles.
  */
 /** The shown node with its panels. `home` is drawn while nothing is open (default: an empty state). */
-export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board'; home?: () => JSX.Element }): JSX.Element {
-  const panel = createMemo(() => {
-    const id = nav.panel();
-    return id ? c.panels.get(id) : undefined;
-  });
-  const status = () => c.status.list();
+export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board'; home?: () => ReactNode }): ReactNode {
+  useNav();
+  useContributions();
+  const panelId = nav.panel();
+  const panel = panelId ? c.panels.get(panelId) : undefined;
+  const status = c.status.list();
+  const side = nav.side();
+  const stack = nav.location().stack;
+  const leftStatus = status.filter((s) => s.align !== 'end');
+  const rightStatus = status.filter((s) => s.align === 'end');
+
   return (
-    <div class="sp-area">
-      <div class="sp-area__row">
-        <div class="sp-area__main">
-          <Show when={nav.location().stack.length > 0} fallback={props.home ? props.home() : <Empty title="Nothing is open" />}>
-            <ShownView shown={nav.shown()} collectionForm={props.collectionForm} />
-          </Show>
+    <div className="sp-area">
+      <div className="sp-area__row">
+        <div className="sp-area__main">
+          {stack.length > 0 ? <ShownView shown={nav.shown()} collectionForm={props.collectionForm} /> : props.home ? props.home() : <Empty title="Nothing is open" />}
           <Layers />
         </div>
-        <Show when={nav.side()}>
-          {(side) => (
-            <aside class="sp-area__side" aria-label={labelOf(side())}>
-              <div class="sp-area__side-head">
-                <span class="sp-area__side-title">{labelOf(side())}</span>
-                <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closeSide()} />
-              </div>
-              <ShownView shown={nav.shownAt([side()], 0)} />
-            </aside>
-          )}
-        </Show>
-        <Show when={panel()?.side !== 'bottom' ? panel() : undefined}>
-          {(p) => (
-            <aside class="sp-area__side" aria-label={p().label}>
-              <div class="sp-area__side-head">
-                <span class="sp-area__side-title">{p().label}</span>
-                <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closePanel()} />
-              </div>
-              <Guarded component={p().render} props={{ target: nav.panelTarget() }} what={p().label} />
-            </aside>
-          )}
-        </Show>
-      </div>
-      <Show when={panel()?.side === 'bottom' ? panel() : undefined}>
-        {(p) => (
-          <section class="sp-area__bottom" aria-label={p().label}>
-            <div class="sp-area__side-head">
-              <span class="sp-area__side-title">{p().label}</span>
+        {side && (
+          <aside className="sp-area__side" aria-label={labelOf(side)}>
+            <div className="sp-area__side-head">
+              <span className="sp-area__side-title">{labelOf(side)}</span>
+              <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closeSide()} />
+            </div>
+            <ShownView shown={nav.shownAt([side], 0)} />
+          </aside>
+        )}
+        {panel && panel.side !== 'bottom' && (
+          <aside className="sp-area__side" aria-label={panel.label}>
+            <div className="sp-area__side-head">
+              <span className="sp-area__side-title">{panel.label}</span>
               <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closePanel()} />
             </div>
-            <Guarded component={p().render} props={{ target: nav.panelTarget() }} what={p().label} />
-          </section>
+            <Guarded component={panel.render} props={{ target: nav.panelTarget() }} what={panel.label} />
+          </aside>
         )}
-      </Show>
-      <Show when={status().length > 0}>
-        <footer class="sp-area__status">
-          <For each={status().filter((s) => s.align !== 'end')}>{(s) => <Dynamic component={s.render} />}</For>
-          <span class="sp-area__spacer" />
-          <For each={status().filter((s) => s.align === 'end')}>{(s) => <Dynamic component={s.render} />}</For>
+      </div>
+      {panel && panel.side === 'bottom' && (
+        <section className="sp-area__bottom" aria-label={panel.label}>
+          <div className="sp-area__side-head">
+            <span className="sp-area__side-title">{panel.label}</span>
+            <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closePanel()} />
+          </div>
+          <Guarded component={panel.render} props={{ target: nav.panelTarget() }} what={panel.label} />
+        </section>
+      )}
+      {status.length > 0 && (
+        <footer className="sp-area__status">
+          {leftStatus.map((s) => {
+            const C = s.render;
+            return <C key={s.id} />;
+          })}
+          <span className="sp-area__spacer" />
+          {rightStatus.map((s) => {
+            const C = s.render;
+            return <C key={s.id} />;
+          })}
         </footer>
-      </Show>
+      )}
     </div>
   );
 }
 
-/** Mounts a Solid tree inside .sp-ui; returns the unmount. */
-export function mount(el: HTMLElement, view: () => JSX.Element): () => void {
+/** Mounts a React view inside .sp-ui; returns the unmount. */
+export function mount(el: HTMLElement, view: ReactNode | (() => ReactNode)): () => void {
   el.classList.add('sp-ui');
-  return render(view, el);
+  const root_ = createRoot(el);
+  const View = typeof view === 'function' ? (view as () => ReactNode) : () => view;
+  root_.render(createElement(View));
+  return () => root_.unmount();
 }
 
 /** Mounts the overlay outlet (toasts, confirm and prompt) at the end of the body, once per page. */
@@ -155,27 +178,23 @@ export function ensureOutlet(doc: Document = document): () => void {
   return outletDispose;
 }
 
-
 /**
  * A view's own controls, as tiles on the immersive renderer's rail at the end of the stage; the rail holds nothing
  * else and is gone when no view fills it. Draws nothing where there is no such rail (the console): a view gives the
  * console its controls itself.
  */
-export function ViewRail(props: { children?: JSX.Element }): JSX.Element {
-  return (
-    <Show when={root.railEnd.get()} keyed>
-      {(el) => <Portal mount={el}>{props.children}</Portal>}
-    </Show>
-  );
+export function ViewRail(props: { children?: ReactNode }): ReactNode {
+  const el = useRailEnd();
+  return el ? createPortal(props.children, el) : null;
 }
 
 /** An icon tile on a rail: the label names it on hover and focus, and to screen readers. */
-export function RailButton(props: { icon: string; label: string; onClick?: () => void; disabled?: boolean; danger?: boolean; pressed?: boolean }): JSX.Element {
+export function RailButton(props: { icon: string; label: string; onClick?: () => void; disabled?: boolean; danger?: boolean; pressed?: boolean }): ReactNode {
   return (
     <button
       type="button"
-      class={['sp-imm-tab', { 'sp-imm-tab--danger': !!props.danger }]}
-      data-nav
+      className={cx('sp-imm-tab', { 'sp-imm-tab--danger': !!props.danger })}
+      data-nav=""
       aria-label={props.label}
       data-tip={props.label}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? 'true' : 'false'}

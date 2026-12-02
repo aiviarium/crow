@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { forcePhone, root } from "@crow/kit"
-import { createSignal, flush } from "solid-js"
+import { cell, forcePhone, root, useCell } from "@crow/kit"
+import { act } from "react"
 import { Composer, ComposerAttachments, type ComposerProps, type ComposerSubmit, type ComposerValue } from "../src"
 import { flatOffset, flatText, selectFlat, selectionFlat } from "../src/composer/editor"
 import { mount, tick } from "./util"
@@ -28,24 +28,27 @@ const editorOf = (within: ParentNode = document) => one<HTMLDivElement>("[data-p
 
 function key(el: Element, k: string, init: KeyboardEventInit = {}): KeyboardEvent {
   const event = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init })
-  el.dispatchEvent(event)
-  flush()
+  act(() => {
+    el.dispatchEvent(event)
+  })
   return event
 }
 function click(el: Element): void {
-  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
-  flush()
+  act(() => {
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+  })
 }
 /** Puts the caret at a flat position of the field (chips count 1) and focuses it. */
 function placeCaret(el: HTMLElement, flat = Number.POSITIVE_INFINITY, end = flat): void {
-  el.focus()
-  selectFlat(el, flat, end)
-  document.dispatchEvent(new Event("selectionchange"))
-  flush()
+  act(() => {
+    el.focus()
+    selectFlat(el, flat, end)
+    document.dispatchEvent(new Event("selectionchange"))
+  })
 }
 /** What typing does to the DOM: insert text at the caret (replacing a selection), then fire `input`. */
 function typeText(el: HTMLElement, text: string): void {
-  el.focus()
+  act(() => el.focus())
   const sel = window.getSelection() as Selection
   if (sel.rangeCount === 0 || !el.contains(sel.getRangeAt(0).startContainer)) placeCaret(el)
   const range = sel.getRangeAt(0)
@@ -54,9 +57,10 @@ function typeText(el: HTMLElement, text: string): void {
   range.insertNode(document.createTextNode(text))
   el.normalize()
   selectFlat(el, start + text.length)
-  el.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: text, bubbles: true }))
-  document.dispatchEvent(new Event("selectionchange"))
-  flush()
+  act(() => {
+    el.dispatchEvent(new InputEvent("input", { inputType: "insertText", data: text, bubbles: true }))
+    document.dispatchEvent(new Event("selectionchange"))
+  })
 }
 const settle = () => tick(5)
 
@@ -242,7 +246,7 @@ describe("crow.composer@1 chips", () => {
   test("the caret cannot enter a chip: a selection inside one moves to its edge", async () => {
     const { editor } = withChip()
     await settle()
-    editor().focus()
+    act(() => editor().focus())
     const inner = (chips()[0] as HTMLElement).lastChild as Text
     const range = document.createRange()
     range.setStart(inner, 3)
@@ -250,8 +254,9 @@ describe("crow.composer@1 chips", () => {
     const sel = window.getSelection() as Selection
     sel.removeAllRanges()
     sel.addRange(range)
-    document.dispatchEvent(new Event("selectionchange"))
-    flush()
+    act(() => {
+      document.dispatchEvent(new Event("selectionchange"))
+    })
     expect(selectionFlat(editor())).toEqual({ start: 5, end: 5 })
     expect((window.getSelection() as Selection).getRangeAt(0).startContainer).not.toBe(inner)
   })
@@ -309,13 +314,16 @@ describe("crow.composer@1 chips", () => {
     await settle()
     expect(chips()).toHaveLength(1)
     const undo = new InputEvent("beforeinput", { inputType: "historyUndo", cancelable: true, bubbles: true })
-    editor().dispatchEvent(undo)
-    flush()
+    act(() => {
+      editor().dispatchEvent(undo)
+    })
     await settle()
     expect(undo.defaultPrevented).toBe(true)
     expect(chips()).toHaveLength(0)
     expect(values.at(-1)).toEqual([text("/rev")])
-    editor().dispatchEvent(new InputEvent("beforeinput", { inputType: "historyRedo", cancelable: true, bubbles: true }))
+    act(() => {
+      editor().dispatchEvent(new InputEvent("beforeinput", { inputType: "historyRedo", cancelable: true, bubbles: true }))
+    })
     await settle()
     expect(chips()).toHaveLength(1)
   })
@@ -323,25 +331,24 @@ describe("crow.composer@1 chips", () => {
 
 describe("crow.composer@1 value", () => {
   test("is controlled when set: an outside change draws the field again and keeps the caret", async () => {
-    const [value, setValue] = createSignal<ComposerValue>([text("one two")])
-    track(mount(() => <Composer value={value()} onValueChange={setValue} />))
+    const value = cell<ComposerValue>([text("one two")])
+    track(mount(() => <Composer value={useCell(value)} onValueChange={(v) => value.set(v)} />))
     await settle()
     placeCaret(editorOf(), 3)
-    setValue([text("one two"), chip("$", "rn", "release-notes")])
-    flush()
+    act(() => value.set([text("one two"), chip("$", "rn", "release-notes")]))
     await settle()
     expect(chips()).toHaveLength(1)
     expect(selectionFlat(editorOf())).toEqual({ start: 3, end: 3 })
   })
 
   test("typing in a controlled composer reports the new value and does not rebuild the DOM", async () => {
-    const [value, setValue] = createSignal<ComposerValue>([text("hi")])
-    track(mount(() => <Composer value={value()} onValueChange={setValue} />))
+    const value = cell<ComposerValue>([text("hi")])
+    track(mount(() => <Composer value={useCell(value)} onValueChange={(v) => value.set(v)} />))
     await settle()
     const node = editorOf().firstChild
     typeText(editorOf(), " there")
     await settle()
-    expect(value()).toEqual([text("hi there")])
+    expect(value.peek()).toEqual([text("hi there")])
     expect(editorOf().firstChild).toBe(node)
   })
 
@@ -401,8 +408,9 @@ describe("crow.composer@1 paste and drop", () => {
     const dt = new DataTransfer()
     for (const [type, value] of Object.entries(data)) dt.setData(type, value)
     const event = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })
-    el.dispatchEvent(event)
-    flush()
+    act(() => {
+      el.dispatchEvent(event)
+    })
     return event
   }
 
@@ -441,7 +449,7 @@ describe("crow.composer@1 paste and drop", () => {
 
   test("a pasted slash does not become a chip, but the menu opens as for typing", async () => {
     const { editor, last } = setup()
-    editor().focus()
+    act(() => editor().focus())
     paste(editor(), { "text/plain": "/re" })
     await settle()
     expect(last()).toEqual([text("/re")])
@@ -453,15 +461,17 @@ describe("crow.composer@1 paste and drop", () => {
     const { editor, last } = setup({ defaultValue: [text("hi")] })
     await settle()
     const bold = new InputEvent("beforeinput", { inputType: "formatBold", cancelable: true, bubbles: true })
-    editor().dispatchEvent(bold)
-    flush()
+    act(() => {
+      editor().dispatchEvent(bold)
+    })
     expect(bold.defaultPrevented).toBe(true)
     const dt = new DataTransfer()
     dt.setData("text/plain", "dropped")
     placeCaret(editor())
     const drop = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: dt, cancelable: true, bubbles: true })
-    editor().dispatchEvent(drop)
-    flush()
+    act(() => {
+      editor().dispatchEvent(drop)
+    })
     await settle()
     expect(drop.defaultPrevented).toBe(true)
     expect(last()).toEqual([text("hidropped")])
@@ -473,7 +483,9 @@ describe("crow.composer@1 composition", () => {
     const node = el.firstChild as Text
     node.nodeValue = data
     selectFlat(el, data.length)
-    el.dispatchEvent(new InputEvent("input", { inputType: "insertCompositionText", data, isComposing: true, bubbles: true }))
+    act(() => {
+      el.dispatchEvent(new InputEvent("input", { inputType: "insertCompositionText", data, isComposing: true, bubbles: true }))
+    })
   }
 
   test("Enter that confirms a candidate neither sends nor picks, and the value follows when composition ends", async () => {
@@ -481,8 +493,9 @@ describe("crow.composer@1 composition", () => {
     typeText(editor(), "/")
     await settle()
     expect(options().length).toBeGreaterThan(0)
-    editor().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
-    flush()
+    act(() => {
+      editor().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
+    })
     compose(editor(), "/にほ")
     const enter = key(editor(), "Enter", { isComposing: true })
     expect(enter.defaultPrevented).toBe(false)
@@ -491,23 +504,24 @@ describe("crow.composer@1 composition", () => {
     expect(sent).toEqual([])
     expect(chips()).toHaveLength(0)
     compose(editor(), "/日本")
-    editor().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "/日本" }))
-    flush()
+    act(() => {
+      editor().dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "/日本" }))
+    })
     await settle()
     expect(values.at(-1)).toEqual([text("/日本")])
     expect(sent).toEqual([])
   })
 
   test("a value that arrives from outside during composition does not rebuild the field", async () => {
-    const [value, setValue] = createSignal<ComposerValue>([text("a")])
-    track(mount(() => <Composer value={value()} onValueChange={() => {}} />))
+    const value = cell<ComposerValue>([text("a")])
+    track(mount(() => <Composer value={useCell(value)} onValueChange={() => {}} />))
     await settle()
     const node = editorOf().firstChild as Text
-    editorOf().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
-    flush()
+    act(() => {
+      editorOf().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
+    })
     node.nodeValue = "あ"
-    setValue([text("elsewhere")])
-    flush()
+    act(() => value.set([text("elsewhere")]))
     await settle()
     expect(editorOf().firstChild).toBe(node)
     expect(node.nodeValue).toBe("あ")
@@ -517,8 +531,9 @@ describe("crow.composer@1 composition", () => {
     const { editor, sent } = setup({ defaultValue: [text("hello")] })
     await settle()
     const event = new InputEvent("beforeinput", { inputType: "insertParagraph", cancelable: true, bubbles: true })
-    editor().dispatchEvent(event)
-    flush()
+    act(() => {
+      editor().dispatchEvent(event)
+    })
     expect(event.defaultPrevented).toBe(true)
     expect(sent).toHaveLength(1)
   })
@@ -552,15 +567,13 @@ describe("crow.composer@1 states", () => {
   })
 
   test("the typed text survives a run: the field comes back with the value", async () => {
-    const [running, setRunning] = createSignal(false)
-    const [value, setValue] = createSignal<ComposerValue>([text("draft "), chip("$", "rn", "release-notes")])
-    track(mount(() => <Composer running={running()} value={value()} onValueChange={setValue} />))
+    const running = cell(false)
+    const value = cell<ComposerValue>([text("draft "), chip("$", "rn", "release-notes")])
+    track(mount(() => <Composer running={useCell(running)} value={useCell(value)} onValueChange={(v) => value.set(v)} />))
     await settle()
-    setRunning(true)
-    flush()
+    act(() => running.set(true))
     await settle()
-    setRunning(false)
-    flush()
+    act(() => running.set(false))
     await settle()
     expect(editorOf().textContent).toBe("draft $release-notes")
     expect(chips()).toHaveLength(1)
@@ -568,12 +581,12 @@ describe("crow.composer@1 states", () => {
 
   test("dictation states: idle mic, recording with timer and finish, transcribing, blocked", async () => {
     const calls: string[] = []
-    const [state, setState] = createSignal<"idle" | "recording" | "transcribing" | "blocked">("idle")
+    const state = cell<"idle" | "recording" | "transcribing" | "blocked">("idle")
     track(
       mount(() => (
         <Composer
           dictation={{
-            state: state(),
+            state: useCell(state),
             elapsed: 7,
             level: 0.5,
             onStart: () => calls.push("start"),
@@ -585,20 +598,17 @@ describe("crow.composer@1 states", () => {
       )),
     )
     click(one("button[aria-label='Start dictation']"))
-    setState("recording")
-    flush()
+    act(() => state.set("recording"))
     await settle()
     expect(one("[data-part=dictation]").textContent).toContain("0:07")
     expect(document.querySelector("button[aria-label=Send]")).toBeNull()
     click(one("button[aria-label='Finish dictation']"))
     click(one("button[aria-label='Cancel dictation']"))
-    setState("transcribing")
-    flush()
+    act(() => state.set("transcribing"))
     await settle()
     expect(one("[data-part=dictation]").textContent).toContain("Transcribing")
     expect(one<HTMLButtonElement>("button[aria-label=Transcribing]").disabled).toBe(true)
-    setState("blocked")
-    flush()
+    act(() => state.set("blocked"))
     await settle()
     expect(one("[data-part=dictation]").closest("[data-part=composer-notice]")).not.toBeNull()
     click(all("button").find((b) => b.textContent === "Open settings") as HTMLElement)
@@ -660,7 +670,11 @@ describe("crow.composer@1 on a phone", () => {
       expect(options.getAttribute("aria-label")).toBe("Options: Deep, High")
       click(options)
       await settle()
-      const fast = all("[role=radio]").find((r) => r.closest("label")?.textContent?.includes("Fast"))
+      // Click the choice's label: happy-dom runs a label's activation before React's handler can cancel it, so a
+      // click on the radio itself would reach the hidden input twice.
+      const fast = all("[role=radio]")
+        .map((r) => r.closest("label"))
+        .find((l) => l?.textContent?.includes("Fast"))
       click(fast as HTMLElement)
       await settle()
       expect(picked).toEqual(["fast"])

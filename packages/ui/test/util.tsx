@@ -1,34 +1,43 @@
 // Test helpers: mount a part inside an .sp-ui root, as a shell would, and press an element.
 
-import type { JSX } from "@solidjs/web"
-import { render } from "@solidjs/web"
-import { flush } from "solid-js"
+import { act, type ReactNode } from "react"
+import { createRoot } from "react-dom/client"
 
-export function mount(view: () => JSX.Element): { el: HTMLElement; dispose: () => void } {
+export function mount(view: () => ReactNode): { el: HTMLElement; dispose: () => void } {
   const el = document.createElement("div")
   el.className = "sp-ui"
   document.body.appendChild(el)
-  const stop = render(view, el)
-  flush()
+  const root = createRoot(el)
+  const Host = () => view()
+  act(() => {
+    root.render(<Host />)
+  })
   return {
     el,
     dispose: () => {
-      stop()
+      act(() => {
+        root.unmount()
+      })
       el.remove()
     },
   }
 }
 
-/** Clicks an element the way a pointer does: down, up, click. */
+/** Clicks an element the way a mouse does: pointer and mouse down, pointer and mouse up, click. */
 export function press(el: Element | null | undefined): void {
   if (!el) throw new Error("nothing to press")
-  el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-  el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerType: "mouse" }))
-  ;(el as HTMLElement).click()
+  act(() => {
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" }))
+    el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }))
+    el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" }))
+    el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }))
+    ;(el as HTMLElement).click()
+  })
 }
 
-/** Waits a macrotask, for timers and the flush after it. */
+/** Waits a macrotask inside act(), for timers and React effects. */
 export async function tick(ms = 0): Promise<void> {
-  await new Promise((r) => setTimeout(r, ms))
-  flush()
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, ms))
+  })
 }

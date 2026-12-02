@@ -254,7 +254,7 @@ test('the omnibox finds a place and opens it with Enter; Escape clears it', asyn
   await search.fill('Proj');
   const list = page.locator('.sp-imm-omni__results');
   await expect(list).toBeVisible();
-  await expect(page.locator('.sp-imm-omni__item[data-highlighted]')).toHaveCount(1);
+  await expect(page.locator('.sp-imm-omni__item[data-selected="true"]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(search).toHaveValue('');
   await expect(list).toBeHidden();

@@ -1,9 +1,7 @@
 // What every screen of the console shares: the context it runs in, sections, and loaded data with its states.
 
-import type { Ui } from "@crow/kit"
-import { Callout, Empty, IconButton } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createSignal, Errored, Loading as Pending, Show } from "solid-js"
+import { Callout, type Cell, cell, cx, Empty, IconButton, type Ui, useCell, useRenderer, useVersion } from "@crow/kit"
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react"
 import type { Api, JobRef } from "../api"
 import type { CodeModule } from "../code/api"
 import type { CollabModule, EditorModule } from "../editor/api"
@@ -36,12 +34,17 @@ export interface Caps {
   provide<T>(key: string, v: T): () => void
 }
 
-/** Kinds of the refs the console opens (docs/ui.md 5.1). */
 /**
  * Whether Sparrow's immersive renderer draws the views now: they fill the stage and leave out the console's detail.
  * A hub whose kit has no renderer() is the console.
  */
 export const immersive = (ctx: Ctx) => (ctx.ui as { renderer?: () => string }).renderer?.() === "immersive"
+
+/** Reactive check for immersive renderer inside React components. */
+export function useImmersive(ctx: Ctx): boolean {
+  const renderer = useRenderer()
+  return (ctx.ui as { renderer?: () => string }).renderer ? renderer === "immersive" : false
+}
 
 export const kinds = (ns: string) => ({
   host: `${ns}.host`,
@@ -57,19 +60,15 @@ export const kinds = (ns: string) => ({
   space: `${ns}.space`,
 })
 
-export function Section(p: { title: JSX.Element; sub?: JSX.Element; end?: JSX.Element; children?: JSX.Element }) {
+export function Section(p: { title: ReactNode; sub?: ReactNode; end?: ReactNode; children?: ReactNode }) {
   return (
-    <section class="sp-section">
-      <div class="sp-section__head">
+    <section className="sp-section">
+      <div className="sp-section__head">
         <div>
-          <div class="sp-section__title">{p.title}</div>
-          <Show when={p.sub}>
-            <div class="sp-section__sub">{p.sub}</div>
-          </Show>
+          <div className="sp-section__title">{p.title}</div>
+          {p.sub ? <div className="sp-section__sub">{p.sub}</div> : null}
         </div>
-        <Show when={p.end}>
-          <div class="sp-section__end">{p.end}</div>
-        </Show>
+        {p.end ? <div className="sp-section__end">{p.end}</div> : null}
       </div>
       {p.children}
     </section>
@@ -78,56 +77,44 @@ export function Section(p: { title: JSX.Element; sub?: JSX.Element; end?: JSX.El
 
 /**
  * A screen's frame: a column of sections. It adds no padding of its own: the shell's column has it, so every screen
- * lines up with the trail above it and with the others.
+ * lines up with the trail above it and with the others. `fill` takes the height its renderer gives it, for a view
+ * that is one big thing (a desktop).
  */
-/** A view's page. `fill` takes the height its renderer gives it, for a view that is one big thing (a desktop). */
-export function Page(p: { children?: JSX.Element; label?: string; fill?: boolean }) {
+export function Page(p: { children?: ReactNode; label?: string; fill?: boolean }) {
   return (
-    <section class={["sp-view-stack", { "rk-fill": p.fill }]} aria-label={p.label}>
+    <section className={cx("sp-view-stack", { "rk-fill": p.fill })} aria-label={p.label}>
       {p.children}
     </section>
   )
 }
 
 /**
- * Draws loaded data inside Solid's boundaries: a line while it first loads, the failure with a retry, or the content.
+ * Draws loaded data: a line while it first loads, the failure with a retry, or the content.
  * A reload keeps the content on screen until the new value is in.
  */
-export function Loading<T>(p: { data: Loaded<T>; children: (v: T) => JSX.Element; what?: string }) {
-  const what = () => (p.what ? ` ${p.what}` : "")
-  return (
-    <Errored
-      fallback={(err, reset) => (
-        <Callout
-          tone="danger"
-          title={`Could not load${what()}`}
-          actions={
-            <IconButton
-              icon="refresh"
-              label="Try again"
-              size="sm"
-              onClick={() => {
-                void p.data.reload()
-                reset()
-              }}
-            />
-          }
-        >
-          {describe((err() as { cause?: unknown })?.cause ?? err())}
-        </Callout>
-      )}
-    >
-      <Pending
-        fallback={
-          <div class="sp-muted sp-pad" role="status">
-            Loading{what()}…
-          </div>
-        }
+export function Loading<T>(p: { data: Loaded<T>; children: (v: T) => ReactNode; what?: string }) {
+  useVersion(p.data)
+  const what = p.what ? ` ${p.what}` : ""
+  const err = p.data.error()
+  if (err !== undefined) {
+    return (
+      <Callout
+        tone="danger"
+        title={`Could not load${what}`}
+        actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => void p.data.reload()} />}
       >
-        {p.children(p.data())}
-      </Pending>
-    </Errored>
-  )
+        {err}
+      </Callout>
+    )
+  }
+  if (p.data.loading()) {
+    return (
+      <div className="sp-muted sp-pad" role="status">
+        Loading{what}…
+      </div>
+    )
+  }
+  return <>{p.children(p.data.value() as T)}</>
 }
 
 /** What to draw when the server has no such facet: what is missing, and that it is not the person's fault. */
@@ -135,31 +122,60 @@ export function Missing(p: { facet: string; what: string }) {
   return <Empty icon="info" title={`${p.what} are not available`} />
 }
 
-const peopleCache = new WeakMap<Api, () => ReadonlyMap<string, string>>()
+const peopleCache = new WeakMap<Api, Cell<ReadonlyMap<string, string>>>()
 
-/** Names people for display: a principal such as user:<subject> becomes the person's name once the people are loaded, and stays the principal's label when they can't be. */
-export function usePeople(ctx: Ctx): (principal: string) => string {
-  let names = peopleCache.get(ctx.api)
-  if (!names) {
-    const [get, set] = createSignal<ReadonlyMap<string, string>>(new Map())
-    names = get
-    peopleCache.set(ctx.api, get)
+function peopleCell(ctx: Ctx): Cell<ReadonlyMap<string, string>> {
+  let c = peopleCache.get(ctx.api)
+  if (!c) {
+    c = cell<ReadonlyMap<string, string>>(new Map())
+    peopleCache.set(ctx.api, c)
     if (ctx.api.has("rookery.users")) {
       ctx.api.users
         .list()
-        .then((us) => set(new Map(us.map((u) => [u.principal, u.name]))))
+        .then((us) => c!.set(new Map(us.map((u) => [u.principal, u.name]))))
         .catch(() => {})
     }
   }
-  const n = names
-  return (p) => n().get(p) || principalLabel(p)
+  return c
+}
+
+/** Names people for display without subscribing a React component (safe outside render). */
+export function peopleOf(ctx: Ctx): (principal: string) => string {
+  const c = peopleCell(ctx)
+  return (p) => c.get().get(p) || principalLabel(p)
+}
+
+/** Names people for display: a principal such as user:<subject> becomes the person's name once the people are loaded, and stays the principal's label when they can't be. */
+export function usePeople(ctx: Ctx): (principal: string) => string {
+  const map = useCell(peopleCell(ctx))
+  return (p) => map.get(p) || principalLabel(p)
+}
+
+/** Non-hook action runner for module-level collection places. */
+export function createAction(ctx: Ctx) {
+  const busyCell = cell(false)
+  const run = async (what: string, f: () => Promise<unknown>, done?: string) => {
+    if (busyCell.peek()) return
+    busyCell.set(true)
+    try {
+      await f()
+      if (done) ctx.ui.toast({ title: done, tone: "ok" })
+    } catch (e) {
+      ctx.ui.toast({ title: `${what} failed`, description: describe(e), tone: "danger", duration: 10_000 })
+    } finally {
+      busyCell.set(false)
+    }
+  }
+  return { busy: () => busyCell.get(), run }
 }
 
 /** A button's action: runs it, shows a toast for its error, and is busy while it runs. */
 export function useAction(ctx: Ctx) {
-  const [busy, setBusy] = createSignal(false)
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const run = async (what: string, f: () => Promise<unknown>, done?: string) => {
-    if (busy()) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     try {
       await f()
@@ -167,10 +183,46 @@ export function useAction(ctx: Ctx) {
     } catch (e) {
       ctx.ui.toast({ title: `${what} failed`, description: describe(e), tone: "danger", duration: 10_000 })
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }
-  return { busy, run }
+  return { busy: () => busy, run }
+}
+
+/** Notifies any collection registered with `layer` that its external store changed. */
+export function useNotifyCollection(ctx: Ctx, layer: ComponentType, versions: readonly unknown[]): void {
+  const seen = useRef<readonly unknown[] | undefined>(undefined)
+  // Runs after every render and notifies when a version moved (or on the first render), as useEffect with
+  // `versions` as its dependencies would.
+  useEffect(() => {
+    const prev = seen.current
+    if (prev && prev.length === versions.length && versions.every((v, i) => Object.is(v, prev[i]))) return
+    seen.current = versions
+    for (const n of ctx.ui.registry.nodes.list()) {
+      if (n.kind === "collection" && n.layer === layer) {
+        const s = ctx.ui.nav.collection(n.id)
+        if (s) s.select([...s.selected()])
+      }
+    }
+  })
+}
+
+/**
+ * Lines of text with no identity of their own, such as a validation's messages: the list is replaced whole and
+ * never reordered, so each line is keyed by its place.
+ */
+export function Lines(p: { items: readonly string[]; className?: string }) {
+  return (
+    <>
+      {p.items.map((x, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the lines have no ids and may repeat; the list is replaced whole, never reordered.
+        <div key={i} className={p.className}>
+          {x}
+        </div>
+      ))}
+    </>
+  )
 }
 
 /** Says a job started, with a way to follow it. */

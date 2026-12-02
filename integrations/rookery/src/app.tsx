@@ -3,7 +3,7 @@
 // module's namespace, its facet's name (docs/ui.md 1.2).
 
 import type { Ui } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
+import type { ReactNode } from "react"
 import type { Api } from "./api"
 import { avatarUrl } from "./avatar"
 import type { CodeModule } from "./code/api"
@@ -131,7 +131,7 @@ export function registerConsole(
     loading: sp.loading,
     error: sp.error,
   })
-  const infra: [string, string, string, string, () => JSX.Element][] = [
+  const infra: [string, string, string, string, () => ReactNode][] = [
     [ids.provisioners, "Provisioners", "server", "rookery.provisioners", provisionersPlace(ctx)],
     [ids.mesh, "Mesh", "nodes", "rookery.mesh", meshPlace(ctx)],
   ]
@@ -179,11 +179,11 @@ export function registerConsole(
   })
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
   const users = () => api.has("rookery.users")
-  const team: [string, string, string, () => JSX.Element, boolean][] = [
+  const team: [string, string, string, () => ReactNode, boolean][] = [
     [ids.people, "People", "users", accessPlace(ctx, "people"), false],
     [ids.groups, "Groups", "shield", accessPlace(ctx, "groups"), true],
     [ids.grants, "Grants", "key", accessPlace(ctx, "grants"), true],
-    [ids.me, "You", "user", () => MeView({ ctx }), true],
+    [ids.me, "You", "user", () => <MeView ctx={ctx} />, true],
   ]
   for (const [i, [id, label, icon, render, needsUsers]] of team.entries())
     ui.node({ kind: "page", id, label, icon, group: TEAM, order: 5 + i / 10, ...(needsUsers ? { when: users } : {}), render })
@@ -206,7 +206,7 @@ export function registerConsole(
     icon: "sliders",
     in: "settings",
     order: -2,
-    render: () => SettingsPage({ ctx }),
+    render: () => <SettingsPage ctx={ctx} />,
   })
   ui.node({ kind: "page", id: ids.plugins, label: "Plugins", icon: "box", in: "settings", order: -1, render: pluginsPlace(ctx) })
 

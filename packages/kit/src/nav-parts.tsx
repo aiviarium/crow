@@ -3,235 +3,257 @@
 // level, its entries, a collection's state) and a `form` that says where it is drawn, so a custom shell or style
 // overrides these and changes all of navigation at once.
 
-import { For, Show, createEffect, createMemo, createSignal, untrack } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import { MenuContent, MenuItem as MenuEntry, Menu as MenuRoot, MenuTrigger } from '@ui-sdk/solid/menu';
-import { appearance } from './appearance.js';
-import { cell } from './cell.js';
+import { useCallback, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
+import { Menu as BaseMenu } from '@base-ui/react/menu';
+import { useAppearance } from './appearance.js';
+import { cell, useCell } from './cell.js';
+import { cx } from './common.js';
 import { facetOptions, flatten, folderOf, type Item, type ItemGroup } from './collection.js';
 import { Segmented } from './controls.js';
 import { FilterBar, Rows, SelectionBar, Table } from './data.js';
 import { def } from './def.js';
 import { Button, Callout, Empty, Icon, IconButton, Menu } from './kit.js';
 import { itemMenu } from './menus.js';
-import type { Badge as BadgeValue, CollectionEntry, CollectionState, Entry, MenuItem, PageEntry, SectionEntry, SetEntry } from './nav.js';
-import { phone, sheetOr } from './phone.js';
+import { useCollection, type Badge as BadgeValue, type CollectionEntry, type CollectionState, type Entry, type MenuItem, type PageEntry, type SectionEntry, type SetEntry } from './nav.js';
+import { positionerStyle, usePhone } from './phone.js';
 import { Avatar, Count, Tooltip } from './primitives.js';
 import { foldToFit } from './rail-fold.js';
-import type { Column, NavForm, RowItem } from './types.js';
+import type { Column, NavForm, RowItem, TableProps } from './types.js';
 
 const DOT: Record<string, string> = { info: 'sp-dot--live', ok: 'sp-dot--ok', warn: 'sp-dot--warn', danger: 'sp-dot--error' };
 const narrow = (f: NavForm) => f === 'sidebar' || f === 'drawer';
-const byId = (x: { id: string }) => x.id;
 const entryKey = (e: Entry) => `${e.kind}:${e.id}`;
 
 /** What a badge says, for a screen reader where the badge itself is hidden. */
 const badgeText = (b?: BadgeValue): string | undefined => (b === undefined ? undefined : typeof b === 'number' ? String(b) : b.label);
 
 /** A badge: a count, or a dot with its words for a state. */
-function BadgeMark(p: { badge?: BadgeValue }): JSX.Element {
-  return (
-    <Show when={p.badge}>
-      {(b) => (
-        <Show when={typeof b() === 'number' ? (b() as number) : undefined} fallback={<span class={['sp-dot', 'sp-nav-badge', DOT[(b() as { tone: string }).tone] ?? 'sp-dot--idle']} role="img" aria-label={(b() as { label: string }).label} title={(b() as { label: string }).label} />}>
-          {(n) => <Count value={n()} />}
-        </Show>
-      )}
-    </Show>
-  );
+function BadgeMark(p: { badge?: BadgeValue }): ReactNode {
+  const b = p.badge;
+  if (!b) return null;
+  if (typeof b === 'number') return <Count value={b} />;
+  return <span className={cx('sp-dot', 'sp-nav-badge', DOT[b.tone] ?? 'sp-dot--idle')} role="img" aria-label={b.label} title={b.label} />;
 }
 
 /** An item's mark: its avatar, else its icon, with its status as a dot. */
-function ItemMark(p: { item: Item; size?: 'sm' | 'md' }): JSX.Element {
+function ItemMark(p: { item: Item; size?: 'sm' | 'md' }): ReactNode {
   return (
-    <span class="sp-side__icon">
-      <Show when={p.item.avatar} fallback={<Icon name={p.item.icon ?? 'file'} size={p.size === 'md' ? 'md' : 'sm'} />}>
-        {(a) => <Avatar name={a().name} src={a().src} size={p.size === 'md' ? 'md' : 'xs'} kind="thing" decorative />}
-      </Show>
-      <Show when={p.item.status && p.item.status.tone !== 'neutral'}>
-        <span class={['sp-dot', 'sp-side__status', DOT[p.item.status!.tone]]} />
-      </Show>
+    <span className="sp-side__icon">
+      {p.item.avatar ? (
+        <Avatar name={p.item.avatar.name} src={p.item.avatar.src} size={p.size === 'md' ? 'md' : 'xs'} kind="thing" decorative />
+      ) : (
+        <Icon name={p.item.icon ?? 'file'} size={p.size === 'md' ? 'md' : 'sm'} />
+      )}
+      {p.item.status && p.item.status.tone !== 'neutral' && <span className={cx('sp-dot', 'sp-side__status', DOT[p.item.status.tone])} />}
     </span>
   );
 }
 
 /** A button that opens a collection's items to switch to one: a thing's siblings. */
-export function SwitchMenu(p: { state: CollectionState; noun: string; class: string }): JSX.Element {
-  const items = () => flatten(p.state.all());
+export function SwitchMenu(p: { state: CollectionState; noun: string; className?: string; class?: string }): ReactNode {
+  const s = useCollection(p.state);
+  const onPhone = usePhone();
+  const items = flatten(s.all());
   return (
-    <MenuRoot presentation={sheetOr('popover')} onAction={(v: string) => setTimeout(() => { const it = items()[Number(v)]; if (it) p.state.open(it); }, 0)}>
-      <MenuTrigger
-        render={(t: Record<string, unknown>) => (
-          <button {...t} type="button" class={p.class} aria-label={`Switch ${p.noun}`} title={`Switch ${p.noun}`}>
-            <Icon name="chevrons-up-down" size="sm" />
-          </button>
-        )}
-      />
-      <MenuContent class="sp-ui sp-menu" sideOffset={4} aria-label={`Switch ${p.noun}`}>
-        <For each={items()}>
-          {(it, i) => (
-            <MenuEntry value={String(i())} label={it.label} class="sp-menu__item" data-current={p.state.current() === it.id ? '' : undefined}>
-              <ItemMark item={it} />
-              <span>{it.label}</span>
-              <Show when={p.state.current() === it.id}>
-                <Icon name="check" size="sm" />
-              </Show>
-            </MenuEntry>
-          )}
-        </For>
-      </MenuContent>
-    </MenuRoot>
+    <BaseMenu.Root>
+      <BaseMenu.Trigger type="button" className={p.className ?? p.class} aria-label={`Switch ${p.noun}`} title={`Switch ${p.noun}`}>
+        <Icon name="chevrons-up-down" size="sm" />
+      </BaseMenu.Trigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner sideOffset={4} style={positionerStyle(onPhone)}>
+          <BaseMenu.Popup className="sp-ui sp-menu" data-presentation={onPhone ? 'sheet' : 'popover'} aria-label={`Switch ${p.noun}`}>
+            {items.map((it) => (
+              <BaseMenu.Item
+                key={it.id}
+                label={it.label}
+                className="sp-menu__item"
+                data-slot="menu-item"
+                data-current={s.current() === it.id ? '' : undefined}
+                onClick={() => setTimeout(() => s.open(it), 0)}
+              >
+                <ItemMark item={it} />
+                <span>{it.label}</span>
+                {s.current() === it.id && <Icon name="check" size="sm" />}
+              </BaseMenu.Item>
+            ))}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
   );
 }
 
 // ---------- sections, entries, items ----------
 
 export const NavSection = def('sparrow.nav-section@1', (p) => {
-  const canFold = () => p.entry.fold !== 'never' && !p.entry.current && !!p.onFold;
+  const canFold = p.entry.fold !== 'never' && !p.entry.current && !!p.onFold;
   return (
-    <section class="sp-side__section" data-section={p.entry.id} data-folded={p.folded ? '' : undefined}>
-      <Show when={p.entry.label}>
-        <h3 class="sp-side__heading" data-current={p.entry.current ? '' : undefined}>
-          <Show when={canFold()} fallback={<span>{p.entry.label}</span>}>
-            <button type="button" class="sp-side__fold" aria-expanded={p.folded ? 'false' : 'true'} onClick={() => p.onFold?.(!p.folded)}>
+    <section className="sp-side__section" data-section={p.entry.id} data-folded={p.folded ? '' : undefined}>
+      {p.entry.label && (
+        <h3 className="sp-side__heading" data-current={p.entry.current ? '' : undefined}>
+          {canFold ? (
+            <button type="button" className="sp-side__fold" aria-expanded={p.folded ? 'false' : 'true'} onClick={() => p.onFold?.(!p.folded)}>
               <span>{p.entry.label}</span>
               <Icon name={p.folded ? 'chevron-right' : 'chevron-down'} size="sm" />
             </button>
-          </Show>
+          ) : (
+            <span>{p.entry.label}</span>
+          )}
         </h3>
-      </Show>
-      <Show when={!p.folded}>{p.children}</Show>
+      )}
+      {!p.folded && p.children}
     </section>
   );
 });
 
 export const NavEntry = def('sparrow.nav-entry@1', (p) => {
-  const e = () => p.entry;
+  const e = p.entry;
   const go = () => {
-    e().open();
+    e.open();
     p.onPick?.();
   };
-  return (
-    <Show
-      when={narrow(p.form)}
-      fallback={
-        <button
-          type="button"
-          class="sp-imm-tile"
-          data-nav
-          aria-current={e().current ? 'page' : undefined}
-          onClick={go}
-          ref={itemMenu(() => e().menu ?? [], { label: () => `${e().label} actions` })}
-        >
-          <span class="sp-imm-mark">
-            <Icon name={e().icon ?? 'grid'} />
-            <Show when={e().badge}>
-              <span class="sp-imm-mark__badge" aria-hidden="true">
-                <BadgeMark badge={e().badge} />
-              </span>
-            </Show>
-          </span>
-          <span class="sp-imm-tile__label">{e().label}</span>
-          <Show when={badgeText(e().badge)}>{(t) => <span class="sp-sr-only">{t()}</span>}</Show>
-        </button>
-      }
-    >
-      <li class="sp-side__item">
-        <div class="sp-side__row" data-current={e().current ? '' : undefined} data-within={e().within ? '' : undefined} ref={itemMenu(() => e().menu ?? [], { label: () => `${e().label} actions` })}>
-          <button type="button" class="sp-side__open" aria-current={e().current ? 'page' : undefined} onClick={go}>
-            <Show when={e().icon} fallback={<span class="sp-dot sp-dot--idle" />}>
-              {(n) => (
-                <span class="sp-side__icon">
-                  <Icon name={n()} size="sm" />
-                </span>
-              )}
-            </Show>
-            <span class="sp-side__label">{e().label}</span>
-            <BadgeMark badge={e().badge} />
-          </button>
-          <Show when={e().menu?.length}>
-            <span class="sp-side__menu">
-              <Menu items={e().menu as MenuItem[]} label={`${e().label} actions`} />
+  const entryRef = useRef(e);
+  entryRef.current = e;
+  const attachMenu = useCallback((el: HTMLElement | null) => {
+    if (el) itemMenu(() => entryRef.current.menu ?? [], { label: () => `${entryRef.current.label} actions` })(el);
+  }, []);
+
+  if (!narrow(p.form)) {
+    const bt = badgeText(e.badge);
+    return (
+      <button type="button" className="sp-imm-tile" data-nav="" aria-current={e.current ? 'page' : undefined} onClick={go} ref={attachMenu}>
+        <span className="sp-imm-mark">
+          <Icon name={e.icon ?? 'grid'} />
+          {e.badge !== undefined && (
+            <span className="sp-imm-mark__badge" aria-hidden="true">
+              <BadgeMark badge={e.badge} />
             </span>
-          </Show>
-        </div>
-      </li>
-    </Show>
+          )}
+        </span>
+        <span className="sp-imm-tile__label">{e.label}</span>
+        {bt && <span className="sp-sr-only">{bt}</span>}
+      </button>
+    );
+  }
+  return (
+    <li className="sp-side__item">
+      <div className="sp-side__row" data-current={e.current ? '' : undefined} data-within={e.within ? '' : undefined} ref={attachMenu}>
+        <button type="button" className="sp-side__open" aria-current={e.current ? 'page' : undefined} onClick={go}>
+          {e.icon ? (
+            <span className="sp-side__icon">
+              <Icon name={e.icon} size="sm" />
+            </span>
+          ) : (
+            <span className="sp-dot sp-dot--idle" />
+          )}
+          <span className="sp-side__label">{e.label}</span>
+          <BadgeMark badge={e.badge} />
+        </button>
+        {e.menu && e.menu.length > 0 && (
+          <span className="sp-side__menu">
+            <Menu items={e.menu as MenuItem[]} label={`${e.label} actions`} />
+          </span>
+        )}
+      </div>
+    </li>
   );
 });
 
 export const NavItem = def('sparrow.nav-item@1', (p) => {
-  const it = () => p.item;
-  const on = () => p.state.current() === it().id;
-  const menu = () => p.state.itemMenu(it());
+  const s = useCollection(p.state);
+  const it = p.item;
+  const on = s.current() === it.id;
+  const menu = s.itemMenu(it);
   const go = () => {
-    p.state.open(it());
+    s.open(it);
     p.onPick?.();
   };
-  const renaming = () => p.state.renaming() === it().id;
+  const renaming = s.renaming() === it.id;
+
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
+  const labelRef = useRef(it.label);
+  labelRef.current = it.label;
+  const attachMenu = useCallback((el: HTMLElement | null) => {
+    if (el) itemMenu(() => menuRef.current, { label: () => `Actions for ${labelRef.current}` })(el);
+  }, []);
+
+  const renameRef = useRef<HTMLInputElement>(null);
+  const renameDoneRef = useRef(false);
+  useEffect(() => {
+    if (!renaming) {
+      renameDoneRef.current = false;
+      return;
+    }
+    renameDoneRef.current = false;
+    queueMicrotask(() => {
+      renameRef.current?.focus();
+      renameRef.current?.select();
+    });
+  }, [renaming]);
+
+  if (!narrow(p.form)) {
+    return (
+      <button type="button" className="sp-imm-tile" data-nav="" aria-current={on ? 'page' : undefined} onClick={go} ref={attachMenu}>
+        <span className="sp-imm-mark" data-tone={it.status?.tone}>
+          {it.avatar ? <Avatar name={it.avatar.name} src={it.avatar.src} size="md" kind="thing" decorative /> : <Icon name={it.icon ?? 'file'} />}
+        </span>
+        <span className="sp-imm-tile__label">{it.label}</span>
+        <span className="sp-imm-tile__sub">{it.meta}</span>
+      </button>
+    );
+  }
+  const depth = p.depth ?? 0;
   return (
-    <Show
-      when={narrow(p.form)}
-      fallback={
-        <button type="button" class="sp-imm-tile" data-nav aria-current={on() ? 'page' : undefined} onClick={go} ref={itemMenu(menu, { label: () => `Actions for ${it().label}` })}>
-          <span class="sp-imm-mark" data-tone={it().status?.tone}>
-            <Show when={it().avatar} fallback={<Icon name={it().icon ?? 'file'} />}>
-              {(a) => <Avatar name={a().name} src={a().src} size="md" kind="thing" decorative />}
-            </Show>
+    <li className="sp-side__item">
+      <div className="sp-side__row" data-current={on ? '' : undefined} data-depth={depth} ref={attachMenu}>
+        {renaming ? (
+          <input
+            ref={renameRef}
+            className="sp-input sp-side__rename"
+            defaultValue={it.label}
+            aria-label={`Rename ${it.label}`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                renameDoneRef.current = true;
+                s.commitRename(it, e.currentTarget.value);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                renameDoneRef.current = true;
+                s.cancelRename();
+              }
+            }}
+            onBlur={(e) => {
+              if (renameDoneRef.current) return;
+              renameDoneRef.current = true;
+              s.commitRename(it, e.currentTarget.value);
+            }}
+          />
+        ) : (
+          <button type="button" className="sp-side__open" aria-current={on ? 'page' : undefined} onClick={go}>
+            <ItemMark item={it} />
+            <span className="sp-side__label">{it.label}</span>
+            {it.dirty && <span className="sp-dot sp-dot--warn" title="Not saved" />}
+            {it.unread !== undefined && it.unread !== false && it.unread !== 0 && (
+              typeof it.unread === 'number' ? <Count value={it.unread} /> : <span className="sp-dot sp-dot--live" title="Unread" />
+            )}
+            {it.meta && <span className="sp-side__meta">{it.meta}</span>}
+          </button>
+        )}
+        {menu.length > 0 && !renaming && (
+          <span className="sp-side__menu">
+            <Menu items={menu} label={`Actions for ${it.label}`} />
           </span>
-          <span class="sp-imm-tile__label">{it().label}</span>
-          <span class="sp-imm-tile__sub">{it().meta}</span>
-        </button>
-      }
-    >
-      <li class="sp-side__item">
-        <div class="sp-side__row" data-current={on() ? '' : undefined} data-depth={p.depth ?? 0} ref={itemMenu(menu, { label: () => `Actions for ${it().label}` })}>
-          <Show
-            when={renaming()}
-            fallback={
-              <button type="button" class="sp-side__open" aria-current={on() ? 'page' : undefined} onClick={go}>
-                <ItemMark item={it()} />
-                <span class="sp-side__label">{it().label}</span>
-                <Show when={it().dirty}>
-                  <span class="sp-dot sp-dot--warn" title="Not saved" />
-                </Show>
-                <Show when={it().unread}>
-                  {(u) => <Show when={typeof u() === 'number' ? (u() as number) : undefined} fallback={<span class="sp-dot sp-dot--live" title="Unread" />}>{(n) => <Count value={n()} />}</Show>}
-                </Show>
-                <Show when={it().meta}>
-                  <span class="sp-side__meta">{it().meta}</span>
-                </Show>
-              </button>
-            }
-          >
-            <input
-              class="sp-input sp-side__rename"
-              value={it().label}
-              aria-label={`Rename ${it().label}`}
-              ref={(el) => queueMicrotask(() => (el.focus(), el.select()))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') p.state.commitRename(it(), e.currentTarget.value);
-                else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  p.state.cancelRename();
-                }
-              }}
-              onBlur={(e) => p.state.commitRename(it(), e.currentTarget.value)}
-            />
-          </Show>
-          <Show when={menu().length && !renaming()}>
-            <span class="sp-side__menu">
-              <Menu items={menu()} label={`Actions for ${it().label}`} />
-            </span>
-          </Show>
-        </div>
-        <Show when={it().children?.length}>
-          <ul class="sp-side__rows" data-depth={(p.depth ?? 0) + 1}>
-            <For each={it().children} keyed={byId}>{(child) => <NavItem item={child()} state={p.state} form={p.form} depth={(p.depth ?? 0) + 1} onPick={p.onPick} />}</For>
-          </ul>
-        </Show>
-      </li>
-    </Show>
+        )}
+      </div>
+      {it.children && it.children.length > 0 && (
+        <ul className="sp-side__rows" data-depth={depth + 1}>
+          {it.children.map((child) => (
+            <NavItem key={child.id} item={child} state={s} form={p.form} depth={depth + 1} onPick={p.onPick} />
+          ))}
+        </ul>
+      )}
+    </li>
   );
 });
 
@@ -249,132 +271,156 @@ export function foldItems(items: readonly Item[], limit: number, open: boolean, 
 const unfoldedLists = cell<readonly string[]>([]);
 
 export const NavCollection = def('sparrow.nav-collection@1', (p) => {
-  const s = () => p.entry.state;
-  const node = () => s().node();
-  const acts = () => s().actions();
-  const primary = () => acts().find((a) => a.primary) ?? undefined;
-  const rest = () => acts().filter((a) => a !== primary());
-  const folders = () => (node().filters ?? []).filter((f) => f.kind === 'folder');
-  const [searching, setSearching] = createSignal(false);
-  const open = () => unfoldedLists.get().includes(s().key);
-  const toggle = () => unfoldedLists.set(open() ? unfoldedLists.peek().filter((k) => k !== s().key) : [...unfoldedLists.peek(), s().key]);
-  const groups = () => s().groups();
-  const List = (l: { items: Item[] }) => {
-    const folded = () => foldItems(l.items, node().limit ?? 8, open() || !!s().query().text, s().current());
+  const s = useCollection(p.entry.state);
+  const node = s.node();
+  const acts = s.actions();
+  const primary = acts.find((a) => a.primary);
+  const rest = acts.filter((a) => a !== primary);
+  const folders = (node.filters ?? []).filter((f) => f.kind === 'folder');
+  const [searching, setSearching] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const openIds = useCell(unfoldedLists);
+  const open = openIds.includes(s.key);
+  const toggle = () => unfoldedLists.set(open ? unfoldedLists.peek().filter((k) => k !== s.key) : [...unfoldedLists.peek(), s.key]);
+  const groups = s.groups();
+  const limit = node.limit ?? 8;
+
+  useEffect(() => {
+    if (!searching) return;
+    queueMicrotask(() => searchRef.current?.focus());
+  }, [searching]);
+
+  const renderList = (items: Item[]) => {
+    const folded = foldItems(items, limit, open || !!s.query().text, s.current());
     return (
-      <ul class="sp-side__rows" data-depth="1">
-        <For each={folded().shown} keyed={byId}>{(it) => <NavItem item={it()} state={s()} form={p.form} depth={0} onPick={p.onPick} />}</For>
-        <Show when={folded().more > 0 || (open() && l.items.length > (node().limit ?? 8))}>
+      <ul className="sp-side__rows" data-depth="1">
+        {folded.shown.map((it) => (
+          <NavItem key={it.id} item={it} state={s} form={p.form} depth={0} onPick={p.onPick} />
+        ))}
+        {(folded.more > 0 || (open && items.length > limit)) && (
           <li>
-            <button type="button" class="sp-side__more" aria-expanded={open() ? 'true' : 'false'} onClick={toggle}>
-              {open() ? 'Show fewer' : `Show ${folded().more} more`}
+            <button type="button" className="sp-side__more" aria-expanded={open ? 'true' : 'false'} onClick={toggle}>
+              {open ? 'Show fewer' : `Show ${folded.more} more`}
             </button>
           </li>
-        </Show>
+        )}
       </ul>
     );
   };
+
+  const err = s.error();
+  const listItems = s.items();
+  const activeFolder = folderOf(node, s.query())?.id;
+  const counts = s.counts();
+
+  const onSearchValue = (v: string) => {
+    if ((s.query().text ?? '') !== v) s.setQuery({ text: v });
+  };
+
   return (
-    <section class="sp-side__section sp-nav-coll" data-section={p.entry.id} data-part="nav-collection">
-      <h3 class="sp-side__heading sp-nav-coll__head" data-current={p.entry.current ? '' : undefined}>
-        <button type="button" class="sp-side__heading-open" aria-current={p.entry.current ? 'page' : undefined} onClick={() => (p.entry.open(), p.onPick?.())}>
-          <Show when={p.entry.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>
+    <section className="sp-side__section sp-nav-coll" data-section={p.entry.id} data-part="nav-collection">
+      <h3 className="sp-side__heading sp-nav-coll__head" data-current={p.entry.current ? '' : undefined}>
+        <button
+          type="button"
+          className="sp-side__heading-open"
+          aria-current={p.entry.current ? 'page' : undefined}
+          onClick={() => {
+            p.entry.open();
+            p.onPick?.();
+          }}
+        >
+          {p.entry.icon && <Icon name={p.entry.icon} size="sm" />}
           <span>{p.entry.label}</span>
           <BadgeMark badge={p.entry.badge} />
         </button>
-        <span class="sp-nav-coll__tools">
-          <Show when={node().search}>
-            <IconButton icon="search" size="sm" label={`Search ${p.entry.label}`} variant={searching() ? 'default' : 'ghost'} onClick={() => setSearching(!searching())} />
-          </Show>
-          <Show when={rest().length}>
-            <Menu items={rest()} label={`${p.entry.label} actions`} />
-          </Show>
-          <Show when={primary()}>{(a) => <IconButton icon={a().icon ?? 'plus'} size="sm" label={a().label} onClick={() => a().run()} />}</Show>
+        <span className="sp-nav-coll__tools">
+          {node.search && <IconButton icon="search" size="sm" label={`Search ${p.entry.label}`} variant={searching ? 'default' : 'ghost'} onClick={() => setSearching(!searching)} />}
+          {rest.length > 0 && <Menu items={rest} label={`${p.entry.label} actions`} />}
+          {primary && <IconButton icon={primary.icon ?? 'plus'} size="sm" label={primary.label} onClick={() => primary.run()} />}
         </span>
       </h3>
-      <Show when={searching()}>
-        <div class="sp-nav-coll__search">
+      {searching && (
+        <div className="sp-nav-coll__search">
           <input
-            class="sp-input sp-input--sm"
+            ref={searchRef}
+            className="sp-input sp-input--sm"
             type="search"
-            placeholder={typeof node().search === 'object' ? ((node().search as { placeholder?: string }).placeholder ?? `Find a ${node().noun}`) : `Find a ${node().noun}`}
+            placeholder={typeof node.search === 'object' ? (node.search.placeholder ?? `Find a ${node.noun}`) : `Find a ${node.noun}`}
             aria-label={`Search ${p.entry.label}`}
-            value={s().query().text ?? ''}
-            ref={(el) => queueMicrotask(() => el.focus())}
-            onInput={(e) => s().setQuery({ text: e.currentTarget.value })}
+            value={s.query().text ?? ''}
+            onChange={(e) => onSearchValue(e.currentTarget.value)}
+            onInput={(e) => onSearchValue(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault();
-                s().setQuery({ text: '' });
+                s.setQuery({ text: '' });
                 setSearching(false);
               }
             }}
           />
         </div>
-      </Show>
-      <Show when={folders().length > 1}>
-        <div class="sp-nav-coll__folders" role="group" aria-label={`${p.entry.label} folders`}>
-          <For each={folders()}>
-            {(f) => (
-              <button
-                type="button"
-                class="sp-nav-coll__folder"
-                aria-pressed={folderOf(node(), s().query())?.id === f.id ? 'true' : 'false'}
-                onClick={() => s().setQuery({ folder: f.id })}
-              >
-                {f.label}
-                <Show when={s().counts()[f.id]}>{(n) => <span class="sp-nav-coll__count">{n()}</span>}</Show>
-              </button>
-            )}
-          </For>
+      )}
+      {folders.length > 1 && (
+        <div className="sp-nav-coll__folders" role="group" aria-label={`${p.entry.label} folders`}>
+          {folders.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className="sp-nav-coll__folder"
+              aria-pressed={activeFolder === f.id ? 'true' : 'false'}
+              onClick={() => s.setQuery({ folder: f.id })}
+            >
+              {f.label}
+              {!!counts[f.id] && <span className="sp-nav-coll__count">{counts[f.id]}</span>}
+            </button>
+          ))}
         </div>
-      </Show>
-      <Show when={groups()} fallback={<List items={s().items()} />}>
-        {(gs) => (
-          <For each={gs()} keyed={byId}>
-            {(g) => (
-              <div class="sp-nav-coll__group" data-group={g().id}>
-                <h4 class="sp-nav-coll__group-head">
-                  <span>{g().label}</span>
-                  <Show when={s().groupMenu(g()).length}>
-                    <Menu items={s().groupMenu(g())} label={`${g().label} actions`} />
-                  </Show>
-                </h4>
-                <List items={g().items} />
-              </div>
-            )}
-          </For>
-        )}
-      </Show>
-      <Show when={s().items().length === 0 && !s().loading()}>
-        <p class="sp-side__empty">{s().error()?.title ?? (s().query().text ? `No ${node().noun} matches` : `No ${node().noun}s yet`)}</p>
-      </Show>
+      )}
+      {groups
+        ? groups.map((g) => (
+            <div key={g.id} className="sp-nav-coll__group" data-group={g.id}>
+              <h4 className="sp-nav-coll__group-head">
+                <span>{g.label}</span>
+                {s.groupMenu(g).length > 0 && <Menu items={s.groupMenu(g)} label={`${g.label} actions`} />}
+              </h4>
+              {renderList(g.items)}
+            </div>
+          ))
+        : renderList(listItems)}
+      {listItems.length === 0 && !s.loading() && (
+        <p className="sp-side__empty">{err?.title ?? (s.query().text ? `No ${node.noun} matches` : `No ${node.noun}s yet`)}</p>
+      )}
     </section>
   );
 });
 
 export const NavSet = def('sparrow.nav-set@1', (p) => {
-  const e = () => p.entry;
+  const e = p.entry;
   return (
-    <div class={['sp-nav-set', { 'sp-nav-set--list': narrow(p.form) }]} data-part="nav-set" role="tablist" aria-label={e().label}>
-      <For each={e().items}>
-        {(it) => (
-          <div class="sp-nav-set__tab" role="presentation" data-active={e().active === it.id ? '' : undefined}>
-            <button type="button" role="tab" class="sp-nav-set__open" aria-selected={e().active === it.id ? 'true' : 'false'} onClick={() => e().open(it)} ref={itemMenu(() => it.menu ?? [], { label: () => `Actions for ${it.label}` })}>
-              <Show when={it.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>
-              <span class="sp-nav-set__label">{it.label}</span>
-              <Show when={it.dirty}>
-                <span class="sp-dot sp-dot--warn" title="Not saved" />
-              </Show>
+    <div className={cx('sp-nav-set', { 'sp-nav-set--list': narrow(p.form) })} data-part="nav-set" role="tablist" aria-label={e.label}>
+      {e.items.map((it) => (
+        <div key={it.id} className="sp-nav-set__tab" role="presentation" data-active={e.active === it.id ? '' : undefined}>
+          <button
+            type="button"
+            role="tab"
+            className="sp-nav-set__open"
+            aria-selected={e.active === it.id ? 'true' : 'false'}
+            onClick={() => e.open(it)}
+            ref={(el) => {
+              if (el) itemMenu(() => it.menu ?? [], { label: () => `Actions for ${it.label}` })(el);
+            }}
+          >
+            {it.icon && <Icon name={it.icon} size="sm" />}
+            <span className="sp-nav-set__label">{it.label}</span>
+            {it.dirty && <span className="sp-dot sp-dot--warn" title="Not saved" />}
+          </button>
+          {e.close && (
+            <button type="button" className="sp-nav-set__close" aria-label={`Close ${it.label}`} onClick={() => e.close!(it)}>
+              <Icon name="x" size="sm" />
             </button>
-            <Show when={e().close}>
-              <button type="button" class="sp-nav-set__close" aria-label={`Close ${it.label}`} onClick={() => e().close!(it)}>
-                <Icon name="x" size="sm" />
-              </button>
-            </Show>
-          </div>
-        )}
-      </For>
+          )}
+        </div>
+      ))}
     </div>
   );
 });
@@ -382,48 +428,51 @@ export const NavSet = def('sparrow.nav-set@1', (p) => {
 // ---------- the level ----------
 
 /** Draws the entries of a level in a narrow form: sections with their folds, then rows. Kept by id across moves. */
-function NarrowEntries(p: { entries: Entry[]; form: NavForm; levelKey: string; onPick?: () => void }): JSX.Element {
-  const [folds, setFolds] = createSignal<Record<string, boolean>>({});
-  const foldedOf = (s: SectionEntry) => folds()[`${p.levelKey}/${s.id}`] ?? s.fold === 'closed';
-  const setFold = (s: SectionEntry, f: boolean) => setFolds({ ...folds(), [`${p.levelKey}/${s.id}`]: f });
-  const Section = (o: { entry: SectionEntry }) => (
-    <NavSection entry={o.entry} form={p.form} folded={foldedOf(o.entry)} onFold={(f) => setFold(o.entry, f)}>
-      <Loose entries={o.entry.entries} />
+function NarrowEntries(p: { entries: Entry[]; form: NavForm; levelKey: string; onPick?: () => void }): ReactNode {
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const foldedOf = (s: SectionEntry) => folds[`${p.levelKey}/${s.id}`] ?? s.fold === 'closed';
+  const setFold = (s: SectionEntry, f: boolean) => setFolds((prev) => ({ ...prev, [`${p.levelKey}/${s.id}`]: f }));
+
+  const renderOne = (entry: Entry): ReactNode => {
+    if (entry.kind === 'section') {
+      return (
+        <li key={entryKey(entry)} className="sp-side__nest">
+          {renderSection(entry)}
+        </li>
+      );
+    }
+    if (entry.kind === 'set') {
+      return (
+        <li key={entryKey(entry)}>
+          <NavSet entry={entry} form={p.form} />
+        </li>
+      );
+    }
+    if (entry.kind === 'collection' && entry.show === 'inline') {
+      return (
+        <li key={entryKey(entry)} className="sp-side__nest">
+          <NavCollection entry={entry} form={p.form} onPick={p.onPick} />
+        </li>
+      );
+    }
+    return <NavEntry key={entryKey(entry)} entry={entry as PageEntry | CollectionEntry} form={p.form} onPick={p.onPick} />;
+  };
+
+  const renderLoose = (entries: Entry[]) => (
+    <ul className="sp-side__rows" data-depth="0">
+      {entries.map((e) => renderOne(e))}
+    </ul>
+  );
+
+  const renderSection = (entry: SectionEntry) => (
+    <NavSection entry={entry} form={p.form} folded={foldedOf(entry)} onFold={(f) => setFold(entry, f)}>
+      {renderLoose(entry.entries)}
     </NavSection>
   );
-  // An entry's key holds its kind, so the kind is read once: a new entry object of the same id redraws nothing.
-  const One = (o: { entry: Entry }): JSX.Element => {
-    const kind = untrack(() => (o.entry.kind === 'collection' && o.entry.show === 'inline' ? 'inline' : o.entry.kind));
-    if (kind === 'section')
-      return (
-        <li class="sp-side__nest">
-          <Section entry={o.entry as SectionEntry} />
-        </li>
-      );
-    if (kind === 'set')
-      return (
-        <li>
-          <NavSet entry={o.entry as SetEntry} form={p.form} />
-        </li>
-      );
-    if (kind === 'inline')
-      return (
-        <li class="sp-side__nest">
-          <NavCollection entry={o.entry as CollectionEntry} form={p.form} onPick={p.onPick} />
-        </li>
-      );
-    return <NavEntry entry={o.entry as PageEntry | CollectionEntry} form={p.form} onPick={p.onPick} />;
-  };
-  function Loose(l: { entries: Entry[] }): JSX.Element {
-    return (
-      <ul class="sp-side__rows" data-depth="0">
-        <For each={l.entries} keyed={entryKey}>{(e) => <One entry={e()} />}</For>
-      </ul>
-    );
-  }
+
   // Top-level sections and inline collections draw as sections; loose entries between them as an untitled list.
   type Run = { key: string; loose?: Entry[]; entry?: SectionEntry | CollectionEntry };
-  const runs = createMemo((): Run[] => {
+  const runs = useMemo((): Run[] => {
     const out: Run[] = [];
     for (const e of p.entries) {
       if (e.kind === 'section' || (e.kind === 'collection' && e.show === 'inline')) out.push({ key: entryKey(e), entry: e });
@@ -434,26 +483,37 @@ function NarrowEntries(p: { entries: Entry[]; form: NavForm; levelKey: string; o
       }
     }
     return out;
-  });
+  }, [p.entries]);
+
   return (
-    <For each={runs()} keyed={(r: Run) => r.key}>
-      {(r) => (
-        <Show when={r().entry} fallback={<section class="sp-side__section"><Loose entries={r().loose!} /></section>}>
-          {(v) => (
-            <Show when={v().kind === 'collection' ? (v() as CollectionEntry) : undefined} fallback={<Section entry={v() as SectionEntry} />}>
-              {(ce) => <NavCollection entry={ce()} form={p.form} onPick={p.onPick} />}
-            </Show>
-          )}
-        </Show>
-      )}
-    </For>
+    <>
+      {runs.map((r) => {
+        if (!r.entry) {
+          return (
+            <section key={r.key} className="sp-side__section">
+              {renderLoose(r.loose!)}
+            </section>
+          );
+        }
+        if (r.entry.kind === 'collection') {
+          return <NavCollection key={r.key} entry={r.entry} form={p.form} onPick={p.onPick} />;
+        }
+        return <FragmentSection key={r.key}>{renderSection(r.entry)}</FragmentSection>;
+      })}
+    </>
   );
+}
+
+function FragmentSection(p: { children: ReactNode }): ReactNode {
+  return p.children;
 }
 
 /** A shelf at home: a section's destinations, or an inline collection's items with its primary action. */
 type Shelf = { id: string; label?: string; entries: Entry[]; small?: boolean; coll?: CollectionEntry };
 
 const isInline = (e: Entry): e is CollectionEntry => e.kind === 'collection' && e.show === 'inline';
+
+const flatEntries = (list: readonly Entry[]): Entry[] => list.flatMap((e) => (e.kind === 'section' ? flatEntries(e.entries) : [e]));
 
 /**
  * The shelves of the home form: one per section, its inline collections each a shelf of their own named after them
@@ -485,59 +545,195 @@ export function homeShelves(entries: readonly Entry[]): Shelf[] {
   return out;
 }
 
-/** The home form: a shelf of tiles per section, and an inline collection's latest items as a shelf of their own. */
-function HomeEntries(p: { entries: Entry[]; onPick?: () => void }): JSX.Element {
-  const shelves = createMemo(() => homeShelves(p.entries));
-  const CollShelf = (c: { entry: CollectionEntry }) => {
-    const s = () => c.entry.state;
-    const shown = () => foldItems(s().items(), s().node().limit ?? 8, false, s().current()).shown;
-    const primary = () => s().actions().find((a) => a.primary);
-    return (
-      <>
-        <For each={shown()} keyed={byId}>{(it) => <NavItem item={it()} state={s()} form="home" onPick={p.onPick} />}</For>
-        <Show when={primary()}>
-          {(a) => (
-            <button type="button" class="sp-imm-tile sp-imm-tile--add" data-nav onClick={() => (a().run(), p.onPick?.())}>
-              <span class="sp-imm-mark">
-                <Icon name={a().icon ?? 'plus'} />
-              </span>
-              <span class="sp-imm-tile__label">{a().label}</span>
-            </button>
-          )}
-        </Show>
-      </>
-    );
-  };
+function CollShelf(c: { entry: CollectionEntry; onPick?: () => void }): ReactNode {
+  const s = useCollection(c.entry.state);
+  const shown = foldItems(s.items(), s.node().limit ?? 8, false, s.current()).shown;
+  const primary = s.actions().find((a) => a.primary);
   return (
-    <For each={shelves()} keyed={byId}>
-      {(shelf) => (
-        <section class="sp-imm-shelf" data-section={shelf().id}>
-          <Show when={shelf().label}>
-            <h2>{shelf().label}</h2>
-          </Show>
-          <div class={['sp-imm-tiles', { 'sp-imm-tiles--small': !!shelf().small }]} role="list" aria-label={shelf().label}>
-            <Show when={shelf().coll} fallback={<For each={shelf().entries} keyed={entryKey}>{(e) => <NavEntry entry={e() as PageEntry | CollectionEntry} form="home" onPick={p.onPick} />}</For>}>
-              {(c) => <CollShelf entry={c()} />}
-            </Show>
-          </div>
-        </section>
+    <>
+      {shown.map((it) => (
+        <NavItem key={it.id} item={it} state={s} form="home" onPick={c.onPick} />
+      ))}
+      {primary && (
+        <button
+          type="button"
+          className="sp-imm-tile sp-imm-tile--add"
+          data-nav=""
+          onClick={() => {
+            primary.run();
+            c.onPick?.();
+          }}
+        >
+          <span className="sp-imm-mark">
+            <Icon name={primary.icon ?? 'plus'} />
+          </span>
+          <span className="sp-imm-tile__label">{primary.label}</span>
+        </button>
       )}
-    </For>
+    </>
   );
 }
 
-const flatEntries = (list: readonly Entry[]): Entry[] => list.flatMap((e) => (e.kind === 'section' ? flatEntries(e.entries) : [e]));
+/** The home form: a shelf of tiles per section, and an inline collection's latest items as a shelf of their own. */
+function HomeEntries(p: { entries: Entry[]; onPick?: () => void }): ReactNode {
+  const shelves = useMemo(() => homeShelves(p.entries), [p.entries]);
+  return (
+    <>
+      {shelves.map((shelf) => (
+        <section key={shelf.id} className="sp-imm-shelf" data-section={shelf.id}>
+          {shelf.label && <h2>{shelf.label}</h2>}
+          <div className={cx('sp-imm-tiles', { 'sp-imm-tiles--small': !!shelf.small })} role="list" aria-label={shelf.label}>
+            {shelf.coll ? (
+              <CollShelf entry={shelf.coll} onPick={p.onPick} />
+            ) : (
+              shelf.entries.map((e) => <NavEntry key={entryKey(e)} entry={e as PageEntry | CollectionEntry} form="home" onPick={p.onPick} />)
+            )}
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}
 
 /** A run on the rail: a section's or an inline collection's tiles in a box, or a loose destination. */
 type RailRun =
   | { key: string; group: ''; entry: PageEntry | CollectionEntry }
   | { key: string; group: string; label: string; icon?: string; tiles: (PageEntry | CollectionEntry)[]; coll?: CollectionEntry; holds: boolean };
 
+function RailTile(t: { e: PageEntry | CollectionEntry; section?: string; tipSide: 'bottom' | 'right' }): ReactNode {
+  return (
+    <Tooltip content={t.section ? `${t.e.label} · ${t.section}` : t.e.label} type="label" side={t.tipSide} shortcut={t.e.key ? String(t.e.key) : undefined}>
+      {(tp) => (
+        <button
+          {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)}
+          type="button"
+          className="sp-imm-tab"
+          data-nav=""
+          aria-label={t.e.label}
+          aria-current={t.e.current || t.e.within ? 'true' : undefined}
+          onClick={() => t.e.open()}
+          onFocus={(ev) => ev.currentTarget.matches(':focus-visible') && !t.e.current && t.e.open()}
+        >
+          <Icon name={t.e.icon ?? 'file'} />
+          <span className="sp-imm-tab__label" aria-hidden="true">
+            {t.e.label}
+          </span>
+          {t.e.badge !== undefined && (
+            <span className="sp-imm-tab__badge">
+              <BadgeMark badge={t.e.badge} />
+            </span>
+          )}
+        </button>
+      )}
+    </Tooltip>
+  );
+}
+
+function RailItemTile(t: { it: Item; state: CollectionState; section: string; tipSide: 'bottom' | 'right' }): ReactNode {
+  const s = useCollection(t.state);
+  const itemRef = useRef(t.it);
+  itemRef.current = t.it;
+  const attachMenu = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (el) itemMenu(() => s.itemMenu(itemRef.current), { label: () => `Actions for ${itemRef.current.label}` })(el);
+    },
+    [s],
+  );
+  return (
+    <Tooltip content={`${t.it.label} · ${t.section}`} type="label" side={t.tipSide}>
+      {(tp) => (
+        <button
+          {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)}
+          type="button"
+          className="sp-imm-tab"
+          data-nav=""
+          aria-label={t.it.label}
+          aria-current={s.current() === t.it.id ? 'true' : undefined}
+          onClick={() => s.open(t.it)}
+          ref={attachMenu}
+        >
+          {t.it.avatar ? <Avatar name={t.it.avatar.name} src={t.it.avatar.src} size="sm" kind="thing" decorative /> : <Icon name={t.it.icon ?? 'file'} />}
+          <span className="sp-imm-tab__label" aria-hidden="true">
+            {t.it.label}
+          </span>
+        </button>
+      )}
+    </Tooltip>
+  );
+}
+
+function RailCollGroup(p: { box: Extract<RailRun, { label: string }>; ce: CollectionEntry; tipSide: 'bottom' | 'right'; onPhone: boolean; folded: boolean; onFold: () => void; onUnfold: () => void }): ReactNode {
+  const s = useCollection(p.ce.state);
+  const items = s.items();
+  const primary = s.actions().find((a) => a.primary);
+
+  if (p.folded) {
+    return (
+      <Tooltip content={p.box.label} type="label" side={p.tipSide}>
+        {(tp) => (
+          <button
+            {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)}
+            type="button"
+            className="sp-imm-tab sp-imm-tab--folder"
+            data-nav=""
+            aria-label={p.box.label}
+            aria-expanded="false"
+            aria-current={p.box.holds ? 'true' : undefined}
+            onClick={p.onUnfold}
+          >
+            <span className="sp-imm-folder" aria-hidden="true">
+              {items.slice(0, 4).map((x) => (
+                <Icon key={x.id} name={x.icon ?? 'file'} />
+              ))}
+            </span>
+            <span className="sp-imm-tab__label" aria-hidden="true">
+              {p.box.label}
+            </span>
+          </button>
+        )}
+      </Tooltip>
+    );
+  }
+  return (
+    <div className="sp-imm-rail__group" role="group" aria-label={p.box.label}>
+      <Tooltip content={`Fold ${p.box.label}`} type="label" side={p.tipSide}>
+        {(tp) => (
+          <button
+            {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)}
+            type="button"
+            className="sp-imm-rail__fold"
+            data-nav=""
+            aria-label={`Fold ${p.box.label}`}
+            aria-expanded="true"
+            onClick={p.onFold}
+          >
+            <Icon name={p.onPhone ? 'chevron-left' : 'chevron-up'} size="sm" />
+          </button>
+        )}
+      </Tooltip>
+      {items.map((it) => (
+        <RailItemTile key={it.id} it={it} state={s} section={p.box.label} tipSide={p.tipSide} />
+      ))}
+      {primary && (
+        <Tooltip content={primary.label} type="label" side={p.tipSide}>
+          {(tp) => (
+            <button {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)} type="button" className="sp-imm-tab sp-imm-tab--add" data-nav="" aria-label={primary.label} onClick={() => primary.run()}>
+              <Icon name={primary.icon ?? 'plus'} />
+            </button>
+          )}
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
 /** The rail form: icon tiles at the start edge, each section a box that folds, least recently used first. */
-function RailEntries(p: { entries: Entry[]; levelKey: string; label?: string }): JSX.Element {
-  const onPhone = () => phone();
-  const tipSide = () => (onPhone() ? 'bottom' : 'right');
-  const runs = createMemo((): RailRun[] => {
+function RailEntries(p: { entries: Entry[]; levelKey: string; label?: string }): ReactNode {
+  const onPhone = usePhone();
+  const app = useAppearance();
+  const tipSide: 'bottom' | 'right' = onPhone ? 'bottom' : 'right';
+
+  const runs = useMemo((): RailRun[] => {
     const out: RailRun[] = [];
     for (const e of p.entries) {
       if (e.kind === 'set') continue;
@@ -549,275 +745,262 @@ function RailEntries(p: { entries: Entry[]; levelKey: string; label?: string }):
       } else out.push({ key: `e:${e.id}`, group: '', entry: e });
     }
     return out;
-  });
+  }, [p.entries]);
+
   const countOf = (r: RailRun) => ('entry' in r ? 1 : r.coll ? r.coll.state.items().length + (r.coll.state.actions().some((a) => a.primary) ? 1 : 0) : r.tiles.length);
-  // A cell, not a signal: unfold sets it and fit reads it at once (kit/cell.ts).
-  const folded = cell<ReadonlySet<string>>(new Set());
-  const used = new Map<string, number>();
-  let clock = 0;
-  let room = 0;
-  const tileLength = () => (untrack(() => appearance().get().labels) ? 64 : 44);
-  const fit = (keep?: string) => {
-    const list = untrack(runs).map((r) => ({ group: r.group, count: untrack(() => countOf(r)) }));
-    const next = foldToFit(list, folded.peek(), room, used, new Set(keep ? [keep] : []), tileLength());
-    if (next.size !== folded.peek().size) folded.set(next);
-  };
-  const unfold = (g: string) => {
-    used.set(g, ++clock);
-    const next = new Set(folded.peek());
-    next.delete(g);
-    folded.set(next);
-    fit(g);
-  };
-  const fold = (g: string) => folded.set(new Set([...folded.peek(), g]));
-  // The section of the entry shown is the one used last, and opens when a key or the palette picks one of its pages.
-  createEffect(
-    () => runs().find((r) => r.group && 'holds' in r && r.holds)?.group,
-    (g) => {
-      if (!g) return;
-      used.set(g, ++clock);
-      if (folded.peek().has(g)) unfold(g);
+
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const foldedRef = useRef<ReadonlySet<string>>(folded);
+  const usedRef = useRef<Map<string, number>>(new Map());
+  const clockRef = useRef(0);
+  const roomRef = useRef(0);
+  const runsRef = useRef(runs);
+  runsRef.current = runs;
+  const onPhoneRef = useRef(onPhone);
+  onPhoneRef.current = onPhone;
+  const tileLengthRef = useRef(app.labels ? 64 : 44);
+  tileLengthRef.current = app.labels ? 64 : 44;
+
+  const commitFolded = useCallback((next: ReadonlySet<string>) => {
+    foldedRef.current = next;
+    setFolded(next);
+  }, []);
+
+  const fit = useCallback(
+    (keep?: string) => {
+      const list = runsRef.current.map((r) => ({ group: r.group, count: countOf(r) }));
+      const next = foldToFit(list, foldedRef.current, roomRef.current, usedRef.current, new Set(keep ? [keep] : []), tileLengthRef.current);
+      if (next.size !== foldedRef.current.size) commitFolded(next);
     },
+    [commitFolded],
   );
-  createEffect(
-    () => [runs().length, appearance().get().labels],
-    () => fit(),
+
+  const unfold = useCallback(
+    (g: string) => {
+      usedRef.current.set(g, ++clockRef.current);
+      const next = new Set(foldedRef.current);
+      next.delete(g);
+      const list = runsRef.current.map((r) => ({ group: r.group, count: countOf(r) }));
+      const fitted = foldToFit(list, next, roomRef.current, usedRef.current, new Set([g]), tileLengthRef.current);
+      commitFolded(fitted);
+    },
+    [commitFolded],
   );
-  const [railEl, setRailEl] = createSignal<HTMLElement>();
-  createEffect(railEl, (el) => {
+
+  const fold = useCallback(
+    (g: string) => {
+      commitFolded(new Set([...foldedRef.current, g]));
+    },
+    [commitFolded],
+  );
+
+  const activeGroup = runs.find((r) => r.group && 'holds' in r && r.holds)?.group;
+  useEffect(() => {
+    if (!activeGroup) return;
+    usedRef.current.set(activeGroup, ++clockRef.current);
+    if (foldedRef.current.has(activeGroup)) unfold(activeGroup);
+  }, [activeGroup, unfold]);
+
+  useEffect(() => {
+    fit();
+  }, [runs.length, app.labels, fit]);
+
+  const railRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = railRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      room = onPhone() ? el.clientWidth - 16 : el.clientHeight - 32;
+      roomRef.current = onPhoneRef.current ? el.clientWidth - 16 : el.clientHeight - 32;
       fit();
     });
     ro.observe(el);
     return () => ro.disconnect();
-  });
-  const Tile = (t: { e: PageEntry | CollectionEntry; section?: string }) => (
-    <Tooltip content={t.section ? `${t.e.label} · ${t.section}` : t.e.label} type="label" side={tipSide()} shortcut={t.e.key ? String(t.e.key) : undefined}>
-      {(tp) => (
-        <button
-          {...tp}
-          type="button"
-          class="sp-imm-tab"
-          data-nav
-          aria-label={t.e.label}
-          aria-current={t.e.current || t.e.within ? 'true' : undefined}
-          onClick={() => t.e.open()}
-          onFocus={(ev) => ev.currentTarget.matches(':focus-visible') && !t.e.current && t.e.open()}
-        >
-          <Icon name={t.e.icon ?? 'file'} />
-          <span class="sp-imm-tab__label" aria-hidden="true">
-            {t.e.label}
-          </span>
-          <Show when={t.e.badge}>
-            <span class="sp-imm-tab__badge">
-              <BadgeMark badge={t.e.badge} />
-            </span>
-          </Show>
-        </button>
-      )}
-    </Tooltip>
-  );
-  const ItemTile = (t: { it: Item; state: CollectionState; section: string }) => (
-    <Tooltip content={`${t.it.label} · ${t.section}`} type="label" side={tipSide()}>
-      {(tp) => (
-        <button
-          {...tp}
-          type="button"
-          class="sp-imm-tab"
-          data-nav
-          aria-label={t.it.label}
-          aria-current={t.state.current() === t.it.id ? 'true' : undefined}
-          onClick={() => t.state.open(t.it)}
-          ref={itemMenu(() => t.state.itemMenu(t.it), { label: () => `Actions for ${t.it.label}` })}
-        >
-          <Show when={t.it.avatar} fallback={<Icon name={t.it.icon ?? 'file'} />}>
-            {(a) => <Avatar name={a().name} src={a().src} size="sm" kind="thing" decorative />}
-          </Show>
-          <span class="sp-imm-tab__label" aria-hidden="true">
-            {t.it.label}
-          </span>
-        </button>
-      )}
-    </Tooltip>
-  );
+  }, [fit]);
+
   return (
-    <nav class="sp-imm-rail sp-imm-rail--start" aria-label={p.label ?? 'Pages'} data-part="nav-level" data-form="rail" ref={setRailEl}>
-      <For each={runs()} keyed={(r) => r.key}>
-        {(r) => {
-          const run = r;
+    <nav className="sp-imm-rail sp-imm-rail--start" aria-label={p.label ?? 'Pages'} data-part="nav-level" data-form="rail" ref={railRef}>
+      {runs.map((run) => {
+        if (!run.group) {
+          return <RailTile key={run.key} e={(run as Extract<RailRun, { group: '' }>).entry} tipSide={tipSide} />;
+        }
+        const box = run as Extract<RailRun, { label: string }>;
+        if (box.coll) {
           return (
-            <Show when={run().group ? run() : undefined} fallback={<Tile e={(run() as Extract<RailRun, { group: '' }>).entry} />}>
-              {(g) => {
-                const box = () => g() as Extract<RailRun, { label: string }>;
-                return (
-                  <Show
-                    when={!folded.get().has(box().group)}
-                    fallback={
-                      <Tooltip content={box().label} type="label" side={tipSide()}>
-                        {(tp) => (
-                          <button
-                            {...tp}
-                            type="button"
-                            class="sp-imm-tab sp-imm-tab--folder"
-                            data-nav
-                            aria-label={box().label}
-                            aria-expanded="false"
-                            aria-current={box().holds ? 'true' : undefined}
-                            onClick={() => unfold(box().group)}
-                          >
-                            <span class="sp-imm-folder" aria-hidden="true">
-                              <For each={box().coll ? box().coll!.state.items().slice(0, 4) : box().tiles.slice(0, 4)}>{(x) => <Icon name={x.icon ?? 'file'} />}</For>
-                            </span>
-                            <span class="sp-imm-tab__label" aria-hidden="true">
-                              {box().label}
-                            </span>
-                          </button>
-                        )}
-                      </Tooltip>
-                    }
-                  >
-                    <div class="sp-imm-rail__group" role="group" aria-label={box().label}>
-                      <Tooltip content={`Fold ${box().label}`} type="label" side={tipSide()}>
-                        {(tp) => (
-                          <button {...tp} type="button" class="sp-imm-rail__fold" data-nav aria-label={`Fold ${box().label}`} aria-expanded="true" onClick={() => fold(box().group)}>
-                            <Icon name={onPhone() ? 'chevron-left' : 'chevron-up'} size="sm" />
-                          </button>
-                        )}
-                      </Tooltip>
-                      <Show when={box().coll} fallback={<For each={box().tiles} keyed={entryKey}>{(t) => <Tile e={t()} section={box().label} />}</For>}>
-                        {(ce) => (
-                          <>
-                            <For each={ce().state.items()} keyed={byId}>{(it) => <ItemTile it={it()} state={ce().state} section={box().label} />}</For>
-                            <Show when={ce().state.actions().find((a) => a.primary)}>
-                              {(a) => (
-                                <Tooltip content={a().label} type="label" side={tipSide()}>
-                                  {(tp) => (
-                                    <button {...tp} type="button" class="sp-imm-tab sp-imm-tab--add" data-nav aria-label={a().label} onClick={() => a().run()}>
-                                      <Icon name={a().icon ?? 'plus'} />
-                                    </button>
-                                  )}
-                                </Tooltip>
-                              )}
-                            </Show>
-                          </>
-                        )}
-                      </Show>
-                    </div>
-                  </Show>
-                );
-              }}
-            </Show>
+            <RailCollGroup
+              key={run.key}
+              box={box}
+              ce={box.coll}
+              tipSide={tipSide}
+              onPhone={onPhone}
+              folded={folded.has(box.group)}
+              onFold={() => fold(box.group)}
+              onUnfold={() => unfold(box.group)}
+            />
           );
-        }}
-      </For>
+        }
+        if (folded.has(box.group)) {
+          return (
+            <Tooltip key={run.key} content={box.label} type="label" side={tipSide}>
+              {(tp) => (
+                <button
+                  {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)}
+                  type="button"
+                  className="sp-imm-tab sp-imm-tab--folder"
+                  data-nav=""
+                  aria-label={box.label}
+                  aria-expanded="false"
+                  aria-current={box.holds ? 'true' : undefined}
+                  onClick={() => unfold(box.group)}
+                >
+                  <span className="sp-imm-folder" aria-hidden="true">
+                    {box.tiles.slice(0, 4).map((x) => (
+                      <Icon key={entryKey(x)} name={x.icon ?? 'file'} />
+                    ))}
+                  </span>
+                  <span className="sp-imm-tab__label" aria-hidden="true">
+                    {box.label}
+                  </span>
+                </button>
+              )}
+            </Tooltip>
+          );
+        }
+        return (
+          <div key={run.key} className="sp-imm-rail__group" role="group" aria-label={box.label}>
+            <Tooltip content={`Fold ${box.label}`} type="label" side={tipSide}>
+              {(tp) => (
+                <button
+                  {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)}
+                  type="button"
+                  className="sp-imm-rail__fold"
+                  data-nav=""
+                  aria-label={`Fold ${box.label}`}
+                  aria-expanded="true"
+                  onClick={() => fold(box.group)}
+                >
+                  <Icon name={onPhone ? 'chevron-left' : 'chevron-up'} size="sm" />
+                </button>
+              )}
+            </Tooltip>
+            {box.tiles.map((t) => (
+              <RailTile key={entryKey(t)} e={t} section={box.label} tipSide={tipSide} />
+            ))}
+          </div>
+        );
+      })}
     </nav>
   );
 }
 
 export const NavLevel = def('sparrow.nav-level@1', (p) => {
-  const lv = () => p.level;
+  const lv = p.level;
+  if (!narrow(p.form)) {
+    if (p.form === 'home') {
+      return (
+        <div className="sp-nav-home" data-part="nav-level" data-form="home">
+          <HomeEntries entries={lv.entries} onPick={p.onPick} />
+        </div>
+      );
+    }
+    return <RailEntries entries={lv.entries} levelKey={lv.key} label={p.label} />;
+  }
   return (
-    <Show
-      when={narrow(p.form)}
-      fallback={
-        <Show when={p.form === 'home'} fallback={<RailEntries entries={lv().entries} levelKey={lv().key} label={p.label} />}>
-          <div class="sp-nav-home" data-part="nav-level" data-form="home">
-            <HomeEntries entries={lv().entries} onPick={p.onPick} />
+    <nav className="sp-side" data-part="nav-level" data-form={p.form} data-scope={lv.up ? '' : undefined} aria-label={p.label ?? 'Navigation'}>
+      {lv.up && (
+        <div className="sp-side__scope">
+          <button
+            type="button"
+            className="sp-side__up"
+            onClick={() => {
+              lv.up!.go();
+              p.onPick?.();
+            }}
+          >
+            <Icon name="arrow-left" size="sm" />
+            <span>{lv.up.label}</span>
+          </button>
+          <div className="sp-side__title">
+            {lv.icon && <Icon name={lv.icon} />}
+            <strong className="sp-side__name">{lv.title}</strong>
+            {lv.switcher && <SwitchMenu state={lv.switcher.collection} noun={lv.switcher.noun} className="sp-side__switch" />}
           </div>
-        </Show>
-      }
-    >
-      <nav class="sp-side" data-part="nav-level" data-form={p.form} data-scope={lv().up ? '' : undefined} aria-label={p.label ?? 'Navigation'}>
-        <Show when={lv().up}>
-          {(u) => (
-            <div class="sp-side__scope">
-              <button type="button" class="sp-side__up" onClick={() => (u().go(), p.onPick?.())}>
-                <Icon name="arrow-left" size="sm" />
-                <span>{u().label}</span>
-              </button>
-              <div class="sp-side__title">
-                <Show when={lv().icon}>{(n) => <Icon name={n()} />}</Show>
-                <strong class="sp-side__name">{lv().title}</strong>
-                <Show when={lv().switcher}>{(sw) => <SwitchMenu state={sw().collection} noun={sw().noun} class="sp-side__switch" />}</Show>
-              </div>
-            </div>
-          )}
-        </Show>
-        {p.header}
-        <Show when={lv().key} keyed>
-          {(k) => <NarrowEntries entries={lv().entries} form={p.form} levelKey={k} onPick={p.onPick} />}
-        </Show>
-      </nav>
-    </Show>
+        </div>
+      )}
+      {p.header}
+      {lv.key && <NarrowEntries key={lv.key} entries={lv.entries} form={p.form} levelKey={lv.key} onPick={p.onPick} />}
+    </nav>
   );
 });
 
 // ---------- a collection as a page's body ----------
 
 export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
-  const s = () => p.state;
-  const node = () => s().node();
-  const folders = () => (node().filters ?? []).filter((f) => f.kind === 'folder');
-  const facets = () => (node().filters ?? []).filter((f): f is Extract<typeof f, { kind: 'facet' }> => f.kind === 'facet');
-  const toggles = () => (node().filters ?? []).filter((f): f is Extract<typeof f, { kind: 'toggle' }> => f.kind === 'toggle');
-  const defs = () => [
-    ...facets().map((f) => ({ key: f.id, label: f.label, options: facetOptions(s().all(), f), ...(f.multi === false ? { single: true } : {}) })),
-    ...(toggles().length ? [{ key: '\u0000toggles', label: 'Show', options: toggles().map((t) => ({ value: t.id, label: t.label })) }] : []),
+  const s = useCollection(p.state);
+  const node = s.node();
+  const folders = (node.filters ?? []).filter((f) => f.kind === 'folder');
+  const facets = (node.filters ?? []).filter((f): f is Extract<typeof f, { kind: 'facet' }> => f.kind === 'facet');
+  const toggles = (node.filters ?? []).filter((f): f is Extract<typeof f, { kind: 'toggle' }> => f.kind === 'toggle');
+  const defs = [
+    ...facets.map((f) => ({ key: f.id, label: f.label, options: facetOptions(s.all(), f), ...(f.multi === false ? { single: true } : {}) })),
+    ...(toggles.length ? [{ key: '\u0000toggles', label: 'Show', options: toggles.map((t) => ({ value: t.id, label: t.label })) }] : []),
   ];
-  const value = () => ({ ...(s().query().facets ?? {}), ...(toggles().length ? { '\u0000toggles': s().query().toggles ?? [] } : {}) });
+  const value = { ...(s.query().facets ?? {}), ...(toggles.length ? { '\u0000toggles': s.query().toggles ?? [] } : {}) };
   const onChange = (v: Record<string, string[]>) => {
     const { '\u0000toggles': t, ...f } = v;
-    s().setQuery({ facets: f, ...(t ? { toggles: t } : {}) });
+    s.setQuery({ facets: f, ...(t ? { toggles: t } : {}) });
   };
-  const sortItems = (): MenuItem[] => {
-    const q = s().query().sort;
-    const keys = [{ key: 'label', label: 'Name' }, ...(node().sort ?? [])];
+  const sortItems: MenuItem[] = (() => {
+    const q = s.query().sort;
+    const keys = [{ key: 'label', label: 'Name' }, ...(node.sort ?? [])];
     return [
-      { label: 'Their own order', icon: !q ? 'check' : undefined, run: () => s().setQuery({ sort: null }) },
+      { label: 'Their own order', icon: !q ? 'check' : undefined, run: () => s.setQuery({ sort: null }) },
       ...keys.map((k) => ({
         label: q?.key === k.key ? `${k.label} (${q.dir === 'asc' ? 'ascending' : 'descending'})` : k.label,
         ...(q?.key === k.key ? { icon: 'check' } : {}),
-        run: () => s().setQuery({ sort: { key: k.key, dir: q?.key === k.key && q.dir === 'asc' ? 'desc' : 'asc' } }),
+        run: () => s.setQuery({ sort: { key: k.key, dir: q?.key === k.key && q.dir === 'asc' ? 'desc' : 'asc' } }),
       })),
     ];
-  };
-  const groupMenu = (): MenuItem[] => [
-    { label: 'No grouping', ...(!s().query().group ? { icon: 'check' } : {}), run: () => s().setQuery({ group: undefined }) },
-    ...(node().groupBy ?? []).map((g) => ({ label: g.label, ...(s().query().group === g.id ? { icon: 'check' } : {}), run: () => s().setQuery({ group: g.id }) })),
+  })();
+  const groupMenu: MenuItem[] = [
+    { label: 'No grouping', ...(!s.query().group ? { icon: 'check' } : {}), run: () => s.setQuery({ group: undefined }) },
+    ...(node.groupBy ?? []).map((g) => ({ label: g.label, ...(s.query().group === g.id ? { icon: 'check' } : {}), run: () => s.setQuery({ group: g.id }) })),
   ];
-  const hasAny = () => !!node().search || folders().length > 1 || defs().length > 0 || !!node().sort?.length || !!node().groupBy?.length;
+  const hasAny = !!node.search || folders.length > 1 || defs.length > 0 || !!(node.sort && node.sort.length > 0) || !!(node.groupBy && node.groupBy.length > 0);
+  if (!hasAny) return null;
+
+  const counts = s.counts();
   return (
-    <Show when={hasAny()}>
-      <div class={['sp-coll-query', { 'sp-coll-query--compact': p.form === 'compact' }]} data-part="collection-query">
-        <Show when={folders().length > 1}>
-          <Segmented
-            size="sm"
-            label="Folders"
-            value={folderOf(node(), s().query())?.id}
-            options={folders().map((f) => ({ value: f.id, label: s().counts()[f.id] ? `${f.label} ${s().counts()[f.id]}` : f.label, ...(f.icon ? { icon: f.icon } : {}) }))}
-            onChange={(v) => s().setQuery({ folder: v })}
-          />
-        </Show>
-        <FilterBar
-          filters={defs()}
-          value={value()}
-          onChange={onChange}
-          {...(node().search ? { search: { value: s().query().text ?? '', onChange: (t: string) => s().setQuery({ text: t }), placeholder: typeof node().search === 'object' ? ((node().search as { placeholder?: string }).placeholder ?? `Find a ${node().noun}`) : `Find a ${node().noun}` } } : {})}
-          end={
-            <>
-              <Show when={node().groupBy?.length}>
-                <Menu items={groupMenu()} label="Group by" icon="layers" />
-              </Show>
-              <Show when={node().sort?.length}>
-                <Menu items={sortItems()} label="Sort" icon="arrow-down-up" />
-              </Show>
-            </>
-          }
+    <div className={cx('sp-coll-query', { 'sp-coll-query--compact': p.form === 'compact' })} data-part="collection-query">
+      {folders.length > 1 && (
+        <Segmented
+          size="sm"
+          label="Folders"
+          value={folderOf(node, s.query())?.id}
+          options={folders.map((f) => ({ value: f.id, label: counts[f.id] ? `${f.label} ${counts[f.id]}` : f.label, ...(f.icon ? { icon: f.icon } : {}) }))}
+          onChange={(v) => s.setQuery({ folder: v })}
         />
-      </div>
-    </Show>
+      )}
+      <FilterBar
+        filters={defs}
+        value={value}
+        onChange={onChange}
+        {...(node.search
+          ? {
+              search: {
+                value: s.query().text ?? '',
+                onChange: (t: string) => s.setQuery({ text: t }),
+                placeholder: typeof node.search === 'object' ? (node.search.placeholder ?? `Find a ${node.noun}`) : `Find a ${node.noun}`,
+              },
+            }
+          : {})}
+        end={
+          <>
+            {node.groupBy && node.groupBy.length > 0 && <Menu items={groupMenu} label="Group by" icon="layers" />}
+            {node.sort && node.sort.length > 0 && <Menu items={sortItems} label="Sort" icon="arrow-down-up" />}
+          </>
+        }
+      />
+    </div>
   );
 });
 
@@ -828,92 +1011,113 @@ const defaultColumns: Column<Item>[] = [
 ];
 
 export const Collection = def('sparrow.collection@1', (p) => {
-  const s = () => p.state;
-  const node = () => s().node();
-  const sel = () => [...s().selected()];
-  const selectable = () => (s().bulk().length > 0 ? true : undefined);
-  const empty = () => (
+  const s = useCollection(p.state);
+  const node = s.node();
+  const sel = [...s.selected()];
+  const selectable = s.bulk().length > 0;
+  const primary = s.actions().find((a) => a.primary);
+
+  const empty = (
     <Empty
-      title={s().query().text ? `No ${node().noun} matches` : `No ${node().noun}s yet`}
-      actions={s().actions().find((a) => a.primary) ? <Button variant="primary" onClick={() => s().actions().find((a) => a.primary)!.run()}>{s().actions().find((a) => a.primary)!.label}</Button> : undefined}
+      title={s.query().text ? `No ${node.noun} matches` : `No ${node.noun}s yet`}
+      actions={
+        primary ? (
+          <Button variant="primary" onClick={() => primary.run()}>
+            {primary.label}
+          </Button>
+        ) : undefined
+      }
     />
   );
+
   const rowItem = (it: Item): RowItem => ({
     id: it.id,
     label: it.label,
     ...(it.meta ? { sub: it.meta } : {}),
     ...(it.avatar ? { avatar: it.avatar } : { icon: it.icon ?? 'file' }),
     ...(it.status ? { tone: it.status.tone } : {}),
-    onOpen: () => s().open(it),
-    menu: s().itemMenu(it),
+    onOpen: () => s.open(it),
+    menu: s.itemMenu(it),
   });
-  const Tiles = (t: { items: Item[] }) => (
-    <Show
-      when={s().error()}
-      fallback={
-        <Show when={t.items.length || s().loading()} fallback={empty()}>
-          <div class="sp-imm-tiles" role="list" aria-label={p.label ?? node().label}>
-            <For each={t.items}>{(it) => <NavItem item={it} state={s()} form="home" />}</For>
-          </div>
-        </Show>
-      }
-    >
-      {(e) => (
-        <Callout tone="danger" title={e().title} actions={e().retry ? <Button size="sm" onClick={() => e().retry!()}>Retry</Button> : undefined}>
-          {e().detail}
+
+  const err = s.error();
+  const isLoading = s.loading();
+
+  const renderTiles = (items: Item[]) => {
+    if (err) {
+      return (
+        <Callout tone="danger" title={err.title} actions={err.retry ? <Button size="sm" onClick={() => err.retry!()}>Retry</Button> : undefined}>
+          {err.detail}
         </Callout>
-      )}
-    </Show>
-  );
-  const Body = (b: { items: Item[]; group?: ItemGroup }) => (
-    <Show
-      when={p.form === 'table'}
-      fallback={
-        <Show when={p.form === 'tiles' || p.form === 'board'} fallback={<Rows items={b.items.map(rowItem)} label={b.group?.label ?? p.label ?? node().label} selected={selectable() && sel()} onSelect={selectable() && ((ids: string[]) => s().select(ids))} empty={empty()} loading={s().loading()} error={s().error()} />}>
-          <Tiles items={b.items} />
-        </Show>
-      }
-    >
-      <Table
-        rows={b.items}
-        key={(it: Item) => it.id}
-        columns={node().columns ?? defaultColumns}
-        onOpen={(it: Item) => s().open(it)}
-        menu={(it: Item) => s().itemMenu(it)}
-        label={b.group?.label ?? p.label ?? node().label}
-        persist={p.persist ?? node().id}
-        empty={empty()}
-        loading={s().loading()}
-        error={s().error()}
-        {...(selectable() ? { selected: sel(), onSelect: (ids: string[]) => s().select(ids) } : {})}
-        {...(s().reorder && !s().query().sort ? { onReorder: (ids: string[]) => s().reorder!(ids) } : {})}
+      );
+    }
+    if (items.length === 0 && !isLoading) return empty;
+    return (
+      <div className="sp-imm-tiles" role="list" aria-label={p.label ?? node.label}>
+        {items.map((it) => (
+          <NavItem key={it.id} item={it} state={s} form="home" />
+        ))}
+      </div>
+    );
+  };
+
+  const renderBody = (items: Item[], group?: ItemGroup) => {
+    if (p.form === 'table') {
+      return (
+        <Table
+          rows={items}
+          rowKey={(it: Item) => it.id}
+          columns={node.columns ?? defaultColumns}
+          onOpen={(it: Item) => s.open(it)}
+          menu={(it: Item) => s.itemMenu(it)}
+          label={group?.label ?? p.label ?? node.label}
+          persist={p.persist ?? node.id}
+          empty={empty}
+          loading={isLoading}
+          error={err}
+          {...(selectable ? { selected: sel, onSelect: (ids: string[]) => s.select(ids) } : {})}
+          {...(s.reorder && !s.query().sort ? { onReorder: (ids: string[]) => s.reorder!(ids) } : {})}
+        />
+      );
+    }
+    if (p.form === 'tiles' || p.form === 'board') {
+      return renderTiles(items);
+    }
+    return (
+      <Rows
+        items={items.map(rowItem)}
+        label={group?.label ?? p.label ?? node.label}
+        selected={selectable ? sel : undefined}
+        onSelect={selectable ? (ids: string[]) => s.select(ids) : undefined}
+        empty={empty}
+        loading={isLoading}
+        error={err}
       />
-    </Show>
-  );
+    );
+  };
+
+  const groups = s.groups();
+
   return (
-    <div class={['sp-coll', `sp-coll--${p.form}`]} data-part="collection">
-      <CollectionQuery state={s()} form="bar" />
-      <SelectionBar count={sel().length} actions={s().bulk()} onClear={() => s().select([])} noun={(n) => (n === 1 ? `1 ${node().noun} selected` : `${n} ${node().noun}s selected`)} />
-      <Show when={s().groups()} fallback={<Body items={s().items()} />}>
-        {(gs) => (
-          <div class={['sp-coll__groups', { 'sp-coll__board': p.form === 'board' }]}>
-            <For each={gs()}>
-              {(g) => (
-                <section class="sp-coll__group" data-group={g.id}>
-                  <header class="sp-coll__group-head">
-                    <h3>{g.label}</h3>
-                    <span class="sp-coll__group-count">{g.items.length}</span>
-                    <Show when={s().groupMenu(g).length}>
-                      <Menu items={s().groupMenu(g)} label={`${g.label} actions`} />
-                    </Show>
-                  </header>
-                  <Body items={g.items} group={g} />
-                </section>
-              )}
-            </For>
-          </div>
-        )}
-      </Show>
+    <div className={cx('sp-coll', `sp-coll--${p.form}`)} data-part="collection">
+      <CollectionQuery state={s} form="bar" />
+      <SelectionBar count={sel.length} actions={s.bulk()} onClear={() => s.select([])} noun={(n) => (n === 1 ? `1 ${node.noun} selected` : `${n} ${node.noun}s selected`)} />
+      {groups ? (
+        <div className={cx('sp-coll__groups', { 'sp-coll__board': p.form === 'board' })}>
+          {groups.map((g) => (
+            <section key={g.id} className="sp-coll__group" data-group={g.id}>
+              <header className="sp-coll__group-head">
+                <h3>{g.label}</h3>
+                <span className="sp-coll__group-count">{g.items.length}</span>
+                {s.groupMenu(g).length > 0 && <Menu items={s.groupMenu(g)} label={`${g.label} actions`} />}
+              </header>
+              {renderBody(g.items, g)}
+            </section>
+          ))}
+        </div>
+      ) : (
+        renderBody(s.items())
+      )}
     </div>
   );
 });

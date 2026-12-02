@@ -1,15 +1,14 @@
 // What a Crow playground page is drawn with: a title and a sentence, then demos, each a titled box with an optional
 // note. Pages are parts named crow.playground.<page>@1, which Sparrow's playground lists under Modules (docs/ui.md 8.2).
 
-import type { JSX } from "@solidjs/web"
-import { For, Show } from "solid-js"
+import type { ReactNode } from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 
 export interface Demo {
   title: string
   note?: string
-  render: () => JSX.Element
+  render: () => ReactNode
 }
 
 export interface PageSpec {
@@ -20,23 +19,19 @@ export interface PageSpec {
   demos: Demo[]
 }
 
-export function PlaygroundPage(p: { spec: PageSpec }): JSX.Element {
+export function PlaygroundPage(p: { spec: PageSpec }): ReactNode {
   ensureCrowStyles()
   return (
-    <div class="cr-pg" data-crow-page={p.spec.id}>
-      <h1 class="cr-pg__title">{p.spec.title}</h1>
-      <p class="cr-pg__about">{p.spec.about}</p>
-      <For each={p.spec.demos}>
-        {(d) => (
-          <section class="cr-pg__demo">
-            <h2 class="cr-pg__demo-title">{d.title}</h2>
-            <Show when={d.note}>
-              <p class="cr-pg__note">{d.note}</p>
-            </Show>
-            <div class="cr-pg__box">{d.render()}</div>
-          </section>
-        )}
-      </For>
+    <div className="cr-pg" data-crow-page={p.spec.id}>
+      <h1 className="cr-pg__title">{p.spec.title}</h1>
+      <p className="cr-pg__about">{p.spec.about}</p>
+      {p.spec.demos.map((d) => (
+        <section key={d.title} className="cr-pg__demo">
+          <h2 className="cr-pg__demo-title">{d.title}</h2>
+          {d.note ? <p className="cr-pg__note">{d.note}</p> : null}
+          <div className="cr-pg__box">{d.render()}</div>
+        </section>
+      ))}
     </div>
   )
 }

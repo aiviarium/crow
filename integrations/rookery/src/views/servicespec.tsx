@@ -5,8 +5,7 @@
 import type { FieldOption, FieldSpec } from "@crow/kit"
 import { Button, Callout, Control, Field, IconButton, RowEditor, TextArea } from "@crow/kit"
 import type { Protocol } from "@rookery/api"
-import type { JSX } from "@solidjs/web"
-import { createUniqueId, For, Show } from "solid-js"
+import { type ReactNode, useId } from "react"
 import type { MountKind, PortBind, RestartPolicy, ServiceSpec, Volume } from "../api"
 
 export interface PortRow {
@@ -526,7 +525,7 @@ export function TextField(p: {
   required?: boolean
   long?: boolean
 }) {
-  const id = createUniqueId()
+  const id = useId()
   const spec = (): FieldSpec => ({
     key: id,
     kind: p.long ? "longtext" : "text",
@@ -551,7 +550,7 @@ export function ChoiceField<V extends string>(p: {
   error?: string
   help?: string
 }) {
-  const id = createUniqueId()
+  const id = useId()
   return (
     <Field label={p.label} for={id} error={p.error} help={p.help}>
       <Control
@@ -566,7 +565,7 @@ export function ChoiceField<V extends string>(p: {
 }
 
 export function SwitchField(p: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  const id = createUniqueId()
+  const id = useId()
   return (
     <Field label={p.label} for={id} inline>
       <Control id={id} spec={{ key: id, kind: "boolean", title: p.label }} value={p.value} onChange={(v) => p.onChange(!!v)} />
@@ -575,24 +574,24 @@ export function SwitchField(p: { label: string; value: boolean; onChange: (v: bo
 }
 
 /** A row of a list: its title, a remove button and its fields. */
-function RowCard(p: { title: string; onRemove: () => void; children: JSX.Element }) {
+function RowCard(p: { title: string; onRemove: () => void; children: ReactNode }) {
   return (
-    <li class="sp-option sp-option--on" aria-label={p.title}>
-      <div class="sp-option__head">
-        <div class="sp-option__text">
-          <div class="sp-option__title">{p.title}</div>
+    <li className="sp-option sp-option--on" aria-label={p.title}>
+      <div className="sp-option__head">
+        <div className="sp-option__text">
+          <div className="sp-option__title">{p.title}</div>
         </div>
         <IconButton icon="trash" size="sm" label={`Remove ${p.title}`} onClick={() => p.onRemove()} />
       </div>
-      <div class="sp-option__body">{p.children}</div>
+      <div className="sp-option__body">{p.children}</div>
     </li>
   )
 }
 
-function RowList(p: { add: string; onAdd: () => void; children: JSX.Element }) {
+function RowList(p: { add: string; onAdd: () => void; children: ReactNode }) {
   return (
-    <div class="sp-options">
-      <ul class="sp-options__list">{p.children}</ul>
+    <div className="sp-options">
+      <ul className="sp-options__list">{p.children}</ul>
       <div>
         <Button size="sm" icon="plus" onClick={() => p.onAdd()}>
           {p.add}
@@ -635,7 +634,7 @@ export function ImageEditor(p: { edit: DraftEdit; entrypoint?: boolean }) {
         onChange={(v) => set({ digest: v })}
       />
       <TextField label="Command" mono placeholder="From the image" value={d().command} onChange={(v) => set({ command: v })} />
-      <Show when={p.entrypoint}>
+      {p.entrypoint ? (
         <TextField
           label="Entrypoint"
           mono
@@ -643,7 +642,7 @@ export function ImageEditor(p: { edit: DraftEdit; entrypoint?: boolean }) {
           value={d().entrypoint}
           onChange={(v) => set({ entrypoint: v })}
         />
-      </Show>
+      ) : null}
     </>
   )
 }
@@ -669,9 +668,9 @@ export function PortsEditor(p: { edit: DraftEdit }) {
         problems={rowProblems(p.edit, "ports", ports())}
         onChange={(rows) => p.edit.update((d) => ({ ...d, ports: fromRows<PortRow>(rows) }))}
       />
-      <Show when={ports().some((r) => r.bind === "public")}>
+      {ports().some((r) => r.bind === "public") ? (
         <Callout tone="warn">Docker bypasses the host's firewall for public ports.</Callout>
-      </Show>
+      ) : null}
     </>
   )
 }
@@ -693,91 +692,83 @@ export function VolumesEditor(p: { edit: DraftEdit; volumes: readonly Volume[] }
   }
   return (
     <RowList add="Add volume" onAdd={() => addRow(p.edit, "mounts", { ...newMount(), create: p.volumes.length === 0 })}>
-      <For each={p.edit.draft().mounts} keyed={(r: MountRow) => r.key}>
-        {(r, i) => (
-          <RowCard title={`Volume ${i() + 1}`} onRemove={() => removeRow(p.edit, "mounts", r().key)}>
-            <ChoiceField
-              label="Kind"
-              segmented
-              options={KINDS}
-              value={r().kind}
-              onChange={(v) => setRow(p.edit, "mounts", r().key, { kind: v as MountKind })}
-            />
-            <Show when={r().kind === "named"}>
+      {p.edit.draft().mounts.map((r, i) => (
+        <RowCard key={r.key} title={`Volume ${i + 1}`} onRemove={() => removeRow(p.edit, "mounts", r.key)}>
+          <ChoiceField
+            label="Kind"
+            segmented
+            options={KINDS}
+            value={r.kind}
+            onChange={(v) => setRow(p.edit, "mounts", r.key, { kind: v as MountKind })}
+          />
+          {r.kind === "named" ? (
+            <>
               <ChoiceField
                 label="Volume"
-                options={options(r())}
-                value={r().create ? NEW_VOLUME : r().volume}
-                error={r().create ? undefined : err(r().key, "volume")}
+                options={options(r)}
+                value={r.create ? NEW_VOLUME : r.volume}
+                error={r.create ? undefined : err(r.key, "volume")}
                 onChange={(v) =>
-                  setRow(
-                    p.edit,
-                    "mounts",
-                    r().key,
-                    v === NEW_VOLUME ? { create: true, volume: "" } : { create: false, volume: v },
-                  )
+                  setRow(p.edit, "mounts", r.key, v === NEW_VOLUME ? { create: true, volume: "" } : { create: false, volume: v })
                 }
               />
-              <Show when={r().create}>
-                <div class="sp-form__pair">
+              {r.create ? (
+                <div className="sp-form__pair">
                   <TextField
                     label="Volume name"
                     mono
-                    value={r().volume}
-                    error={err(r().key, "volume")}
-                    onChange={(v) => setRow(p.edit, "mounts", r().key, { volume: v })}
+                    value={r.volume}
+                    error={err(r.key, "volume")}
+                    onChange={(v) => setRow(p.edit, "mounts", r.key, { volume: v })}
                   />
                   <TextField
                     label="Owner"
                     mono
                     placeholder="uid:gid"
-                    value={r().owner}
-                    error={err(r().key, "owner")}
-                    onChange={(v) => setRow(p.edit, "mounts", r().key, { owner: v })}
+                    value={r.owner}
+                    error={err(r.key, "owner")}
+                    onChange={(v) => setRow(p.edit, "mounts", r.key, { owner: v })}
                   />
                 </div>
-              </Show>
-            </Show>
-            <Show when={r().kind === "bind"}>
-              <TextField
-                label="Host path"
-                mono
-                placeholder="/srv/data"
-                value={r().source}
-                error={err(r().key, "source")}
-                onChange={(v) => setRow(p.edit, "mounts", r().key, { source: v })}
-              />
-            </Show>
+              ) : null}
+            </>
+          ) : null}
+          {r.kind === "bind" ? (
             <TextField
-              label="Target path"
+              label="Host path"
               mono
-              placeholder="/data"
-              value={r().target}
-              error={err(r().key, "target")}
-              onChange={(v) => setRow(p.edit, "mounts", r().key, { target: v })}
+              placeholder="/srv/data"
+              value={r.source}
+              error={err(r.key, "source")}
+              onChange={(v) => setRow(p.edit, "mounts", r.key, { source: v })}
             />
-            <Show
-              when={r().kind !== "tmpfs"}
-              fallback={
-                <TextField
-                  label="Size"
-                  mono
-                  placeholder="MiB, no limit"
-                  value={r().sizeMiB}
-                  error={err(r().key, "size")}
-                  onChange={(v) => setRow(p.edit, "mounts", r().key, { sizeMiB: v })}
-                />
-              }
-            >
-              <SwitchField
-                label="Read-only"
-                value={r().readOnly}
-                onChange={(v) => setRow(p.edit, "mounts", r().key, { readOnly: v })}
-              />
-            </Show>
-          </RowCard>
-        )}
-      </For>
+          ) : null}
+          <TextField
+            label="Target path"
+            mono
+            placeholder="/data"
+            value={r.target}
+            error={err(r.key, "target")}
+            onChange={(v) => setRow(p.edit, "mounts", r.key, { target: v })}
+          />
+          {r.kind === "tmpfs" ? (
+            <TextField
+              label="Size"
+              mono
+              placeholder="MiB, no limit"
+              value={r.sizeMiB}
+              error={err(r.key, "size")}
+              onChange={(v) => setRow(p.edit, "mounts", r.key, { sizeMiB: v })}
+            />
+          ) : (
+            <SwitchField
+              label="Read-only"
+              value={r.readOnly}
+              onChange={(v) => setRow(p.edit, "mounts", r.key, { readOnly: v })}
+            />
+          )}
+        </RowCard>
+      ))}
     </RowList>
   )
 }
@@ -825,25 +816,27 @@ export function EnvEditor(p: { edit: DraftEdit; secrets?: readonly string[]; onN
         problems={rowProblems(p.edit, "env", literal())}
         onChange={(rows) => setLiteral(fromRows<EnvRow>(rows))}
       />
-      <Show when={p.secrets}>
-        <RowEditor
-          label="Variables from secrets"
-          add="Add a variable from a secret"
-          columns={secretColumns()}
-          value={asRows(secret())}
-          newRow={() => asRows([{ ...newEnv(), secret: true }])[0]!}
-          title={(r, i) => String(r.name || `Secret variable ${i + 1}`)}
-          problems={rowProblems(p.edit, "env", secret())}
-          onChange={(rows) => setSecret(fromRows<EnvRow>(rows))}
-        />
-        <Show when={p.onNewSecret}>
-          <div>
-            <Button size="sm" icon="plus" onClick={newSecret}>
-              New secret
-            </Button>
-          </div>
-        </Show>
-      </Show>
+      {p.secrets ? (
+        <>
+          <RowEditor
+            label="Variables from secrets"
+            add="Add a variable from a secret"
+            columns={secretColumns()}
+            value={asRows(secret())}
+            newRow={() => asRows([{ ...newEnv(), secret: true }])[0]!}
+            title={(r, i) => String(r.name || `Secret variable ${i + 1}`)}
+            problems={rowProblems(p.edit, "env", secret())}
+            onChange={(rows) => setSecret(fromRows<EnvRow>(rows))}
+          />
+          {p.onNewSecret ? (
+            <div>
+              <Button size="sm" icon="plus" onClick={newSecret}>
+                New secret
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
     </>
   )
 }
@@ -895,8 +888,8 @@ export function RuntimeEditor(p: { edit: DraftEdit }) {
         onChange={(v) => set({ restart: v as RestartPolicy })}
       />
       <TextField label="Health check" mono placeholder="From the image" value={d().health} onChange={(v) => set({ health: v })} />
-      <Show when={d().health.trim()}>
-        <div class="sp-form__pair">
+      {d().health.trim() ? (
+        <div className="sp-form__pair">
           <TextField
             label="Interval"
             mono
@@ -930,8 +923,8 @@ export function RuntimeEditor(p: { edit: DraftEdit }) {
             onChange={(v) => set({ healthStartS: v })}
           />
         </div>
-      </Show>
-      <div class="sp-form__pair">
+      ) : null}
+      <div className="sp-form__pair">
         <TextField
           label="CPUs"
           mono
@@ -964,7 +957,7 @@ export function RuntimeEditor(p: { edit: DraftEdit }) {
 
 /** A tall monospace text area for a file such as Compose YAML. */
 function CodeField(p: { label: string; value: string; error?: string; onChange: (v: string) => void }) {
-  const id = createUniqueId()
+  const id = useId()
   return (
     <Field label={p.label} for={id} error={p.error}>
       <TextArea id={id} mono rows={18} value={p.value} invalid={!!p.error} onChange={p.onChange} />
@@ -978,9 +971,9 @@ export function ComposeEditor(p: { edit: DraftEdit }) {
   return (
     <>
       <SwitchField label="Use my own Compose file" value={d().useCompose} onChange={(v) => set({ useCompose: v })} />
-      <Show when={d().useCompose}>
+      {d().useCompose ? (
         <CodeField label="Compose" value={d().compose} error={p.edit.problems().compose} onChange={(v) => set({ compose: v })} />
-      </Show>
+      ) : null}
     </>
   )
 }

@@ -2,7 +2,7 @@
 // in a narrow frame, where its lanes stack as grouped lists.
 
 import { Avatar, Badge } from "@crow/kit"
-import { createSignal } from "solid-js"
+import { useState } from "react"
 import { page } from "../playground/demo"
 import { Board, BoardCard, type BoardLaneData } from "./Board"
 import { moveBoardCard } from "./move"
@@ -79,16 +79,16 @@ export function sampleBoardLanes(): BoardLaneData[] {
 }
 
 function IssueBoard(props: { narrow?: boolean }) {
-  const [lanes, setLanes] = createSignal(sampleBoardLanes())
-  const [selected, setSelected] = createSignal<string | null>(null)
+  const [lanes, setLanes] = useState(sampleBoardLanes)
+  const [selected, setSelected] = useState<string | null>(null)
   return (
-    <div class={props.narrow ? "cr-board-demo--narrow" : undefined} data-board-demo={props.narrow ? "narrow" : "lanes"}>
+    <div className={props.narrow ? "cr-board-demo--narrow" : undefined} data-board-demo={props.narrow ? "narrow" : "lanes"}>
       <Board
         label="Issues"
-        lanes={lanes()}
+        lanes={lanes}
         onMove={(m) => setLanes((l) => moveBoardCard(l, m))}
         onAdd={() => {}}
-        selected={selected()}
+        selected={selected}
         onSelect={setSelected}
         actions={(card) => [
           { label: "Copy key", icon: "copy", run: () => navigator.clipboard?.writeText(card.key ?? card.id) },
@@ -114,11 +114,11 @@ page({
     {
       title: "Cards",
       render: () => (
-        <div class="cr-board-demo__cards">
+        <div className="cr-board-demo__cards">
           <BoardCard
             top={
               <>
-                <span class="cr-board-card__key">WEB-139</span>
+                <span className="cr-board-card__key">WEB-139</span>
                 <Avatar size="sm" name="Sarah Chen" />
               </>
             }
@@ -132,11 +132,11 @@ page({
             menu={[{ label: "Open", icon: "arrow-up-right", run: () => {} }]}
           />
           <BoardCard
-            top={<span class="cr-board-card__key">WEB-137</span>}
+            top={<span className="cr-board-card__key">WEB-137</span>}
             title="Contrast of muted labels"
             meta={<Badge>Design</Badge>}
           />
-          <BoardCard selected top={<span class="cr-board-card__key">WEB-130</span>} title="Selected" />
+          <BoardCard selected top={<span className="cr-board-card__key">WEB-130</span>} title="Selected" />
         </div>
       ),
     },

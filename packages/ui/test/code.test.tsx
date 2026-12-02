@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { root } from "@crow/kit"
-import { flush } from "solid-js"
+import { cell, root, useCell } from "@crow/kit"
+import { act } from "react"
 import { CodeEditor, DiffFiles, type DiffLine, DiffView } from "../src"
 import { mount, press, tick } from "./util"
 
@@ -61,7 +61,6 @@ describe("crow.diff-view@1", () => {
     const toggle = m.el.querySelector<HTMLButtonElement>(".cr-diffview__toggle")
     expect(toggle?.getAttribute("aria-expanded")).toBe("true")
     press(toggle)
-    flush()
     expect(toggle?.getAttribute("aria-expanded")).toBe("false")
     expect(m.el.querySelector(".cr-diff")).toBeNull()
     m.dispose()
@@ -71,10 +70,12 @@ describe("crow.diff-view@1", () => {
     const picks: DiffLine[][] = []
     const m = mount(() => <DiffView before={"a\nb\nc\n"} after={"a\nB\nc\n"} selectable onSelect={(l) => picks.push(l)} />)
     const pick = (n: number) => m.el.querySelectorAll<HTMLButtonElement>(".cr-diff__pick")[n] as HTMLButtonElement
-    pick(0).click()
-    flush()
-    pick(2).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }))
-    flush()
+    act(() => {
+      pick(0).click()
+    })
+    act(() => {
+      pick(2).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }))
+    })
     expect(picks.map((p) => p.map((l) => l.text))).toEqual([["a"], ["a", "b", "B"]])
     expect(m.el.querySelectorAll(".cr-diff__line[data-selected]").length).toBe(3)
     expect(pick(1).getAttribute("aria-pressed")).toBe("true")
@@ -126,8 +127,9 @@ describe("crow.code-editor@1", () => {
     const m = mount(() => <CodeEditor defaultValue="a" onChange={(v) => seen.push(v)} />)
     const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
     ta.value = "a\nb\nc"
-    ta.dispatchEvent(new InputEvent("input", { bubbles: true }))
-    flush()
+    act(() => {
+      ta.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    })
     expect(seen).toEqual(["a\nb\nc"])
     expect(m.el.querySelectorAll(".sp-code__line").length).toBe(3)
     m.dispose()
@@ -137,14 +139,18 @@ describe("crow.code-editor@1", () => {
     const seen: string[] = []
     const m = mount(() => <CodeEditor defaultValue={"a\nb"} onChange={(v) => seen.push(v)} />)
     const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
-    ta.focus()
-    ta.setSelectionRange(0, 3)
-    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }))
-    flush()
+    act(() => {
+      ta.focus()
+      ta.setSelectionRange(0, 3)
+    })
+    act(() => {
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }))
+    })
     expect(ta.value).toBe("  a\n  b")
     expect(seen.at(-1)).toBe("  a\n  b")
-    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }))
-    flush()
+    act(() => {
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }))
+    })
     expect(ta.value).toBe("a\nb")
     m.dispose()
   })
@@ -153,9 +159,11 @@ describe("crow.code-editor@1", () => {
     const m = mount(() => <CodeEditor defaultValue="a" />)
     const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
     ta.setSelectionRange(1, 1)
-    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
-    ta.dispatchEvent(tab)
+    act(() => {
+      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      ta.dispatchEvent(tab)
+    })
     expect(tab.defaultPrevented).toBe(false)
     expect(ta.value).toBe("a")
     m.dispose()
@@ -164,19 +172,19 @@ describe("crow.code-editor@1", () => {
     const rta = ro.el.querySelector("textarea") as HTMLTextAreaElement
     expect(rta.readOnly).toBe(true)
     const t2 = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
-    rta.dispatchEvent(t2)
+    act(() => {
+      rta.dispatchEvent(t2)
+    })
     expect(t2.defaultPrevented).toBe(false)
     ro.dispose()
   })
 
-  test("a new value from the caller replaces the text", async () => {
-    const { createSignal } = await import("solid-js")
-    const [v, setV] = createSignal("one")
-    const m = mount(() => <CodeEditor value={v()} />)
+  test("a new value from the caller replaces the text", () => {
+    const v = cell("one")
+    const m = mount(() => <CodeEditor value={useCell(v)} />)
     const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
     expect(ta.value).toBe("one")
-    setV("two\nthree")
-    flush()
+    act(() => v.set("two\nthree"))
     expect(ta.value).toBe("two\nthree")
     m.dispose()
   })

@@ -6,7 +6,7 @@ import { expect, describe as group, test } from "bun:test"
 import type { FileInfo } from "../src/api"
 import { RpcError } from "../src/rpc"
 import { FileEditor, type FileStore, sha256 } from "../src/views/fileeditor"
-import { draw, until } from "./render"
+import { draw, setValue, until } from "./render"
 
 const enc = new TextEncoder()
 const info = (n: number, at = 1): FileInfo => ({
@@ -40,8 +40,7 @@ function host(initial: string) {
 
 const area = (el: HTMLElement) => el.querySelector("textarea")!
 const type = (el: HTMLElement, v: string) => {
-  area(el).value = v
-  area(el).dispatchEvent(new Event("input", { bubbles: true }))
+  setValue(area(el), v)
 }
 const button = (el: HTMLElement, name: string) =>
   [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined

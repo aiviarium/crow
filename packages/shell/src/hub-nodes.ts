@@ -2,8 +2,8 @@
 // subjects in the root's "manage" slot, each with its own page first, named by its short name. Modules add pages and
 // collections to them with `in`. Both renderers draw them through the navigation parts like everything else.
 
-import { createComponent } from 'solid-js';
-import { cell } from '@crow/kit/cell.js';
+import { createElement, useSyncExternalStore, type ReactNode } from 'react';
+import { cell, useCell, type Cell } from '@crow/kit/cell.js';
 import { root } from '@crow/kit/root.js';
 import type { HubContext } from './hub-ui.js';
 import type { ScreenComponent } from './hub-screens.js';
@@ -30,11 +30,26 @@ export interface HubSource {
   /** The screens the person may open now. */
   screens: () => HubScreen[];
   /** Bumped to load the screen shown again. */
-  version: () => number;
+  version: Cell<number>;
 }
 
 const source = cell<HubSource | undefined>(undefined);
 const registered = new Set<string>();
+
+function HubPage({ view }: { view: ScreenComponent }): ReactNode {
+  const src = useCell(source);
+  const ver = useSyncExternalStore(
+    (l) => (src ? src.version.subscribe(l) : () => {}),
+    () => src?.version.peek() ?? 0,
+    () => src?.version.peek() ?? 0,
+  );
+  if (!src) return null;
+  return createElement(view, {
+    ctx: src.ctx,
+    open: (id: string) => root.nav.go(screenKey(id)),
+    version: ver,
+  });
+}
 
 /**
  * Registers the subjects and pages of every screen in `all`, listed while the latest source offers them, and makes
@@ -42,7 +57,7 @@ const registered = new Set<string>();
  */
 export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => void {
   source.set(src);
-  const offered = (id: string) => !!source.get()?.screens().some((s) => s.id === id);
+  const offered = (id: string) => !!source.peek()?.screens().some((s) => s.id === id);
   all.forEach((s, i) => {
     const key = screenKey(s.id);
     if (registered.has(key)) return;
@@ -56,17 +71,7 @@ export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => vo
       icon: s.icon,
       in: key,
       order: 0,
-      render: () => {
-        const src = source.get();
-        if (!src) return null;
-        return createComponent(s.view, {
-          ctx: src.ctx,
-          open: (id: string) => root.nav.go(screenKey(id)),
-          get version() {
-            return src.version();
-          },
-        });
-      },
+      render: () => createElement(HubPage, { view: s.view }),
     });
   });
   return () => {

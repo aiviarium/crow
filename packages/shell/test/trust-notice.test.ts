@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The notice about modules blocked for an unknown publisher, and its Trust action.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flush } from 'solid-js';
+import { run, tick, type, until } from './react.js';
 import type { Connections, HubContext } from '../src/hub-ui.js';
 import type { ModuleRejection } from '@aiviarium/sparrow-client';
 import { mountTrustNotice, noticeText, trustQuestions } from '../src/trust-notice.js';
@@ -39,7 +39,7 @@ describe('blocked modules', () => {
 
 describe('trust notice', () => {
   const disposers: (() => void)[] = [];
-  afterEach(() => disposers.splice(0).forEach((d) => d()));
+  afterEach(() => run(() => disposers.splice(0).forEach((d) => d())));
 
   it('names the hub and the fingerprint, and trusts the advertised key in one click', async () => {
     const id = await keyIdOf(KEY);
@@ -55,19 +55,17 @@ describe('trust notice', () => {
     expect(noticeText(qs[0]!)).toBe(`2 modules from Cloud are blocked: unknown publisher ${formatFingerprint(id)}`);
 
     let list = rejected;
-    const n = mountTrustNotice(ctx, () => list);
+    const n = run(() => mountTrustNotice(ctx, () => list));
     disposers.push(n.dispose);
-    await vi.waitFor(() => {
-      flush();
+    await until(() => {
       expect(document.querySelector('[data-trust-notice]')?.textContent).toContain('2 modules from Cloud are blocked');
     });
     const trust = [...document.querySelectorAll<HTMLButtonElement>('[data-trust-notice] button')].find((b) => b.textContent?.includes('Trust'))!;
     list = [];
-    trust.click();
+    run(() => trust.click());
     await settle();
     expect(ctx.connections!.trustHubKeys).toHaveBeenCalledWith('user:https://cloud.example', KEY, id);
-    await vi.waitFor(() => {
-      flush();
+    await until(() => {
       expect(document.querySelector('[data-trust-notice]')).toBeNull();
     });
   });
@@ -78,30 +76,23 @@ describe('trust notice', () => {
       if (k !== KEY) throw new Error('that key does not sign these modules');
     });
     const ctx = ctxWith({ activeProfileId: 'direct:https://hub.example', profiles: [{ id: 'direct:https://hub.example', name: 'Hub', kind: 'direct', baseUrl: 'https://hub.example' }], trustHubKeys }, true);
-    const n = mountTrustNotice(ctx, () => [{ facet: 'acme.a', id: 'a.ui', version: '1', reason: 'unknown_key', keyId: id }]);
+    const n = run(() => mountTrustNotice(ctx, () => [{ facet: 'acme.a', id: 'a.ui', version: '1', reason: 'unknown_key', keyId: id }]));
     disposers.push(n.dispose);
-    await vi.waitFor(() => {
-      flush();
+    await until(() => {
       expect(document.querySelector('[data-trust-notice]')?.textContent).toContain('1 module from Hub is blocked');
     });
-    [...document.querySelectorAll<HTMLButtonElement>('[data-trust-notice] button')].find((b) => b.textContent?.includes('Trust'))!.click();
-    await vi.waitFor(() => {
-      flush();
+    run(() => [...document.querySelectorAll<HTMLButtonElement>('[data-trust-notice] button')].find((b) => b.textContent?.includes('Trust'))!.click());
+    await until(() => {
       expect(document.querySelector<HTMLInputElement>('#sp-trust-key')).not.toBeNull();
     });
     const input = document.querySelector<HTMLInputElement>('#sp-trust-key')!;
-    const submit = () => input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    input.value = 'cd'.repeat(32);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
+    const submit = () => run(() => input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    type(input, 'cd'.repeat(32));
     submit();
-    await vi.waitFor(() => {
-      flush();
+    await until(() => {
       expect(document.body.textContent).toContain('that key does not sign these modules');
     });
-    input.value = KEY;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
+    type(input, KEY);
     submit();
     await settle();
     expect(trustHubKeys).toHaveBeenLastCalledWith('direct:https://hub.example', KEY, id);

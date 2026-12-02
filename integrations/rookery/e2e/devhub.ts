@@ -9,7 +9,7 @@ import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import type { BrowserContext } from "playwright-core"
-import { rookeryDir, webDir } from "../tools/solid"
+import { rookeryDir, webDir } from "../tools/shared"
 
 export const repo = join(webDir, "..", "..")
 export const webDist = join(repo, "packages", "web", "dist")

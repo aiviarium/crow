@@ -2,43 +2,55 @@
 // Context menus (kit/menus.tsx, docs/ui.md 3.4): items declare their actions once and get the menu on a right-click,
 // the menu key and a long press; under a shell the browser's menu is suppressed and text gets the kit's text menu.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createComponent, flush, type Component } from 'solid-js';
-import { render, type JSX } from '@solidjs/web';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { ListRow, LONG_PRESS_MS, NavEntry, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, textMenuEntries, type MenuItem } from '../src/index.js';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
-  closeMenu();
+  act(() => {
+    closeMenu();
+  });
   cleanups.splice(0).forEach((c) => c());
   await tick();
 });
 
-function mount(view: () => JSX.Element): HTMLElement {
+function mount(view: () => ReactNode): HTMLElement {
   const el = document.createElement('div');
   el.className = 'sp-ui';
   document.body.appendChild(el);
-  const dispose = render(view, el);
+  const root = createRoot(el);
+  const Host = () => view();
+  act(() => {
+    root.render(<Host />);
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      root.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
 
 const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 };
 
 const shell = () => cleanups.push(bindContextMenus());
 
 const rightClick = (el: Element, x = 30, y = 30) => {
   // A mouse's button goes down before the browser sends contextmenu.
-  el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 2, clientX: x, clientY: y }));
-  const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 });
-  el.dispatchEvent(ev);
+  let ev!: MouseEvent;
+  act(() => {
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 2, clientX: x, clientY: y }));
+    ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 });
+    el.dispatchEvent(ev);
+  });
   return ev;
 };
 
@@ -64,7 +76,9 @@ describe('item menus', () => {
     await tick();
     expect(menu()?.getAttribute('aria-label')).toBe('Machine actions');
     expect(labels()).toEqual(['Open', 'Delete']);
-    entries()[0]!.click();
+    act(() => {
+      entries()[0]!.click();
+    });
     await tick();
     expect(ran).toHaveBeenCalledWith('Open');
   });
@@ -79,7 +93,9 @@ describe('item menus', () => {
     rightClick(el.querySelectorAll('p')[0]!);
     await tick();
     expect(labels()).toEqual(['Inner']);
-    closeMenu();
+    act(() => {
+      closeMenu();
+    });
     await tick();
     rightClick(el.querySelectorAll('p')[1]!);
     await tick();
@@ -104,15 +120,21 @@ describe('item menus', () => {
       </div>
     ));
     const btn = el.querySelector('button')!;
-    btn.focus();
     const ev = new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true });
-    btn.dispatchEvent(ev);
+    act(() => {
+      btn.focus();
+      btn.dispatchEvent(ev);
+    });
     expect(ev.defaultPrevented).toBe(true);
     await tick();
     expect(labels()).toEqual(['Open']);
-    closeMenu();
+    act(() => {
+      closeMenu();
+    });
     await tick();
-    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+    act(() => {
+      btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+    });
     await tick();
     expect(labels()).toEqual(['Open']);
   });
@@ -129,11 +151,14 @@ describe('item menus', () => {
         </div>
       ));
       const btn = el.querySelector('button')!;
-      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 }));
-      vi.advanceTimersByTime(LONG_PRESS_MS + 10);
-      flush();
-      btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
-      btn.click();
+      act(() => {
+        btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 }));
+        vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      });
+      act(() => {
+        btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+        btn.click();
+      });
       expect(open).not.toHaveBeenCalled();
       vi.useRealTimers();
       await tick();
@@ -148,9 +173,11 @@ describe('item menus', () => {
     try {
       const el = mount(() => <div ref={itemMenu([{ label: 'Open', run: () => {} }])}>row</div>);
       const row = el.firstElementChild!;
-      row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 }));
-      row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'touch', clientX: 10, clientY: 40 }));
-      vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      act(() => {
+        row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true, clientX: 10, clientY: 10 }));
+        row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'touch', clientX: 10, clientY: 40 }));
+        vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      });
       vi.useRealTimers();
       await tick();
       expect(menu()).toBeNull();
@@ -162,16 +189,16 @@ describe('item menus', () => {
   it('gives list rows, tabs and WithMenu the same menus', async () => {
     const el = mount(() => (
       <>
-        {createComponent(ListRow as Component<any>, { id: 'a', label: 'build-01', menu: [{ label: 'Restart', run: () => {} }] })}
-        {createComponent(Tabs as Component<any>, {
-          label: 'Files',
-          tabs: [
+        <ListRow id="a" label="build-01" menu={[{ label: 'Restart', run: () => {} }]} />
+        <Tabs
+          label="Files"
+          tabs={[
             { id: 'a', label: 'a.ts' },
             { id: 'b', label: 'b.ts' },
-          ],
-          onClose: () => {},
-          menu: () => [{ label: 'Copy path', run: () => {} }],
-        })}
+          ]}
+          onClose={() => {}}
+          menu={() => [{ label: 'Copy path', run: () => {} }]}
+        />
         <WithMenu items={[{ label: 'Pin', run: () => {} }]}>
           <button type="button" data-tile>
             tile
@@ -182,13 +209,17 @@ describe('item menus', () => {
     rightClick(el.querySelector('[data-part="list-row"] .sp-list__name')!);
     await tick();
     expect(labels()).toEqual(['Restart']);
-    closeMenu();
+    act(() => {
+      closeMenu();
+    });
     await tick();
     rightClick(el.querySelector('[role="tab"]')!);
     await tick();
     expect(labels()).toEqual(['Copy path', 'Close', 'Close others']);
     expect(menu()!.querySelector('[role="separator"]')).not.toBeNull();
-    closeMenu();
+    act(() => {
+      closeMenu();
+    });
     await tick();
     rightClick(el.querySelector('[data-tile]')!);
     await tick();
@@ -196,12 +227,12 @@ describe('item menus', () => {
   });
 
   it('opens a nav entry’s actions in the sidebar', async () => {
-    const el = mount(() =>
-      createComponent(NavEntry as Component<any>, {
-        form: 'sidebar',
-        entry: { kind: 'page', id: 'm', label: 'Machines', current: false, within: false, open: () => {}, menu: [{ label: 'Make a machine', run: () => {} }] },
-      }),
-    );
+    const el = mount(() => (
+      <NavEntry
+        form="sidebar"
+        entry={{ kind: 'page', id: 'm', label: 'Machines', current: false, within: false, open: () => {}, menu: [{ label: 'Make a machine', run: () => {} }] }}
+      />
+    ));
     rightClick(el.querySelector('.sp-side__label')!);
     await tick();
     expect(menu()?.getAttribute('aria-label')).toBe('Machines actions');
@@ -209,20 +240,22 @@ describe('item menus', () => {
   });
 
   it('opens a tree node’s actions, found from where the menu opened', async () => {
-    const el = mount(() =>
-      createComponent(Tree as Component<any>, {
-        label: 'Files',
-        items: [{ id: 'src', label: 'src', children: [] }, { id: 'readme', label: 'README.md' }],
-        menu: (n: { label: string }) => [{ label: `Rename ${n.label}`, run: () => {} }],
-      }),
-    );
+    const el = mount(() => (
+      <Tree
+        label="Files"
+        items={[{ id: 'src', label: 'src', children: [] }, { id: 'readme', label: 'README.md' }]}
+        menu={(n: { label: string }) => [{ label: `Rename ${n.label}`, run: () => {} }]}
+      />
+    ));
     rightClick(Array.from(el.querySelectorAll('.sp-tree__label')).find((l) => l.textContent === 'README.md')!);
     await tick();
     expect(labels()).toEqual(['Rename README.md']);
   });
 
   it('opens a menu from code at a point', async () => {
-    openMenu({ x: 10, y: 10 }, [{ label: 'Here', run: () => {} }], { label: 'Point' });
+    act(() => {
+      openMenu({ x: 10, y: 10 }, [{ label: 'Here', run: () => {} }], { label: 'Point' });
+    });
     await tick();
     expect(menu()?.getAttribute('aria-label')).toBe('Point');
   });
@@ -233,8 +266,10 @@ describe('focus and Escape', () => {
     const field = document.createElement('input');
     document.body.append(field);
     cleanups.push(() => field.remove());
-    field.focus();
-    openMenu({ x: 10, y: 10 }, [{ label: 'Here', run: () => {} }], { label: 'Point' });
+    act(() => {
+      field.focus();
+      openMenu({ x: 10, y: 10 }, [{ label: 'Here', run: () => {} }], { label: 'Point' });
+    });
     await tick();
     await tick();
     expect(menu()?.contains(document.activeElement)).toBe(true);
@@ -242,7 +277,9 @@ describe('focus and Escape', () => {
     window.addEventListener('keydown', seen);
     cleanups.push(() => window.removeEventListener('keydown', seen));
     const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    (document.activeElement as HTMLElement).dispatchEvent(ev);
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(ev);
+    });
     await tick();
     expect(ev.defaultPrevented).toBe(true);
     expect(seen).not.toHaveBeenCalled();
@@ -274,19 +311,23 @@ describe('under a shell', () => {
     shell();
     const el = mount(() => (
       <>
-        <input value="build-01" />
-        <input value="secret" readonly />
+        <input defaultValue="build-01" />
+        <input defaultValue="secret" readOnly />
       </>
     ));
     const [field, ro] = Array.from(el.querySelectorAll('input'));
-    field!.focus();
-    field!.setSelectionRange(0, 5);
+    act(() => {
+      field!.focus();
+      field!.setSelectionRange(0, 5);
+    });
     rightClick(field!);
     await tick();
     expect(menu()?.getAttribute('aria-label')).toBe('Edit');
     expect(labels()).toEqual(['Cut', 'Copy', 'Paste', 'Select all']);
     expect(entries().map((e) => e.getAttribute('aria-disabled') === 'true')).toEqual([false, false, false, false]);
-    closeMenu();
+    act(() => {
+      closeMenu();
+    });
     await tick();
     ro!.setSelectionRange(0, 0);
     rightClick(ro!);
@@ -300,13 +341,17 @@ describe('under a shell', () => {
     const readText = vi.fn(async () => 'XY');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText, writeText: vi.fn(async () => {}) } });
     let value = '';
-    const el = mount(() => <input value="ab" onInput={(e) => (value = e.currentTarget.value)} />);
+    const el = mount(() => <input defaultValue="ab" onInput={(e) => (value = e.currentTarget.value)} />);
     const field = el.querySelector('input')!;
-    field.focus();
-    field.setSelectionRange(1, 1);
+    act(() => {
+      field.focus();
+      field.setSelectionRange(1, 1);
+    });
     rightClick(field);
     await tick();
-    entries().find((e) => e.textContent === 'Paste')!.click();
+    act(() => {
+      entries().find((e) => e.textContent === 'Paste')!.click();
+    });
     await tick();
     await tick();
     expect(readText).toHaveBeenCalled();
@@ -314,7 +359,9 @@ describe('under a shell', () => {
     expect(value).toBe('aXYb');
     rightClick(field);
     await tick();
-    entries().find((e) => e.textContent === 'Select all')!.click();
+    act(() => {
+      entries().find((e) => e.textContent === 'Select all')!.click();
+    });
     await tick();
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, 4]);
   });
@@ -323,7 +370,7 @@ describe('under a shell', () => {
     shell();
     const el = mount(() => (
       <div ref={itemMenu([{ label: 'Open', run: () => {} }])}>
-        <textarea value="note" />
+        <textarea defaultValue="note" />
       </div>
     ));
     rightClick(el.querySelector('textarea')!);
@@ -333,7 +380,7 @@ describe('under a shell', () => {
 
   it('leaves a long press on a text field to the system', () => {
     shell();
-    const el = mount(() => <input value="x" />);
+    const el = mount(() => <input defaultValue="x" />);
     const field = el.querySelector('input')!;
     field.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', isPrimary: true }));
     const ev = new PointerEvent('contextmenu', { bubbles: true, cancelable: true, pointerType: 'touch' });

@@ -1,10 +1,8 @@
 // The kit's icon and avatar as plain DOM, for chips inside the composer's contenteditable, which is drawn by hand
-// rather than by Solid. Each icon is drawn once with the kit's Icon and cloned from then on; the avatar is the kit's
-// markup and colour (sp-avatar, hueOf, initialsOf), since its part draws only once mounted.
+// rather than by React. Each icon is drawn once with the kit's `icon` helper and cloned from then on; the avatar is the
+// kit's markup and colour (sp-avatar, hueOf, initialsOf).
 
-import { hueOf, Icon, initialsOf } from "@crow/kit"
-import { render } from "@solidjs/web"
-import { flush } from "solid-js"
+import { hueOf, initialsOf, icon as kitIcon } from "@crow/kit"
 import type { ChipArt } from "./editor"
 
 const icons = new Map<string, Node>()
@@ -12,10 +10,14 @@ const icons = new Map<string, Node>()
 function icon(name: string): Node {
   let node = icons.get(name)
   if (!node) {
-    const holder = document.createElement("span")
-    render(() => <Icon name={name} size="sm" />, holder)
-    flush()
-    node = holder.firstElementChild ?? document.createTextNode("")
+    const t = document.createElement("template")
+    t.innerHTML = kitIcon(name, "sp-icon--sm")
+    const el = t.content.firstElementChild
+    if (el) {
+      el.setAttribute("data-part", "icon")
+      el.setAttribute("data-icon", name)
+    }
+    node = el ?? document.createTextNode("")
     icons.set(name, node)
   }
   return node.cloneNode(true)
@@ -33,5 +35,5 @@ function avatar(name: string): Node {
   return el
 }
 
-/** Chip art from the kit: Lucide icons through Icon, and a person's initials in the kit's avatar. */
+/** Chip art from the kit: Lucide icons through `icon`, and a person's initials in the kit's avatar. */
 export const kitArt: ChipArt = { icon, avatar }

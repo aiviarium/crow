@@ -4,7 +4,6 @@ import { join } from "node:path"
 import { schema } from "@aiviarium/sparrow"
 import { grouped, problemsAt } from "@crow/kit"
 import { descriptors } from "@rookery/api"
-import { flush } from "solid-js"
 import type { HostInfo, Setting, SettingScope, Space } from "../src/api"
 import { Api } from "../src/api"
 import { avatarProblem } from "../src/avatar"
@@ -39,7 +38,7 @@ import { hubName } from "../src/views/hubname"
 import { methodsOf } from "../src/views/methods"
 import { spaceResource, spaceTree } from "../src/views/projects"
 import { fieldOf, layerChoices, layerName, spaceChain, winner } from "../src/views/settings"
-import { rookeryDir } from "../tools/solid"
+import { rookeryDir } from "../tools/shared"
 import { facetBytes, facetOf, incusServer } from "./facets"
 import { FakeRpc, HOST_HEX, HOST_ID } from "./fake"
 
@@ -109,7 +108,6 @@ group("format", () => {
     d.recommend("workstation")
     expect(on()).toEqual(["ws/desktop", "ws/base", "ws/tools"])
     // Switched off by hand, it stays off until the type changes again. One switched on by hand stays.
-    flush()
     d.remove(d.entries().find((e) => e.feature === "ws/desktop")!.key)
     d.add("host/cockpit")
     d.recommend("nest")

@@ -1,9 +1,10 @@
+/// <reference lib="dom" />
 // The phone layout's facts in one place, after Nocturne's lib/phone.ts: when a window counts as a phone, the phone
-// scale, and the visual viewport (the on-screen keyboard). Parts read phone(); CSS reads :root[data-phone] and the
-// --sp-phone-* tokens, which take over the density and type tokens. A narrow desktop window is a phone too: the same
-// layout, without touch.
+// scale, and the visual viewport (the on-screen keyboard). Parts read phone() / usePhone(); CSS reads :root[data-phone]
+// and the --sp-phone-* tokens, which take over the density and type tokens. A narrow desktop window is a phone too:
+// the same layout, without touch.
 
-import { cell } from './cell.js';
+import { cell, useCell } from './cell.js';
 
 /**
  * A phone: a window up to 720px wide, or a touch screen in landscape less than 500px tall (a phone on its side is
@@ -103,6 +104,15 @@ export function sheetOr<T extends string>(otherwise: T): T | 'sheet' {
   return phone() ? 'sheet' : otherwise;
 }
 
+/**
+ * The style for a Base UI Positioner whose popup presents as a sheet: the positioner stops placing it (its transform
+ * would hold the fixed sheet where the anchor is), so the sheet's own CSS puts it on the bottom edge.
+ */
+export const SHEET_POSITIONER = { transform: 'none', willChange: 'auto' } as const;
+
+/** The positioner style for an overlay: `SHEET_POSITIONER` when it presents as a sheet, else none. */
+export const positionerStyle = (sheet: boolean) => (sheet ? SHEET_POSITIONER : undefined);
+
 // ---------- the visual viewport ----------
 
 const keyboard = cell(0);
@@ -136,4 +146,24 @@ export function trackViewport(): void {
   window.visualViewport?.addEventListener('scroll', update);
   window.addEventListener('resize', update);
   update();
+}
+
+/** Subscribes a React component to whether the window is laid out as a phone. */
+export function usePhone(): boolean {
+  watchPhone();
+  const f = useCell(forced);
+  const m = useCell(matches);
+  return f ?? m;
+}
+
+/** Subscribes a React component to whether the primary pointer is touch. */
+export function useTouchScreen(): boolean {
+  watchPhone();
+  return useCell(touch);
+}
+
+/** Subscribes a React component to how many px the on-screen keyboard covers. */
+export function useKeyboardInset(): number {
+  trackViewport();
+  return useCell(keyboard);
 }

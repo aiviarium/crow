@@ -71,6 +71,9 @@
   /* The trigger menu: above the composer, its width. On a phone a sheet docked on the composer's top edge. */
   .cr-composer-menu { box-sizing: border-box; display: flex; flex-direction: column; width: var(--anchor-width); max-width: min(560px, calc(100vw - 16px)); max-height: min(320px, var(--available-height)); overflow: hidden; }
   .cr-composer-menu[data-presentation="sheet"] { max-width: none; padding: 0 8px 8px; }
+  /* The kit docks a sheet-presented menu to the window's bottom; this one stays on its Positioner, on the composer. */
+  :root[data-phone] .cr-composer-menu[data-presentation="sheet"] { position: static; inset: auto; width: var(--anchor-width); max-height: min(320px, var(--available-height)); transform: none; }
+  :root[data-phone] .cr-composer-menu[data-presentation="sheet"]:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: none; }
   .cr-composer-menu__list { flex: 1; min-height: 0; overflow-y: auto; }
   .cr-composer-menu__tabs { display: flex; flex: none; gap: 2px; padding: 2px 2px 4px; overflow-x: auto; }
   .cr-composer-menu__tab { height: var(--sp-control-sm); padding: 0 8px; border: 0; border-radius: var(--sp-radius-xs); background: transparent; color: var(--sp-text-2); font: inherit; font-size: var(--sp-fs-label); white-space: nowrap; cursor: pointer; }

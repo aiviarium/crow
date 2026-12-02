@@ -4,16 +4,16 @@
 // applied. The SSH route is Hosts.add: the server logs in with its own key or a password given once, which goes
 // to the server in that one call and nowhere else.
 
-import { Badge, Button, Callout, Control, CopyBlock, createSteps, Field, Flow, Props, State } from "@crow/kit"
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { Badge, Button, Callout, Control, CopyBlock, Field, Flow, Props, State, useSteps } from "@crow/kit"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { Catalogue, HostAdded, HostInfo, HostInvited, HostType, PluginInfo, Problem, SshHostKey } from "../api"
-import { hostTone, jobDone, joinCommands, labelsText, parseLabels, validHostName, when } from "../format"
-import { load } from "../load"
+import { hostTone, jobDone, joinCommands, labelsText, parseLabels, validHostName } from "../format"
+import { useLoad } from "../load"
 import { newHostName } from "../names"
 import { describe } from "../rpc"
-import { type Ctx, kinds } from "./common"
+import { type Ctx, kinds, Lines } from "./common"
 import { type FeatureDraft, FeaturePicker, featureDraft } from "./features"
-import { Choice, followJob, JobProgress, waitOnline } from "./flows"
+import { Choice, JobProgress, useFollowJob, useWaitOnline } from "./flows"
 import { HOST_TYPE_LABEL, HOST_TYPES } from "./hosttypes"
 
 type Step = "how" | "host" | "features" | "connect" | "hostkey" | "review" | "progress"
@@ -66,21 +66,23 @@ function Text(p: {
 /** The user data for a new VM at a cloud provider, which installs Rookery and joins with the invite. */
 export function CloudInit(p: { ctx: Ctx; invited: HostInvited }) {
   return (
-    <div class="rk-stack rk-stack--loose">
-      <Show when={p.invited.cloudInit} fallback={<Callout tone="warn">The server makes no cloud-init documents</Callout>}>
-        {(ud) => <CopyBlock text={ud()} label="User data" multiline />}
-      </Show>
+    <div className="rk-stack rk-stack--loose">
+      {p.invited.cloudInit ? (
+        <CopyBlock text={p.invited.cloudInit} label="User data" multiline />
+      ) : (
+        <Callout tone="warn">The server makes no cloud-init documents</Callout>
+      )}
     </div>
   )
 }
 
 /** The commands that join a host with an invite. */
 export function InviteCommands(p: { ctx: Ctx; invited: HostInvited }) {
-  const cmds = () => joinCommands(p.invited.invite)
+  const cmds = joinCommands(p.invited.invite)
   return (
-    <div class="rk-stack rk-stack--loose">
-      <CopyBlock text={cmds().curl} label="Install command" />
-      <CopyBlock text={cmds().shell} label="Join command" />
+    <div className="rk-stack rk-stack--loose">
+      <CopyBlock text={cmds.curl} label="Install command" />
+      <CopyBlock text={cmds.shell} label="Join command" />
     </div>
   )
 }
@@ -96,40 +98,48 @@ export function AddHostFlow(p: {
   const k = kinds(p.ctx.ns)
   const api = p.ctx.api
   const hasProfiles = api.has("rookery.profiles")
-  const [route, setRoute] = createSignal<Route>()
+  const [route, setRoute] = useState<Route | undefined>()
   // The name is generated until someone types one. A new one is made when it clashes, or the flow starts again.
-  const [typed, setTyped] = createSignal<string>()
-  const [round, setRound] = createSignal(0)
-  let generated = ""
-  const generatedName = createMemo(() => {
-    round()
-    const taken = p.taken?.() ?? []
-    if (!generated || taken.includes(generated)) generated = newHostName(taken)
-    return generated
-  })
-  const name = () => typed() ?? generatedName()
+  const [typed, setTyped] = useState<string | undefined>()
+  const [round, setRound] = useState(0)
+  const generatedRef = useRef("")
+  const takenList = p.taken?.() ?? []
+  const generatedName = (() => {
+    void round
+    if (!generatedRef.current || takenList.includes(generatedRef.current)) generatedRef.current = newHostName(takenList)
+    return generatedRef.current
+  })()
+  const name = typed ?? generatedName
   const setName = (v: string) => setTyped(v)
-  const [type, setType] = createSignal<HostType>("nest")
-  const [labels, setLabels] = createSignal("")
-  const [hostErrors, setHostErrors] = createSignal<{ name?: string; labels?: string }>({})
-  const [features, setFeatures] = createSignal<FeatureDraft>()
-  const [problems, setProblems] = createSignal<Problem[]>()
-  const [address, setAddress] = createSignal("")
-  const [port, setPort] = createSignal("")
-  const [user, setUser] = createSignal("root")
-  const [auth, setAuth] = createSignal<Auth>("key")
-  const [password, setPassword] = createSignal("")
-  const [connErrors, setConnErrors] = createSignal<{ address?: string; port?: string; user?: string; password?: string }>({})
-  const [hostKey, setHostKey] = createSignal<SshHostKey>()
-  const [trusted, setTrusted] = createSignal(false)
-  const [added, setAdded] = createSignal<HostAdded>()
-  const [invited, setInvited] = createSignal<HostInvited>()
-  const [applyJob, setApplyJob] = createSignal<string>()
-  const job = followJob(p.ctx)
-  const applying = followJob(p.ctx)
-  const online = waitOnline(p.ctx)
+  const [type, setType] = useState<HostType>("nest")
+  const [labels, setLabels] = useState("")
+  const [hostErrors, setHostErrors] = useState<{ name?: string; labels?: string }>({})
+  const [features, setFeatures] = useState<FeatureDraft | undefined>()
+  const [, bumpFeatures] = useState(0)
+  useEffect(() => features?.subscribe(() => bumpFeatures((n) => n + 1)), [features])
+  const [problems, setProblems] = useState<Problem[] | undefined>()
+  const [address, setAddress] = useState("")
+  const [port, setPort] = useState("")
+  const [user, setUser] = useState("root")
+  const [auth, setAuth] = useState<Auth>("key")
+  const [password, setPassword] = useState("")
+  const [connErrors, setConnErrors] = useState<{ address?: string; port?: string; user?: string; password?: string }>({})
+  const [hostKey, setHostKey] = useState<SshHostKey | undefined>()
+  const [trusted, setTrusted] = useState(false)
+  const [added, setAdded] = useState<HostAdded | undefined>()
+  const [invited, setInvited] = useState<HostInvited | undefined>()
+  const [applyJob, setApplyJob] = useState<string | undefined>()
+  const job = useFollowJob(p.ctx)
+  const applying = useFollowJob(p.ctx)
+  const online = useWaitOnline(p.ctx)
 
-  const catalogue = load(async () => {
+  const freshDraft = (c: Catalogue, t: HostType = type) => {
+    const d = featureDraft(c, [], () => setProblems(undefined))
+    d.recommend(t)
+    return d
+  }
+
+  const catalogue = useLoad(async () => {
     if (!hasProfiles) return undefined
     const [c, plugins] = await Promise.all([
       api.profiles.catalogue(),
@@ -137,26 +147,25 @@ export function AddHostFlow(p: {
     ])
     setFeatures(freshDraft(c))
     return { catalogue: c, plugins }
-  })
-  const freshDraft = (c: Catalogue, t: HostType = type()) => {
-    const d = featureDraft(c, [], () => setProblems(undefined))
-    d.recommend(t)
-    return d
-  }
+  }, [])
+
   const chooseType = (x: HostType) => {
     setType(x)
-    features()?.recommend(x)
+    features?.recommend(x)
   }
-  const takesFeatures = () => hasProfiles && type() !== "managed"
-  const steps = createMemo<Step[]>(() => [
-    "how",
-    "host",
-    ...(takesFeatures() ? (["features"] as const) : []),
-    ...(route() === "ssh" || !route() ? (["connect", "hostkey"] as const) : []),
-    "review",
-    "progress",
-  ])
-  const s = createSteps<Step>({ steps, label: (x) => LABELS[x], final: ["progress"], describe })
+  const takesFeatures = hasProfiles && type !== "managed"
+  const steps = useMemo<Step[]>(
+    () => [
+      "how",
+      "host",
+      ...(takesFeatures ? (["features"] as const) : []),
+      ...(route === "ssh" || !route ? (["connect", "hostkey"] as const) : []),
+      "review",
+      "progress",
+    ],
+    [takesFeatures, route],
+  )
+  const s = useSteps<Step>({ steps: () => steps, label: (x) => LABELS[x], final: ["progress"], describe })
 
   const reset = () => {
     job.stop()
@@ -167,8 +176,8 @@ export function AddHostFlow(p: {
     setFeatures(c ? freshDraft(c.catalogue, "nest") : undefined)
     setRoute(undefined)
     setTyped(undefined)
-    generated = ""
-    setRound(round() + 1)
+    generatedRef.current = ""
+    setRound((r) => r + 1)
     setLabels("")
     setHostErrors({})
     setProblems(undefined)
@@ -185,23 +194,23 @@ export function AddHostFlow(p: {
     setApplyJob(undefined)
     s.reset()
   }
-  const hostId = () => added()?.host.id ?? invited()?.host.id
-  const finished = () => {
-    if (route() === "ssh") {
+  const hostId = added?.host.id ?? invited?.host.id
+  const finished = (() => {
+    if (route === "ssh") {
       const j = job.state()?.job
       return !!j && jobDone(j.state)
     }
     const h = online.host()
     if (!h || h.state !== "online") return false
-    if (!applyJob()) return type() === "managed"
+    if (!applyJob) return type === "managed"
     const j = applying.state()?.job
     return !!j && jobDone(j.state)
-  }
+  })()
   const close = () => {
-    const id = added()?.job.id ?? applyJob()
-    if (id && !finished())
+    const id = added?.job.id ?? applyJob
+    if (id && !finished)
       p.ctx.ui.toast({
-        title: `Adding ${name()}`,
+        title: `Adding ${name}`,
         tone: "info",
         action: { label: "Follow", run: () => p.ctx.ui.nav.open({ kind: k.job, id, label: "hosts.add" }) },
       })
@@ -214,11 +223,11 @@ export function AddHostFlow(p: {
     void s.next()
   }
   const checkHost = () => {
-    const n = name().trim()
+    const n = name.trim()
     const errs: { name?: string; labels?: string } = {}
     if (!validHostName(n)) errs.name = "1 to 63 letters, digits and -, not starting with -."
     try {
-      parseLabels(labels())
+      parseLabels(labels)
     } catch (e) {
       errs.labels = describe(e)
     }
@@ -227,21 +236,20 @@ export function AddHostFlow(p: {
     return Object.keys(errs).length === 0
   }
   const checkFeatures = async () => {
-    const d = features()
-    if (!d) return true
-    const found = await api.profiles.check({ type: type(), features: d.uses(), settings: {} })
+    if (!features) return true
+    const found = await api.profiles.check({ type, features: features.uses(), settings: {} })
     setProblems(found)
     return found.length === 0
   }
   const checkConnection = async () => {
     const errs: { address?: string; port?: string; user?: string; password?: string } = {}
-    const a = address().trim()
+    const a = address.trim()
     if (!a || /[@\s/]/.test(a)) errs.address = "A name or IP address, without a user."
-    const pt = port().trim()
+    const pt = port.trim()
     if (pt && !(/^\d+$/.test(pt) && Number(pt) >= 1 && Number(pt) <= 65535)) errs.port = "1 to 65535."
-    const u = user().trim() || "root"
+    const u = user.trim() || "root"
     if (/[@:\s/'"]/.test(u)) errs.user = "An account name."
-    if (auth() === "password" && !password()) errs.password = "The password to log in with once."
+    if (auth === "password" && !password) errs.password = "The password to log in with once."
     setConnErrors(errs)
     if (Object.keys(errs).length) return false
     setAddress(a)
@@ -250,10 +258,10 @@ export function AddHostFlow(p: {
     setHostKey(await api.hosts.probe(a, pt ? Number(pt) : undefined))
     return true
   }
-  const featureUses = () => (takesFeatures() ? (features()?.uses() ?? []) : [])
+  const featureUses = () => (takesFeatures ? (features?.uses() ?? []) : [])
 
   const afterOnline = (h: HostInfo) => {
-    if (h.type === "managed" || type() === "managed") return
+    if (h.type === "managed" || type === "managed") return
     void s.run(async () => {
       const j = await api.hosts.apply(h.id)
       setApplyJob(j.id)
@@ -262,8 +270,8 @@ export function AddHostFlow(p: {
   }
   const submit = () =>
     s.run(async () => {
-      const common = { name: name(), type: type(), labels: parseLabels(labels()) }
-      if (route() !== "ssh") {
+      const common = { name, type, labels: parseLabels(labels) }
+      if (route !== "ssh") {
         const inv = await api.hosts.invite({ ...common, featureUses: featureUses() })
         setInvited(inv)
         p.onAdded()
@@ -272,16 +280,16 @@ export function AddHostFlow(p: {
         online.start(inv.host.id, afterOnline, Math.max(left, 60_000))
         return
       }
-      const pw = auth() === "password" ? new TextEncoder().encode(password()) : undefined
+      const pw = auth === "password" ? new TextEncoder().encode(password) : undefined
       try {
         const r = await api.hosts.add({
           ...common,
           features: [],
           featureUses: featureUses().length ? featureUses() : undefined,
-          target: { address: address(), port: port() ? Number(port()) : undefined },
-          user: user() === "root" ? undefined : user(),
+          target: { address, port: port ? Number(port) : undefined },
+          user: user === "root" ? undefined : user,
           password: pw,
-          hostKey: hostKey()!.fingerprint,
+          hostKey: hostKey!.fingerprint,
         })
         setAdded(r)
         // The password went with that one call; it is not kept here either.
@@ -302,33 +310,33 @@ export function AddHostFlow(p: {
     s.go("connect")
   }
 
-  const heading = () => {
+  const heading = (() => {
     switch (s.step()) {
       case "how":
         return "How does the server reach it?"
       case "host":
         return "Name it"
       case "features":
-        return `What should the ${type()} run?`
+        return `What should the ${type} run?`
       case "connect":
         return "Log in over SSH"
       case "hostkey":
         return "Is this the host's key?"
       case "review":
-        return route() === "ssh" ? "Add it?" : "Make the invite?"
+        return route === "ssh" ? "Add it?" : "Make the invite?"
       case "progress": {
-        if (route() !== "ssh") {
+        if (route !== "ssh") {
           const h = online.host()
-          if (h?.state === "online") return finished() ? `${name()} is ready` : `Applying ${name()}`
-          return `Waiting for ${name()} to join`
+          if (h?.state === "online") return finished ? `${name} is ready` : `Applying ${name}`
+          return `Waiting for ${name} to join`
         }
         const j = job.state()?.job
-        if (!j || !jobDone(j.state)) return `Adding ${name()}`
-        return j.state === "succeeded" ? `${name()} is ready` : `${name()} was not added`
+        if (!j || !jobDone(j.state)) return `Adding ${name}`
+        return j.state === "succeeded" ? `${name} is ready` : `${name} was not added`
       }
     }
-  }
-  const footer = () => {
+  })()
+  const footer = (() => {
     switch (s.step()) {
       case "how":
         return undefined
@@ -354,7 +362,7 @@ export function AddHostFlow(p: {
         return (
           <Button
             variant="primary"
-            disabled={!hostKey() || hostKey()!.changed || (!hostKey()!.known && !trusted())}
+            disabled={!hostKey || hostKey.changed || (!hostKey.known && !trusted)}
             onClick={() => void s.next()}
           >
             Next
@@ -363,47 +371,47 @@ export function AddHostFlow(p: {
       case "review":
         return (
           <Button variant="primary" busy={s.busy()} onClick={() => void submit()}>
-            {route() === "ssh" ? "Add it" : "Make the invite"}
+            {route === "ssh" ? "Add it" : "Make the invite"}
           </Button>
         )
       case "progress": {
-        const id = hostId()
-        const failed = route() === "ssh" && job.state()?.job?.state === "failed"
+        const failed = route === "ssh" && job.state()?.job?.state === "failed"
         return (
           <>
-            <Show when={failed}>
-              <Button onClick={retry}>Change the connection</Button>
-            </Show>
-            <Show when={added()}>
-              {(a) => (
-                <Button
-                  onClick={() => {
-                    const jid = a().job.id
-                    close()
-                    p.ctx.ui.nav.open({ kind: k.job, id: jid, label: a().job.kind })
-                  }}
-                >
-                  Open the job
-                </Button>
-              )}
-            </Show>
-            <Show when={finished() && !failed && id}>
+            {failed ? <Button onClick={retry}>Change the connection</Button> : null}
+            {added ? (
+              <Button
+                onClick={() => {
+                  const jid = added.job.id
+                  close()
+                  p.ctx.ui.nav.open({ kind: k.job, id: jid, label: added.job.kind })
+                }}
+              >
+                Open the job
+              </Button>
+            ) : null}
+            {finished && !failed && hostId ? (
               <Button
                 variant="primary"
                 onClick={() => {
-                  const n = name()
+                  const n = name
+                  const id = hostId
                   close()
-                  p.ctx.ui.nav.open({ kind: k.host, id: id!, label: n })
+                  p.ctx.ui.nav.open({ kind: k.host, id, label: n })
                 }}
               >
                 Open the host
               </Button>
-            </Show>
+            ) : null}
           </>
         )
       }
     }
-  }
+  })()
+
+  const cat = catalogue.value()
+  const generalProblems = (problems ?? []).filter((x) => x.path[0] !== "features" || x.path.length < 2)
+  const oh = online.host()
 
   return (
     <Flow
@@ -412,101 +420,84 @@ export function AddHostFlow(p: {
       title="Add a host"
       steps={s.flowSteps()}
       step={s.step()}
-      heading={heading()}
+      heading={heading}
       onBack={s.onBack()}
       closeLabel={s.closeLabel()}
-      footer={footer()}
+      footer={footer}
       size={s.is("features") ? "lg" : "md"}
     >
-      <Show when={s.error()}>{(e) => <Callout tone="danger">{e()}</Callout>}</Show>
-      <Switch>
-        <Match when={s.is("how")}>
-          <Choice title="Over SSH, from the server" pressed={route() === "ssh"} onPick={() => pick("ssh")} />
-          <Choice title="Run a command on it" pressed={route() === "invite"} onPick={() => pick("invite")} />
-          <Choice title="Cloud-init, for a new VM" pressed={route() === "cloud"} onPick={() => pick("cloud")} />
-        </Match>
-        <Match when={s.is("host")}>
-          <Text id="add-host-name" label="Name" required value={name()} onChange={setName} error={hostErrors().name} />
+      {s.error() ? <Callout tone="danger">{s.error()}</Callout> : null}
+      {s.is("how") ? (
+        <>
+          <Choice title="Over SSH, from the server" pressed={route === "ssh"} onPick={() => pick("ssh")} />
+          <Choice title="Run a command on it" pressed={route === "invite"} onPick={() => pick("invite")} />
+          <Choice title="Cloud-init, for a new VM" pressed={route === "cloud"} onPick={() => pick("cloud")} />
+        </>
+      ) : null}
+      {s.is("host") ? (
+        <>
+          <Text id="add-host-name" label="Name" required value={name} onChange={setName} error={hostErrors.name} />
           <Field label="Type">
-            <div class="rk-stack rk-stack--snug">
-              <For each={HOST_TYPES}>
-                {(x) => (
-                  <Choice
-                    title={
-                      <>
-                        {HOST_TYPE_LABEL[x]}
-                        <Show when={x === "nest"}>
+            <div className="rk-stack rk-stack--snug">
+              {HOST_TYPES.map((x) => (
+                <Choice
+                  key={x}
+                  title={
+                    <>
+                      {HOST_TYPE_LABEL[x]}
+                      {x === "nest" ? (
+                        <>
                           {" "}
                           <Badge tone="ok">Recommended</Badge>
-                        </Show>
-                      </>
-                    }
-                    pressed={type() === x}
-                    onPick={() => chooseType(x)}
-                  />
-                )}
-              </For>
+                        </>
+                      ) : null}
+                    </>
+                  }
+                  pressed={type === x}
+                  onPick={() => chooseType(x)}
+                />
+              ))}
             </div>
           </Field>
           <Text
             id="add-host-labels"
             label="Labels"
             mono
-            value={labels()}
+            value={labels}
             onChange={setLabels}
-            error={hostErrors().labels}
+            error={hostErrors.labels}
             placeholder="key=value, key=value"
           />
-        </Match>
-        <Match when={s.is("features")}>
-          <Show when={catalogue.value() && features()} fallback={<div class="sp-muted">Loading the features…</div>}>
-            <FeaturePicker
-              draft={features()!}
-              catalogue={catalogue.value()!.catalogue as Catalogue}
-              plugins={catalogue.value()!.plugins}
-              type={type()}
-              problems={problems()}
-            />
-          </Show>
-          <Show when={problems()?.filter((x) => x.path[0] !== "features" || x.path.length < 2)}>
-            {(general) => (
-              <Show when={general().length}>
-                <Callout tone="danger">
-                  <For each={general()}>{(x) => <div>{x.message}</div>}</For>
-                </Callout>
-              </Show>
-            )}
-          </Show>
-        </Match>
-        <Match when={s.is("connect")}>
+        </>
+      ) : null}
+      {s.is("features") ? (
+        <>
+          {cat && features ? (
+            <FeaturePicker draft={features} catalogue={cat.catalogue} plugins={cat.plugins} type={type} problems={problems} />
+          ) : (
+            <div className="sp-muted">Loading the features…</div>
+          )}
+          {generalProblems.length > 0 ? (
+            <Callout tone="danger">
+              <Lines items={generalProblems.map((x) => x.message)} />
+            </Callout>
+          ) : null}
+        </>
+      ) : null}
+      {s.is("connect") ? (
+        <>
           <Text
             id="add-host-address"
             label="Address"
             required
             mono
-            value={address()}
+            value={address}
             onChange={setAddress}
-            error={connErrors().address}
+            error={connErrors.address}
             placeholder="203.0.113.7 or web-1.example.net"
           />
-          <Text
-            id="add-host-port"
-            label="Port"
-            mono
-            value={port()}
-            onChange={setPort}
-            error={connErrors().port}
-            placeholder="22"
-          />
-          <Text
-            id="add-host-user"
-            label="User"
-            mono
-            value={user()}
-            onChange={setUser}
-            error={connErrors().user}
-            placeholder="root"
-          />
+          <Text id="add-host-port" label="Port" mono value={port} onChange={setPort} error={connErrors.port} placeholder="22" />
+          <Text id="add-host-user" label="User" mono value={user} onChange={setUser} error={connErrors.user} placeholder="root" />
           <Field label="Log in with" for="add-host-auth">
             <Control
               id="add-host-auth"
@@ -521,121 +512,113 @@ export function AddHostFlow(p: {
                   { value: "password", label: "A password, once" },
                 ],
               }}
-              value={auth()}
+              value={auth}
               onChange={(v) => setAuth(v as Auth)}
             />
           </Field>
-          <Show when={auth() === "password"} fallback={<ServerKey ctx={p.ctx} user={user().trim() || "root"} />}>
+          {auth === "password" ? (
             <Text
               id="add-host-password"
               label="Password"
               required
               secret
-              value={password()}
+              value={password}
               onChange={setPassword}
-              error={connErrors().password}
+              error={connErrors.password}
             />
-          </Show>
-        </Match>
-        <Match when={s.is("hostkey")}>
-          <Show when={hostKey()}>
-            {(hk) => (
-              <>
-                <Props
-                  items={[
-                    { label: "Host", value: hk().address, mono: true },
-                    { label: "Key", value: hk().algorithm, mono: true },
-                    { label: "Fingerprint", value: hk().fingerprint, mono: true },
-                  ]}
-                />
-                <Switch>
-                  <Match when={hk().changed}>
-                    <Callout tone="danger" title="The host answers with another key than the one recorded">
-                      Someone may be in the way, or the host was reinstalled. If it was, remove its line from{" "}
-                      {hk().knownHostsFile} on the server, then try again.
-                    </Callout>
-                  </Match>
-                  <Match when={!hk().known}>
-                    <Callout tone="warn" title="The server has not seen this host before" />
-                    <Field label="It matches" for="add-host-trust" inline>
-                      <Control
-                        id="add-host-trust"
-                        spec={{ key: "trust", kind: "boolean", title: "It matches" }}
-                        value={trusted()}
-                        onChange={(v) => setTrusted(v === true)}
-                      />
-                    </Field>
-                  </Match>
-                </Switch>
-              </>
-            )}
-          </Show>
-        </Match>
-        <Match when={s.is("review")}>
+          ) : (
+            <ServerKey ctx={p.ctx} user={user.trim() || "root"} />
+          )}
+        </>
+      ) : null}
+      {s.is("hostkey") && hostKey ? (
+        <>
           <Props
             items={[
-              { label: "Name", value: name() },
-              { label: "Type", value: type() },
-              { label: "Labels", value: labelsText(parseLabelsSafe(labels())) || "none" },
-              ...(takesFeatures()
-                ? [
-                    {
-                      label: "Features",
-                      value:
-                        (features()?.entries() ?? [])
-                          .map(
-                            (e) => catalogue.value()?.catalogue.features.find((f) => f.feature === e.feature)?.label ?? e.feature,
-                          )
-                          .join(", ") || "none",
-                    },
-                  ]
-                : []),
-              ...(route() === "ssh"
-                ? [
-                    { label: "SSH", value: `${user()}@${address()}${port() ? `:${port()}` : ""}`, mono: true },
-                    { label: "Logs in with", value: auth() === "password" ? "a password, once" : "the server's key" },
-                    { label: "Host key", value: hostKey()?.fingerprint ?? "", mono: true },
-                  ]
-                : [
-                    {
-                      label: "Joins with",
-                      value:
-                        route() === "cloud" ? "cloud-init user data, with a one-time invite" : "a one-time invite, for an hour",
-                    },
-                  ]),
+              { label: "Host", value: hostKey.address, mono: true },
+              { label: "Key", value: hostKey.algorithm, mono: true },
+              { label: "Fingerprint", value: hostKey.fingerprint, mono: true },
             ]}
           />
-        </Match>
-        <Match when={s.is("progress")}>
-          <Show when={invited()}>
-            {(inv) => (
-              <>
-                <Show when={online.host()?.state !== "online"}>
-                  <Show when={route() === "cloud"} fallback={<InviteCommands ctx={p.ctx} invited={inv()} />}>
-                    <CloudInit ctx={p.ctx} invited={inv()} />
-                  </Show>
-                </Show>
-                <div class="rk-row">
-                  <State tone={hostTone(online.host()?.state ?? "pending")}>{online.host()?.state ?? "pending"}</State>
-                  <Show when={online.gaveUp()}>
-                    <span class="sp-muted">The invite has expired</span>
-                  </Show>
-                </div>
-                <Show when={applyJob()}>
-                  <JobProgress job={applying.state()} extra={<Badge>apply</Badge>} />
-                </Show>
-              </>
-            )}
-          </Show>
-          <Show when={added()}>
+          {hostKey.changed ? (
+            <Callout tone="danger" title="The host answers with another key than the one recorded">
+              Someone may be in the way, or the host was reinstalled. If it was, remove its line from {hostKey.knownHostsFile} on
+              the server, then try again.
+            </Callout>
+          ) : !hostKey.known ? (
+            <>
+              <Callout tone="warn" title="The server has not seen this host before" />
+              <Field label="It matches" for="add-host-trust" inline>
+                <Control
+                  id="add-host-trust"
+                  spec={{ key: "trust", kind: "boolean", title: "It matches" }}
+                  value={trusted}
+                  onChange={(v) => setTrusted(v === true)}
+                />
+              </Field>
+            </>
+          ) : null}
+        </>
+      ) : null}
+      {s.is("review") ? (
+        <Props
+          items={[
+            { label: "Name", value: name },
+            { label: "Type", value: type },
+            { label: "Labels", value: labelsText(parseLabelsSafe(labels)) || "none" },
+            ...(takesFeatures
+              ? [
+                  {
+                    label: "Features",
+                    value:
+                      (features?.entries() ?? [])
+                        .map((e) => cat?.catalogue.features.find((f) => f.feature === e.feature)?.label ?? e.feature)
+                        .join(", ") || "none",
+                  },
+                ]
+              : []),
+            ...(route === "ssh"
+              ? [
+                  { label: "SSH", value: `${user}@${address}${port ? `:${port}` : ""}`, mono: true },
+                  { label: "Logs in with", value: auth === "password" ? "a password, once" : "the server's key" },
+                  { label: "Host key", value: hostKey?.fingerprint ?? "", mono: true },
+                ]
+              : [
+                  {
+                    label: "Joins with",
+                    value: route === "cloud" ? "cloud-init user data, with a one-time invite" : "a one-time invite, for an hour",
+                  },
+                ]),
+          ]}
+        />
+      ) : null}
+      {s.is("progress") ? (
+        <>
+          {invited ? (
+            <>
+              {oh?.state !== "online" ? (
+                route === "cloud" ? (
+                  <CloudInit ctx={p.ctx} invited={invited} />
+                ) : (
+                  <InviteCommands ctx={p.ctx} invited={invited} />
+                )
+              ) : null}
+              <div className="rk-row">
+                <State tone={hostTone(oh?.state ?? "pending")}>{oh?.state ?? "pending"}</State>
+                {online.gaveUp() ? <span className="sp-muted">The invite has expired</span> : null}
+              </div>
+              {applyJob ? <JobProgress job={applying.state()} extra={<Badge>apply</Badge>} /> : null}
+            </>
+          ) : null}
+          {added ? (
             <JobProgress
               job={job.state()}
               waiting="Waiting for the job…"
-              extra={<Show when={online.host()}>{(h) => <State tone={hostTone(h().state)}>host {h().state}</State>}</Show>}
+              extra={oh ? <State tone={hostTone(oh.state)}>host {oh.state}</State> : null}
             />
-          </Show>
-        </Match>
-      </Switch>
+          ) : null}
+        </>
+      ) : null}
     </Flow>
   )
 }
@@ -650,29 +633,26 @@ const parseLabelsSafe = (s: string) => {
 
 /** The server's SSH key, to put in the host's authorized_keys before it logs in with it. */
 function ServerKey(p: { ctx: Ctx; user: string }) {
-  const key = load(() => p.ctx.api.hosts.sshKey())
-  return (
-    <Show
-      when={key.value()}
-      fallback={
-        <Show when={key.error()} fallback={<div class="sp-muted">Loading the server's key…</div>}>
-          {(e) => (
-            <Callout tone="warn" title="The server's key is not available">
-              {e()}
-            </Callout>
-          )}
-        </Show>
-      }
-    >
-      {(k) => (
-        <div class="rk-stack">
-          <CopyBlock text={k().publicKey} label="Public key" />
-          <CopyBlock
-            text={`mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${k().publicKey}' >> ~/.ssh/authorized_keys`}
-            label="Command"
-          />
-        </div>
-      )}
-    </Show>
-  )
+  const key = useLoad(() => p.ctx.api.hosts.sshKey(), [])
+  const k = key.value()
+  if (k) {
+    return (
+      <div className="rk-stack">
+        <CopyBlock text={k.publicKey} label="Public key" />
+        <CopyBlock
+          text={`mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${k.publicKey}' >> ~/.ssh/authorized_keys`}
+          label="Command"
+        />
+      </div>
+    )
+  }
+  const err = key.error()
+  if (err) {
+    return (
+      <Callout tone="warn" title="The server's key is not available">
+        {err}
+      </Callout>
+    )
+  }
+  return <div className="sp-muted">Loading the server's key…</div>
 }

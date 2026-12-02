@@ -2,11 +2,11 @@
 // overview talk to the host's own facet, host.<id>, through the hub: Rookery is not in the path.
 
 import type { Ref } from "@crow/kit"
-import { Badge, Button, Callout, Dialog, Empty, Form, LogViewer, Props, Rows, Stat, State, Table } from "@crow/kit"
-import { createSignal, For, Show } from "solid-js"
+import { Badge, Button, Callout, Dialog, Empty, Form, LogViewer, Props, Rows, Stat, State, Table, useNav } from "@crow/kit"
+import { type ReactNode, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { HostInfo, JournalEntry, Level, Session, SystemUnit, UnitVerb } from "../api"
 import { actionBlocked, ago, atLeast, bytes, duration, priorityLevel, priorityName, unitTone, when } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { GrantsEditor } from "./access"
 import { type Ctx, kinds, Loading, Page, Section, useAction } from "./common"
 import { filesViews } from "./files"
@@ -19,9 +19,11 @@ type Target = { target: Ref }
 
 /** The host a view draws, and whether its rookeryd is reachable through the hub. */
 function useHost(ctx: Ctx, id: string) {
-  const host = load(() => ctx.api.hosts.get(id))
-  const reachable = () => ctx.api.host(id).reachable()
-  return { host, reachable, h: ctx.api.host(id) }
+  const host = useLoad(() => ctx.api.hosts.get(id), [id])
+  const h = useMemo(() => ctx.api.host(id), [ctx, id])
+  const subscribe = useCallback((cb: () => void) => ctx.api.rpc.onChange(cb), [ctx])
+  const reachable = useSyncExternalStore(subscribe, () => h.reachable())
+  return { host, reachable, h }
 }
 
 function Offline(p: { host?: HostInfo }) {
@@ -33,13 +35,9 @@ function Offline(p: { host?: HostInfo }) {
 }
 
 /** Draws children only while the host's facet is there. */
-function WhenReachable(p: { ctx: Ctx; id: string; children: () => any }) {
+function WhenReachable(p: { ctx: Ctx; id: string; children: () => ReactNode }) {
   const { host, reachable } = useHost(p.ctx, p.id)
-  return (
-    <Show when={reachable()} fallback={<Offline host={host.value()} />}>
-      {p.children()}
-    </Show>
-  )
+  return reachable ? p.children() : <Offline host={host.value()} />
 }
 
 export function hostViews(ctx: Ctx, places: { hosts: string }) {
@@ -55,9 +53,11 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
   function HostOverview(p: Target) {
     const id = p.target.id
     const { host, reachable, h } = useHost(ctx, id)
-    const page = load(() => (ctx.api.has("rookery.console") ? ctx.api.console.hostPage(id) : Promise.resolve(undefined)))
-    const status = load(() => (reachable() ? h.status() : Promise.resolve(undefined)))
-    const stats = load(() => (reachable() ? h.stats() : Promise.resolve(undefined)))
+    const page = useLoad(() => (ctx.api.has("rookery.console") ? ctx.api.console.hostPage(id) : Promise.resolve(undefined)), [id])
+    const status = useLoad(() => (reachable ? h.status() : Promise.resolve(undefined)), [id, reachable])
+    const stats = useLoad(() => (reachable ? h.stats() : Promise.resolve(undefined)), [id, reachable])
+    const st = stats.value()
+    const sys = status.value()
     return (
       <Page label="Host overview">
         <Loading data={host} what="the host">
@@ -65,65 +65,52 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
             <HostRecord ctx={ctx} host={x} onChanged={() => void host.reload()} onRemoved={() => ctx.ui.nav.go(places.hosts)} />
           )}
         </Loading>
-        <Show when={reachable()} fallback={<Offline host={host.value()} />}>
-          <Show when={stats.value()}>
-            {(s) => (
-              <div class="sp-stats">
-                <Stat
-                  label="Load"
-                  value={s()
-                    .load.map((l) => l.toFixed(2))
-                    .join(" ")}
-                  hint={`${s().cpus} CPUs`}
-                />
-                <Stat label="CPU" value={`${Math.round(s().cpu * 100)}%`} />
-                <Stat label="Memory" value={bytes(s().memory.used)} hint={`of ${bytes(s().memory.total)}`} />
-                <Stat label="Units failed" value={String(s().units.failed)} tone={s().units.failed > 0 ? "danger" : "ok"} />
-                <Stat label="Up" value={duration(s().uptimeMs)} />
+        {reachable ? (
+          <>
+            {st ? (
+              <div className="sp-stats">
+                <Stat label="Load" value={st.load.map((l) => l.toFixed(2)).join(" ")} hint={`${st.cpus} CPUs`} />
+                <Stat label="CPU" value={`${Math.round(st.cpu * 100)}%`} />
+                <Stat label="Memory" value={bytes(st.memory.used)} hint={`of ${bytes(st.memory.total)}`} />
+                <Stat label="Units failed" value={String(st.units.failed)} tone={st.units.failed > 0 ? "danger" : "ok"} />
+                <Stat label="Up" value={duration(st.uptimeMs)} />
               </div>
-            )}
-          </Show>
-          <Show when={status.value()}>
-            {(s) => (
+            ) : null}
+            {sys ? (
               <Section title="System">
                 <Props
                   items={[
-                    { label: "Hostname", value: s().hostname, mono: true },
-                    { label: "System", value: `${s().os.name} ${s().os.version} (${s().os.arch})` },
-                    { label: "Kernel", value: s().os.kernel, mono: true },
-                    { label: "rookeryd", value: s().version },
-                    { label: "Booted", value: when(s().bootedAt) },
-                    { label: "Sessions running", value: String(s().sessions) },
-                    { label: "Features", value: s().features.join(", ") || "none" },
-                    {
-                      label: "File roots",
-                      value:
-                        s()
-                          .roots.map((r) => r.path)
-                          .join(", ") || "none",
-                      mono: true,
-                    },
+                    { label: "Hostname", value: sys.hostname, mono: true },
+                    { label: "System", value: `${sys.os.name} ${sys.os.version} (${sys.os.arch})` },
+                    { label: "Kernel", value: sys.os.kernel, mono: true },
+                    { label: "rookeryd", value: sys.version },
+                    { label: "Booted", value: when(sys.bootedAt) },
+                    { label: "Sessions running", value: String(sys.sessions) },
+                    { label: "Features", value: sys.features.join(", ") || "none" },
+                    { label: "File roots", value: sys.roots.map((r) => r.path).join(", ") || "none", mono: true },
                   ]}
                 />
               </Section>
-            )}
-          </Show>
-          <Show when={stats.value()?.filesystems.length}>
-            <Section title="Disks">
-              <Table
-                rows={stats.value()!.filesystems}
-                key={(f) => f.mount}
-                columns={[
-                  { key: "mount", title: "Mount" },
-                  { key: "fstype", title: "Type" },
-                  { key: "used", title: "Used", align: "end", value: (f) => bytes(f.used) },
-                  { key: "total", title: "Size", align: "end", value: (f) => bytes(f.total) },
-                ]}
-              />
-            </Section>
-          </Show>
-        </Show>
-        <Show when={page.value()?.jobs.length}>
+            ) : null}
+            {st?.filesystems.length ? (
+              <Section title="Disks">
+                <Table
+                  rows={st.filesystems}
+                  rowKey={(f) => f.mount}
+                  columns={[
+                    { key: "mount", title: "Mount" },
+                    { key: "fstype", title: "Type" },
+                    { key: "used", title: "Used", align: "end", value: (f) => bytes(f.used) },
+                    { key: "total", title: "Size", align: "end", value: (f) => bytes(f.total) },
+                  ]}
+                />
+              </Section>
+            ) : null}
+          </>
+        ) : (
+          <Offline host={host.value()} />
+        )}
+        {page.value()?.jobs.length ? (
           <Section title="Jobs on this host">
             <Rows
               items={page.value()!.jobs.map((j) => ({
@@ -134,7 +121,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
               }))}
             />
           </Section>
-        </Show>
+        ) : null}
       </Page>
     )
   }
@@ -174,7 +161,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
     }
     return (
       <Dialog open onClose={p.onClose} title={p.action.label}>
-        <Show when={p.action.confirm}>{(q) => <Callout tone="warn">{q()}</Callout>}</Show>
+        {p.action.confirm ? <Callout tone="warn">{p.action.confirm}</Callout> : null}
         <Form fields={[]} value={{}} submit="Run" onSubmit={run} />
       </Dialog>
     )
@@ -183,7 +170,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
   function HostActions(p: Target) {
     const id = p.target.id
     const { host } = useHost(ctx, id)
-    const [running, setRunning] = createSignal<Builtin>()
+    const [running, setRunning] = useState<Builtin>()
     const level = () => host.value()?.level
     return (
       <WhenReachable ctx={ctx} id={id}>
@@ -205,14 +192,15 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
                 })}
               />
             </Section>
-            <For each={ctx.api.host(id).features()}>
-              {(f) => (
-                <Section title={f.feature} sub={f.facet}>
+            {ctx.api
+              .host(id)
+              .features()
+              .map((f) => (
+                <Section key={f.facet} title={f.feature} sub={f.facet}>
                   <FacetMethods ctx={ctx} facet={f.facet} level={level()} />
                 </Section>
-              )}
-            </For>
-            <Show when={running()}>{(a) => <RunAction host={id} action={a()} onClose={() => setRunning(undefined)} />}</Show>
+              ))}
+            {running ? <RunAction host={id} action={running} onClose={() => setRunning(undefined)} /> : null}
           </Page>
         )}
       </WhenReachable>
@@ -249,7 +237,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
   function HostUnits(p: Target) {
     const id = p.target.id
     const { host, h } = useHost(ctx, id)
-    const units = load(() => h.units())
+    const units = useLoad(() => h.units(), [id])
     const act = useAction(ctx)
     const manage = () => atLeast(host.value()?.level, "manage")
     const verb = (u: SystemUnit, v: UnitVerb) =>
@@ -282,7 +270,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
                     rows={[...list].sort(
                       (a, b) => Number(b.active === "failed") - Number(a.active === "failed") || a.name.localeCompare(b.name),
                     )}
-                    key={(u: SystemUnit) => u.name}
+                    rowKey={(u: SystemUnit) => u.name}
                     onOpen={(u: SystemUnit) => show(u.name)}
                     columns={[
                       { key: "name", title: "Unit", sortable: true },
@@ -322,29 +310,29 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
 
   /** The unit panel: a unit's state and its journal, beside the host's units. */
   function UnitPanel(p: { target?: Ref }) {
+    useNav(ctx.ui.nav)
+    const t = panelTarget(p)
+    if (!t) return <Empty title="No unit" />
+    return <UnitDetail key={`${t.params!.host}:${t.params!.name}`} host={t.params!.host!} name={t.params!.name!} />
+  }
+
+  function UnitDetail(p: { host: string; name: string }) {
+    const { h } = useHost(ctx, p.host)
+    const name = p.name
+    const detail = useLoad(() => h.unit(name))
+    const logs = useLoad(async () => (await h.logs({ unit: name, limit: 100 })).entries)
+    const d = detail.value()
     return (
-      <Show when={panelTarget(p)} keyed fallback={<Empty title="No unit" />}>
-        {(t) => {
-          const { h } = useHost(ctx, t.params!.host!)
-          const name = t.params!.name!
-          const detail = load(() => h.unit(name))
-          const logs = load(async () => (await h.logs({ unit: name, limit: 100 })).entries)
-          return (
-            <Section title={name}>
-              <Show when={detail.value()}>
-                {(d) => (
-                  <Props
-                    items={["ActiveEnterTimestamp", "MainPID", "ExecMainStatus", "FragmentPath", "MemoryCurrent"]
-                      .filter((key) => d().properties[key])
-                      .map((key) => ({ label: key, value: d().properties[key]!, mono: true }))}
-                  />
-                )}
-              </Show>
-              <Journal entries={logs.value() ?? []} />
-            </Section>
-          )
-        }}
-      </Show>
+      <Section title={name}>
+        {d ? (
+          <Props
+            items={["ActiveEnterTimestamp", "MainPID", "ExecMainStatus", "FragmentPath", "MemoryCurrent"]
+              .filter((key) => d.properties[key])
+              .map((key) => ({ label: key, value: d.properties[key]!, mono: true }))}
+          />
+        ) : null}
+        <Journal entries={logs.value() ?? []} />
+      </Section>
     )
   }
 
@@ -369,8 +357,8 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
   function HostLogs(p: Target) {
     const id = p.target.id
     const { h } = useHost(ctx, id)
-    const [filter, setFilter] = createSignal<{ unit?: string; priority?: number }>({})
-    const logs = load(async () => (await h.logs({ ...filter(), limit: 300 })).entries)
+    const filter = useRef<{ unit?: string; priority?: number }>({})
+    const logs = useLoad(async () => (await h.logs({ ...filter.current, limit: 300 })).entries, [id])
     return (
       <WhenReachable ctx={ctx} id={id}>
         {() => (
@@ -388,7 +376,10 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
                 ]}
                 submit="Show"
                 onSubmit={async (v) => {
-                  setFilter({ unit: String(v.unit ?? "") || undefined, priority: v.priority ? Number(v.priority) : undefined })
+                  filter.current = {
+                    unit: String(v.unit ?? "") || undefined,
+                    priority: v.priority ? Number(v.priority) : undefined,
+                  }
                   await logs.reload()
                 }}
               />

@@ -1,13 +1,14 @@
 ---
 name: crow-kit
-description: Builds and changes Crow's UI kit (@crow/kit, packages/kit), its shells (@crow/shell, packages/shell) and the views web modules draw with it, in Solid 2 on ui-sdk. Covers the part registry (sparrow.*@1 parts, ui.part, ui.override, uiFor), which part to use for each thing a view shows, the navigation tree (pages, sections, subjects, collections, sets, panels), tokens and the token lint, the design rules, phones, Solid 2 pitfalls (cell, the deferred flush, async memos) and testing. Use whenever a change touches packages/kit or packages/shell, or a module draws UI through @crow/kit.
+description: Builds and changes Crow's UI kit (@crow/kit, packages/kit), its shells (@crow/shell, packages/shell) and the views web modules draw with it, in React 19 on Base UI. Covers the part registry (sparrow.*@1 parts, ui.part, ui.override, uiFor), which part to use for each thing a view shows, the navigation tree (pages, sections, subjects, collections, sets, panels), tokens and the token lint, the design rules, phones, React pitfalls (cells and useSyncExternalStore, keys, act in tests) and testing. Use whenever a change touches packages/kit or packages/shell, or a module draws UI through @crow/kit.
 ---
 
 # Build UI with Crow's kit
 
 Crow's kit (`@crow/kit`, taken over from Sparrow, which keeps only the protocol and the client) is a kit of named, overridable parts (`sparrow.*@1`) and a nav model. Web modules draw with the
 parts and contribute navigation nodes and panels; a shell decides how all of it looks and may replace any part. The
-behaviour of overlays and controls comes from ui-sdk, which has a skill of its own (`node_modules/@ui-sdk/core/skills/ui-sdk` after `bun install`).
+behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the palette is `cmdk`, split panes are
+`react-resizable-panels`. Everything is unstyled underneath and drawn with the kit's own `sp-*` classes and tokens.
 
 ## Read first
 
@@ -17,11 +18,13 @@ behaviour of overlays and controls comes from ui-sdk, which has a skill of its o
 - `packages/kit/src/`: `parts.ts` (the registry), `kit.tsx` (the default for every part), `types.ts` (their props),
   `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the stage), `nav-parts.tsx` (the navigation parts), `menus.tsx` (context menus), `root.ts` (the
   page's one root and the handles), `cell.ts`.
-- The shells: `packages/shell/src/immersive.tsx` (Solid) and the console in `packages/shell/src/hub-ui.ts`, with
-  `settings.ts` and `sign-in.ts`. Their string templates are being ported to Solid parts; don't add new ones.
-- The styles: `packages/kit/src/sparrow-ui.css`, everything under `.sp-ui` with `sp-*` classes and `--sp-*` tokens.
+- The shells: `packages/shell/src/immersive.tsx` and the console in `packages/shell/src/hub-ui.ts`, with
+  `settings.ts` and `sign-in.ts`. Their string templates are being ported to parts; don't add new ones.
+- The styles: `packages/kit/src/styles/` (`00-layers.css` to `08-phone.css`, concatenated in that order by the build),
+  everything under `.sp-ui` with `sp-*` classes and `--sp-*` tokens.
 - `docs/plans/design-system.md` says where the kit is heading and where each part belongs (Sparrow, Rookery or Crow).
-- For ui-sdk, read `node_modules/@ui-sdk/solid/docs/llms.txt` (at the repository root) and then only the component pages you need.
+- For Base UI, import each component from its subpath (`@base-ui/react/dialog`) and read its docs at base-ui.com only
+  for the components you need. Popups that portal out need the `sp-ui` class, since the kit's CSS is scoped to it.
 
 ## Parts
 
@@ -145,10 +148,11 @@ hold in every part and view.
 - **The accent is for a few things:** the primary action, focus rings, checked controls and the live dot. Not for counts, tags, menu checks or selection.
 - **No hand-drawn icons.** Icons come from the Lucide set through `Icon` and the icon table. An icon-only control
   is an `IconButton` with a `label`.
-- **No hand-rolled behaviour.** Any `role=` that ui-sdk ships (listbox, menu, dialog, tablist, switch, slider,
-  radiogroup, toolbar, tree, combobox) is the ui-sdk component, drawn with `sp-*` classes.
-- **Style from state.** CSS targets `data-part`, `data-slot` and state attributes (`data-open`, `aria-selected`,
-  `data-highlighted`), never inline styles for state.
+- **No hand-rolled behaviour.** Any `role=` that Base UI ships (menu, dialog, tablist, switch, slider, radiogroup,
+  toolbar, combobox, select) is the Base UI component, drawn with `sp-*` classes. The tree and the list system are
+  the kit's own (`data.tsx`).
+- **Style from state.** CSS targets `data-part` and state attributes (Base UI's `data-open`, `data-highlighted`,
+  `data-checked`, plus `aria-selected`), never inline styles for state.
 - **Content swaps don't animate.** Things that appear (menus, dialogs, toasts) may fade; under reduced motion
   nothing moves.
 - **Comfortable by default.** Rows are 36px, 44px in lists and tables, with room around sections; the person's
@@ -164,7 +168,7 @@ hold in every part and view.
 - Text in the accent colour is `--sp-accent-text`; `--sp-accent` is for fills. Soft tints are
   `--sp-accent-soft` and `--sp-<tone>-soft`.
 - Themes are `data-theme="dark"` (default) and `data-theme="light"`. Check both.
-- Layers: `ui-sdk, reset, tokens, components, app, theme, user`. Kit CSS goes in `components`; shells and apps
+- Layers: `base-ui, reset, tokens, components, app, theme, user`. Kit CSS goes in `components`; shells and apps
   restyle from `app` or later instead of fighting specificity.
 - `bun run lint:tokens` in `packages/kit/` and `packages/shell/` fails on literal colours, radii, font sizes and greys. CI runs it.
 
@@ -179,8 +183,8 @@ hold in every part and view.
 - `packages/kit/src/phone.ts`: `phone()` is true for windows up to 720px wide and short touch landscapes, and sets
   `data-phone` on `<html>`. The density and type tokens switch to `--sp-phone-*` values by themselves, so most
   parts need nothing.
-- Overlays use `sheetOr('popover' | 'dialog')` for ui-sdk's `presentation`, so they are bottom sheets on a phone.
-  ui-sdk positions sheets; style their look, never their position.
+- Overlays use `sheetOr('popover' | 'dialog')` to pick their presentation, so they are bottom sheets (Base UI's
+  `Drawer`) on a phone. Style a sheet's look, never its position.
 - Touch: `packages/kit/src/gestures.ts` has `longPress`, `edgeSwipe` (back) and the pure decisions `swipeBack`, `rowSwipe`,
   `lockDirection`. Test the decisions as functions.
 - On a phone: 44px hit areas, 16px text in fields, nothing revealed only by hover, and no tables squeezed to
@@ -194,29 +198,30 @@ hold in every part and view.
 - A module's own pages are parts named `<namespace>.playground.<page>@<major>`.
 - Use the phone frame and both themes before calling a part done.
 
-## Solid 2
+## React 19
 
-The kit is Solid 2 with `@solidjs/web`. These break views:
+The kit is React 19 with `react-dom/client`. What trips views up:
 
-- **Writes show after the flush.** A signal's write is visible only after the next microtask. Code outside a
-  reactive scope that must read its own write (registries, navigation) uses a `cell` from `packages/kit/src/cell.ts`, which
-  reads current at once and still tracks. Tests call `flush()` after a write before asserting.
-- `createEffect(compute, apply)` takes two functions: read in the first, write to the DOM in the second.
-- `onSettled` returns its cleanup. Don't call `onCleanup` inside it or inside a ref callback.
-- Don't destructure or spread `props`: reads stop updating. Use `omit` and `merge`.
-- Read a prop once on purpose with `untrack(() => props.x)`.
-- An async memo suspends whoever reads it; draw it inside `Loading` (and `Errored`) boundaries rather than with
-  hand-made loading flags.
-- `class` takes a string, an array or an object; `classList` is gone. ARIA booleans are the strings `"true"` and
-  `"false"`.
-- `<Show keyed>` when the child keeps running after the condition clears, as a closing popover does.
+- **Shared state lives in cells, not component state.** Registries, navigation and stores are driven from plain code
+  (a module's factory, an event handler) that must read its own write at once. Use a `cell` from
+  `packages/kit/src/cell.ts` (`get`/`peek`/`set`/`subscribe`) and read it in a component with `useCell(c)`; a store with
+  many cells notifies through a `StoreHub` and components read it with `useVersion(hub)`. Both sit on
+  `useSyncExternalStore`, so don't copy a cell into `useState`.
+- `key` is reserved by React, so list parts take `rowKey` (`<Table rowKey={(r) => r.id} />`).
+- Effects list their dependencies; a subscription returns its cleanup from `useEffect`. Don't read a ref's
+  `.current` during render.
+- Parts are plain components: overrides get `(props, Next)` and draw `<Next {...props} />`. Spreading props is fine.
+- Class names go through `cx(...)`; ARIA booleans can be real booleans.
+- `mount(el, () => <View />)` (in `area.tsx`) mounts a view with `createRoot` and returns the unmount.
 
 ## Testing
 
 - `bun run typecheck` and `bun run test` in `packages/kit/` and `packages/shell/` (vitest with happy-dom, on the sources: no build needed).
+  Tests set `globalThis.IS_REACT_ACT_ENVIRONMENT = true`, render with `createRoot` and wrap renders and updates in
+  `act(...)` from `react`.
 - Kit tests live in `packages/kit/test/kit.test.ts`. Find parts by role, `data-part` and accessible name, not by class.
   Each part gets a test that renders it and exercises its main interaction.
-- ui-sdk controls render hidden form inputs (`input[aria-hidden]`); leave them out when counting inputs.
+- Base UI controls can render hidden form inputs (`input[aria-hidden]`); leave them out when counting inputs.
 - Don't rebuild or commit `go/webclient/dist`: CI rebuilds it on main, and a pull request that changes it fails.
   To see a change in the desktop app, `cd desktop-electron && npm run dev` (live, reloads on save).
 - Browser tests: `bun run e2e` in `packages/shell/` (headless, against the

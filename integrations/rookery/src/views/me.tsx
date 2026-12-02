@@ -2,16 +2,15 @@
 // @mentions use and their pronouns. Name and email come from the identity provider.
 
 import { Badge, Button, Form, Props } from "@crow/kit"
-import { Show } from "solid-js"
+import { useRef } from "react"
 import { avatarProblem, avatarUrl } from "../avatar"
 import { ago } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { type Ctx, Loading, Missing, Page, Section, useAction } from "./common"
 
-export function MeView(p: { ctx: Ctx }) {
+function MeInner(p: { ctx: Ctx }) {
   const ctx = p.ctx
-  if (!ctx.api.has("rookery.users")) return <Missing facet="rookery.users" what="Your profile" />
-  const me = load(() => ctx.api.users.me())
+  const me = useLoad(() => ctx.api.users.me(), [])
   const act = useAction(ctx)
   return (
     <Loading data={me} what="your profile">
@@ -20,11 +19,7 @@ export function MeView(p: { ctx: Ctx }) {
           <Section
             title={m.user.name}
             sub={m.user.handle ? `@${m.user.handle}` : undefined}
-            end={
-              <Show when={m.admin}>
-                <Badge tone="warn">administrator</Badge>
-              </Show>
-            }
+            end={m.admin ? <Badge tone="warn">administrator</Badge> : undefined}
           >
             <Props
               items={[
@@ -81,10 +76,15 @@ export function MeView(p: { ctx: Ctx }) {
   )
 }
 
+export function MeView(p: { ctx: Ctx }) {
+  if (!p.ctx.api.has("rookery.users")) return <Missing facet="rookery.users" what="Your profile" />
+  return <MeInner ctx={p.ctx} />
+}
+
 /** The person's picture, with a button to choose a new one and one to take it away. */
 function Picture(p: { ctx: Ctx; avatar?: string; onChange: () => void }) {
   const act = useAction(p.ctx)
-  let input: HTMLInputElement | undefined
+  const inputRef = useRef<HTMLInputElement>(null)
   const upload = (f: File) => {
     const problem = avatarProblem(f)
     if (problem) {
@@ -102,12 +102,10 @@ function Picture(p: { ctx: Ctx; avatar?: string; onChange: () => void }) {
     )
   }
   return (
-    <div class="rk-row rk-row--loose">
-      <Show when={p.avatar} keyed fallback={<NoPicture />}>
-        {(id) => <Avatar ctx={p.ctx} id={id} />}
-      </Show>
+    <div className="rk-row rk-row--loose">
+      {p.avatar ? <Avatar key={p.avatar} ctx={p.ctx} id={p.avatar} /> : <NoPicture />}
       <input
-        ref={input}
+        ref={inputRef}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif"
         hidden
@@ -117,10 +115,10 @@ function Picture(p: { ctx: Ctx; avatar?: string; onChange: () => void }) {
           if (f) upload(f)
         }}
       />
-      <Button size="sm" disabled={act.busy()} onClick={() => input?.click()}>
+      <Button size="sm" disabled={act.busy()} onClick={() => inputRef.current?.click()}>
         {p.avatar ? "Change" : "Choose a picture"}
       </Button>
-      <Show when={p.avatar}>
+      {p.avatar ? (
         <Button
           size="sm"
           variant="ghost"
@@ -138,21 +136,18 @@ function Picture(p: { ctx: Ctx; avatar?: string; onChange: () => void }) {
         >
           Remove
         </Button>
-      </Show>
+      ) : null}
     </div>
   )
 }
 
 function NoPicture() {
-  return <div class="sp-muted rk-picture rk-picture--none" aria-hidden="true" />
+  return <div className="sp-muted rk-picture rk-picture--none" aria-hidden="true" />
 }
 
 /** One picture, read once. */
 function Avatar(p: { ctx: Ctx; id: string }) {
-  const url = load(() => avatarUrl(p.ctx.api, p.id))
-  return (
-    <Show when={url.value()} fallback={<NoPicture />}>
-      {(u) => <img src={u()} alt="You" class="rk-picture" />}
-    </Show>
-  )
+  const url = useLoad(() => avatarUrl(p.ctx.api, p.id), [p.id])
+  const src = url.value()
+  return src ? <img src={src} alt="You" className="rk-picture" /> : <NoPicture />
 }

@@ -3,9 +3,8 @@
 // long-press and the menu key open the kit's context menu, not Monaco's.
 
 import { CodeBlock, ContextMenu, TextArea } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js"
-import type { CodeMenuItem, DiffEditor, CodeEditor as Editor } from "../code/api"
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import type { CodeMenuItem, CodeModule, DiffEditor, CodeEditor as Editor } from "../code/api"
 import type { Ctx } from "./common"
 
 export interface CodeEditorProps {
@@ -34,101 +33,114 @@ export interface CodeEditorProps {
   onReady?: (editor: Editor) => void
 }
 
-export function CodeEditor(p: CodeEditorProps): JSX.Element {
-  const [editor, setEditor] = createSignal<Editor>()
-  const [failed, setFailed] = createSignal(false)
-  const [items, setItems] = createSignal<CodeMenuItem[]>([])
-  // The value this editor last showed or reported, so a value that is only our own change echoed back is left alone.
-  let shown = p.value
-  let mount: HTMLDivElement | undefined
-  let gone = false
+export function CodeEditor(p: CodeEditorProps): ReactNode {
+  // Made again for another file, language or presentation: Monaco's models are by path, so a kept editor would go on
+  // showing the old file.
+  return <CodeEditorView key={JSON.stringify([p.path, p.language, p.view, p.maxHeight])} {...p} />
+}
 
-  onSettled(() => {
-    if (!p.ctx.code || !mount) {
+function CodeEditorView(p: CodeEditorProps): ReactNode {
+  const [editor, setEditor] = useState<Editor | undefined>()
+  const [failed, setFailed] = useState(false)
+  const [items, setItems] = useState<CodeMenuItem[]>([])
+  // The value this editor last showed or reported, so a value that is only our own change echoed back is left alone.
+  const shownRef = useRef(p.value)
+  const mountRef = useRef<HTMLDivElement>(null)
+  const editorRef = useRef<Editor | undefined>(undefined)
+  const onChangeRef = useRef(p.onChange)
+  onChangeRef.current = p.onChange
+  const onSaveRef = useRef(p.onSave)
+  onSaveRef.current = p.onSave
+  const onReadyRef = useRef(p.onReady)
+  onReadyRef.current = p.onReady
+  // The module's loader as the editor is made: another ctx is no reason to make it again.
+  const loader = useEffectEvent(() => p.ctx.code)
+  // What the editor is made with: the latest props when it is made; the effects below keep the value, readOnly and
+  // options up to date after.
+  const make = useEffectEvent((m: CodeModule, at: HTMLElement) =>
+    m.createEditor(at, {
+      value: shownRef.current,
+      label: p.label,
+      path: p.path,
+      language: p.language,
+      readOnly: p.readOnly,
+      options: p.options,
+      view: p.view,
+      maxHeight: p.maxHeight,
+      onChange: (v) => {
+        shownRef.current = v
+        onChangeRef.current?.(v)
+      },
+      onSave: (v) => onSaveRef.current?.(v),
+    }),
+  )
+
+  useEffect(() => {
+    const load = loader()
+    const at = mountRef.current
+    if (!load || !at) {
       setFailed(true)
       return
     }
-    const at = mount
-    p.ctx
-      .code()
-      .then((m) =>
-        m.createEditor(at, {
-          value: shown,
-          label: p.label,
-          path: p.path,
-          language: p.language,
-          readOnly: p.readOnly,
-          options: p.options,
-          view: p.view,
-          maxHeight: p.maxHeight,
-          onChange: (v) => {
-            shown = v
-            p.onChange?.(v)
-          },
-          onSave: (v) => p.onSave?.(v),
-        }),
-      )
+    let gone = false
+    load()
+      .then((m) => make(m, at))
       .then((e) => {
         if (gone) return e.destroy()
+        editorRef.current = e
         setEditor(() => e)
-        p.onReady?.(e)
+        onReadyRef.current?.(e)
       })
       .catch(() => {
         if (!gone) setFailed(true)
       })
     // The menu is made as it opens: what Cut, Paste and the language's actions can do depends on the caret.
-    at.addEventListener("contextmenu", () => setItems(editor()?.menu() ?? []), true)
-  })
-  onCleanup(() => {
-    gone = true
-    editor()?.destroy()
-  })
+    const onMenu = () => setItems(editorRef.current?.menu() ?? [])
+    at.addEventListener("contextmenu", onMenu, true)
+    return () => {
+      gone = true
+      at.removeEventListener("contextmenu", onMenu, true)
+      editorRef.current?.destroy()
+      editorRef.current = undefined
+    }
+  }, [])
 
-  createEffect(
-    () => [editor(), p.value] as const,
-    ([e, v]) => {
-      if (!e || v === shown) return
-      shown = v
-      e.setValue(v)
-    },
-  )
-  createEffect(
-    () => [editor(), p.options] as const,
-    ([e, o]) => {
-      if (e && o) e.setOptions(o)
-    },
-  )
-  createEffect(
-    () => [editor(), !!p.readOnly] as const,
-    ([e, r]) => e?.setReadOnly(r),
-  )
+  useEffect(() => {
+    if (!editor || p.value === shownRef.current) return
+    shownRef.current = p.value
+    editor.setValue(p.value)
+  }, [editor, p.value])
+
+  useEffect(() => {
+    if (editor && p.options) editor.setOptions(p.options)
+  }, [editor, p.options])
+
+  const readOnly = !!p.readOnly
+  useEffect(() => {
+    editor?.setReadOnly(readOnly)
+  }, [editor, readOnly])
 
   return (
     <div
-      class="rk-code"
-      data-code={editor() ? "ready" : failed() ? "plain" : "loading"}
+      className="rk-code"
+      data-code={editor ? "ready" : failed ? "plain" : "loading"}
       data-fit={p.maxHeight ? "" : undefined}
       data-bare={p.bare ? "" : undefined}
     >
-      <ContextMenu items={items()} label="Editor actions">
-        <div
-          class="rk-code__mount"
-          ref={(el: HTMLDivElement) => {
-            mount = el
-          }}
-        />
+      <ContextMenu items={items} label="Editor actions">
+        <div className="rk-code__mount" ref={mountRef} />
       </ContextMenu>
-      <Show when={!editor()}>
+      {!editor ? (
         <TextArea
           label={p.label}
-          readOnly={p.readOnly || !failed()}
+          readOnly={p.readOnly || !failed}
           value={p.value}
           onChange={(v) => {
-            shown = v
+            shownRef.current = v
             p.onChange?.(v)
           }}
         />
-      </Show>
+      ) : null}
     </div>
   )
 }
@@ -153,81 +165,86 @@ export interface CodeDiffProps {
  * A diff of two texts in Monaco, read-only. Where Monaco can't load, the changed text is shown without the
  * comparison, so the code can still be read. Right-click, long-press and the menu key open the kit's menu.
  */
-export function CodeDiff(p: CodeDiffProps): JSX.Element {
-  const [editor, setEditor] = createSignal<DiffEditor>()
-  const [failed, setFailed] = createSignal(false)
-  const [items, setItems] = createSignal<CodeMenuItem[]>([])
-  let mount: HTMLDivElement | undefined
-  let gone = false
+export function CodeDiff(p: CodeDiffProps): ReactNode {
+  // Made again for another file's language or size; the sides and the layout change in place.
+  return <CodeDiffView key={JSON.stringify([p.path, p.language, p.maxHeight])} {...p} />
+}
 
-  onSettled(() => {
-    if (!p.ctx.code || !mount) {
+function CodeDiffView(p: CodeDiffProps): ReactNode {
+  const [editor, setEditor] = useState<DiffEditor | undefined>()
+  const [failed, setFailed] = useState(false)
+  const [items, setItems] = useState<CodeMenuItem[]>([])
+  const mountRef = useRef<HTMLDivElement>(null)
+  const editorRef = useRef<DiffEditor | undefined>(undefined)
+  // The module's loader as the editor is made: another ctx is no reason to make it again.
+  const loader = useEffectEvent(() => p.ctx.code)
+  // Made with the latest props; the effects below keep the sides and the layout up to date after.
+  const make = useEffectEvent((m: CodeModule, at: HTMLElement) =>
+    m.createDiffEditor(at, {
+      original: p.original,
+      modified: p.modified,
+      label: p.label,
+      path: p.path,
+      language: p.language,
+      sideBySide: p.sideBySide,
+      maxHeight: p.maxHeight,
+    }),
+  )
+
+  useEffect(() => {
+    const load = loader()
+    const at = mountRef.current
+    if (!load || !at) {
       setFailed(true)
       return
     }
-    const at = mount
-    p.ctx
-      .code()
-      .then((m) =>
-        m.createDiffEditor(at, {
-          original: p.original,
-          modified: p.modified,
-          label: p.label,
-          path: p.path,
-          language: p.language,
-          sideBySide: p.sideBySide,
-          maxHeight: p.maxHeight,
-        }),
-      )
+    let gone = false
+    load()
+      .then((m) => make(m, at))
       .then((e) => {
         if (gone) return e.destroy()
+        editorRef.current = e
         setEditor(() => e)
       })
       .catch(() => {
         if (!gone) setFailed(true)
       })
-    at.addEventListener("contextmenu", () => setItems(editor()?.menu() ?? []), true)
-  })
-  onCleanup(() => {
-    gone = true
-    editor()?.destroy()
-  })
-  createEffect(
-    () => [editor(), p.original, p.modified] as const,
-    ([e, o, m]) => {
-      e?.setSides(o, m)
-    },
-  )
-  createEffect(
-    () => [editor(), p.sideBySide ?? true] as const,
-    ([e, s]) => {
-      e?.setSideBySide(s)
-    },
-  )
+    const onMenu = () => setItems(editorRef.current?.menu() ?? [])
+    at.addEventListener("contextmenu", onMenu, true)
+    return () => {
+      gone = true
+      at.removeEventListener("contextmenu", onMenu, true)
+      editorRef.current?.destroy()
+      editorRef.current = undefined
+    }
+  }, [])
+
+  useEffect(() => {
+    editor?.setSides(p.original, p.modified)
+  }, [editor, p.original, p.modified])
+
+  useEffect(() => {
+    editor?.setSideBySide(p.sideBySide ?? true)
+  }, [editor, p.sideBySide])
 
   return (
     <div
-      class="rk-code"
-      data-code={editor() ? "ready" : failed() ? "plain" : "loading"}
-      data-diff
+      className="rk-code"
+      data-code={editor ? "ready" : failed ? "plain" : "loading"}
+      data-diff=""
       data-fit={p.maxHeight ? "" : undefined}
     >
-      <ContextMenu items={items()} label="Diff actions">
-        <div
-          class="rk-code__mount"
-          ref={(el: HTMLDivElement) => {
-            mount = el
-          }}
-        />
+      <ContextMenu items={items} label="Diff actions">
+        <div className="rk-code__mount" ref={mountRef} />
       </ContextMenu>
-      <Show when={!editor()}>
+      {!editor ? (
         <CodeBlock
           code={p.modified}
           language={p.language}
           title={p.path?.split("/").pop()}
           maxHeight={p.maxHeight ? `${p.maxHeight}px` : undefined}
         />
-      </Show>
+      ) : null}
     </div>
   )
 }

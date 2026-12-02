@@ -140,7 +140,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "actions",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       }
@@ -200,7 +200,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "empty",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Shown while there are no rows."
       },
@@ -224,13 +224,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "label",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "description",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "What it does, under the label."
       },
@@ -242,7 +242,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": "The control: a switch, a select, a button."
       },
@@ -308,7 +308,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "actions",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "More buttons in the bar."
       },
@@ -344,7 +344,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "In the head. Default \"Output\"."
       },
@@ -380,13 +380,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "actions",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "More buttons in the head."
       },
       {
         "name": "empty",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Shown while there are no lines. Default \"No output yet.\""
       },
@@ -470,25 +470,25 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "What it shows: \"CPU\", \"Deploy\". A word or two."
       },
       {
         "name": "figure",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "A large figure in the widget's hue, for a reading: 48 with unit \"req/s\"."
       },
       {
         "name": "value",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "At the end of the head: a value, an ETA, a state."
       },
       {
         "name": "unit",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "After the figure, or after the value when there is no figure."
       },
@@ -512,13 +512,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "caption",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "One line of context under it."
       },
       {
         "name": "foot",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Detail at the bottom, at lg."
       },
@@ -536,7 +536,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "The live part: a sparkline, a gauge, a ring, meters, an uptime strip, a progress bar."
       }
@@ -662,13 +662,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "label",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": "The row's title."
       },
       {
         "name": "sub",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "The meta line under the title."
       },
@@ -686,7 +686,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "lead",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "or anything else (a shell's own mark)."
       },
@@ -698,7 +698,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "end",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "The trailing state, before the menu: a State, a Badge, a value."
       },
@@ -776,7 +776,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "onPress",
-        "type": "(e: MouseEvent) => boolean",
+        "type": "(e: ReactMouseEvent) => boolean",
         "optional": true,
         "doc": "Set by the list: a click on the row, which returns true when the list took it as a selection gesture."
       }
@@ -812,7 +812,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "end",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "At the end of the bar: a sort or a view switch."
       }
@@ -998,7 +998,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "header",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Drawn between the level's header and its entries."
       },
@@ -1040,7 +1040,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       }
@@ -1304,7 +1304,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "end",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Content after the strip that stays in view while the tabs scroll, such as a button that adds a tab."
       }
@@ -1364,13 +1364,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "first",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "second",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
@@ -1442,19 +1442,19 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "trigger",
-        "type": "(props: Record<string, unknown>) => JSX.Element",
+        "type": "(props: Record<string, unknown>) => ReactNode",
         "optional": false,
         "doc": "Draws the trigger with these props spread on it, as a tooltip's does."
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Names the popover, at its top."
       },
@@ -1484,13 +1484,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "trigger",
-        "type": "(props: Record<string, unknown>) => JSX.Element",
+        "type": "(props: Record<string, unknown>) => ReactNode",
         "optional": false,
         "doc": "Draws the trigger (usually a link) with these props spread on it."
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": "A preview: nothing in it can be reached only from here."
       },
@@ -1520,7 +1520,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": "The area a right-click, a long press, Shift+F10 or the menu key opens it on."
       },
@@ -1550,13 +1550,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "description",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -1574,13 +1574,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
       {
         "name": "footer",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       }
@@ -1988,7 +1988,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "label",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Text after the switch; the same in both states. Without it, a Field's label or aria names it."
       },
@@ -2030,7 +2030,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "label",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -2648,13 +2648,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "content",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": "The hint: plain text, since a tooltip can't be focused."
       },
       {
         "name": "children",
-        "type": "(trigger: Record<string, unknown>) => JSX.Element",
+        "type": "(trigger: Record<string, unknown>) => ReactNode",
         "optional": false,
         "doc": "The trigger, drawn with the props it needs spread onto its element."
       },
@@ -2684,7 +2684,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": "What the tip says."
       },
@@ -2816,7 +2816,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
@@ -2882,7 +2882,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Text drawn as it is, instead of `keys`."
       }
@@ -2984,7 +2984,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "label",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -3026,7 +3026,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -3074,7 +3074,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "onClick",
-        "type": "(ev: MouseEvent) => void",
+        "type": "(ev: ReactMouseEvent) => void",
         "optional": true,
         "doc": ""
       }
@@ -3128,7 +3128,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "onClick",
-        "type": "(ev: MouseEvent) => void",
+        "type": "(ev: ReactMouseEvent) => void",
         "optional": true,
         "doc": ""
       }
@@ -3164,7 +3164,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "With `trigger: \"context\"`, the item or area the menu belongs to."
       }
@@ -3176,7 +3176,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
@@ -3200,7 +3200,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       }
@@ -3218,19 +3218,19 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
       {
         "name": "actions",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       }
@@ -3242,13 +3242,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -3260,7 +3260,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "actions",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       }
@@ -3272,19 +3272,19 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "label",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "value",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "hint",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -3332,7 +3332,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "empty",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Shown while there are no rows (and it is not loading or failed)."
       },
@@ -3397,9 +3397,9 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "doc": ""
       },
       {
-        "name": "key",
+        "name": "rowKey",
         "type": "(row: any) => string",
-        "optional": false,
+        "optional": true,
         "doc": ""
       },
       {
@@ -3470,7 +3470,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "empty",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Shown while there are no rows (and it is not loading or failed)."
       },
@@ -3500,13 +3500,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "tools",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Filters and pickers at the end of the head: a FilterBar's chips, a select."
       },
       {
         "name": "note",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "A line under the head, such as what the filters mean."
       },
@@ -3572,19 +3572,19 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "label",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "help",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
       {
         "name": "error",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -3608,7 +3608,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       }
@@ -3656,13 +3656,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "actions",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "More buttons beside the submit one."
       },
       {
         "name": "empty",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "Shown when there are no fields. Default \"It takes nothing.\""
       }
@@ -3686,13 +3686,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": ""
       },
       {
         "name": "description",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -3704,13 +3704,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "footer",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       }
@@ -3734,7 +3734,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "title",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": false,
         "doc": "The flow's name, in its bar."
       },
@@ -3752,13 +3752,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "heading",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "This step's heading and text, above its content."
       },
       {
         "name": "description",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       },
@@ -3782,7 +3782,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "footer",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": "The step's buttons, under it."
       },
@@ -3794,7 +3794,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "children",
-        "type": "JSX.Element",
+        "type": "ReactNode",
         "optional": true,
         "doc": ""
       }

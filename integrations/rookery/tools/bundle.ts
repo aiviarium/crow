@@ -1,28 +1,28 @@
 // Builds the integration into dist/: console.js, the console; editor.js, the lazy rich-text editor; collab.js, the
 // lazy Yjs for fields on shared documents, which uses editor.js's ProseMirror; and code.js, the lazy code editor.
 // Each is one minified ES module. index.js is what the page mounts (packages/web/page/integrations.js): the console
-// for every rookery.console facet, with the other three as its lazy modules. Solid, @solidjs/web, @crow/kit, the
-// client and ui-sdk stay imports: the page serves one copy of each (docs/ui.md 1).
+// for every rookery.console facet, with the other three as its lazy modules. React 19, Base UI, @crow/kit, and the
+// Sparrow client stay imports: the page serves one copy of each (docs/ui.md 1).
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { buildWorker, codeExtensionFiles, codePatches, codeStyles, codeWasm, codeWorkers } from "./code"
-import { sharedProsemirror } from "./shared"
-import { nodeModule, solidTsx, webDir } from "./solid"
+import { nodeModule, sharedProsemirror, webDir } from "./shared"
 
 const out = join(webDir, "dist")
 
 const external = [
-  "solid-js",
-  "solid-js/*",
-  "@solidjs/web",
-  "@solidjs/web/*",
-  "@aiviarium/sparrow-client",
-  "@aiviarium/sparrow-client/*",
-  "@aiviarium/sparrow",
+  "react",
+  "react/*",
+  "react-dom",
+  "react-dom/*",
+  "@base-ui/react",
+  "@base-ui/react/*",
+  "cmdk",
+  "react-resizable-panels",
   "@crow/kit",
   "@crow/kit/*",
-  "@ui-sdk/*",
+  "@aiviarium/sparrow*",
 ]
 
 // noVNC is MPL-2.0: the bundle says which version it carries and where its source is.
@@ -38,9 +38,12 @@ async function build(entry: string, file: string, banner?: string, more: import(
     target: "browser",
     format: "esm",
     minify: true,
+    // The page's import map serves react/jsx-runtime, not the development runtime Bun picks by default.
+    jsx: { runtime: "automatic", importSource: "react", development: false },
+    define: { "process.env.NODE_ENV": '"production"' },
     external,
     banner,
-    plugins: [solidTsx(), ...more],
+    plugins: more,
   })
   if (!res.success) {
     for (const l of res.logs) console.error(l)

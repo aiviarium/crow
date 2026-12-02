@@ -3,12 +3,13 @@
 // highlighting, themes and keys in a page, is in e2e/code.ts.
 
 import { expect, describe as group, test } from "bun:test"
-import { createSignal, flush } from "solid-js"
+import { cell, useCell } from "@crow/kit"
+import { act } from "react"
 import type { CodeOptions, DiffEditor, DiffOptions, CodeEditor as Editor } from "../src/code/api"
 import { reservedKeys } from "../src/code/keys"
 import { hex, themeConfiguration, tokenRules, workbenchColors } from "../src/code/theme"
 import { CodeDiff, CodeEditor } from "../src/views/code"
-import { draw, until } from "./render"
+import { draw, flush, setValue, until } from "./render"
 
 group("colours", () => {
   test("hex reads what a browser computes", () => {
@@ -70,8 +71,7 @@ group("CodeEditor in a view", () => {
     await until(() => d.el.querySelector("[data-code=plain]") !== null, "the plain fallback")
     const ta = d.el.querySelector("textarea")!
     expect(ta.readOnly).toBe(false)
-    ta.value = "let a = 2"
-    ta.dispatchEvent(new Event("input", { bubbles: true }))
+    setValue(ta, "let a = 2")
     expect(got).toBe("let a = 2")
     d.dispose()
   })
@@ -91,7 +91,7 @@ group("CodeEditor in a view", () => {
       run: () => {},
       destroy: () => values.push("destroyed"),
     }
-    const [value, setValue] = createSignal("fn main() {}")
+    const value = cell("fn main() {}")
     const d = draw((ctx) => () => (
       <CodeEditor
         ctx={{
@@ -112,15 +112,15 @@ group("CodeEditor in a view", () => {
         }}
         label="Source"
         path="/src/main.rs"
-        value={value()}
+        value={useCell(value)}
       />
     ))
     await until(() => d.el.querySelector("[data-code=ready]") !== null, "the editor")
-    flush()
+    await flush()
     expect(d.el.querySelector("textarea")).toBeNull()
     expect(made[0]?.path).toBe("/src/main.rs")
     expect(made[0]?.value).toBe("fn main() {}")
-    setValue("fn other() {}")
+    act(() => value.set("fn other() {}"))
     await until(() => values.includes("fn other() {}"), "the new value")
     d.dispose()
     expect(values.at(-1)).toBe("destroyed")
@@ -149,7 +149,7 @@ group("CodeDiff in a view", () => {
       menu: () => [{ label: "Next change", run: () => {} }],
       destroy: () => calls.push("destroyed"),
     }
-    const [modified, setModified] = createSignal("two")
+    const modified = cell("two")
     const d = draw((ctx) => () => (
       <CodeDiff
         ctx={{
@@ -171,13 +171,13 @@ group("CodeDiff in a view", () => {
         label="Change"
         path="/x/b.ts"
         original="one"
-        modified={modified()}
+        modified={useCell(modified)}
       />
     ))
     await until(() => d.el.querySelector("[data-code=ready]") !== null, "the diff")
-    flush()
+    await flush()
     expect(made[0]).toMatchObject({ original: "one", modified: "two", path: "/x/b.ts" })
-    setModified("three")
+    act(() => modified.set("three"))
     await until(() => calls.includes("sides one|three"), "the new text")
     d.dispose()
     expect(calls.at(-1)).toBe("destroyed")

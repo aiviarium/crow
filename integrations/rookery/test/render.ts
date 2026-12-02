@@ -1,11 +1,9 @@
 // Drawing the console's screens in happy-dom against the fake, through the module's real entry.
 
-import type { CollectionNode, Ui } from "@crow/kit"
-import { Button, Collection, root, uiFor } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { render } from "@solidjs/web"
-import type { Component } from "solid-js"
-import { createComponent, flush } from "solid-js"
+import type { CollectionNode, CollectionState, Ui } from "@crow/kit"
+import { Button, Collection, root, uiFor, useCollection } from "@crow/kit"
+import { act, type ComponentType, createElement, Fragment } from "react"
+import { createRoot } from "react-dom/client"
 import { Api } from "../src/api"
 import type { Ctx } from "../src/views/common"
 import { FakeRpc } from "./fake"
@@ -51,36 +49,52 @@ export function testUi(answers: { confirm?: boolean; prompt?: unknown } = {}) {
   return { ui, toasts, dispose: h.dispose }
 }
 
-export function draw(make: (ctx: Ctx) => Component<any>, props: Record<string, unknown> = {}, fake = new FakeRpc()): Drawn {
+// biome-ignore lint/suspicious/noExplicitAny: a test draws components of any props
+export function draw(make: (ctx: Ctx) => ComponentType<any>, props: Record<string, unknown> = {}, fake = new FakeRpc()): Drawn {
   const { ui, toasts, dispose } = testUi()
   const ctx: Ctx = { api: new Api(fake), ui, ns: NS }
   const el = document.createElement("div")
   document.body.appendChild(el)
   const C = make(ctx)
-  const stop = render(() => C(props), el)
-  flush()
+  const r = createRoot(el)
+  act(() => r.render(createElement(C, props)))
   return {
     el,
     ctx,
     fake,
     toasts,
     dispose: () => {
-      stop()
+      act(() => r.unmount())
       el.remove()
       dispose()
     },
   }
 }
 
-/** Waits for the DOM to show something, flushing Solid as it goes. */
+/** Lets what is on its way land: promises, timers that are due, and what React draws for them. */
+export async function flush(ms = 0): Promise<void> {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, ms))
+  })
+}
+
+/** Waits for the DOM to show something, letting React draw as it goes. */
 export async function until(cond: () => boolean, what: string, ms = 2000): Promise<void> {
   const end = Date.now() + ms
   for (;;) {
-    flush()
     if (cond()) return
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
-    await new Promise((r) => setTimeout(r, 5))
+    await flush(5)
   }
+}
+
+/** Dispatches an event as a person would cause it, and lets React draw what it changed. */
+export function fire(target: EventTarget, ev: Event): boolean {
+  let r = false
+  act(() => {
+    r = target.dispatchEvent(ev)
+  })
+  return r
 }
 
 export const text = (el: Element) => el.textContent ?? ""
@@ -113,6 +127,17 @@ export function toggle(el: Element, label: string): HTMLElement {
   return i
 }
 
+/** Presses with a mouse, as a browser sends it: down, up, then the click. Menus and selects open on these. */
+export function press(el: HTMLElement): void {
+  act(() => {
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
+    el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+    el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerType: "mouse" }))
+    el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }))
+  })
+  el.click()
+}
+
 /** Sets an input or textarea by its label's text, as typing would. */
 export function fill(scope: ParentNode, label: string, value: string): void {
   const labels = [...scope.querySelectorAll("label")]
@@ -124,9 +149,17 @@ export function fill(scope: ParentNode, label: string, value: string): void {
   }
   if (!input) input = scope.querySelector(`[aria-label="${label}"], [name="${label}"]`) as HTMLInputElement | null
   if (!input) throw new Error(`no field "${label}"`)
-  input.value = value
-  input.dispatchEvent(new Event("input", { bubbles: true }))
-  input.dispatchEvent(new Event("change", { bubbles: true }))
+  setValue(input, value)
+}
+
+/** Sets an input's or a textarea's value as typing would, past React's value tracking. */
+export function setValue(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  act(() => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, value)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    input.dispatchEvent(new Event("change", { bubbles: true }))
+  })
 }
 
 export { root }
@@ -135,8 +168,7 @@ export { root }
 export async function menuItem(el: Element, menu: string, item: string): Promise<void> {
   const trigger = [...el.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === menu)
   if (!trigger) throw new Error(`no menu "${menu}" in: ${text(el).slice(0, 300)}`)
-  trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-  trigger.click()
+  press(trigger)
   const find = () =>
     [...document.body.querySelectorAll("[role=menuitem]")].find((x) => (x.textContent ?? "").trim() === item) as
       | HTMLElement
@@ -144,8 +176,7 @@ export async function menuItem(el: Element, menu: string, item: string): Promise
   await until(() => !!find(), `the menu item ${item}`)
   find()!.click()
   // The item runs once the menu has closed.
-  await new Promise((r) => setTimeout(r, 5))
-  flush()
+  await flush(5)
 }
 
 /** A kit select by its name: the text of the label that names its trigger. */
@@ -160,13 +191,12 @@ export function selectNamed(scope: ParentNode, name: string): HTMLElement | unde
 export async function choose(scope: ParentNode, name: string, option: string): Promise<void> {
   const trigger = selectNamed(scope, name)
   if (!trigger) throw new Error(`no select "${name}"`)
-  trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-  trigger.click()
+  press(trigger)
   const find = () =>
     [...document.body.querySelectorAll<HTMLElement>("[role=option]")].find((x) => (x.textContent ?? "").trim() === option)
   await until(() => !!find(), `the option ${option}`)
   find()!.click()
-  flush()
+  await flush()
 }
 
 /** A place drawn with its layer, as a renderer draws it: the view, and the dialogs its actions open. */
@@ -180,25 +210,32 @@ export function collected(
   ctx: Ctx,
   spec: Pick<CollectionNode, "items"> & Partial<Omit<CollectionNode, "kind" | "id" | "items">>,
   form: "table" | "tiles" | "list" = "table",
-): Component {
+): ComponentType {
   const id = `${NS}.test${++collections}`
   ctx.ui.node({ label: "Test", noun: "item", show: "own", ...spec, kind: "collection", id })
   const state = root.nav.collection(id)!
-  return () =>
-    [
-      createComponent(Actions, { state }),
-      createComponent(Collection, { state, form }),
-      spec.layer ? createComponent(spec.layer, {}) : null,
-    ] as unknown as JSX.Element
+  return function Collected() {
+    return createElement(
+      Fragment,
+      null,
+      createElement(Actions, { state }),
+      createElement(Collection, { state, form }),
+      spec.layer ? createElement(spec.layer) : null,
+    )
+  }
 }
 
-function Actions(p: { state: ReturnType<typeof root.nav.collection> & {} }): JSX.Element {
-  return (() =>
-    p.state
-      .actions()
-      .map((a) => createComponent(Button, { onClick: () => a.run(), children: a.label }))) as unknown as JSX.Element
+function Actions(p: { state: CollectionState }) {
+  const s = useCollection(p.state)
+  return createElement(
+    Fragment,
+    null,
+    ...s.actions().map((a, i) => createElement(Button, { key: i, onClick: () => a.run() }, a.label)),
+  )
 }
 
-export function placed(p: { view: Component; layer?: Component }): Component {
-  return () => [createComponent(p.view, {}), p.layer ? createComponent(p.layer, {}) : null] as unknown as JSX.Element
+export function placed(p: { view: ComponentType; layer?: ComponentType }): ComponentType {
+  return function Placed() {
+    return createElement(Fragment, null, createElement(p.view), p.layer ? createElement(p.layer) : null)
+  }
 }

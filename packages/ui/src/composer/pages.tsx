@@ -1,6 +1,6 @@
 // The composer's playground page: crow.playground.composer@1.
 
-import { createSignal, onCleanup } from "solid-js"
+import { useEffect, useRef, useState } from "react"
 import type { ComposerOption, EffortLevel } from "../chat/EffortMenu"
 import { ComposerChoice } from "../chat/EffortMenu"
 import type { DictationState } from "../dictation"
@@ -74,49 +74,49 @@ function screenshot(): string {
 }
 
 function Live() {
-  const [text, setText] = createSignal<ComposerValue>([])
-  const [model, setModel] = createSignal("sonnet")
-  const [mode, setMode] = createSignal("ask")
-  const [effort, setEffort] = createSignal<EffortLevel>("high")
-  const [running, setRunning] = createSignal(false)
-  const [attachments, setAttachments] = createSignal<ComposerAttachment[]>([{ id: "a1", name: "release-plan.md" }])
-  const [log, setLog] = createSignal("")
-  let timer: ReturnType<typeof setTimeout> | undefined
-  onCleanup(() => clearTimeout(timer))
+  const [text, setText] = useState<ComposerValue>([])
+  const [model, setModel] = useState("sonnet")
+  const [mode, setMode] = useState("ask")
+  const [effort, setEffort] = useState<EffortLevel>("high")
+  const [running, setRunning] = useState(false)
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([{ id: "a1", name: "release-plan.md" }])
+  const [log, setLog] = useState("")
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timerRef.current), [])
   return (
-    <div class="cr-composer-demo" data-demo="live">
+    <div className="cr-composer-demo" data-demo="live">
       <Composer
-        value={text()}
+        value={text}
         onValueChange={setText}
         commands={COMMANDS}
         mentions={MENTIONS}
         skills={SKILLS}
         models={MODELS}
-        model={model()}
+        model={model}
         onModelChange={setModel}
         modes={MODES}
-        mode={mode()}
+        mode={mode}
         onModeChange={setMode}
-        effort={effort()}
+        effort={effort}
         onEffortChange={setEffort}
-        attachments={attachments()}
+        attachments={attachments}
         onAttach={() => setAttachments((a) => [...a, { id: `a${a.length + 1}`, name: `notes-${a.length + 1}.md` }])}
         onRemoveAttachment={(id) => setAttachments((a) => a.filter((x) => x.id !== id))}
-        running={running()}
+        running={running}
         runningLabel="Running tests…"
         onStop={() => {
-          clearTimeout(timer)
+          clearTimeout(timerRef.current)
           setRunning(false)
         }}
         onSubmit={(s) => {
           setLog(`Sent: ${s.text}`)
           setText([])
           setRunning(true)
-          timer = setTimeout(() => setRunning(false), 3000)
+          timerRef.current = setTimeout(() => setRunning(false), 3000)
         }}
       />
-      <output class="cr-composer-demo__log" data-part="composer-log">
-        {log() || "Nothing sent yet."}
+      <output className="cr-composer-demo__log" data-part="composer-log">
+        {log || "Nothing sent yet."}
       </output>
     </div>
   )
@@ -127,11 +127,11 @@ function Attachments() {
     { id: "shot", name: "signup-page.png", kind: "image", preview: screenshot() },
     { id: "notes", name: "release-plan.md" },
   ]
-  const [attachments, setAttachments] = createSignal<ComposerAttachment[]>(start)
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>(start)
   return (
     <Composer
       placeholder="Ask about the screenshot"
-      attachments={attachments()}
+      attachments={attachments}
       onRemoveAttachment={(id) => setAttachments((list) => list.filter((a) => a.id !== id))}
       onAttach={() => setAttachments(start)}
       onAttachFiles={(files) =>
@@ -156,12 +156,12 @@ function Attachments() {
 }
 
 function Working() {
-  const [working, setWorking] = createSignal(true)
-  const [log, setLog] = createSignal("")
+  const [working, setWorking] = useState(true)
+  const [log, setLog] = useState("")
   return (
-    <div class="cr-composer-demo">
+    <div className="cr-composer-demo">
       <Composer
-        working={working()}
+        working={working}
         placeholder="Steer the run…"
         onStop={() => {
           setWorking(false)
@@ -170,8 +170,28 @@ function Working() {
         onSubmit={(s) => setLog(`Steered: ${s.text}`)}
         commands={COMMANDS}
       />
-      <output class="cr-composer-demo__log">{log() || "Nothing typed: the round button stops the run."}</output>
+      <output className="cr-composer-demo__log">{log || "Nothing typed: the round button stops the run."}</output>
     </div>
+  )
+}
+
+function ToolsDemo() {
+  const [scope, setScope] = useState("repo")
+  return (
+    <Composer
+      tools={
+        <ComposerChoice
+          label="Scope"
+          value={scope}
+          onChange={setScope}
+          options={[
+            { id: "repo", label: "Whole repo" },
+            { id: "dir", label: "This folder" },
+          ]}
+        />
+      }
+      toolsEnd={<span className="cr-composer-demo__log">2.1k tokens</span>}
+    />
   )
 }
 
@@ -232,25 +252,7 @@ page({
     {
       title: "Tools in the bottom row",
       note: "The app's own controls at the row's start and end: where a widget zone goes.",
-      render: () => {
-        const [scope, setScope] = createSignal("repo")
-        return (
-          <Composer
-            tools={
-              <ComposerChoice
-                label="Scope"
-                value={scope()}
-                onChange={setScope}
-                options={[
-                  { id: "repo", label: "Whole repo" },
-                  { id: "dir", label: "This folder" },
-                ]}
-              />
-            }
-            toolsEnd={<span class="cr-composer-demo__log">2.1k tokens</span>}
-          />
-        )
-      },
+      render: () => <ToolsDemo />,
     },
   ],
 })

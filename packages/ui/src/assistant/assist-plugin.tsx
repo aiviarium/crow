@@ -8,14 +8,14 @@
 // undo step. Accepted text goes through the editor's own clipboardTextParser when it has one (a Rookery field's reads
 // Markdown), else each line becomes a paragraph.
 
-import { render } from "@solidjs/web"
+import { cell, useCell, useVersion } from "@crow/kit"
 import type { EditorState, Plugin, PluginKey, TextSelection } from "prosemirror-state"
 import type { Decoration, DecorationSet, EditorView } from "prosemirror-view"
-import { createSignal } from "solid-js"
+import { createRoot, type Root } from "react-dom/client"
 import { ensureCrowStyles } from "../styles"
-import { type AssistAsk, createAssistSession, paragraphsOf, requestContext } from "./session"
+import { type AssistAsk, type AssistSession, createAssistSession, paragraphsOf, requestContext } from "./session"
 import type { AiActionSpec, AiCopy, AiHandler } from "./types"
-import { WritingAssistant } from "./WritingAssistant"
+import { type AssistAnchor, WritingAssistant } from "./WritingAssistant"
 
 /** The ProseMirror values the plugin is made with: the host's, so its plugin and decorations are the editor's kind. */
 export interface AssistProsemirror {
@@ -153,13 +153,51 @@ export function makeAssistantPlugin(pm: AssistProsemirror, opts: AssistantPlugin
   })
 }
 
-/** The plugin's part of the page: the overlay, drawn with Solid next to the editor. */
+function AssistOverlay(p: {
+  open: ReturnType<typeof cell<boolean>>
+  hasSelection: ReturnType<typeof cell<boolean>>
+  session: AssistSession
+  anchor: AssistAnchor
+  finalFocus: () => HTMLElement
+  copy?: Partial<AiCopy>
+  actions?: readonly AiActionSpec[]
+  onAsk: (a: AssistAsk) => void
+  onRetry: () => void
+  onAccept: () => void
+  onClose: () => void
+}) {
+  const open = useCell(p.open)
+  const hasSelection = useCell(p.hasSelection)
+  useVersion(p.session)
+  return (
+    <WritingAssistant
+      open={open}
+      anchor={p.anchor}
+      finalFocus={p.finalFocus()}
+      hasSelection={hasSelection}
+      status={p.session.status()}
+      text={p.session.text()}
+      error={p.session.error()}
+      asked={p.session.asked()}
+      copy={p.copy}
+      actions={p.actions}
+      onAsk={p.onAsk}
+      onStop={() => p.session.stop()}
+      onRetry={p.onRetry}
+      onAccept={p.onAccept}
+      onDiscard={p.onClose}
+      onClose={p.onClose}
+    />
+  )
+}
+
+/** The plugin's part of the page: the overlay, drawn with React next to the editor. */
 class AssistView {
   private readonly host: HTMLElement
-  private readonly dispose: () => void
-  private readonly setOpen: (v: boolean) => void
-  private readonly setHasSelection: (v: boolean) => void
-  private readonly session
+  private readonly root: Root
+  private readonly openCell = cell(false)
+  private readonly hasSelectionCell = cell(false)
+  private readonly session: AssistSession
   private wasOpen = false
 
   constructor(
@@ -177,39 +215,28 @@ class AssistView {
     if (!ui) this.host.classList.add("sp-ui")
     ;(ui ?? doc.body).append(this.host)
 
-    const [open, setOpen] = createSignal(false)
-    const [hasSelection, setHasSelection] = createSignal(false)
-    this.setOpen = setOpen
-    this.setHasSelection = setHasSelection
     const session = createAssistSession(() => this.opts.handler, this.opts.onError)
     this.session = session
-    const anchor = { getBoundingClientRect: () => this.anchorRect() }
+    const anchor: AssistAnchor = { getBoundingClientRect: () => this.anchorRect() }
 
-    this.dispose = render(
-      () => (
-        <WritingAssistant
-          open={open()}
-          anchor={anchor}
-          finalFocus={this.view.dom}
-          hasSelection={hasSelection()}
-          status={session.status()}
-          text={session.text()}
-          error={session.error()}
-          asked={session.asked()}
-          copy={this.opts.copy}
-          actions={this.opts.actions}
-          onAsk={(a) => this.ask(a)}
-          onStop={() => session.stop()}
-          onRetry={() => {
-            this.setPending(true)
-            void session.retry()
-          }}
-          onAccept={() => this.accept()}
-          onDiscard={() => this.close()}
-          onClose={() => this.close()}
-        />
-      ),
-      this.host,
+    this.root = createRoot(this.host)
+    this.root.render(
+      <AssistOverlay
+        open={this.openCell}
+        hasSelection={this.hasSelectionCell}
+        session={session}
+        anchor={anchor}
+        finalFocus={() => this.view.dom}
+        copy={this.opts.copy}
+        actions={this.opts.actions}
+        onAsk={(a) => this.ask(a)}
+        onRetry={() => {
+          this.setPending(true)
+          void session.retry()
+        }}
+        onAccept={() => this.accept()}
+        onClose={() => this.close()}
+      />,
     )
   }
 
@@ -223,8 +250,8 @@ class AssistView {
     // Closed from outside (the document replaced, closeAssistant): drop the answer and stop the request.
     if (this.wasOpen && !s.open) this.session.reset()
     this.wasOpen = s.open
-    this.setOpen(s.open)
-    this.setHasSelection(s.range.to > s.range.from)
+    this.openCell.set(s.open)
+    this.hasSelectionCell.set(s.range.to > s.range.from)
   }
 
   private dispatchMeta(meta: Meta) {
@@ -307,7 +334,7 @@ class AssistView {
 
   destroy(): void {
     this.session.reset()
-    this.dispose()
+    this.root.unmount()
     this.host.remove()
   }
 }

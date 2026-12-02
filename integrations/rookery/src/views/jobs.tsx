@@ -2,21 +2,23 @@
 
 import type { Ref } from "@crow/kit"
 import { Actions, Badge, Button, Callout, Empty, Form, LogViewer, Props, Table } from "@crow/kit"
-import { createSignal, onCleanup, Show } from "solid-js"
+import { useEffect, useState } from "react"
 import type { AuditEntry, Job, JobEvent, JobState, LogItem } from "../api"
 import { ago, jobDone, jobTone, when } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { fromValue, fromValueMap, show } from "../value"
 import { type Ctx, kinds, Loading, Missing, Page, Section, useAction, usePeople } from "./common"
 
 export function jobsPlace(ctx: Ctx) {
   const k = kinds(ctx.ns)
-  return function Jobs() {
-    if (!ctx.api.has("rookery.jobs")) return <Missing facet="rookery.jobs" what="Jobs" />
-    const [states, setStates] = createSignal<JobState[]>([])
-    const jobs = load(() => ctx.api.jobs.list({ states: states(), limit: 200 }))
-    const timer = setInterval(() => void jobs.reload(), 5000)
-    onCleanup(() => clearInterval(timer))
+  function JobsInner() {
+    const [states, setStates] = useState<JobState[]>([])
+    const jobs = useLoad(() => ctx.api.jobs.list({ states, limit: 200 }), [states])
+    const people = usePeople(ctx)
+    useEffect(() => {
+      const timer = setInterval(() => void jobs.reload(), 5000)
+      return () => clearInterval(timer)
+    }, [jobs])
     const filters: { label: string; states: JobState[] }[] = [
       { label: "All", states: [] },
       { label: "Running", states: ["queued", "running"] },
@@ -28,12 +30,10 @@ export function jobsPlace(ctx: Ctx) {
           title="Jobs"
           end={filters.map((f) => (
             <Button
+              key={f.label}
               size="sm"
-              variant={states().join() === f.states.join() ? "primary" : "default"}
-              onClick={() => {
-                setStates(f.states)
-                queueMicrotask(() => void jobs.reload())
-              }}
+              variant={states.join() === f.states.join() ? "primary" : "default"}
+              onClick={() => setStates(f.states)}
             >
               {f.label}
             </Button>
@@ -43,13 +43,13 @@ export function jobsPlace(ctx: Ctx) {
             {(list) => (
               <Table
                 rows={list}
-                key={(j: Job) => j.id}
+                rowKey={(j: Job) => j.id}
                 onOpen={(j: Job) => ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind })}
                 columns={[
                   { key: "kind", title: "Job", sortable: true },
                   { key: "subject", title: "On", value: (j: Job) => j.subject ?? "" },
                   { key: "state", title: "State", render: (j: Job) => <Badge tone={jobTone(j.state)}>{j.state}</Badge> },
-                  { key: "createdBy", title: "By", value: (j: Job) => usePeople(ctx)(j.createdBy) },
+                  { key: "createdBy", title: "By", value: (j: Job) => people(j.createdBy) },
                   { key: "createdAt", title: "Made", value: (j: Job) => ago(j.createdAt) },
                 ]}
                 empty={<Empty icon="refresh" title="No jobs" />}
@@ -60,32 +60,42 @@ export function jobsPlace(ctx: Ctx) {
       </Page>
     )
   }
+  return function Jobs() {
+    if (!ctx.api.has("rookery.jobs")) return <Missing facet="rookery.jobs" what="Jobs" />
+    return <JobsInner />
+  }
 }
 
 /** A job, followed with rookery.jobs Jobs.watch while it runs. */
 export function jobView(ctx: Ctx) {
   return function JobView(p: { target: Ref }) {
     const id = p.target.id
-    const job = load(() => ctx.api.jobs.get(id))
-    const [log, setLog] = createSignal<LogItem[]>([])
+    const job = useLoad(() => ctx.api.jobs.get(id), [id])
+    const [log, setLog] = useState<LogItem[]>([])
     const act = useAction(ctx)
-    let stopped = false
-    const call = ctx.api.jobs.watch(id)
-    onCleanup(() => {
-      stopped = true
-      call.cancel()
-    })
-    void (async () => {
-      try {
-        for await (const ev of call as AsyncIterable<JobEvent>) {
-          if (stopped) return
-          if (ev.variant === "state") job.set(ev.value)
-          else if (ev.variant === "log") setLog((l) => [...l, ev.value])
+    const people = usePeople(ctx)
+
+    useEffect(() => {
+      setLog([])
+      let stopped = false
+      const call = ctx.api.jobs.watch(id)
+      void (async () => {
+        try {
+          for await (const ev of call as AsyncIterable<JobEvent>) {
+            if (stopped) return
+            if (ev.variant === "state") job.set(ev.value)
+            else if (ev.variant === "log") setLog((l) => [...l, ev.value])
+          }
+        } catch {
+          // The watch ended or is not offered: what was loaded stays.
         }
-      } catch {
-        // The watch ended or is not offered: what was loaded stays.
+      })()
+      return () => {
+        stopped = true
+        call.cancel()
       }
-    })()
+    }, [id, job])
+
     return (
       <Page label="Job">
         <Loading data={job} what="the job">
@@ -126,18 +136,16 @@ export function jobView(ctx: Ctx) {
                 />
               }
             >
-              <Show when={j.failure}>
-                {(f) => (
-                  <Callout tone="danger" title="It failed">
-                    {f().message}
-                  </Callout>
-                )}
-              </Show>
+              {j.failure ? (
+                <Callout tone="danger" title="It failed">
+                  {j.failure.message}
+                </Callout>
+              ) : null}
               <Props
                 items={[
                   { label: "Id", value: j.id, mono: true },
                   { label: "On", value: j.subject ?? "nothing in particular", mono: !!j.subject },
-                  { label: "By", value: usePeople(ctx)(j.createdBy) },
+                  { label: "By", value: people(j.createdBy) },
                   { label: "Made", value: when(j.createdAt) },
                   { label: "Started", value: when(j.startedAt) || "not yet" },
                   { label: "Ended", value: when(j.finishedAt) || "not yet" },
@@ -161,7 +169,7 @@ export function jobView(ctx: Ctx) {
           <LogViewer
             label="Job log"
             title="Log"
-            entries={log().map((l) => ({ id: l.seq, text: l.text, at: l.at, level: l.level }))}
+            entries={log.map((l) => ({ id: l.seq, text: l.text, at: l.at, level: l.level }))}
             timestamps
             height="60vh"
             empty="No log lines"
@@ -173,17 +181,19 @@ export function jobView(ctx: Ctx) {
 }
 
 export function auditPlace(ctx: Ctx) {
-  return function Audit() {
-    if (!ctx.api.has("rookery.audit")) return <Missing facet="rookery.audit" what="The audit record" />
-    const [q, setQ] = createSignal<{ actor?: string; action?: string; failedOnly?: boolean }>({})
-    const entries = load(() =>
-      ctx.api.audit.list({
-        actor: q().actor,
-        actions: q().action ? [q().action!] : [],
-        failedOnly: q().failedOnly,
-        limit: 200,
-      }),
+  function AuditInner() {
+    const [q, setQ] = useState<{ actor?: string; action?: string; failedOnly?: boolean }>({})
+    const entries = useLoad(
+      () =>
+        ctx.api.audit.list({
+          actor: q.actor,
+          actions: q.action ? [q.action] : [],
+          failedOnly: q.failedOnly,
+          limit: 200,
+        }),
+      [q],
     )
+    const people = usePeople(ctx)
     return (
       <Page label="Audit">
         <Section title="Audit">
@@ -200,18 +210,16 @@ export function auditPlace(ctx: Ctx) {
                 action: String(v.action ?? "").trim() || undefined,
                 failedOnly: !!v.failedOnly,
               })
-              await new Promise((r) => queueMicrotask(() => r(null)))
-              await entries.reload()
             }}
           />
           <Loading data={entries} what="the audit record">
             {(list) => (
               <Table
                 rows={list}
-                key={(e: AuditEntry) => String(e.seq)}
+                rowKey={(e: AuditEntry) => String(e.seq)}
                 columns={[
                   { key: "at", title: "When", value: (e: AuditEntry) => when(e.at) },
-                  { key: "actor", title: "Who", value: (e: AuditEntry) => usePeople(ctx)(e.actor) },
+                  { key: "actor", title: "Who", value: (e: AuditEntry) => people(e.actor) },
                   { key: "action", title: "What", sortable: true },
                   { key: "subject", title: "On", value: (e: AuditEntry) => e.subject ?? "" },
                   {
@@ -228,5 +236,9 @@ export function auditPlace(ctx: Ctx) {
         </Section>
       </Page>
     )
+  }
+  return function Audit() {
+    if (!ctx.api.has("rookery.audit")) return <Missing facet="rookery.audit" what="The audit record" />
+    return <AuditInner />
   }
 }

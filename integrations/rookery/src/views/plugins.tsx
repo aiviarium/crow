@@ -3,17 +3,17 @@
 // say so when a server does not offer it yet.
 
 import type { Ref } from "@crow/kit"
-import { Badge, Button, Callout, Control, createSteps, Dialog, Empty, Field, Flow, Form, Props, Table } from "@crow/kit"
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { Badge, Button, Callout, Control, Dialog, Empty, Field, Flow, Form, Props, Table, useSteps } from "@crow/kit"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import type { JobRef, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting, Webhook } from "../api"
 import { ago, jobDone, when } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { describe } from "../rpc"
 import { decodeFacet, type FormSchema, formOf } from "../schema"
 import { fromValue, show, toValue } from "../value"
 import { type Ctx, kinds, Loading, Missing, Page, Section, useAction } from "./common"
 import { Definition, Permissions } from "./definition"
-import { followJob, JobProgress } from "./flows"
+import { JobProgress, useFollowJob } from "./flows"
 import { SchemaForm } from "./schemaform"
 
 const stateTone = (s: PluginInfo["state"]) =>
@@ -29,15 +29,13 @@ const provides = (id: string, d: PluginDefinition) => [
 function Review(p: { r: PluginReview }) {
   const r = p.r
   return (
-    <div class="rk-stack">
+    <div className="rk-stack">
       <strong>
         {r.label} {r.version}
         {r.installed ? ` (installed: ${r.installed})` : ""}
       </strong>
-      <Show when={r.description}>
-        <p>{r.description}</p>
-      </Show>
-      <Show when={r.refused}>{(why) => <Callout tone="danger">{why()}</Callout>}</Show>
+      {r.description ? <p>{r.description}</p> : null}
+      {r.refused ? <Callout tone="danger">{r.refused}</Callout> : null}
       <Props
         items={[
           {
@@ -51,9 +49,9 @@ function Review(p: { r: PluginReview }) {
           { label: "Signed by", value: r.signer ?? "not signed" },
         ]}
       />
-      <div class="sp-section__title">What it may do</div>
+      <div className="sp-section__title">What it may do</div>
       <Permissions permissions={r.permissions} />
-      <div class="sp-section__title">What it brings</div>
+      <div className="sp-section__title">What it brings</div>
       <Definition plugin={r.plugin} definition={r.definition} />
     </div>
   )
@@ -85,25 +83,33 @@ export interface InstallTarget {
  */
 export function InstallFlow(p: { ctx: Ctx; target: InstallTarget; onClose: () => void; onDone: () => void }) {
   const k = kinds(p.ctx.ns)
-  const accepting = () => !!p.target.commit
-  const [chosen, setChosen] = createSignal<string[]>()
-  const [reviews, setReviews] = createSignal<PluginReview[]>()
-  const [jobRef, setJobRef] = createSignal<JobRef>()
-  const job = followJob(p.ctx)
-  const steps = createMemo<InstallStep[]>(() => (accepting() ? ["review", "progress"] : ["plugins", "review", "progress"]))
-  const s = createSteps<InstallStep>({
-    steps,
-    label: (x) => ({ plugins: "Plugins", review: "Review", progress: accepting() ? "Updating" : "Installing" })[x],
+  const accepting = !!p.target.commit
+  const [chosen, setChosen] = useState<string[] | undefined>()
+  const [reviews, setReviews] = useState<PluginReview[] | undefined>()
+  const [jobRef, setJobRef] = useState<JobRef | undefined>()
+  const job = useFollowJob(p.ctx)
+  const steps = useMemo<InstallStep[]>(
+    () => (accepting ? ["review", "progress"] : ["plugins", "review", "progress"]),
+    [accepting],
+  )
+  const s = useSteps<InstallStep>({
+    steps: () => steps,
+    label: (x) => ({ plugins: "Plugins", review: "Review", progress: accepting ? "Updating" : "Installing" })[x],
     final: ["progress"],
     describe,
   })
-  const picked = () => chosen() ?? p.target.source.plugins ?? []
+  const picked = chosen ?? p.target.source.plugins ?? []
   const review = async (plugins: string[]) => {
     const t = p.target
     setReviews(plugins.length ? await p.ctx.api.plugins.review(t.source.id, plugins, t.commit) : [])
   }
   // Accepting starts at the review: it is read as the flow opens.
-  if (p.target.commit) queueMicrotask(() => void s.run(() => review(p.target.plugins ?? [])))
+  const readReview = useEffectEvent(() => void s.run(() => review(p.target.plugins ?? [])))
+  const commit = p.target.commit
+  useEffect(() => {
+    if (commit) readReview()
+  }, [commit])
+
   const reset = () => {
     job.stop()
     setChosen(undefined)
@@ -112,28 +118,27 @@ export function InstallFlow(p: { ctx: Ctx; target: InstallTarget; onClose: () =>
     s.reset()
   }
   const close = () => {
-    const j = jobRef()
     const st = job.state()?.job?.state
-    if (j && !(st && jobDone(st)))
+    if (jobRef && !(st && jobDone(st)))
       p.ctx.ui.toast({
-        title: accepting() ? "Updating plugins" : "Installing plugins",
+        title: accepting ? "Updating plugins" : "Installing plugins",
         tone: "info",
-        action: { label: "Follow", run: () => p.ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind }) },
+        action: { label: "Follow", run: () => p.ctx.ui.nav.open({ kind: k.job, id: jobRef.id, label: jobRef.kind }) },
       })
-    const done = !!j
+    const done = !!jobRef
     reset()
     p.onClose()
     if (done) p.onDone()
   }
   const toReview = () =>
     s.next(async () => {
-      if (!picked().length) throw new Error("Choose a plugin.")
-      await review(picked())
+      if (!picked.length) throw new Error("Choose a plugin.")
+      await review(picked)
     })
   const install = () =>
     s.run(async () => {
       const t = p.target
-      const accepted = (reviews() ?? []).map((r) => ({ plugin: r.plugin, digest: r.digest }))
+      const accepted = (reviews ?? []).map((r) => ({ plugin: r.plugin, digest: r.digest }))
       const j = t.commit
         ? await p.ctx.api.plugins.accept(t.source.id, t.commit, accepted)
         : await p.ctx.api.plugins.install(t.source.id, accepted)
@@ -141,102 +146,103 @@ export function InstallFlow(p: { ctx: Ctx; target: InstallTarget; onClose: () =>
       s.go("progress")
       job.start(j.id)
     })
-  const refused = () => (reviews() ?? []).some((r) => r.refused)
-  const heading = () => {
+  const refused = (reviews ?? []).some((r) => r.refused)
+  const heading = (() => {
     switch (s.step()) {
       case "plugins":
         return "Which plugins?"
       case "review":
-        return accepting() ? `Accept ${p.target.commit?.slice(0, 12) ?? ""}?` : "Install them?"
+        return accepting ? `Accept ${p.target.commit?.slice(0, 12) ?? ""}?` : "Install them?"
       case "progress": {
         const st = job.state()?.job?.state
-        if (!st || !jobDone(st)) return accepting() ? "Updating" : "Installing"
-        return st === "succeeded" ? (accepting() ? "Updated" : "Installed") : "It did not work"
+        if (!st || !jobDone(st)) return accepting ? "Updating" : "Installing"
+        return st === "succeeded" ? (accepting ? "Updated" : "Installed") : "It did not work"
       }
     }
-  }
+  })()
+
+  const footer = (() => {
+    if (s.is("plugins")) {
+      return (
+        <Button variant="primary" busy={s.busy()} onClick={() => void toReview()}>
+          Review
+        </Button>
+      )
+    }
+    if (s.is("review")) {
+      return (
+        <Button variant="primary" busy={s.busy()} disabled={!reviews || refused} onClick={() => void install()}>
+          {accepting ? "Accept" : "Install"}
+        </Button>
+      )
+    }
+    if (s.is("progress") && jobRef) {
+      return (
+        <Button
+          onClick={() => {
+            const j = jobRef
+            close()
+            p.ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind })
+          }}
+        >
+          Open the job
+        </Button>
+      )
+    }
+    return undefined
+  })()
+
   return (
     <Flow
       open
       onClose={close}
-      title={accepting() ? "Accept the newer commit" : "Install plugins"}
+      title={accepting ? "Accept the newer commit" : "Install plugins"}
       steps={s.flowSteps()}
       step={s.step()}
-      heading={heading()}
+      heading={heading}
       onBack={s.onBack()}
       closeLabel={s.closeLabel()}
       size="lg"
-      footer={
-        <Switch>
-          <Match when={s.is("plugins")}>
-            <Button variant="primary" busy={s.busy()} onClick={() => void toReview()}>
-              Review
-            </Button>
-          </Match>
-          <Match when={s.is("review")}>
-            <Button variant="primary" busy={s.busy()} disabled={!reviews() || refused()} onClick={() => void install()}>
-              {accepting() ? "Accept" : "Install"}
-            </Button>
-          </Match>
-          <Match when={s.is("progress") && jobRef()}>
-            <Button
-              onClick={() => {
-                const j = jobRef()!
-                close()
-                p.ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind })
-              }}
-            >
-              Open the job
-            </Button>
-          </Match>
-        </Switch>
-      }
+      footer={footer}
     >
-      <Show when={s.error()}>{(e) => <Callout tone="danger">{e()}</Callout>}</Show>
-      <Switch>
-        <Match when={s.is("plugins")}>
-          <For each={p.target.source.plugins ?? []}>
-            {(id) => (
-              <Field label={id} for={`install-${id}`} inline>
-                <Control
-                  id={`install-${id}`}
-                  spec={{ key: id, kind: "boolean", title: id }}
-                  value={picked().includes(id)}
-                  onChange={(v) => setChosen(v === true ? [...picked(), id] : picked().filter((x) => x !== id))}
-                />
-              </Field>
-            )}
-          </For>
-        </Match>
-        <Match when={s.is("review")}>
-          <Show when={reviews()} fallback={<div class="sp-muted">Reviewing…</div>}>
-            {(rs) => (
-              <div class="rk-stack">
-                <For each={rs()}>{(r) => <Review r={r} />}</For>
-                <Show when={!rs().length}>
-                  <div class="sp-muted">No plugins</div>
-                </Show>
-              </div>
-            )}
-          </Show>
-        </Match>
-        <Match when={s.is("progress")}>
-          <JobProgress job={job.state()} />
-        </Match>
-      </Switch>
+      {s.error() ? <Callout tone="danger">{s.error()}</Callout> : null}
+      {s.is("plugins")
+        ? (p.target.source.plugins ?? []).map((id) => (
+            <Field key={id} label={id} for={`install-${id}`} inline>
+              <Control
+                id={`install-${id}`}
+                spec={{ key: id, kind: "boolean", title: id }}
+                value={picked.includes(id)}
+                onChange={(v) => setChosen(v === true ? [...picked, id] : picked.filter((x) => x !== id))}
+              />
+            </Field>
+          ))
+        : null}
+      {s.is("review") ? (
+        reviews ? (
+          <div className="rk-stack">
+            {reviews.map((r) => (
+              <Review key={r.plugin} r={r} />
+            ))}
+            {!reviews.length ? <div className="sp-muted">No plugins</div> : null}
+          </div>
+        ) : (
+          <div className="sp-muted">Reviewing…</div>
+        )
+      ) : null}
+      {s.is("progress") ? <JobProgress job={job.state()} /> : null}
     </Flow>
   )
 }
 
 export function pluginsPlace(ctx: Ctx) {
   const k = kinds(ctx.ns)
-  return function Plugins() {
-    if (!ctx.api.has("rookery.plugins")) return <Missing facet="rookery.plugins" what="Plugins" />
-    const sources = load(() => ctx.api.plugins.sources())
-    const plugins = load(() => ctx.api.plugins.list())
+  function PluginsInner() {
+    const sources = useLoad(() => ctx.api.plugins.sources(), [])
+    const plugins = useLoad(() => ctx.api.plugins.list(), [])
     const act = useAction(ctx)
-    const [adding, setAdding] = createSignal(false)
-    const [installing, setInstalling] = createSignal<InstallTarget>()
+    const [adding, setAdding] = useState(false)
+    const [installing, setInstalling] = useState<InstallTarget | undefined>()
     const started = (what: string, j: JobRef) =>
       ctx.ui.toast({
         title: what,
@@ -320,9 +326,13 @@ export function pluginsPlace(ctx: Ctx) {
             {(list) => (
               <Table
                 rows={list}
-                key={(s: PluginSource) => s.id}
+                rowKey={(s: PluginSource) => s.id}
                 columns={[
-                  { key: "location", title: "Source", render: (s: PluginSource) => <span class="sp-mono">{s.location}</span> },
+                  {
+                    key: "location",
+                    title: "Source",
+                    render: (s: PluginSource) => <span className="sp-mono">{s.location}</span>,
+                  },
                   { key: "kind", title: "Kind" },
                   { key: "commit", title: "At", value: (s: PluginSource) => (s.commit ? s.commit.slice(0, 12) : "") },
                   {
@@ -368,7 +378,7 @@ export function pluginsPlace(ctx: Ctx) {
             {(list) => (
               <Table
                 rows={list}
-                key={(p: PluginInfo) => p.id}
+                rowKey={(p: PluginInfo) => p.id}
                 onOpen={(p: PluginInfo) => ctx.ui.nav.open({ kind: k.plugin, id: p.id, label: p.label })}
                 columns={[
                   { key: "label", title: "Plugin", sortable: true },
@@ -399,7 +409,7 @@ export function pluginsPlace(ctx: Ctx) {
             )}
           </Loading>
         </Section>
-        <Dialog open={adding()} onClose={() => setAdding(false)} title="Add a source">
+        <Dialog open={adding} onClose={() => setAdding(false)} title="Add a source">
           <Form
             fields={[
               {
@@ -437,11 +447,21 @@ export function pluginsPlace(ctx: Ctx) {
             }}
           />
         </Dialog>
-        <Show when={installing()} keyed>
-          {(t) => <InstallFlow ctx={ctx} target={t} onClose={() => setInstalling(undefined)} onDone={() => void reload()} />}
-        </Show>
+        {installing ? (
+          <InstallFlow
+            key={`${installing.source.id}:${installing.commit ?? ""}`}
+            ctx={ctx}
+            target={installing}
+            onClose={() => setInstalling(undefined)}
+            onDone={() => void reload()}
+          />
+        ) : null}
       </Page>
     )
+  }
+  return function Plugins() {
+    if (!ctx.api.has("rookery.plugins")) return <Missing facet="rookery.plugins" what="Plugins" />
+    return <PluginsInner />
   }
 }
 
@@ -449,70 +469,74 @@ export function pluginsPlace(ctx: Ctx) {
 export function pluginView(ctx: Ctx) {
   return function PluginView(p: { target: Ref }) {
     const id = p.target.id
-    const info = load(async () => (await ctx.api.plugins.list()).find((x) => x.id === id))
-    const settings = load(() => (ctx.api.has("rookery.settings") ? ctx.api.settings.list(id) : Promise.resolve([] as Setting[])))
-    const hooks = load(async () => (await ctx.api.plugins.webhooks()).filter((w) => w.plugin === id))
+    const info = useLoad(async () => (await ctx.api.plugins.list()).find((x) => x.id === id), [id])
+    const settings = useLoad(
+      () => (ctx.api.has("rookery.settings") ? ctx.api.settings.list(id) : Promise.resolve([] as Setting[])),
+      [id],
+    )
+    const hooks = useLoad(async () => (await ctx.api.plugins.webhooks()).filter((w) => w.plugin === id), [id])
     const act = useAction(ctx)
-    const [secretFor, setSecretFor] = createSignal<Webhook>()
+    const [secretFor, setSecretFor] = useState<Webhook | undefined>()
     const current = (list: Setting[]) => {
       const out: Record<string, unknown> = {}
       // A plugin's setting is <plugin>.<field> of its definition's settings struct.
       for (const s of list) if (s.value) out[s.key.startsWith(`${id}.`) ? s.key.slice(id.length + 1) : s.key] = fromValue(s.value)
       return out
     }
+    const piVal = info.value()
+    const form = piVal ? settingsForm(piVal.definition) : undefined
     return (
       <Page label="Plugin">
         <Loading data={info} what="the plugin">
-          {(pi) => (
-            <Show when={pi} fallback={<Empty title="Not installed" />}>
-              {(x) => (
-                <Section title={x().label} sub={<Badge tone={stateTone(x().state)}>{x().state}</Badge>}>
-                  <Show when={x().problem}>{(f) => <Callout tone="danger">{f().message}</Callout>}</Show>
-                  <Show when={x().description}>
-                    <p>{x().description}</p>
-                  </Show>
-                  <Props
-                    items={[
-                      { label: "Id", value: x().id, mono: true },
-                      { label: "Version", value: x().version },
-                      { label: "Commit", value: x().commit.slice(0, 12), mono: true },
-                      { label: "Facets", value: x().facets.join(", ") || "none" },
-                      { label: "Installed", value: when(x().installedAt) },
-                    ]}
-                  />
-                  <div class="sp-section__title">What it may do</div>
-                  <Permissions permissions={x().permissions} />
-                  <div class="sp-section__title">What it brings</div>
-                  <Definition plugin={x().id} definition={x().definition} />
-                </Section>
-              )}
-            </Show>
-          )}
+          {(x) =>
+            x ? (
+              <Section title={x.label} sub={<Badge tone={stateTone(x.state)}>{x.state}</Badge>}>
+                {x.problem ? <Callout tone="danger">{x.problem.message}</Callout> : null}
+                {x.description ? <p>{x.description}</p> : null}
+                <Props
+                  items={[
+                    { label: "Id", value: x.id, mono: true },
+                    { label: "Version", value: x.version },
+                    { label: "Commit", value: x.commit.slice(0, 12), mono: true },
+                    { label: "Facets", value: x.facets.join(", ") || "none" },
+                    { label: "Installed", value: when(x.installedAt) },
+                  ]}
+                />
+                <div className="sp-section__title">What it may do</div>
+                <Permissions permissions={x.permissions} />
+                <div className="sp-section__title">What it brings</div>
+                <Definition plugin={x.id} definition={x.definition} />
+              </Section>
+            ) : (
+              <Empty title="Not installed" />
+            )
+          }
         </Loading>
-        <Section title="Settings" sub={<span class="sp-mono">{id}</span>}>
+        <Section title="Settings" sub={<span className="sp-mono">{id}</span>}>
           <Loading data={settings} what="the settings">
-            {(list) => (
-              <Show when={info.value() && settingsForm(info.value()!.definition)} fallback={<Empty title="No settings" />}>
-                {(form) => (
-                  <SchemaForm
-                    schema={form()}
-                    value={current(list)}
-                    submit="Save"
-                    onSubmit={async (v) => {
-                      const was = current(list)
-                      for (const f of form().fields) {
-                        const x = v[f.key]
-                        if (show(x) === show(was[f.key])) continue
-                        if (x === undefined || x === "") await ctx.api.settings.reset(id, `${id}.${f.key}`)
-                        else await ctx.api.settings.set(id, `${id}.${f.key}`, toValue(x))
-                      }
-                      ctx.ui.toast({ title: "Saved", tone: "ok" })
-                      await settings.reload()
-                    }}
-                  />
-                )}
-              </Show>
-            )}
+            {(list) =>
+              form ? (
+                <SchemaForm
+                  key={id}
+                  schema={form}
+                  value={current(list)}
+                  submit="Save"
+                  onSubmit={async (v) => {
+                    const was = current(list)
+                    for (const f of form.fields) {
+                      const x = v[f.key]
+                      if (show(x) === show(was[f.key])) continue
+                      if (x === undefined || x === "") await ctx.api.settings.reset(id, `${id}.${f.key}`)
+                      else await ctx.api.settings.set(id, `${id}.${f.key}`, toValue(x))
+                    }
+                    ctx.ui.toast({ title: "Saved", tone: "ok" })
+                    await settings.reload()
+                  }}
+                />
+              ) : (
+                <Empty title="No settings" />
+              )
+            }
           </Loading>
         </Section>
         <Section title="Webhooks">
@@ -520,10 +544,10 @@ export function pluginView(ctx: Ctx) {
             {(list) => (
               <Table
                 rows={list}
-                key={(w: Webhook) => w.name}
+                rowKey={(w: Webhook) => w.name}
                 columns={[
                   { key: "name", title: "Webhook" },
-                  { key: "path", title: "Address", render: (w: Webhook) => <span class="sp-mono">{w.path}</span> },
+                  { key: "path", title: "Address", render: (w: Webhook) => <span className="sp-mono">{w.path}</span> },
                   {
                     key: "ready",
                     title: "",
@@ -548,12 +572,12 @@ export function pluginView(ctx: Ctx) {
             )}
           </Loading>
         </Section>
-        <Dialog open={!!secretFor()} onClose={() => setSecretFor(undefined)} title={`The secret for ${secretFor()?.name ?? ""}`}>
+        <Dialog open={!!secretFor} onClose={() => setSecretFor(undefined)} title={`The secret for ${secretFor?.name ?? ""}`}>
           <Form
             fields={[{ key: "secret", kind: "secret", title: "Secret", required: true }]}
             submit="Set"
             onSubmit={async (v) => {
-              const w = secretFor()
+              const w = secretFor
               if (!w) return
               await act.run(
                 "Setting the secret",

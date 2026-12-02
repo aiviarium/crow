@@ -6,15 +6,15 @@ description: Builds and changes Crow's UI package (@crow/ui, packages/ui): the c
 # Build UI in Crow
 
 Crow's parts sit on the kit in `packages/kit` (`@crow/kit`). The `crow-kit` skill, beside this one, is the
-base: its design rules, Solid 2 pitfalls, phone rules and "use a part, don't build one" table all hold here. Read
+base: its design rules, React pitfalls, phone rules and "use a part, don't build one" table all hold here. Read
 it first; this skill only adds what is Crow's.
 
 ## The kit
 
 - The kit is the workspace package `@crow/kit`. `tsconfig.json` points `@crow/kit` at `../kit/src`, so tests and
   type checks read its sources; a kit change shows up here with no copy or build.
-- Bundles keep `solid-js`, `@solidjs/web`, `@crow/kit*`, `@aiviarium/sparrow-client*`, `@ui-sdk/*` and
-  `prosemirror-*` as imports: the page serves one copy of each (`packages/web/lib.mjs` has the import map).
+- Bundles keep `react*`, `react-dom*`, `@base-ui/react*`, `@crow/kit*`, `@aiviarium/sparrow-client*` and
+  `prosemirror-*` as imports (see `tools/bundle.ts`): the page serves one copy of each (`packages/web/lib.mjs` has the import map).
 - Imports from the kit go through `@crow/kit` only. Never import Nocturne; it is a reference to port from.
 
 ## Parts
@@ -26,14 +26,14 @@ it first; this skill only adds what is Crow's.
 - Pure logic (diffing, grid maths, card moves, editor segments, triggers) lives in plain `.ts` modules beside the
   parts, exported and unit-tested. Exported names carry their area's word (`moveBoardCard`, `moveGridItem`,
   `DiffSegment`) because `src/index.ts` re-exports every area with `export *`.
-- Use kit parts first. Where a kit part can't take what is needed (a custom trigger, a radio menu), use ui-sdk
-  directly drawn with the kit's `sp-*` classes, as `src/lib/choice-menu.tsx` does. Don't hand-roll a role ui-sdk
+- Use kit parts first. Where a kit part can't take what is needed (a custom trigger, a radio menu), use Base UI
+  directly drawn with the kit's `sp-*` classes, as `src/lib/choice-menu.tsx` does. Don't hand-roll a role Base UI
   ships.
 
 | Area | Folder | Parts |
 |---|---|---|
 | Chat | `src/chat` | chat-message, tool-step, tool-steps, approval-card, token, chat-media, media-viewer, context-widget, rate-widget, effort-menu, composer-choice |
-| Composer | `src/composer` | composer, composer-attachments (editor with atomic chips in `editor.ts`, trigger menus on ui-sdk's trigger-menu) |
+| Composer | `src/composer` | composer, composer-attachments (editor with atomic chips in `editor.ts`, trigger menus on a Base UI popover) |
 | Dictation | `src/dictation` | dictation, plus `Transcriber`, `TranscriberProvider`, `useDictation` |
 | Code | `src/code` | diff-view, diff-files, code-editor (`diff.ts`: parsePatch, diffStrings, diffWords) |
 | Board | `src/board` | board, board-lane, board-card (`move.ts`) |

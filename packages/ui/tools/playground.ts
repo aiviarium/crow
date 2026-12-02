@@ -8,8 +8,7 @@
 import { existsSync, readFileSync, statSync, watch } from "node:fs"
 import { extname, join, normalize, sep } from "node:path"
 import { importMap, libTree, withImportMap } from "../../web/lib.mjs"
-import { bundle, bundleProsemirror, prosemirrorImports } from "./bundle"
-import { pkgDir } from "./solid"
+import { bundle, bundleProsemirror, pkgDir, prosemirrorImports } from "./bundle"
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",

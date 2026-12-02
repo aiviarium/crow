@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { root } from "@crow/kit"
-import { createSignal, flush } from "solid-js"
+import { cell, root, useCell } from "@crow/kit"
+import { act } from "react"
 import {
   createWidgetBoard,
   moveWidget,
@@ -54,20 +54,20 @@ function memory() {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }
 }
 
-function board(opts: { fit?: (z: string, w: number) => string } = {}) {
-  let b!: WidgetBoardState<string>
+function board(opts: { fit?: (z: string, w: number) => string; watch?: () => void } = {}) {
   const storage = memory()
+  const b: WidgetBoardState<string> = createWidgetBoard<string>({
+    types: TYPES,
+    zones: ZONES,
+    initial: INITIAL,
+    storage,
+    key: "widgets",
+    context: () => "c-1",
+    hideEmpty: true,
+    fit: opts.fit,
+  })
   const m = mount(() => {
-    b = createWidgetBoard<string>({
-      types: TYPES,
-      zones: ZONES,
-      initial: INITIAL,
-      storage,
-      key: "widgets",
-      context: () => "c-1",
-      hideEmpty: true,
-      fit: opts.fit,
-    })
+    opts.watch?.()
     return (
       <WidgetBoard board={b}>
         <WidgetBoardActions board={b} />
@@ -137,33 +137,37 @@ describe("crow.widget-board@1", () => {
     await tick()
     expect(b.actions().map((a) => a.id)).toEqual(["widgets-edit"])
     press(all("[data-part=widget-board-actions] button").find((x) => x.textContent?.includes("Edit widgets")))
-    flush()
     await tick()
     expect(b.editing()).toBe(true)
     expect(ids("side")).toEqual(["context", "alerts"])
     expect(b.actions().map((a) => a.id)).toEqual(["widgets-add", "widgets-reset", "widgets-done"])
     // Add offers the types not placed yet, and those that may be placed more than once.
     expect(b.addable().map((t) => t.id)).toEqual(["screen"])
-    b.actions()[0]!.run("screen")
-    flush()
+    act(() => {
+      b.actions()[0]!.run("screen")
+    })
     expect(b.layout().map((p) => p.id)).toEqual(["context", "alerts", "screen"])
     await tick()
     expect(b.settingsOf()).toBe("screen")
-    b.actions()
-      .find((a) => a.id === "widgets-reset")!
-      .run()
-    flush()
+    act(() =>
+      b
+        .actions()
+        .find((a) => a.id === "widgets-reset")!
+        .run(),
+    )
     expect(b.layout().map((p) => p.id)).toEqual(["context", "alerts"])
-    press(all("[data-part=widget-board-actions] button").find((x) => x.textContent === "Done"))
-    flush()
+    act(() => {
+      press(all("[data-part=widget-board-actions] button").find((x) => x.textContent === "Done"))
+    })
     expect(b.editing()).toBe(false)
   })
 
   test("removing a widget from its menu takes it out of the layout", async () => {
     const { b } = board()
     await tick()
-    b.setEditing(true)
-    flush()
+    act(() => {
+      b.setEditing(true)
+    })
     await tick()
     press(one("[data-widget-id=alerts] [data-part=menu]"))
     await tick()
@@ -178,8 +182,9 @@ describe("crow.widget-board@1", () => {
   test("a widget moved to another zone takes that zone's form, and the layout is kept", async () => {
     const { b, storage } = board()
     await tick()
-    b.moveTo("context", "bar")
-    flush()
+    act(() => {
+      b.moveTo("context", "bar")
+    })
     await tick()
     expect(ids("bar")).toEqual(["context"])
     expect(one("[data-widget-id=context] b").getAttribute("data-form")).toBe("chip")
@@ -192,11 +197,13 @@ describe("crow.widget-board@1", () => {
   test("while editing a click on a widget opens its settings, which move it", async () => {
     const { b } = board()
     await tick()
-    b.setEditing(true)
-    flush()
+    act(() => {
+      b.setEditing(true)
+    })
     await tick()
-    one("[data-widget-id=context]").dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    flush()
+    act(() => {
+      one("[data-widget-id=context]").dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
     await tick(4)
     expect(b.settingsOf()).toBe("context")
     const settings = one("[data-part=widget-settings]")
@@ -207,10 +214,11 @@ describe("crow.widget-board@1", () => {
   test("a right click opens the widget's menu: settings, order, removal and Edit widgets", async () => {
     const { b } = board()
     await tick()
-    one("[data-widget-id=context]").dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
-    )
-    flush()
+    act(() => {
+      one("[data-widget-id=context]").dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+      )
+    })
     await tick()
     const labels = all("[role=menuitem]").map((m) => m.textContent?.trim())
     expect(labels).toEqual(["Settings", "Move earlier", "Move later", "Move to Bar", "Edit widgets", "Remove"])
@@ -221,11 +229,10 @@ describe("crow.widget-board@1", () => {
   })
 
   test("fit shows a zone's widgets in another zone at a width, without changing the layout", async () => {
-    const [narrow, setNarrow] = createSignal(false)
-    const { b } = board({ fit: (z) => (narrow() && z === "side" ? "bar" : z) })
+    const narrow = cell(false)
+    const { b } = board({ fit: (z) => (narrow.peek() && z === "side" ? "bar" : z), watch: () => useCell(narrow) })
     await tick()
-    setNarrow(true)
-    flush()
+    act(() => narrow.set(true))
     await tick()
     expect(all("[data-zone=side]").length).toBe(0)
     expect(ids("bar")).toEqual(["context"])
@@ -233,34 +240,35 @@ describe("crow.widget-board@1", () => {
   })
 
   test("a grid zone places new widgets in the first free cell and writes moves back", async () => {
-    let b!: WidgetBoardState<string>
-    const m = mount(() => {
-      b = createWidgetBoard<string>({
-        types: { ...TYPES, screen: { ...TYPES.screen!, grid: { w: 6, h: 2 } } },
-        zones: [{ id: "grid", label: "Dashboard", forms: ["card"], layout: "grid" }],
-        initial: [{ id: "context", zone: "grid", x: 0, y: 0, w: 6, h: 2 }],
-        context: () => "c-1",
-      })
-      return (
-        <WidgetBoard board={b}>
-          <WidgetZone board={b} zone="grid" />
-        </WidgetBoard>
-      )
+    const b: WidgetBoardState<string> = createWidgetBoard<string>({
+      types: { ...TYPES, screen: { ...TYPES.screen!, grid: { w: 6, h: 2 } } },
+      zones: [{ id: "grid", label: "Dashboard", forms: ["card"], layout: "grid" }],
+      initial: [{ id: "context", zone: "grid", x: 0, y: 0, w: 6, h: 2 }],
+      context: () => "c-1",
     })
+    const m = mount(() => (
+      <WidgetBoard board={b}>
+        <WidgetZone board={b} zone="grid" />
+      </WidgetBoard>
+    ))
     cleanup.push(m.dispose)
     await tick()
-    b.setEditing(true)
-    b.add("screen")
-    flush()
+    act(() => {
+      b.setEditing(true)
+      b.add("screen")
+    })
     await tick()
     expect(one("[data-part=widget-grid] [data-widget-id=screen]").getAttribute("data-grid")).toBe("6,0,6,2")
-    one("[data-part=widget-grid-item][data-widget-id=screen]").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
-    )
-    one("[data-part=widget-grid-item][data-widget-id=context]").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, shiftKey: true }),
-    )
-    flush()
+    act(() => {
+      one("[data-part=widget-grid-item][data-widget-id=screen]").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      )
+    })
+    act(() => {
+      one("[data-part=widget-grid-item][data-widget-id=context]").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, shiftKey: true }),
+      )
+    })
     const ctx = b.layout().find((p) => p.id === "context")!
     expect([ctx.w, ctx.h]).toEqual([7, 2])
   })
@@ -268,29 +276,26 @@ describe("crow.widget-board@1", () => {
 
 describe("crow.widget-rows@1 and resizing", () => {
   test("a widget grown to a row draws in WidgetRows, and its zone keeps its place", async () => {
-    let b!: WidgetBoardState<string>
-    const m = mount(() => {
-      b = createWidgetBoard<string>({
-        types: {
-          approval: {
-            id: "approval",
-            label: "Approval",
-            icon: "bell",
-            expands: () => true,
-            render: (_, form) => <b data-form={form}>approve</b>,
-          },
+    const b: WidgetBoardState<string> = createWidgetBoard<string>({
+      types: {
+        approval: {
+          id: "approval",
+          label: "Approval",
+          icon: "bell",
+          expands: () => true,
+          render: (_, form) => <b data-form={form}>approve</b>,
         },
-        zones: [{ id: "above", label: "Above", forms: ["chip"], layout: "row", grow: true }],
-        initial: [{ id: "approval", zone: "above" }],
-        context: () => "c-1",
-      })
-      return (
-        <WidgetBoard board={b}>
-          <WidgetRows board={b} zones={["above"]} />
-          <WidgetZone board={b} zone="above" />
-        </WidgetBoard>
-      )
+      },
+      zones: [{ id: "above", label: "Above", forms: ["chip"], layout: "row", grow: true }],
+      initial: [{ id: "approval", zone: "above" }],
+      context: () => "c-1",
     })
+    const m = mount(() => (
+      <WidgetBoard board={b}>
+        <WidgetRows board={b} zones={["above"]} />
+        <WidgetZone board={b} zone="above" />
+      </WidgetBoard>
+    ))
     cleanup.push(m.dispose)
     await tick()
     expect(one("[data-part=widget-rows] [data-widget-id=approval] b").getAttribute("data-form")).toBe("row")
@@ -300,21 +305,25 @@ describe("crow.widget-rows@1 and resizing", () => {
   test("resizing steps through the forms and the heights the type declares, and nothing else", async () => {
     const { b } = board()
     await tick()
-    b.setEditing(true)
-    flush()
+    act(() => {
+      b.setEditing(true)
+    })
     await tick()
     expect(one("[data-widget-id=context] [data-part=widget-item-resize]")).toBeTruthy()
-    b.setSize("context", "card", 160)
-    flush()
+    act(() => {
+      b.setSize("context", "card", 160)
+    })
     await tick()
     const item = one("[data-widget-id=context]")
     expect(item.style.height).toBe("160px")
-    b.setSize("context", "card", 190)
-    flush()
+    act(() => {
+      b.setSize("context", "card", 190)
+    })
     await tick()
     expect(item.style.height).toBe("")
-    b.setSize("context", "line")
-    flush()
+    act(() => {
+      b.setSize("context", "line")
+    })
     await tick()
     expect(item.getAttribute("data-form")).toBe("line")
   })

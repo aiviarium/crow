@@ -1,0 +1,16 @@
+/* Crow's UI: the kit's parts, the shells (immersive and console), the hub views and the connect dialog.
+
+   The cascade has named layers, in this order: base-ui, reset, tokens, components, app, theme, user. Sparrow's own
+   rules are in reset, tokens and components. A shell or app puts its rules in app or theme, or leaves them
+   unlayered, and they win over the parts whatever their specificity. Everything is scoped to .sp-ui, and each rule
+   is wrapped in :where(), so nothing leaks into a shell module's DOM.
+
+   A shell restyles the parts through the --sp-* tokens (tokens.css), which it may set on .sp-ui or on any element
+   around it, through the data-part and state attributes the parts carry, or with its own rules for the sp-*
+   classes.
+
+   The look is a flat neutral dark. Crow's brand colour is the accent and is used sparingly: the primary action,
+   focus, and the live dot. */
+
+@layer base-ui, reset, tokens, components, app, theme, user;
+@import "./tokens.css" layer(tokens);

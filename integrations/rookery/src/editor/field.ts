@@ -202,6 +202,14 @@ export function createField(mount: HTMLElement, opts: FieldOptions = {}): Field 
     },
     clipboardTextParser: (text) => codec.paste(text),
     clipboardTextSerializer: (slice) => codec.copy(slice),
+    // A whole paragraph copied (select all) goes open, as pasted text does, so pasting it joins the one at the caret.
+    transformCopied: (slice) => {
+      const para = schema.nodes.paragraph
+      const { content } = slice
+      const start = slice.openStart === 0 && content.firstChild?.type === para ? 1 : slice.openStart
+      const end = slice.openEnd === 0 && content.lastChild?.type === para ? 1 : slice.openEnd
+      return start === slice.openStart && end === slice.openEnd ? slice : new Slice(content, start, end)
+    },
     // Through `this`: a shared document's sync dispatches while the view is still being made.
     dispatchTransaction(this: EditorView, tr: Transaction) {
       const before = this.state.doc

@@ -1,34 +1,25 @@
 /// <reference lib="dom" />
 // The fallback: a default for every sparrow.*@1 part (docs/ui.md section 3), on the sp-* stylesheet.
 
-import { For, Show, createComponent, createEffect, createMemo, onCleanup, createSignal, createUniqueId, untrack, type Component } from 'solid-js';
-import { Dynamic, Portal, type JSX } from '@solidjs/web';
-import { Dialog as DialogRoot, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/solid/dialog';
-import { MenuContent, MenuContextTrigger, MenuItem as MenuEntry, Menu as MenuRoot, MenuSeparator, MenuTrigger } from '@ui-sdk/solid/menu';
-import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '@ui-sdk/solid/alert-dialog';
-import {
-  createToaster,
-  Toast as ToastPart,
-  ToastAction,
-  ToastClose,
-  ToastDescription,
-  ToastRegion,
-  ToastTitle,
-  type ToastData,
-  type ToastType,
-} from '@ui-sdk/solid/toast';
-import { ICONS } from './common.js';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ComponentType, type FormEvent, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertDialog } from '@base-ui/react/alert-dialog';
+import { ContextMenu as ContextMenuBase } from '@base-ui/react/context-menu';
+import { Dialog as DialogBase } from '@base-ui/react/dialog';
+import { Drawer } from '@base-ui/react/drawer';
+import { Menu as MenuBase } from '@base-ui/react/menu';
+import { Toast as ToastBase } from '@base-ui/react/toast';
+import { cell, useCell, useVersion } from './cell.js';
+import { ICONS, cx } from './common.js';
+import { Checkbox, Combobox, DatePicker, NumberField, PasswordInput, Segmented, Select, Slider, Switch, TagInput, TextArea, TextField, TimeInput } from './controls.js';
+import { def } from './def.js';
 import { FIELD_KINDS, JsonText, grouped, startValues, titleOf, validate, type FieldSpec } from './fields.js';
 import type { MenuItem, Tone } from './nav.js';
-import { cell } from './cell.js';
 import { PART_NAME } from './parts.js';
-import { sheetOr } from './phone.js';
-import { root } from './root.js';
-import type { Choice, ControlProps, FlowProps, KitParts, Sort, Toast, ToastOptions } from './types.js';
-import { def } from './def.js';
+import { positionerStyle, usePhone } from './phone.js';
 import { Tooltip } from './primitives.js';
-import { Checkbox, Combobox, DatePicker, NumberField, PasswordInput, Segmented, Select, Slider, Switch, TagInput, TextArea, TextField, TimeInput } from './controls.js';
-import { FileInput, FileInputTrigger } from '@ui-sdk/solid/file-input';
+import { root, useOverlays } from './root.js';
+import type { Choice, ControlProps, FlowProps, KitParts, Toast, ToastOptions } from './types.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Icons and buttons
@@ -37,7 +28,14 @@ import { FileInput, FileInputTrigger } from '@ui-sdk/solid/file-input';
 const iconPaths = (name: string): string => ICONS[name] ?? '';
 
 export const Icon = def('sparrow.icon@1', (p) => (
-  <svg class={['sp-icon', { 'sp-icon--sm': p.size === 'sm' }]} data-part="icon" data-icon={p.name} viewBox="0 0 24 24" aria-hidden="true" innerHTML={iconPaths(p.name)} />
+  <svg
+    className={cx('sp-icon', { 'sp-icon--sm': p.size === 'sm' })}
+    data-part="icon"
+    data-icon={p.name}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    dangerouslySetInnerHTML={{ __html: iconPaths(p.name) }}
+  />
 ));
 
 const variantClass = (v: string | undefined) => ({
@@ -49,19 +47,17 @@ const variantClass = (v: string | undefined) => ({
 export const Button = def('sparrow.button@1', (p) => (
   <button
     type={p.type ?? 'button'}
-    class={['sp-btn', variantClass(p.variant), { 'sp-btn--sm': p.size === 'sm' }]}
+    className={cx('sp-btn', variantClass(p.variant), { 'sp-btn--sm': p.size === 'sm' })}
     data-part="button"
     data-variant={p.variant ?? 'default'}
     data-size={p.size ?? 'md'}
     data-busy={p.busy ? '' : undefined}
     disabled={p.disabled || p.busy}
-    aria-busy={p.busy ? 'true' : undefined}
+    aria-busy={p.busy ? true : undefined}
     title={p.title}
     onClick={(ev) => p.onClick?.(ev)}
   >
-    <Show when={p.busy} fallback={<Show when={p.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>}>
-      <span class="sp-spinner sp-spinner--sm" />
-    </Show>
+    {p.busy ? <span className="sp-spinner sp-spinner--sm" /> : p.icon ? <Icon name={p.icon} size="sm" /> : null}
     {p.children}
   </button>
 ));
@@ -73,7 +69,7 @@ export const IconButton = def('sparrow.icon-button@1', (p) => (
       <button
         {...t}
         type="button"
-        class={['sp-icon-btn', { 'sp-icon-btn--danger': p.variant === 'danger', 'sp-icon-btn--sm': p.size === 'sm' }]}
+        className={cx('sp-icon-btn', { 'sp-icon-btn--danger': p.variant === 'danger', 'sp-icon-btn--sm': p.size === 'sm' })}
         data-part="icon-button"
         data-variant={p.variant ?? 'default'}
         data-size={p.size ?? 'md'}
@@ -82,9 +78,7 @@ export const IconButton = def('sparrow.icon-button@1', (p) => (
         disabled={p.disabled || p.busy}
         onClick={(ev) => p.onClick?.(ev)}
       >
-        <Show when={p.busy} fallback={<Icon name={p.icon} size={p.size} />}>
-          <span class="sp-spinner sp-spinner--sm" />
-        </Show>
+        {p.busy ? <span className="sp-spinner sp-spinner--sm" /> : <Icon name={p.icon} size={p.size} />}
       </button>
     )}
   </Tooltip>
@@ -100,30 +94,9 @@ const lineBefore = (items: readonly MenuItem[], i: number): boolean => {
   return !!prev && ((!!m.danger && !prev.danger) || (m.group ?? '') !== (prev.group ?? ''));
 };
 
-/**
- * A menu's entries, each one's value its index in `items`. When any item has an icon, the others keep an empty one,
- * so the labels line up.
- */
-export function MenuEntries(p: { items: readonly MenuItem[] }): JSX.Element {
-  const icons = () => p.items.some((m) => m.icon);
-  return (
-    <For each={p.items}>
-      {(m, i) => (
-        <>
-          <Show when={lineBefore(p.items, i())}>
-            <MenuSeparator class="sp-menu__sep" />
-          </Show>
-          <MenuEntry value={String(i())} label={m.label} disabled={m.disabled} destructive={m.danger} class={['sp-menu__item', { 'sp-menu__item--danger': !!m.danger }]}>
-            <Show when={icons()}>
-              <Icon name={m.icon ?? ''} size="sm" />
-            </Show>
-            <span>{m.label}</span>
-          </MenuEntry>
-        </>
-      )}
-    </For>
-  );
-}
+let entryRanAt = -Infinity;
+/** Whether a menu's entry ran just now, so a menu opening now is one that entry opened in place of its own. */
+export const entryJustRan = (): boolean => performance.now() - entryRanAt < 250;
 
 /** Runs the chosen item once the menu has closed, so a dialog it opens takes focus from where the menu was opened. */
 export const runLater = (items: () => readonly MenuItem[]) => (value: string) => {
@@ -134,35 +107,69 @@ export const runLater = (items: () => readonly MenuItem[]) => (value: string) =>
   }, 0);
 };
 
-let entryRanAt = -Infinity;
-/** Whether a menu's entry ran just now, so a menu opening now is one that entry opened in place of its own. */
-export const entryJustRan = (): boolean => performance.now() - entryRanAt < 250;
+/**
+ * A menu's entries, each one's value its index in `items`. When any item has an icon, the others keep an empty one,
+ * so the labels line up.
+ */
+export function MenuEntries(p: { items: readonly MenuItem[]; onSelect?: (value: string) => void }): ReactElement {
+  const icons = p.items.some((m) => m.icon);
+  const run = p.onSelect ?? runLater(() => p.items);
+  return (
+    <>
+      {p.items.map((m, i) => (
+        <Fragment key={`${i}-${m.label}`}>
+          {lineBefore(p.items, i) ? <MenuBase.Separator className="sp-menu__sep" /> : null}
+          <MenuBase.Item
+            disabled={m.disabled}
+            label={m.label}
+            className={cx('sp-menu__item', { 'sp-menu__item--danger': !!m.danger })}
+            onClick={() => run(String(i))}
+          >
+            {icons ? <Icon name={m.icon ?? ''} size="sm" /> : null}
+            <span>{m.label}</span>
+          </MenuBase.Item>
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 export const Menu = def('sparrow.menu@1', (p) => {
-  const items = () => ordered(p.items);
-  return (
-    // A button's menu is a sheet on a phone; a context menu stays by the finger (ui-sdk keeps those as popovers).
-    <MenuRoot presentation={sheetOr('popover')} onAction={runLater(items)}>
-      <Show
-        when={p.trigger === 'context'}
-        fallback={
-          <MenuTrigger
-            render={(t: Record<string, unknown>) => (
-              <button {...t} type="button" class="sp-icon-btn" data-part="menu" aria-label={p.label ?? 'More actions'} title={p.label ?? 'More actions'}>
-                <Icon name={p.icon ?? 'more'} />
-              </button>
-            )}
-          />
-        }
-      >
-        <MenuContextTrigger class="sp-context" data-part="menu" data-trigger="context" tabindex={0}>
+  const isPhone = usePhone();
+  const items = ordered(p.items);
+  if (p.trigger === 'context') {
+    return (
+      <ContextMenuBase.Root>
+        <ContextMenuBase.Trigger className="sp-context" data-part="menu" data-trigger="context" tabIndex={0}>
           {p.children}
-        </MenuContextTrigger>
-      </Show>
-      <MenuContent class="sp-ui sp-menu" sideOffset={4} aria-label={p.label ?? 'Actions'}>
-        <MenuEntries items={items()} />
-      </MenuContent>
-    </MenuRoot>
+        </ContextMenuBase.Trigger>
+        <ContextMenuBase.Portal>
+          <ContextMenuBase.Positioner sideOffset={4}>
+            <ContextMenuBase.Popup className="sp-ui sp-menu" data-presentation="popover" aria-label={p.label ?? 'Actions'}>
+              <MenuEntries items={items} />
+            </ContextMenuBase.Popup>
+          </ContextMenuBase.Positioner>
+        </ContextMenuBase.Portal>
+      </ContextMenuBase.Root>
+    );
+  }
+  return (
+    <MenuBase.Root>
+      <MenuBase.Trigger
+        render={(props) => (
+          <button {...props} type="button" className="sp-icon-btn" data-part="menu" aria-label={p.label ?? 'More actions'} title={p.label ?? 'More actions'}>
+            <Icon name={p.icon ?? 'more'} />
+          </button>
+        )}
+      />
+      <MenuBase.Portal>
+        <MenuBase.Positioner sideOffset={4} style={positionerStyle(isPhone)}>
+          <MenuBase.Popup className="sp-ui sp-menu" data-presentation={isPhone ? 'sheet' : 'popover'} aria-label={p.label ?? 'Actions'}>
+            <MenuEntries items={items} />
+          </MenuBase.Popup>
+        </MenuBase.Positioner>
+      </MenuBase.Portal>
+    </MenuBase.Root>
   );
 });
 
@@ -183,22 +190,25 @@ export function splitActions<T extends { primary?: boolean; danger?: boolean }>(
 }
 
 export const Actions = def('sparrow.actions@1', (p) => {
-  const split = () => splitActions(p.items, p.max ?? 2);
+  if (!p.items.length) return null;
+  const split = splitActions(p.items, p.max ?? 2);
   return (
-    <Show when={p.items.length}>
-      <span class="sp-acts" data-part="actions">
-        <For each={split().buttons}>
-          {(a, i) => (
-            <Button size={p.size ?? 'sm'} variant={i() === 0 && a.primary ? 'primary' : undefined} icon={a.icon} busy={a.busy} disabled={a.disabled} onClick={() => a.run()}>
-              {a.label}
-            </Button>
-          )}
-        </For>
-        <Show when={split().menu.length}>
-          <Menu items={split().menu} label={p.label ?? 'More actions'} />
-        </Show>
-      </span>
-    </Show>
+    <span className="sp-acts" data-part="actions">
+      {split.buttons.map((a, i) => (
+        <Button
+          key={`${i}-${a.label}`}
+          size={p.size ?? 'sm'}
+          variant={i === 0 && a.primary ? 'primary' : undefined}
+          icon={a.icon}
+          busy={a.busy}
+          disabled={a.disabled}
+          onClick={() => a.run()}
+        >
+          {a.label}
+        </Button>
+      ))}
+      {split.menu.length ? <Menu items={split.menu} label={p.label ?? 'More actions'} /> : null}
+    </span>
   );
 });
 
@@ -211,50 +221,44 @@ export const DOT: Record<Tone, string> = { neutral: 'sp-dot--idle', info: 'sp-do
 const NOTE: Record<Tone, string> = { neutral: '', info: '', ok: 'sp-note--ok', warn: 'sp-note--warn', danger: 'sp-note--danger' };
 const NOTE_ICON: Record<Tone, string> = { neutral: 'info', info: 'info', ok: 'check', warn: 'alert', danger: 'alert' };
 
-export const Badge = def('sparrow.badge@1', (p) => <span class={['sp-badge', BADGE[p.tone ?? 'neutral']]} data-part="badge" data-tone={p.tone ?? 'neutral'}>{p.children}</span>);
+export const Badge = def('sparrow.badge@1', (p) => (
+  <span className={cx('sp-badge', BADGE[p.tone ?? 'neutral'])} data-part="badge" data-tone={p.tone ?? 'neutral'}>
+    {p.children}
+  </span>
+));
 
 export const State = def('sparrow.state@1', (p) => (
-  <span class="sp-state" data-part="state" data-tone={p.tone}>
-    <span class={['sp-dot', DOT[p.tone]]} />
+  <span className="sp-state" data-part="state" data-tone={p.tone}>
+    <span className={cx('sp-dot', DOT[p.tone])} />
     {p.children}
   </span>
 ));
 
 export const Callout = def('sparrow.callout@1', (p) => (
-  <div class={['sp-note', NOTE[p.tone ?? 'info']]} data-part="callout" data-tone={p.tone ?? 'info'} role={p.tone === 'danger' ? 'alert' : undefined}>
+  <div className={cx('sp-note', NOTE[p.tone ?? 'info'])} data-part="callout" data-tone={p.tone ?? 'info'} role={p.tone === 'danger' ? 'alert' : undefined}>
     <Icon name={NOTE_ICON[p.tone ?? 'info']} />
-    <div class="sp-note__body">
-      <Show when={p.title}>
-        <strong class="sp-note__title">{p.title}</strong>
-      </Show>
+    <div className="sp-note__body">
+      {p.title ? <strong className="sp-note__title">{p.title}</strong> : null}
       {p.children}
     </div>
-    <Show when={p.actions}>
-      <div class="sp-note__actions">{p.actions}</div>
-    </Show>
+    {p.actions ? <div className="sp-note__actions">{p.actions}</div> : null}
   </div>
 ));
 
 export const Empty = def('sparrow.empty@1', (p) => (
-  <div class="sp-empty" data-part="empty">
-    <Show when={p.icon}>{(n) => <Icon name={n()} />}</Show>
-    <div class="sp-empty__title">{p.title}</div>
-    <Show when={p.children}>
-      <div class="sp-empty__text">{p.children}</div>
-    </Show>
-    <Show when={p.actions}>
-      <div class="sp-empty__actions">{p.actions}</div>
-    </Show>
+  <div className="sp-empty" data-part="empty">
+    {p.icon ? <Icon name={p.icon} /> : null}
+    <div className="sp-empty__title">{p.title}</div>
+    {p.children ? <div className="sp-empty__text">{p.children}</div> : null}
+    {p.actions ? <div className="sp-empty__actions">{p.actions}</div> : null}
   </div>
 ));
 
 export const Stat = def('sparrow.stat@1', (p) => (
-  <div class={['sp-stat', p.tone ? `sp-stat--${p.tone}` : '']} data-part="stat" data-tone={p.tone}>
-    <div class="sp-stat__label">{p.label}</div>
-    <div class="sp-stat__value">{p.value}</div>
-    <Show when={p.hint}>
-      <div class="sp-stat__hint">{p.hint}</div>
-    </Show>
+  <div className={cx('sp-stat', p.tone ? `sp-stat--${p.tone}` : '')} data-part="stat" data-tone={p.tone}>
+    <div className="sp-stat__label">{p.label}</div>
+    <div className="sp-stat__value">{p.value}</div>
+    {p.hint ? <div className="sp-stat__hint">{p.hint}</div> : null}
   </div>
 ));
 
@@ -269,17 +273,24 @@ export function textOf(v: unknown): string {
 /** JSON text for any value: bigints as decimal text, bytes as 0x hex, and String(v) when it cannot be encoded. */
 export function toJson(v: unknown, space?: number): string {
   try {
-    return JSON.stringify(v, (_k, x: unknown) => (typeof x === 'bigint' ? x.toString() : x instanceof Uint8Array ? `0x${[...x].map((b) => b.toString(16).padStart(2, '0')).join('')}` : x), space) ?? '';
+    return (
+      JSON.stringify(
+        v,
+        (_k, x: unknown) =>
+          typeof x === 'bigint' ? x.toString() : x instanceof Uint8Array ? `0x${[...x].map((b) => b.toString(16).padStart(2, '0')).join('')}` : x,
+        space,
+      ) ?? ''
+    );
   } catch {
     return String(v);
   }
 }
 
 export const Value = def('sparrow.value@1', (p) => {
-  const shown = () => {
+  const renderShown = (): ReactNode => {
     const v = p.value;
     const s = p.spec;
-    if (v === undefined || v === null || v === '') return <span class="sp-faint">—</span>;
+    if (v === undefined || v === null || v === '') return <span className="sp-faint">—</span>;
     switch (s.kind) {
       case 'boolean':
         return v ? 'Yes' : 'No';
@@ -298,33 +309,39 @@ export const Value = def('sparrow.value@1', (p) => {
       case 'ref': {
         const o = s.options?.find((x) => x.value === v);
         return (
-          <span class="sp-ref">
+          <span className="sp-ref">
             <Icon name="link" size="sm" />
             {o?.label ?? String(v)}
           </span>
         );
       }
       case 'richtext':
-        return <span class="sp-pre">{String(v)}</span>;
+        return <span className="sp-pre">{String(v)}</span>;
       case 'blob':
-        return v instanceof Uint8Array ? <span class="sp-mono">{blobText(v)}</span> : String(v);
+        return v instanceof Uint8Array ? <span className="sp-mono">{blobText(v)}</span> : String(v);
       case 'vector':
-        return Array.isArray(v) ? <span class="sp-mono">{vectorText(v)}</span> : String(v);
+        return Array.isArray(v) ? <span className="sp-mono">{vectorText(v)}</span> : String(v);
       case 'datetime':
         return v instanceof Date ? v.toLocaleString() : String(v);
       case 'tags':
         return Array.isArray(v) ? (
-          <span class="sp-chips">
-            <For each={v}>{(t) => <span class="sp-tag">{String(t)}</span>}</For>
+          <span className="sp-chips">
+            {v.map((t, i) => (
+              <span key={i} className="sp-tag">
+                {String(t)}
+              </span>
+            ))}
           </span>
-        ) : String(v);
+        ) : (
+          String(v)
+        );
       case 'json':
-        return <code class="sp-mono">{toJson(v)}</code>;
+        return <code className="sp-mono">{toJson(v)}</code>;
       default:
         return typeof v === 'string' ? v : textOf(v);
     }
   };
-  return <span class={{ 'sp-mono': !!p.spec.mono }}>{shown()}</span>;
+  return <span className={cx({ 'sp-mono': !!p.spec.mono })}>{renderShown()}</span>;
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -332,47 +349,40 @@ export const Value = def('sparrow.value@1', (p) => {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const Field = def('sparrow.field@1', (p) => {
-  const label = () => (
-    <label class="sp-field__label" for={p.for} id={p.for ? labelIdOf(p.for) : undefined}>
+  const label = (
+    <label className="sp-field__label" htmlFor={p.for} id={p.for ? labelIdOf(p.for) : undefined}>
       {p.label}
-      <Show when={p.required}>
-        <span class="sp-field__required" aria-hidden="true">
+      {p.required ? (
+        <span className="sp-field__required" aria-hidden="true">
           {' *'}
         </span>
-      </Show>
+      ) : null}
     </label>
   );
-  const notes = () => (
+  const notes = (
     <>
-      <Show when={p.error}>
-        <div class="sp-field__error" role="alert">
+      {p.error ? (
+        <div className="sp-field__error" role="alert">
           {p.error}
         </div>
-      </Show>
-      <Show when={p.help && !p.error}>
-        <div class="sp-field__help">{p.help}</div>
-      </Show>
+      ) : null}
+      {p.help && !p.error ? <div className="sp-field__help">{p.help}</div> : null}
     </>
   );
-  return (
-    <Show
-      when={p.inline}
-      fallback={
-        <div class={['sp-field', { 'sp-field--error': !!p.error }]} data-part="field" data-invalid={p.error ? '' : undefined}>
-          {label()}
-          {p.children}
-          {notes()}
-        </div>
-      }
-    >
-      <div class={['sp-field sp-field--inline', { 'sp-field--error': !!p.error }]} data-part="field" data-inline="" data-invalid={p.error ? '' : undefined}>
-        <div class="sp-field__control">{p.children}</div>
-        <div class="sp-field__text">
-          {label()}
-          {notes()}
-        </div>
+  return p.inline ? (
+    <div className={cx('sp-field sp-field--inline', { 'sp-field--error': !!p.error })} data-part="field" data-inline="" data-invalid={p.error ? '' : undefined}>
+      <div className="sp-field__control">{p.children}</div>
+      <div className="sp-field__text">
+        {label}
+        {notes}
       </div>
-    </Show>
+    </div>
+  ) : (
+    <div className={cx('sp-field', { 'sp-field--error': !!p.error })} data-part="field" data-invalid={p.error ? '' : undefined}>
+      {label}
+      {p.children}
+      {notes}
+    </div>
   );
 });
 
@@ -447,6 +457,149 @@ export function parseVector(raw: string): number[] | undefined {
 
 const choicesOf = (spec: FieldSpec): Choice[] => (spec.options ?? []).map((o) => ({ value: o.value, label: o.label }));
 
+function BytesControl(p: ControlProps<number | undefined>): ReactElement {
+  // The number is typed in the unit shown; switching the unit keeps the number and changes the size.
+  const [unit, setUnit] = useState(() => unitOf(p.value));
+  const shown = p.value === undefined ? undefined : +(p.value / BYTE_UNITS[unit]![1]).toFixed(3);
+  const set = (n: number | undefined, i = unit) => p.onChange(n === undefined ? undefined : Math.round(n * BYTE_UNITS[i]![1]));
+  return (
+    <div className="sp-input-row">
+      <NumberField id={p.id} value={shown} onChange={(n) => set(n)} min={0} placeholder={p.spec.placeholder} readOnly={p.spec.readOnly} invalid={p.invalid} />
+      <Segmented
+        label="Unit"
+        size="sm"
+        value={BYTE_UNITS[unit]![0]}
+        options={BYTE_UNITS.map(([u]) => ({ value: u }))}
+        readOnly={p.spec.readOnly}
+        onChange={(u) => {
+          const i = BYTE_UNITS.findIndex(([name]) => name === u);
+          setUnit(i);
+          if (shown !== undefined) set(shown, i);
+        }}
+      />
+    </div>
+  );
+}
+
+function DateTimeControl(p: ControlProps<Date | undefined>): ReactElement {
+  // The time is kept while there is no day yet, so picking the day afterwards uses it.
+  const [time, setTime] = useState<string | null>(() => timeOf(p.value));
+  const join = (day: string | null, t: string | null) => p.onChange(day ? new Date(`${day}T${t ?? '00:00'}`) : undefined);
+  return (
+    <div className="sp-input-row">
+      <DatePicker id={p.id} value={dayOf(p.value)} onChange={(day) => join(day, time ?? timeOf(p.value))} readOnly={p.spec.readOnly} invalid={p.invalid} />
+      <TimeInput
+        label="Time"
+        value={timeOf(p.value) ?? time}
+        onChange={(t) => {
+          setTime(t);
+          if (dayOf(p.value)) join(dayOf(p.value), t);
+        }}
+        readOnly={p.spec.readOnly}
+        invalid={p.invalid}
+      />
+    </div>
+  );
+}
+
+function BlobControl(p: ControlProps<Uint8Array | undefined>): ReactElement {
+  const [name, setName] = useState('');
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  return (
+    <div className="sp-input-row sp-blob" data-empty={p.value?.length ? undefined : ''}>
+      <span className="sp-blob__text">
+        {p.value ? (
+          <>
+            {name ? <span className="sp-blob__name">{name}</span> : null}
+            <span className="sp-mono">{blobText(p.value)}</span>
+          </>
+        ) : (
+          <span className="sp-faint">{p.spec.placeholder ?? 'No file'}</span>
+        )}
+      </span>
+      {!p.spec.readOnly ? (
+        <>
+          <input
+            ref={fileRef}
+            type="file"
+            style={{ display: 'none' }}
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(ev) => {
+              const file = ev.currentTarget.files?.[0];
+              ev.currentTarget.value = '';
+              if (!file) return;
+              setName(file.name);
+              void file.arrayBuffer().then((b) => p.onChange(new Uint8Array(b)));
+            }}
+          />
+          <button type="button" className="sp-btn sp-btn--sm" id={p.id} onClick={() => fileRef.current?.click()}>
+            <Icon name="upload" size="sm" />
+            {p.value ? 'Replace' : 'Choose file'}
+          </button>
+          {p.value ? (
+            <IconButton
+              icon="x"
+              size="sm"
+              label="Clear"
+              onClick={() => {
+                setName('');
+                p.onChange(undefined);
+              }}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function VectorControl(p: ControlProps<number[] | JsonText | undefined>): ReactElement {
+  const [draft, setDraft] = useState<string | undefined>(undefined);
+  const shown = draft ?? (p.value instanceof JsonText ? p.value.text : Array.isArray(p.value) ? p.value.join(', ') : '');
+  return (
+    <TextField
+      id={p.id}
+      value={shown}
+      mono
+      placeholder={p.spec.placeholder ?? '0.12, -0.5, 1.0'}
+      suffix={Array.isArray(p.value) ? `${p.value.length}` : undefined}
+      readOnly={p.spec.readOnly}
+      invalid={p.invalid}
+      onChange={(raw) => {
+        setDraft(raw);
+        if (raw.trim() === '') return p.onChange(undefined);
+        const v = parseVector(raw);
+        p.onChange(v ?? new JsonText(raw, 'Numbers, separated by commas or spaces.'));
+      }}
+    />
+  );
+}
+
+function JsonControl(p: ControlProps<unknown>): ReactElement {
+  const [draft, setDraft] = useState<string | undefined>(undefined);
+  const shown = draft ?? (p.value instanceof JsonText ? p.value.text : p.value === undefined ? '' : toJson(p.value, 2));
+  return (
+    <TextArea
+      id={p.id}
+      value={shown}
+      rows={5}
+      mono
+      readOnly={p.spec.readOnly}
+      invalid={p.invalid}
+      onChange={(raw) => {
+        setDraft(raw);
+        if (raw.trim() === '') return p.onChange(undefined);
+        try {
+          p.onChange(JSON.parse(raw));
+        } catch (e) {
+          p.onChange(new JsonText(raw, `Not valid JSON: ${e instanceof Error ? e.message : String(e)}`));
+        }
+      }}
+    />
+  );
+}
+
 /** The field kinds, each drawn with one of the controls (controls.tsx). */
 const CONTROLS = {
   text: (p: ControlProps<string>) => (
@@ -476,24 +629,8 @@ const CONTROLS = {
   longtext: (p: ControlProps<string>) => (
     <TextArea id={p.id} value={p.value ?? ''} onChange={p.onChange} placeholder={p.spec.placeholder} maxLength={p.spec.maxLength} mono={p.spec.mono} readOnly={p.spec.readOnly} invalid={p.invalid} />
   ),
-  number: (p: ControlProps<number | undefined>) => (
-    <Show
-      when={p.spec.slider}
-      fallback={
-        <NumberField
-          id={p.id}
-          value={p.value}
-          onChange={p.onChange}
-          min={p.spec.min}
-          max={p.spec.max}
-          step={p.spec.step}
-          unit={p.spec.unit}
-          placeholder={p.spec.placeholder}
-          readOnly={p.spec.readOnly}
-          invalid={p.invalid}
-        />
-      }
-    >
+  number: (p: ControlProps<number | undefined>) =>
+    p.spec.slider ? (
       <Slider
         id={p.id}
         labelledBy={labelIdOf(p.id)}
@@ -505,75 +642,42 @@ const CONTROLS = {
         unit={p.spec.unit}
         readOnly={p.spec.readOnly}
       />
-    </Show>
-  ),
-  bytes: (p: ControlProps<number | undefined>) => {
-    // The number is typed in the unit shown; switching the unit keeps the number and changes the size.
-    const [unit, setUnit] = createSignal(untrack(() => unitOf(p.value)));
-    const shown = () => (p.value === undefined ? undefined : +(p.value / BYTE_UNITS[unit()]![1]).toFixed(3));
-    const set = (n: number | undefined, i = unit()) => p.onChange(n === undefined ? undefined : Math.round(n * BYTE_UNITS[i]![1]));
-    return (
-      <div class="sp-input-row">
-        <NumberField id={p.id} value={shown()} onChange={(n) => set(n)} min={0} placeholder={p.spec.placeholder} readOnly={p.spec.readOnly} invalid={p.invalid} />
-        <Segmented
-          label="Unit"
-          size="sm"
-          value={BYTE_UNITS[unit()]![0]}
-          options={BYTE_UNITS.map(([u]) => ({ value: u }))}
-          readOnly={p.spec.readOnly}
-          onChange={(u) => {
-            const i = BYTE_UNITS.findIndex(([name]) => name === u);
-            const n = shown();
-            setUnit(i);
-            if (n !== undefined) set(n, i);
-          }}
-        />
-      </div>
-    );
-  },
+    ) : (
+      <NumberField
+        id={p.id}
+        value={p.value}
+        onChange={p.onChange}
+        min={p.spec.min}
+        max={p.spec.max}
+        step={p.spec.step}
+        unit={p.spec.unit}
+        placeholder={p.spec.placeholder}
+        readOnly={p.spec.readOnly}
+        invalid={p.invalid}
+      />
+    ),
+  bytes: BytesControl,
   boolean: (p: ControlProps<boolean>) => <Switch id={p.id} checked={!!p.value} onChange={p.onChange} readOnly={p.spec.readOnly} />,
-  enum: (p: ControlProps<string>) => (
-    <Show
-      when={p.spec.segmented}
-      fallback={
-        <Select
-          labelledBy={labelIdOf(p.id)}
-          value={p.value ?? ''}
-          onChange={p.onChange}
-          options={choicesOf(p.spec)}
-          noneLabel={p.spec.required ? undefined : (p.spec.placeholder ?? 'None')}
-          placeholder={p.spec.placeholder}
-          readOnly={p.spec.readOnly}
-          invalid={p.invalid}
-        />
-      }
-    >
+  enum: (p: ControlProps<string>) =>
+    p.spec.segmented ? (
       <Segmented id={p.id} labelledBy={labelIdOf(p.id)} value={p.value} onChange={p.onChange} options={choicesOf(p.spec)} readOnly={p.spec.readOnly} />
-    </Show>
-  ),
+    ) : (
+      <Select
+        id={p.id}
+        labelledBy={labelIdOf(p.id)}
+        value={p.value ?? ''}
+        onChange={p.onChange}
+        options={choicesOf(p.spec)}
+        noneLabel={p.spec.required ? undefined : (p.spec.placeholder ?? 'None')}
+        placeholder={p.spec.placeholder}
+        readOnly={p.spec.readOnly}
+        invalid={p.invalid}
+      />
+    ),
   date: (p: ControlProps<string>) => (
     <DatePicker id={p.id} value={p.value || null} onChange={(v) => p.onChange(v ?? '')} placeholder={p.spec.placeholder} readOnly={p.spec.readOnly} invalid={p.invalid} />
   ),
-  datetime: (p: ControlProps<Date | undefined>) => {
-    // The time is kept while there is no day yet, so picking the day afterwards uses it.
-    const [time, setTime] = createSignal<string | null>(untrack(() => timeOf(p.value)));
-    const join = (day: string | null, t: string | null) => p.onChange(day ? new Date(`${day}T${t ?? '00:00'}`) : undefined);
-    return (
-      <div class="sp-input-row">
-        <DatePicker id={p.id} value={dayOf(p.value)} onChange={(day) => join(day, time() ?? timeOf(p.value))} readOnly={p.spec.readOnly} invalid={p.invalid} />
-        <TimeInput
-          label="Time"
-          value={timeOf(p.value) ?? time()}
-          onChange={(t) => {
-            setTime(t);
-            if (dayOf(p.value)) join(dayOf(p.value), t);
-          }}
-          readOnly={p.spec.readOnly}
-          invalid={p.invalid}
-        />
-      </div>
-    );
-  },
+  datetime: DateTimeControl,
   tags: (p: ControlProps<string[]>) => (
     <TagInput
       id={p.id}
@@ -602,144 +706,61 @@ const CONTROLS = {
       invalid={p.invalid}
     />
   ),
-  ref: (p: ControlProps<string>) => (
-    <Show
-      when={p.spec.options?.length}
-      fallback={<TextField id={p.id} value={p.value ?? ''} onChange={p.onChange} icon="link" mono placeholder={p.spec.placeholder ?? (p.spec.format ? `${p.spec.format} id` : undefined)} readOnly={p.spec.readOnly} invalid={p.invalid} />}
-    >
+  ref: (p: ControlProps<string>) =>
+    p.spec.options?.length ? (
       <Combobox id={p.id} value={p.value ?? ''} onChange={p.onChange} options={choicesOf(p.spec)} allowCustom placeholder={p.spec.placeholder} readOnly={p.spec.readOnly} invalid={p.invalid} />
-    </Show>
-  ),
-  blob: (p: ControlProps<Uint8Array | undefined>) => {
-    const [name, setName] = createSignal('');
-    return (
-      <div class="sp-input-row sp-blob" data-empty={p.value?.length ? undefined : ''}>
-        <span class="sp-blob__text">
-          <Show when={p.value} fallback={<span class="sp-faint">{p.spec.placeholder ?? 'No file'}</span>}>
-            {(v) => (
-              <>
-                <Show when={name()}>
-                  <span class="sp-blob__name">{name()}</span>
-                </Show>
-                <span class="sp-mono">{blobText(v())}</span>
-              </>
-            )}
-          </Show>
-        </span>
-        <Show when={!p.spec.readOnly}>
-          <FileInput
-            value={[]}
-            onValueChange={(files: File[]) => {
-              const file = files[0];
-              if (!file) return;
-              setName(file.name);
-              void file.arrayBuffer().then((b) => p.onChange(new Uint8Array(b)));
-            }}
-          >
-            <FileInputTrigger class="sp-btn sp-btn--sm" id={p.id}>
-              <Icon name="upload" size="sm" />
-              {p.value ? 'Replace' : 'Choose file'}
-            </FileInputTrigger>
-          </FileInput>
-          <Show when={p.value}>
-            <IconButton
-              icon="x"
-              size="sm"
-              label="Clear"
-              onClick={() => {
-                setName('');
-                p.onChange(undefined);
-              }}
-            />
-          </Show>
-        </Show>
-      </div>
-    );
-  },
-  vector: (p: ControlProps<number[] | JsonText | undefined>) => {
-    const [draft, setDraft] = createSignal<string | undefined>(undefined);
-    const shown = () => draft() ?? (p.value instanceof JsonText ? p.value.text : Array.isArray(p.value) ? p.value.join(', ') : '');
-    return (
-      <TextField
-        id={p.id}
-        value={shown()}
-        mono
-        placeholder={p.spec.placeholder ?? '0.12, -0.5, 1.0'}
-        suffix={Array.isArray(p.value) ? `${p.value.length}` : undefined}
-        readOnly={p.spec.readOnly}
-        invalid={p.invalid}
-        onChange={(raw) => {
-          setDraft(raw);
-          if (raw.trim() === '') return p.onChange(undefined);
-          const v = parseVector(raw);
-          p.onChange(v ?? new JsonText(raw, 'Numbers, separated by commas or spaces.'));
-        }}
-      />
-    );
-  },
-  json: (p: ControlProps<unknown>) => {
-    const [draft, setDraft] = createSignal<string | undefined>(undefined);
-    const shown = () => draft() ?? (p.value instanceof JsonText ? p.value.text : p.value === undefined ? '' : toJson(p.value, 2));
-    return (
-      <TextArea
-        id={p.id}
-        value={shown()}
-        rows={5}
-        mono
-        readOnly={p.spec.readOnly}
-        invalid={p.invalid}
-        onChange={(raw) => {
-          setDraft(raw);
-          if (raw.trim() === '') return p.onChange(undefined);
-          try {
-            p.onChange(JSON.parse(raw));
-          } catch (e) {
-            p.onChange(new JsonText(raw, `Not valid JSON: ${e instanceof Error ? e.message : String(e)}`));
-          }
-        }}
-      />
-    );
-  },
-} satisfies Record<(typeof FIELD_KINDS)[number], Component<any>>;
+    ) : (
+      <TextField id={p.id} value={p.value ?? ''} onChange={p.onChange} icon="link" mono placeholder={p.spec.placeholder ?? (p.spec.format ? `${p.spec.format} id` : undefined)} readOnly={p.spec.readOnly} invalid={p.invalid} />
+    ),
+  blob: BlobControl,
+  vector: VectorControl,
+  json: JsonControl,
+} satisfies Record<(typeof FIELD_KINDS)[number], ComponentType<any>>;
 
 /** The controls as parts, by kind. */
-export const Controls: Record<string, Component<ControlProps>> = Object.fromEntries(
-  FIELD_KINDS.map((k) => [k, def(`sparrow.field.${k}@1` as keyof KitParts, CONTROLS[k] as Component<any>)]),
-);
+export const Controls: Record<string, ComponentType<ControlProps>> = Object.fromEntries(
+  FIELD_KINDS.map((k) => [k, def(`sparrow.field.${k}@1` as keyof KitParts, CONTROLS[k] as ComponentType<any>)]),
+) as Record<string, ComponentType<ControlProps>>;
 
 /** The control for a spec's kind; a kind no part is registered for draws as json, or text for a string. */
-export function Control(p: ControlProps): JSX.Element {
-  const part = createMemo(() => {
+export function Control(p: ControlProps): ReactElement {
+  useVersion(root.parts);
+  const Part = useMemo(() => {
     const name = `sparrow.field.${p.spec.kind}@1`;
     if (PART_NAME.test(name) && root.parts.has(name)) return root.parts.component<ControlProps>(name);
     return typeof p.value === 'string' ? Controls.text! : Controls.json!;
-  });
-  return <Dynamic component={part()} {...p} />;
+  }, [p.spec.kind, typeof p.value === 'string']);
+  return <Part {...p} />;
 }
 
 export const Form = def('sparrow.form@1', (p) => {
-  // Cells, not signals: two changes in one tick (a control setting two fields) must both land.
-  const values = cell<Record<string, unknown>>(untrack(() => startValues(p.fields, p.value)));
-  const value = () => values.get();
-  const shownCell = cell<Record<string, string>>({});
-  const shown = () => shownCell.get();
-  const [error, setError] = createSignal<string>('');
-  const [busy, setBusy] = createSignal(false);
-  const base = createUniqueId();
-  const problems = () => ({ ...(p.problems ?? {}), ...shown() });
+  // Cells, not useState: two changes in one tick (a control setting two fields) must both land.
+  const valuesRef = useRef<ReturnType<typeof cell<Record<string, unknown>>> | null>(null);
+  if (!valuesRef.current) valuesRef.current = cell<Record<string, unknown>>(startValues(p.fields, p.value));
+  const shownRef = useRef<ReturnType<typeof cell<Record<string, string>>> | null>(null);
+  if (!shownRef.current) shownRef.current = cell<Record<string, string>>({});
+
+  const value = useCell(valuesRef.current);
+  const shown = useCell(shownRef.current);
+  const [error, setError] = useState<string>('');
+  const [busy, setBusy] = useState(false);
+  const base = useId();
+  const problems = { ...(p.problems ?? {}), ...shown };
+
   const change = (key: string, v: unknown) => {
-    const next = { ...values.peek(), [key]: v };
-    values.set(next);
-    const { [key]: gone, ...rest } = shownCell.peek();
-    if (gone) shownCell.set(rest);
+    const next = { ...valuesRef.current!.peek(), [key]: v };
+    valuesRef.current!.set(next);
+    const { [key]: gone, ...rest } = shownRef.current!.peek();
+    if (gone) shownRef.current!.set(rest);
     p.onChange?.(next);
   };
-  const submit = async (ev: SubmitEvent) => {
+
+  const submit = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
-    if (busy() || !p.onSubmit) return;
-    const v = values.peek();
+    if (busy || !p.onSubmit) return;
+    const v = valuesRef.current!.peek();
     const found = validate(p.fields, v);
-    shownCell.set(found);
+    shownRef.current!.set(found);
     if (Object.keys(found).length > 0) return;
     setError('');
     setBusy(true);
@@ -751,47 +772,40 @@ export const Form = def('sparrow.form@1', (p) => {
       setBusy(false);
     }
   };
+
   return (
-    <form class="sp-form" data-part="form" data-busy={busy() ? '' : undefined} novalidate onSubmit={(ev) => void submit(ev)}>
-      <For each={grouped(p.fields)}>
-        {(g) => (
-          <>
-            <Show when={g.group}>
-              <h4 class="sp-form__group">{g.group}</h4>
-            </Show>
-            <For each={fieldRuns(g.fields)}>
-              {(run) => {
-                const fields = () => (
-                  <For each={run.fields}>
-                    {(f: FieldSpec) => (
-                      <Field inline={run.switches} label={titleOf(f)} help={f.help} error={problems()[f.key]} required={f.required} for={`${base}-${f.key}`}>
-                        <Control id={`${base}-${f.key}`} spec={f} value={value()[f.key]} invalid={!!problems()[f.key]} onChange={(v) => change(f.key, v)} />
-                      </Field>
-                    )}
-                  </For>
-                );
-                return run.switches ? <div class="sp-switches">{fields()}</div> : fields();
-              }}
-            </For>
-          </>
-        )}
-      </For>
-      <Show when={p.fields.length === 0}>
-        <div class="sp-muted">{p.empty ?? 'It takes nothing.'}</div>
-      </Show>
-      <Show when={error()}>
-        <Callout tone="danger">{error()}</Callout>
-      </Show>
-      <Show when={p.onSubmit || p.actions}>
-        <div class="sp-form__actions">
+    <form className="sp-form" data-part="form" data-busy={busy ? '' : undefined} noValidate onSubmit={(ev) => void submit(ev)}>
+      {grouped(p.fields).map((g, gi) => (
+        <Fragment key={g.group ?? `ungrouped-${gi}`}>
+          {g.group ? <h4 className="sp-form__group">{g.group}</h4> : null}
+          {fieldRuns(g.fields).map((run, ri) => {
+            const fields = run.fields.map((f: FieldSpec) => (
+              <Field key={f.key} inline={run.switches} label={titleOf(f)} help={f.help} error={problems[f.key]} required={f.required} for={`${base}-${f.key}`}>
+                <Control id={`${base}-${f.key}`} spec={f} value={value[f.key]} invalid={!!problems[f.key]} onChange={(v) => change(f.key, v)} />
+              </Field>
+            ));
+            return run.switches ? (
+              <div key={ri} className="sp-switches">
+                {fields}
+              </div>
+            ) : (
+              <Fragment key={ri}>{fields}</Fragment>
+            );
+          })}
+        </Fragment>
+      ))}
+      {p.fields.length === 0 ? <div className="sp-muted">{p.empty ?? 'It takes nothing.'}</div> : null}
+      {error ? <Callout tone="danger">{error}</Callout> : null}
+      {p.onSubmit || p.actions ? (
+        <div className="sp-form__actions">
           {p.actions}
-          <Show when={p.onSubmit}>
-            <Button type="submit" variant="primary" busy={busy()}>
+          {p.onSubmit ? (
+            <Button type="submit" variant="primary" busy={busy}>
               {p.submit ?? 'Save'}
             </Button>
-          </Show>
+          ) : null}
         </div>
-      </Show>
+      ) : null}
     </form>
   );
 });
@@ -800,252 +814,337 @@ export const Form = def('sparrow.form@1', (p) => {
 // Dialogs and toasts
 // ---------------------------------------------------------------------------------------------------------------
 
-export const Dialog = def('sparrow.dialog@1', (p) => (
-  <DialogRoot open={p.open} presentation={sheetOr('dialog')} onOpenChange={(next: boolean) => { if (!next) p.onClose(); }}>
-    <DialogBackdrop class="sp-ui sp-scrim sp-scrim--center" />
-    <DialogContent class={['sp-ui sp-dialog', `sp-dialog--${p.size ?? 'md'}`]} data-part="dialog" data-size={p.size ?? 'md'}>
-      <div class="sp-dialog__head">
-        <div class="sp-dialog__titles">
-          <DialogTitle class="sp-dialog__title">{p.title}</DialogTitle>
-          <Show when={p.description}>
-            <DialogDescription class="sp-dialog__sub">{p.description}</DialogDescription>
-          </Show>
-        </div>
-        <IconButton icon="x" label="Close" onClick={() => p.onClose()} />
-      </div>
-      <Show when={p.children}>
-        <div class="sp-dialog__body">{p.children}</div>
-      </Show>
-      <Show when={p.footer}>
-        <div class="sp-dialog__foot">{p.footer}</div>
-      </Show>
-    </DialogContent>
-  </DialogRoot>
-));
+export const Dialog = def('sparrow.dialog@1', (p) => {
+  const isPhone = usePhone();
+  if (isPhone) {
+    return (
+      <Drawer.Root
+        open={p.open}
+        swipeDirection="down"
+        onOpenChange={(next) => {
+          if (!next) p.onClose();
+        }}
+      >
+        <Drawer.Portal>
+          <Drawer.Backdrop className="sp-ui sp-scrim" />
+          <Drawer.Viewport>
+            <Drawer.Popup className={cx('sp-ui sp-dialog', `sp-dialog--${p.size ?? 'md'}`)} data-part="dialog" data-size={p.size ?? 'md'} data-presentation="sheet">
+              <Drawer.Content>
+                <div className="sp-dialog__head">
+                  <div className="sp-dialog__titles">
+                    <Drawer.Title className="sp-dialog__title">{p.title}</Drawer.Title>
+                    {p.description ? <Drawer.Description className="sp-dialog__sub">{p.description}</Drawer.Description> : null}
+                  </div>
+                  <IconButton icon="x" label="Close" onClick={() => p.onClose()} />
+                </div>
+                {p.children ? <div className="sp-dialog__body">{p.children}</div> : null}
+                {p.footer ? <div className="sp-dialog__foot">{p.footer}</div> : null}
+              </Drawer.Content>
+            </Drawer.Popup>
+          </Drawer.Viewport>
+        </Drawer.Portal>
+      </Drawer.Root>
+    );
+  }
+  return (
+    <DialogBase.Root
+      open={p.open}
+      onOpenChange={(next) => {
+        if (!next) p.onClose();
+      }}
+    >
+      <DialogBase.Portal>
+        <DialogBase.Backdrop className="sp-ui sp-scrim sp-scrim--center" />
+        <DialogBase.Popup className={cx('sp-ui sp-dialog', `sp-dialog--${p.size ?? 'md'}`)} data-part="dialog" data-size={p.size ?? 'md'}>
+          <div className="sp-dialog__head">
+            <div className="sp-dialog__titles">
+              <DialogBase.Title className="sp-dialog__title">{p.title}</DialogBase.Title>
+              {p.description ? <DialogBase.Description className="sp-dialog__sub">{p.description}</DialogBase.Description> : null}
+            </div>
+            <IconButton icon="x" label="Close" onClick={() => p.onClose()} />
+          </div>
+          {p.children ? <div className="sp-dialog__body">{p.children}</div> : null}
+          {p.footer ? <div className="sp-dialog__foot">{p.footer}</div> : null}
+        </DialogBase.Popup>
+      </DialogBase.Portal>
+    </DialogBase.Root>
+  );
+});
 
 // A flow owns the window while it is open, as the sign-in does. Esc leaves it, unless something inside it (a select's
 // list, say) took the key first.
-function FlowFrame(p: FlowProps): JSX.Element {
-  const at = createMemo(() => (p.steps ?? []).findIndex((s) => s.id === p.step));
-  const titleId = createUniqueId();
+function FlowFrame(p: FlowProps): ReactElement {
+  const at = (p.steps ?? []).findIndex((s) => s.id === p.step);
+  const titleId = useId();
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && !el.contains(document.activeElement)) el.focus();
+  }, []);
   return (
     <div
-      class="sp-ui sp-immersive sp-flow"
+      ref={ref}
+      className="sp-ui sp-immersive sp-flow"
       data-part="flow"
       data-size={p.size ?? 'md'}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      tabindex="-1"
-      ref={(el: HTMLElement) => queueMicrotask(() => { if (!el.contains(document.activeElement)) el.focus(); })}
-      onKeyDown={(ev: KeyboardEvent) => {
+      tabIndex={-1}
+      onKeyDown={(ev) => {
         if (ev.key !== 'Escape' || ev.defaultPrevented || p.required) return;
         ev.preventDefault();
         p.onClose();
       }}
     >
-      <div class="sp-flow__bar">
-        <div class="sp-flow__start" />
-        <div class="sp-flow__name" id={titleId}>
+      <div className="sp-flow__bar">
+        <div className="sp-flow__start" />
+        <div className="sp-flow__name" id={titleId}>
           {p.title}
         </div>
-        <div class="sp-flow__end">
-          <Show when={!p.required}>
+        <div className="sp-flow__end">
+          {!p.required ? (
             <Button variant="ghost" onClick={() => p.onClose()}>
               {p.closeLabel ?? 'Cancel'}
             </Button>
-          </Show>
+          ) : null}
         </div>
       </div>
-      <Show when={p.steps?.length}>
-        <ol class="sp-flow__steps" aria-label="Steps">
-          <For each={p.steps}>
-            {(s, i) => (
-              <li
-                class={['sp-flow__step', i() < at() && 'sp-flow__step--done', i() === at() && 'sp-flow__step--here']}
-                aria-current={i() === at() ? 'step' : undefined}
-              >
-                <span class="sp-flow__num">{i() < at() ? <Icon name="check" size="sm" /> : i() + 1}</span>
-                <span class="sp-flow__label">{s.label}</span>
-              </li>
-            )}
-          </For>
+      {p.steps?.length ? (
+        <ol className="sp-flow__steps" aria-label="Steps">
+          {p.steps.map((s, i) => (
+            <li
+              key={s.id}
+              className={cx('sp-flow__step', i < at && 'sp-flow__step--done', i === at && 'sp-flow__step--here')}
+              aria-current={i === at ? 'step' : undefined}
+            >
+              <span className="sp-flow__num">{i < at ? <Icon name="check" size="sm" /> : i + 1}</span>
+              <span className="sp-flow__label">{s.label}</span>
+            </li>
+          ))}
         </ol>
-      </Show>
-      <div class={['sp-flow__stage', p.size === 'full' && 'sp-flow__stage--full']}>
-        <div class={['sp-flow__card', `sp-flow__card--${p.size ?? 'md'}`]}>
-          <Show when={p.heading}>
-            <h1 class="sp-flow__heading">{p.heading}</h1>
-          </Show>
-          <Show when={p.description}>
-            <p class="sp-flow__text">{p.description}</p>
-          </Show>
+      ) : null}
+      <div className={cx('sp-flow__stage', p.size === 'full' && 'sp-flow__stage--full')}>
+        <div className={cx('sp-flow__card', `sp-flow__card--${p.size ?? 'md'}`)}>
+          {p.heading ? <h1 className="sp-flow__heading">{p.heading}</h1> : null}
+          {p.description ? <p className="sp-flow__text">{p.description}</p> : null}
           {p.children}
-          <Show when={p.footer || p.onBack}>
-            <div class="sp-flow__foot">
-              <div class="sp-flow__foot-inner">
-                <Show when={p.onBack}>
-                  <span class="sp-flow__back">
+          {p.footer || p.onBack ? (
+            <div className="sp-flow__foot">
+              <div className="sp-flow__foot-inner">
+                {p.onBack ? (
+                  <span className="sp-flow__back">
                     <Button icon="back" onClick={() => p.onBack?.()}>
                       Back
                     </Button>
                   </span>
-                </Show>
+                ) : null}
                 {p.footer}
               </div>
             </div>
-          </Show>
+          ) : null}
         </div>
       </div>
     </div>
   );
 }
 
-export const Flow = def('sparrow.flow@1', (p) => (
-  <Show when={p.open}>
-    <Portal>
-      <FlowFrame {...p} />
-    </Portal>
-  </Show>
-));
+export const Flow = def('sparrow.flow@1', (p) => (p.open && typeof document !== 'undefined' ? createPortal(<FlowFrame {...p} />, document.body) : null));
 
 // An alert dialog waits for an answer: a click outside doesn't close it, and Escape or Cancel answers no.
-export const Confirm = def('sparrow.confirm@1', (p) => (
-  <AlertDialog open onOpenChange={(open: boolean, d: { returnValue?: string }) => { if (!open) p.onResult(d.returnValue === 'confirm'); }}>
-    <AlertDialogBackdrop class="sp-ui sp-scrim sp-scrim--center" />
-    <AlertDialogContent class="sp-ui sp-dialog sp-dialog--sm" data-part="confirm" data-size="sm">
-      <div class="sp-dialog__head">
-        <div class="sp-dialog__titles">
-          <AlertDialogTitle class="sp-dialog__title">{p.title}</AlertDialogTitle>
-        </div>
-      </div>
-      <Show when={p.body}>
-        <div class="sp-dialog__body">
-          <AlertDialogDescription class="sp-muted">{p.body}</AlertDialogDescription>
-        </div>
-      </Show>
-      <div class="sp-dialog__foot">
-        <AlertDialogClose class="sp-btn" value="cancel">Cancel</AlertDialogClose>
-        <AlertDialogClose class={['sp-btn', p.danger ? 'sp-btn--danger' : 'sp-btn--primary']} value="confirm">
-          {p.confirm ?? 'OK'}
-        </AlertDialogClose>
-      </div>
-    </AlertDialogContent>
-  </AlertDialog>
-));
-
-export const Prompt = def('sparrow.prompt@1', (p) => {
-  let answered = false;
-  const answer = (v: unknown) => {
-    if (answered) return;
-    answered = true;
-    p.onResult(v);
+export const Confirm = def('sparrow.confirm@1', (p) => {
+  const answeredRef = useRef(false);
+  const answer = (ok: boolean) => {
+    if (answeredRef.current) return;
+    answeredRef.current = true;
+    p.onResult(ok);
   };
   return (
-    <AlertDialog open onOpenChange={(open: boolean) => { if (!open) answer(undefined); }}>
-      <AlertDialogBackdrop class="sp-ui sp-scrim sp-scrim--center" />
-      <AlertDialogContent class="sp-ui sp-dialog sp-dialog--sm" data-part="prompt" data-size="sm">
-        <div class="sp-dialog__head">
-          <div class="sp-dialog__titles">
-            <AlertDialogTitle class="sp-dialog__title">{p.title}</AlertDialogTitle>
-            <Show when={p.body}>
-              <AlertDialogDescription class="sp-dialog__sub">{p.body}</AlertDialogDescription>
-            </Show>
+    <AlertDialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) answer(false);
+      }}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="sp-ui sp-scrim sp-scrim--center" />
+        <AlertDialog.Popup className="sp-ui sp-dialog sp-dialog--sm" data-part="confirm" data-size="sm">
+          <div className="sp-dialog__head">
+            <div className="sp-dialog__titles">
+              <AlertDialog.Title className="sp-dialog__title">{p.title}</AlertDialog.Title>
+            </div>
           </div>
-          <AlertDialogClose class="sp-icon-btn" aria-label="Cancel">
-            <Icon name="x" />
-          </AlertDialogClose>
-        </div>
-        <div class="sp-dialog__body">
-          <Form
-            fields={[{ ...p.field, required: p.field.required ?? true }]}
-            value={{ [p.field.key]: untrack(() => p.value) }}
-            submit={p.confirm ?? 'OK'}
-            onSubmit={(v) => answer(v[p.field.key])}
-          />
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
+          {p.body ? (
+            <div className="sp-dialog__body">
+              <AlertDialog.Description className="sp-muted">{p.body}</AlertDialog.Description>
+            </div>
+          ) : null}
+          <div className="sp-dialog__foot">
+            <AlertDialog.Close className="sp-btn" onClick={() => answer(false)}>
+              Cancel
+            </AlertDialog.Close>
+            <AlertDialog.Close className={cx('sp-btn', p.danger ? 'sp-btn--danger' : 'sp-btn--primary')} onClick={() => answer(true)}>
+              {p.confirm ?? 'OK'}
+            </AlertDialog.Close>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 });
 
-const TOAST_TYPE: Record<Tone, ToastType> = { neutral: 'default', info: 'info', ok: 'success', warn: 'warning', danger: 'error' };
+export const Prompt = def('sparrow.prompt@1', (p) => {
+  const answeredRef = useRef(false);
+  const initialValueRef = useRef({ [p.field.key]: p.value });
+  const answer = (v: unknown) => {
+    if (answeredRef.current) return;
+    answeredRef.current = true;
+    p.onResult(v);
+  };
+  return (
+    <AlertDialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) answer(undefined);
+      }}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="sp-ui sp-scrim sp-scrim--center" />
+        <AlertDialog.Popup className="sp-ui sp-dialog sp-dialog--sm" data-part="prompt" data-size="sm">
+          <div className="sp-dialog__head">
+            <div className="sp-dialog__titles">
+              <AlertDialog.Title className="sp-dialog__title">{p.title}</AlertDialog.Title>
+              {p.body ? <AlertDialog.Description className="sp-dialog__sub">{p.body}</AlertDialog.Description> : null}
+            </div>
+            <AlertDialog.Close className="sp-icon-btn" aria-label="Cancel" onClick={() => answer(undefined)}>
+              <Icon name="x" />
+            </AlertDialog.Close>
+          </div>
+          <div className="sp-dialog__body">
+            <Form
+              fields={[{ ...p.field, required: p.field.required ?? true }]}
+              value={initialValueRef.current}
+              submit={p.confirm ?? 'OK'}
+              onSubmit={(v) => answer(v[p.field.key])}
+            />
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+});
+
+const TOAST_TYPE: Record<Tone, string> = { neutral: 'default', info: 'info', ok: 'success', warn: 'warning', danger: 'error' };
 
 /** How long a toast shows: 5 s, at least 8 s with an action, and 0 for until it's dismissed. */
 export const toastDuration = (t: ToastOptions): number => (t.duration === 0 ? Infinity : Math.max(t.duration ?? 5000, t.action ? 8000 : 0));
 
-// ui-sdk's toaster times, stacks, pauses and announces the toasts; `items` is the queue, and a toast that leaves it
+function ToastList(): ReactElement {
+  const { toasts } = ToastBase.useToastManager<{ tone: Tone }>();
+  return (
+    <ToastBase.Portal>
+      <ToastBase.Viewport className="sp-ui sp-toasts" data-part="toasts" aria-label="Notifications">
+        <ol>
+          {toasts.map((t) => {
+            const tone: Tone = t.data?.tone ?? 'neutral';
+            return (
+              <li key={t.id}>
+                <ToastBase.Root toast={t} className="sp-toast" data-part="toast" data-tone={tone}>
+                  <ToastBase.Content style={{ display: 'contents' }}>
+                    <span className={cx('sp-dot', DOT[tone])} />
+                    <div className="sp-toast__text">
+                      <ToastBase.Title className="sp-toast__title" />
+                      {t.description ? <ToastBase.Description className="sp-toast__desc" /> : null}
+                    </div>
+                    {t.actionProps ? <ToastBase.Action className="sp-btn sp-btn--sm" /> : null}
+                    <ToastBase.Close className="sp-icon-btn sp-icon-btn--sm" aria-label="Dismiss">
+                      <Icon name="x" size="sm" />
+                    </ToastBase.Close>
+                  </ToastBase.Content>
+                </ToastBase.Root>
+              </li>
+            );
+          })}
+        </ol>
+      </ToastBase.Viewport>
+    </ToastBase.Portal>
+  );
+}
+
+// Base UI's toaster times, stacks, pauses and announces the toasts; `items` is the queue, and a toast that leaves it
 // (timed out, closed, swiped, or dismissed by code) leaves both.
 export const Toasts = def('sparrow.toasts@1', (p) => {
-  const toaster = createToaster<JSX.Element>();
-  const shown = new Set<number>();
-  createEffect(
-    () => [...p.items],
-    (items: readonly Toast[]) => {
-      const live = new Set(items.map((t) => t.id));
-      for (const id of [...shown]) {
-        if (live.has(id)) continue;
-        shown.delete(id);
-        toaster.dismiss(String(id));
-      }
-      for (const t of items) {
-        if (shown.has(t.id)) continue;
-        shown.add(t.id);
-        toaster({
-          id: String(t.id),
-          title: t.title,
-          description: t.description,
-          type: TOAST_TYPE[t.tone ?? 'neutral'],
-          duration: toastDuration(t),
-          data: t.tone ?? 'neutral',
-          action: t.action && { label: t.action.label, onAction: () => t.action!.run() },
-          onDismiss: () => {
-            if (!shown.delete(t.id)) return;
-            p.dismiss(t.id);
-          },
-        });
-      }
+  const managerRef = useRef<ReturnType<typeof ToastBase.createToastManager<{ tone: Tone }>> | null>(null);
+  if (!managerRef.current) managerRef.current = ToastBase.createToastManager<{ tone: Tone }>();
+  const manager = managerRef.current;
+  const shownRef = useRef(new Set<number>());
+  const dismissRef = useRef(p.dismiss);
+  dismissRef.current = p.dismiss;
+
+  useEffect(() => {
+    const live = new Set(p.items.map((t) => t.id));
+    for (const id of [...shownRef.current]) {
+      if (live.has(id)) continue;
+      shownRef.current.delete(id);
+      manager.close(String(id));
+    }
+    for (const t of p.items) {
+      if (shownRef.current.has(t.id)) continue;
+      shownRef.current.add(t.id);
+      const ms = toastDuration(t);
+      manager.add({
+        id: String(t.id),
+        title: t.title,
+        description: t.description,
+        type: TOAST_TYPE[t.tone ?? 'neutral'],
+        timeout: ms === Infinity ? 0 : ms,
+        data: { tone: t.tone ?? 'neutral' },
+        // The action closes its toast, as Dismiss does.
+        actionProps: t.action
+          ? {
+              children: t.action.label,
+              onClick: () => {
+                t.action!.run();
+                manager.close(String(t.id));
+              },
+            }
+          : undefined,
+        onClose: () => {
+          if (!shownRef.current.delete(t.id)) return;
+          dismissRef.current(t.id);
+        },
+      });
+    }
+  }, [p.items, manager]);
+
+  useEffect(
+    () => () => {
+      for (const id of [...shownRef.current]) manager.close(String(id));
+      shownRef.current.clear();
     },
+    [manager],
   );
-  onCleanup(() => toaster.dismiss());
+
   return (
-    <ToastRegion toaster={toaster} class="sp-ui sp-toasts" data-part="toasts" aria-label="Notifications" side="bottom" align="end">
-      {(t: ToastData<JSX.Element>) => (
-        <ToastPart class="sp-toast" data-part="toast" data-tone={t.data as Tone}>
-          <span class={['sp-dot', DOT[t.data as Tone]]} />
-          <div class="sp-toast__text">
-            <ToastTitle class="sp-toast__title" />
-            <Show when={t.description}>
-              <ToastDescription class="sp-toast__desc" />
-            </Show>
-          </div>
-          <Show when={t.action}>
-            <ToastAction class="sp-btn sp-btn--sm" />
-          </Show>
-          <ToastClose class="sp-icon-btn sp-icon-btn--sm" aria-label="Dismiss">
-            <Icon name="x" size="sm" />
-          </ToastClose>
-        </ToastPart>
-      )}
-    </ToastRegion>
+    <ToastBase.Provider toastManager={manager} limit={10}>
+      <ToastList />
+    </ToastBase.Provider>
   );
 });
 
 /** Draws the queued toasts and the open confirm and prompt dialogs. Mount it once, where the shell draws. */
-export function Outlet(): JSX.Element {
-  const o = root.overlays;
+export function Outlet(): ReactElement {
+  const { toasts, modals } = useOverlays(root.overlays);
   return (
     <>
-      <Toasts items={o.toasts.get()} dismiss={(id) => o.dismiss(id)} />
-      <For each={o.modals.get()}>
-        {(m) =>
-          m.kind === 'confirm' ? (
-            <Confirm {...(m.options as KitParts['sparrow.confirm@1'])} onResult={(ok) => m.resolve(ok)} />
-          ) : (
-            <Prompt {...(m.options as KitParts['sparrow.prompt@1'])} onResult={(v) => m.resolve(v)} />
-          )
-        }
-      </For>
+      <Toasts items={toasts} dismiss={(id) => root.overlays.dismiss(id)} />
+      {modals.map((m) =>
+        m.kind === 'confirm' ? (
+          <Confirm key={m.id} {...(m.options as KitParts['sparrow.confirm@1'])} onResult={(ok) => m.resolve(ok)} />
+        ) : (
+          <Prompt key={m.id} {...(m.options as KitParts['sparrow.prompt@1'])} onResult={(v) => m.resolve(v)} />
+        ),
+      )}
     </>
   );
 }

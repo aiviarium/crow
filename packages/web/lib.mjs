@@ -4,7 +4,7 @@
 //   /lib/sparrow/            @aiviarium/sparrow (deps/sparrow)
 //   /lib/sparrow-client/     @aiviarium/sparrow-client (deps/sparrow): the Web Profile client and the hull
 //   /lib/crow/kit/           @crow/kit: the UI kit modules import as @crow/kit
-//   /lib/crow/runtime/       the shared runtime the kit builds: Solid 2, ui-sdk, xterm
+//   /lib/crow/runtime/       the shared runtime the kit builds: React 19, Base UI, cmdk, xterm
 //   /lib/crow/shell/         @crow/shell: the stock shells, the hub screens and the playground
 //   /lib/crow/integrations/<name>/   each integration in package.json's crow.integrations
 import { existsSync, readFileSync } from 'node:fs';

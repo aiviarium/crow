@@ -10,14 +10,14 @@
 // by --sp-* custom properties, so a shell restyles a view by overriding those, or the sp-* classes.
 
 import { cbor } from '@aiviarium/sparrow';
-import { createComponent, createEffect, createRoot } from 'solid-js';
+import { createElement } from 'react';
 import { ensureStyles, esc } from '@crow/kit/common.js';
 import type { LoadedModuleInfo } from '@aiviarium/sparrow-client';
 import { cell } from '@crow/kit/cell.js';
 import { appearance, ensureOutlet, mount, root as uiRoot } from '@crow/kit';
 import { keyTaken, keyTarget, typingIn } from '@crow/kit/nav.js';
 import { openLayers } from '@crow/kit/layers.js';
-import { Immersive, type ImmersiveHandle } from './immersive.js';
+import { Immersive } from './immersive.js';
 import { useHubNodes, type HubScreen } from './hub-nodes.js';
 import { NodesScreen, OverviewScreen, SecretsScreen, mountScreen, type ScreenComponent } from './hub-screens.js';
 import { AccessScreen, AppSettingsScreen } from './settings-screens.js';
@@ -388,8 +388,8 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
   const admin = cell(false);
   let drawnSession: HubSession | null | undefined;
   let first = true;
-  const screens = (): HubScreen[] => viewsFor(ctx, admin.get()).map((id) => ({ id, ...VIEWS[id] }));
-  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version: () => version.get() });
+  const screens = (): HubScreen[] => viewsFor(ctx, admin.peek()).map((id) => ({ id, ...VIEWS[id] }));
+  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version });
   async function refresh(o: RefreshOptions = {}): Promise<void> {
     const session = ctx.session;
     if (session !== drawnSession || o.data) {
@@ -402,9 +402,9 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
     tick.set(tick.peek() + 1);
   }
   const unmount = mount(el, () =>
-    createComponent(Console, {
+    createElement(Console, {
       ctx,
-      tick: () => tick.get(),
+      tick,
       onRefresh: () => void refresh({ data: true }),
       onImmersive: opts.onImmersive,
       app: opts.app,
@@ -428,14 +428,14 @@ export function mountImmersive(el: HTMLElement, ctx: HubContext, opts: { onConso
   ensureStyles();
   ensureOutlet();
   el.classList.add('sp-ui', 'sp-imm-root');
+  const tick = cell(0);
   const admin = cell(false);
   const version = cell(0);
   let first = true;
-  let handle: ImmersiveHandle | undefined;
   let drawnSession: HubSession | null | undefined;
-  const screens = (): HubScreen[] => viewsFor(ctx, admin.get()).map((id) => ({ id, ...VIEWS[id] }));
-  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version: () => version.get() });
-  const unmount = mount(el, () => createComponent(Immersive, { ctx, onConsole: opts.onConsole, app: opts.app, handle: (h: ImmersiveHandle) => (handle = h) }));
+  const screens = (): HubScreen[] => viewsFor(ctx, admin.peek()).map((id) => ({ id, ...VIEWS[id] }));
+  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version });
+  const unmount = mount(el, () => createElement(Immersive, { ctx, tick, onConsole: opts.onConsole, app: opts.app }));
   async function refresh(o: RefreshOptions = {}): Promise<void> {
     const session = ctx.session;
     const changed = session !== drawnSession;
@@ -446,7 +446,7 @@ export function mountImmersive(el: HTMLElement, ctx: HubContext, opts: { onConso
       if (!first) version.set(version.peek() + 1);
       first = false;
     }
-    handle?.refresh(changed || !!o.data);
+    tick.set(tick.peek() + 1);
   }
   void refresh({ data: true });
   return {
@@ -520,15 +520,16 @@ export function mountShell(el: HTMLElement, ctx: HubContext, opts: { mode?: Shel
   };
   window.addEventListener('keydown', onKey);
   start();
-  const stopWatching = createRoot((dispose) => {
-    // The renderer mounts roots of its own, so it is started outside the effect's phase.
-    createEffect(wanted, (m: ShellMode) => queueMicrotask(() => show(m)));
-    return dispose;
-  });
+  // watchPhone() and forcePhone() keep data-phone on <html> in sync with phone().
+  const mo =
+    typeof MutationObserver !== 'undefined' && typeof document !== 'undefined'
+      ? new MutationObserver(() => queueMicrotask(() => show(wanted())))
+      : undefined;
+  if (typeof document !== 'undefined') mo?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-phone'] });
   return {
     refresh: (o) => ws.refresh(o),
     dispose() {
-      stopWatching();
+      mo?.disconnect();
       window.removeEventListener('keydown', onKey);
       ws.dispose();
     },
@@ -556,8 +557,8 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
   pill.className = 'sp-ui sp-fab-host';
   document.body.appendChild(pill);
   const status = cell(ctx.status);
-  const shown = cell(true);
-  const unmountPill = mount(pill, () => createComponent(SwitcherPill, { status: () => status.get(), hidden: () => !shown.get(), onOpen: () => open() }));
+  const hidden = cell(false);
+  const unmountPill = mount(pill, () => createElement(SwitcherPill, { status, hidden, onOpen: () => open() }));
 
   let over: { el: HTMLElement; ws: Workspace; timer: ReturnType<typeof setInterval>; mode: ShellMode } | undefined;
   const appEl = () => opts.app ?? document.getElementById('sparrow-root');
@@ -578,7 +579,7 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
     };
     const t = setTimeout(done, 160);
     leaving.add(done);
-    shown.set(true);
+    hidden.set(false);
     status.set(ctx.status);
   };
   const show = (mode: ShellMode) => {
@@ -606,7 +607,7 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
   const open = () => {
     if (over) return;
     appEl()?.classList.add('sp-tabbed');
-    shown.set(false);
+    hidden.set(true);
     show('immersive');
   };
   // Keys a field, an editor, a menu or a dialog took are theirs (docs/ui.md 5.14). Escape closes the app's window

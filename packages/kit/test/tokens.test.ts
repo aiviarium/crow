@@ -1,5 +1,5 @@
 // The token lint (scripts/lint-tokens.mjs, ported from Nocturne's) and the token sets in src/tokens.css.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -137,14 +137,21 @@ describe('tokens', () => {
     expect(derived.get('--sp-accent-soft')).toContain('var(--sp-accent)');
   });
 
+  const readStyles = () =>
+    readdirSync(join(UI, 'styles'))
+      .filter((f) => f.endsWith('.css'))
+      .sort()
+      .map((f) => readFileSync(join(UI, 'styles', f), 'utf8'))
+      .join('\n');
+
   it('declares the layer order before anything else and imports the tokens into their layer', () => {
-    const css = readFileSync(join(UI, 'sparrow-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim();
-    expect(css.startsWith('@layer ui-sdk, reset, tokens, components, app, theme, user;')).toBe(true);
-    expect(css).toContain('@import url("./tokens.css") layer(tokens);');
+    const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, '').trim();
+    expect(css.startsWith('@layer base-ui, reset, tokens, components, app, theme, user;')).toBe(true);
+    expect(css).toContain('@import "./tokens.css" layer(tokens);');
   });
 
   it('uses only tokens that exist', () => {
-    const css = readFileSync(join(UI, 'sparrow-ui.css'), 'utf8');
+    const css = readStyles();
     const defined = new Set([...tokens.matchAll(/(--sp-[a-z0-9-]+):/g), ...css.matchAll(/(--sp-[a-z0-9-]+):/g)].map((m) => m[1]));
     const used = new Set([...css.matchAll(/var\((--sp-[a-z0-9-]+)/g)].map((m) => m[1]));
     expect([...used].filter((t) => !defined.has(t))).toEqual([]);

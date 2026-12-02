@@ -1,6 +1,6 @@
 // Playground page for sparrow.terminal@1: a terminal on a local stand-in for a program, so the page needs no host.
 
-import type { JSX } from '@solidjs/web';
+import { useMemo, type ReactNode } from 'react';
 import { Terminal } from '@crow/kit/terminal.js';
 import type { TerminalStream } from '@crow/kit/terminal-stream.js';
 import type { Page } from './pages.js';
@@ -57,16 +57,49 @@ function demoStream(observe = false): TerminalStream {
   };
 }
 
-const Frame = (p: { children: JSX.Element }) => <div class="pg-terminal">{p.children}</div>;
+const Frame = (p: { children: ReactNode }) => <div className="pg-terminal">{p.children}</div>;
 
 export const TERMINAL_PAGES: Record<'sparrow.terminal@1', Page> = {
   'sparrow.terminal@1': {
     group: 'Text',
     about: 'A terminal over herdr core’s attach stream: full-screen programs, mouse, colours, links, search and a key row on phones.',
     demos: [
-      { title: 'Shell', note: 'Type colors, box, unicode or link. Right-click for copy, paste and find.', render: () => <Frame><Terminal label="Demo terminal" stream={demoStream()} /></Frame> },
-      { title: 'Observer', note: 'Watching only: no input goes back.', render: () => <Frame><Terminal label="Watched terminal" stream={demoStream(true)} /></Frame> },
-      { title: 'Key row', note: 'Shown on phones by default; forced on here.', render: () => <Frame><Terminal label="Terminal with keys" stream={demoStream()} keyRow /></Frame> },
+      {
+        title: 'Shell',
+        note: 'Type colors, box, unicode or link. Right-click for copy, paste and find.',
+        render: () => {
+          const stream = useMemo(() => demoStream(), []);
+          return (
+            <Frame>
+              <Terminal label="Demo terminal" stream={stream} />
+            </Frame>
+          );
+        },
+      },
+      {
+        title: 'Observer',
+        note: 'Watching only: no input goes back.',
+        render: () => {
+          const stream = useMemo(() => demoStream(true), []);
+          return (
+            <Frame>
+              <Terminal label="Watched terminal" stream={stream} />
+            </Frame>
+          );
+        },
+      },
+      {
+        title: 'Key row',
+        note: 'Shown on phones by default; forced on here.',
+        render: () => {
+          const stream = useMemo(() => demoStream(), []);
+          return (
+            <Frame>
+              <Terminal label="Terminal with keys" stream={stream} keyRow />
+            </Frame>
+          );
+        },
+      },
     ],
   },
 };

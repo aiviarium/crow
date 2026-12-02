@@ -1,10 +1,41 @@
-// Test preload: a DOM (happy-dom) and .tsx through Solid's compiler. The kit comes from its sources in
-// packages/kit (tsconfig.json's paths), compiled the same way.
-// Run with Bun's browser conditions (bun run test), so Solid resolves to its browser build.
+// Test preload: a DOM (happy-dom), and React told it runs under act. Bun compiles .tsx with React's automatic
+// runtime (tsconfig.json), and the kit comes from its sources in packages/kit (tsconfig.json's paths).
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
-import { plugin } from "bun"
-import { solidTsx } from "../tools/solid"
+import { act } from "react"
 
 GlobalRegistrator.register({ url: "http://localhost/", width: 1280, height: 800 })
-plugin(solidTsx({ dev: true }))
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// A click is drawn before the next line of a test runs, as a person sees it before clicking again: the tests read
+// the screen right after clicking, and click through flows step by step.
+const click = HTMLElement.prototype.click
+HTMLElement.prototype.click = function (this: HTMLElement) {
+  act(() => click.call(this))
+}
+
+// A label clicks its control after the click has gone all the way up, and not when a handler prevented it, as a
+// browser does. happy-dom does it as the click passes the label, before React's listener at the root has run, so a
+// switch inside a label (Base UI's) would toggle twice.
+const dispatch = EventTarget.prototype.dispatchEvent
+const labelDispatch = HTMLLabelElement.prototype.dispatchEvent
+const activating = new Map<Event, HTMLLabelElement>()
+EventTarget.prototype.dispatchEvent = function (this: EventTarget, event: Event) {
+  const top = event.eventPhase === Event.NONE
+  const r = dispatch.call(this, event)
+  const label = top ? activating.get(event) : undefined
+  if (label) {
+    activating.delete(event)
+    const control = label.control
+    if (!event.defaultPrevented && control && event.target !== control)
+      control.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+  }
+  return r
+}
+HTMLLabelElement.prototype.dispatchEvent = function (this: HTMLLabelElement, event: Event) {
+  if (event.type === "click" && event instanceof MouseEvent && event.eventPhase !== Event.NONE) {
+    if (!activating.has(event)) activating.set(event, this)
+    return dispatch.call(this, event)
+  }
+  return labelDispatch.call(this, event)
+}

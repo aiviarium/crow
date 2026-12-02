@@ -2,25 +2,26 @@
 // revocation.
 
 import { Badge, Button, Empty, Stat, Table } from "@crow/kit"
-import { createSignal, Show } from "solid-js"
+import { useState } from "react"
 import type { CertificateInfo, InviteInfo } from "../api"
 import { ago, shortHex, when } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { type Ctx, Loading, Missing, Page, Section, useAction, usePeople } from "./common"
 import { MeshInviteFlow } from "./invites"
 
 export function meshPlace(ctx: Ctx) {
-  return function Mesh() {
-    if (!ctx.api.has("rookery.mesh")) return <Missing facet="rookery.mesh" what="The mesh" />
-    const status = load(() => ctx.api.mesh.status())
-    const certs = load(async () => (await ctx.api.mesh.certificates()).certificates)
-    const invites = load(() => ctx.api.mesh.invites())
+  function MeshInner() {
+    const status = useLoad(() => ctx.api.mesh.status(), [])
+    const certs = useLoad(async () => (await ctx.api.mesh.certificates()).certificates, [])
+    const invites = useLoad(() => ctx.api.mesh.invites(), [])
     const act = useAction(ctx)
-    const [inviting, setInviting] = createSignal(false)
-    const [showRevoked, setShowRevoked] = createSignal(false)
-    const current = () => (certs.value() ?? []).filter((c) => !c.revoked)
-    const revoked = () => (certs.value() ?? []).filter((c) => c.revoked)
-    const who = (c: CertificateInfo) => (c.principal ? usePeople(ctx)(c.principal) : c.host ? `host ${c.host}` : "")
+    const people = usePeople(ctx)
+    const [inviting, setInviting] = useState(false)
+    const [showRevoked, setShowRevoked] = useState(false)
+    const allCerts = certs.value() ?? []
+    const current = allCerts.filter((c) => !c.revoked)
+    const revoked = allCerts.filter((c) => c.revoked)
+    const who = (c: CertificateInfo) => (c.principal ? people(c.principal) : c.host ? `host ${c.host}` : "")
     const revokeCert = async (c: CertificateInfo) => {
       const reason = await ctx.ui.prompt<string>({
         title: `Revoke ${c.address}?`,
@@ -52,15 +53,15 @@ export function meshPlace(ctx: Ctx) {
         <Loading data={status} what="the mesh">
           {(s) => (
             <>
-              <div class="sp-stats">
+              <div className="sp-stats">
                 <Stat label="Network" value={s.network} />
-                <Stat label="Members" value={certs.value() ? String(current().length) : "…"} />
+                <Stat label="Members" value={certs.value() ? String(current.length) : "…"} />
                 <Stat label="Blocked until they expire" value={String(s.revoked)} />
               </div>
               <Section title="Certificate authorities">
                 <Table
                   rows={s.cas}
-                  key={(c) => shortHex(c.fingerprint, 16)}
+                  rowKey={(c) => shortHex(c.fingerprint, 16)}
                   columns={[
                     { key: "name", title: "CA" },
                     {
@@ -81,8 +82,8 @@ export function meshPlace(ctx: Ctx) {
           <Loading data={certs} what="the certificates">
             {() => (
               <Table
-                rows={current()}
-                key={(c: CertificateInfo) => shortHex(c.fingerprint, 32)}
+                rows={current}
+                rowKey={(c: CertificateInfo) => shortHex(c.fingerprint, 32)}
                 columns={[
                   { key: "address", title: "Address", sortable: true },
                   { key: "who", title: "Whose", value: who },
@@ -95,19 +96,19 @@ export function meshPlace(ctx: Ctx) {
             )}
           </Loading>
         </Section>
-        <Show when={revoked().length}>
+        {revoked.length > 0 ? (
           <Section
-            title={`Revoked (${revoked().length})`}
+            title={`Revoked (${revoked.length})`}
             end={
-              <Button size="sm" onClick={() => setShowRevoked(!showRevoked())}>
-                {showRevoked() ? "Hide" : "Show"}
+              <Button size="sm" onClick={() => setShowRevoked(!showRevoked)}>
+                {showRevoked ? "Hide" : "Show"}
               </Button>
             }
           >
-            <Show when={showRevoked()}>
+            {showRevoked ? (
               <Table
-                rows={revoked()}
-                key={(c: CertificateInfo) => shortHex(c.fingerprint, 32)}
+                rows={revoked}
+                rowKey={(c: CertificateInfo) => shortHex(c.fingerprint, 32)}
                 columns={[
                   { key: "address", title: "Address", sortable: true },
                   { key: "who", title: "Whose", value: who },
@@ -115,9 +116,9 @@ export function meshPlace(ctx: Ctx) {
                   { key: "notAfter", title: "Blocked until", value: (c: CertificateInfo) => when(c.notAfter) },
                 ]}
               />
-            </Show>
+            ) : null}
           </Section>
-        </Show>
+        ) : null}
         <Section
           title="Invites"
           end={
@@ -130,7 +131,7 @@ export function meshPlace(ctx: Ctx) {
             {(list) => (
               <Table
                 rows={list}
-                key={(i: InviteInfo) => i.id}
+                rowKey={(i: InviteInfo) => i.id}
                 columns={[
                   { key: "label", title: "For" },
                   { key: "kind", title: "Kind" },
@@ -139,7 +140,7 @@ export function meshPlace(ctx: Ctx) {
                   {
                     key: "createdBy",
                     title: "Made by",
-                    value: (i: InviteInfo) => `${usePeople(ctx)(i.createdBy)}, ${ago(i.createdAt)}`,
+                    value: (i: InviteInfo) => `${people(i.createdBy)}, ${ago(i.createdAt)}`,
                   },
                 ]}
                 menu={(i: InviteInfo) => [{ label: "Withdraw", danger: true, run: () => void revokeInvite(i) }]}
@@ -148,8 +149,12 @@ export function meshPlace(ctx: Ctx) {
             )}
           </Loading>
         </Section>
-        <MeshInviteFlow ctx={ctx} open={inviting()} onClose={() => setInviting(false)} onMade={() => void invites.reload()} />
+        <MeshInviteFlow ctx={ctx} open={inviting} onClose={() => setInviting(false)} onMade={() => void invites.reload()} />
       </Page>
     )
+  }
+  return function Mesh() {
+    if (!ctx.api.has("rookery.mesh")) return <Missing facet="rookery.mesh" what="The mesh" />
+    return <MeshInner />
   }
 }

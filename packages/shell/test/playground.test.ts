@@ -2,7 +2,7 @@
 // The playground: every part has a page, the props tables match kit/types.ts, and the pages and shells draw.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { flush } from 'solid-js';
+import { run, tick } from './react.js';
 import { render as renderProps, OUT } from '../scripts/gen-props.mjs';
 import { forcePhone, root } from '@crow/kit';
 import { mountShell } from '../src/hub-ui.js';
@@ -11,7 +11,9 @@ import { DEFAULTS, MODULE_PAGE, PAGES, applySettings, mountPlayground, parseRout
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
-  for (const c of cleanups.splice(0)) c();
+  run(() => {
+    for (const c of cleanups.splice(0)) c();
+  });
   document.body.innerHTML = '';
   location.hash = '';
 });
@@ -54,27 +56,24 @@ describe('playground', () => {
     expect(resolvePart('nope')).toBeUndefined();
     const el = document.createElement('div');
     document.body.append(el);
-    cleanups.push(mountPlayground(el));
+    cleanups.push(run(() => mountPlayground(el)));
     for (const bad of ['nope', 'field.nope', 'not a name', '%E0%A4%A']) {
       location.hash = `#/part/${bad}`;
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-      flush();
+      run(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
       expect(el.querySelector('[data-page="not-found"]'), bad).not.toBeNull();
     }
     location.hash = '#/part/button';
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-    flush();
+    run(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
     expect(el.querySelector('[data-page="sparrow.button@1"]')).not.toBeNull();
   });
 
   it('draws every part page without throwing', () => {
     const el = document.createElement('div');
     document.body.append(el);
-    cleanups.push(mountPlayground(el));
+    cleanups.push(run(() => mountPlayground(el)));
     for (const name of Object.keys(PAGES)) {
       location.hash = `#/part/${encodeURIComponent(name)}`;
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-      flush();
+      run(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
       expect(el.querySelector(`[data-page="${name}"]`), name).not.toBeNull();
       expect(el.querySelectorAll('.pg-demo').length, name).toBeGreaterThan(0);
     }
@@ -83,23 +82,20 @@ describe('playground', () => {
   it('shows a console window as the immersive shell while it is phone-sized', async () => {
     const el = document.createElement('div');
     document.body.append(el);
-    const shell = mountShell(el, FAKE_CONTEXT, { mode: 'console' });
+    const shell = run(() => mountShell(el, FAKE_CONTEXT, { mode: 'console' }));
     cleanups.push(() => {
       shell.dispose();
       forcePhone(null);
     });
-    const settle = async () => {
-      flush();
-      await Promise.resolve();
-    };
-    forcePhone(false);
+    const settle = tick;
+    run(() => forcePhone(false));
     await settle();
     expect(shell.mode()).toBe('console');
-    forcePhone(true);
+    run(() => forcePhone(true));
     await settle();
     expect(shell.mode()).toBe('immersive');
     expect(el.querySelector('.sp-imm')).not.toBeNull();
-    forcePhone(false);
+    run(() => forcePhone(false));
     await settle();
     expect(shell.mode()).toBe('console');
   });

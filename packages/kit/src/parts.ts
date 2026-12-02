@@ -1,8 +1,7 @@
 // Named parts with layered defaults and overrides (docs/ui.md section 2).
 
-import type { Component } from 'solid-js';
-import { dynamic, type JSX } from '@solidjs/web';
-import { cell, once, type Cell } from './cell.js';
+import { createElement, type ComponentType, type ReactNode } from 'react';
+import { StoreHub, cell, once, useCell, type Cell } from './cell.js';
 
 /** Props of any part. */
 export type Props = Record<string, any>;
@@ -10,7 +9,7 @@ export type Props = Record<string, any>;
 export type Rank = 'default' | 'module' | 'shell';
 
 /** An override: draws the part, with `Next` drawing the layer below it. */
-export type PartImpl<P extends Props> = (props: P, Next: Component<P>) => JSX.Element;
+export type PartImpl<P extends Props> = (props: P, Next: ComponentType<P>) => ReactNode;
 
 export interface LayerInfo {
   name: string;
@@ -31,15 +30,17 @@ interface Layer extends LayerInfo {
 interface Slot {
   layers: Cell<readonly Layer[]>;
   /** The component that draws the layer at each depth. */
-  at: Component<any>[];
+  at: ComponentType<any>[];
 }
 
-const Nothing = (): JSX.Element => undefined;
-
 export class PartRegistry {
+  private readonly hub = new StoreHub();
   private readonly slots = new Map<string, Slot>();
-  private readonly wrapped = new WeakMap<Layer, Map<number, Component<any>>>();
+  private readonly wrapped = new WeakMap<Layer, Map<number, ComponentType<any>>>();
   private seq = 0;
+
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
 
   /** Adds a layer and returns the function that removes it. */
   add<P extends Props>(name: string, rank: Rank, owner: string, impl: PartImpl<P>): () => void {
@@ -51,7 +52,7 @@ export class PartRegistry {
   }
 
   /** The part's component: draws the top layer, live, and nothing while there is none. */
-  component<P extends Props>(name: string): Component<P> {
+  component<P extends Props>(name: string): ComponentType<P> {
     if (!PART_NAME.test(name)) throw new Error(`"${name}" is not a part name (namespace.local@major)`);
     return this.depth(name, 0);
   }
@@ -71,22 +72,29 @@ export class PartRegistry {
   private slot(name: string): Slot {
     let s = this.slots.get(name);
     if (!s) {
-      s = { layers: cell<readonly Layer[]>([]), at: [] };
+      s = { layers: cell<readonly Layer[]>([], this.hub.notify), at: [] };
       this.slots.set(name, s);
     }
     return s;
   }
 
-  private depth(name: string, d: number): Component<any> {
+  private depth(name: string, d: number): ComponentType<any> {
     const slot = this.slot(name);
-    return (slot.at[d] ??= dynamic(() => {
-      const layer = slot.layers.get()[d];
-      return layer ? this.wrap(layer, d) : Nothing;
-    }));
+    if (!slot.at[d]) {
+      const PartAtDepth = (props: any): ReactNode => {
+        const layers = useCell(slot.layers);
+        const layer = layers[d];
+        if (!layer) return null;
+        return createElement(this.wrap(layer, d), props);
+      };
+      PartAtDepth.displayName = `Part(${name}#${d})`;
+      slot.at[d] = PartAtDepth;
+    }
+    return slot.at[d]!;
   }
 
-  // One component per layer and depth, so the drawn part keeps its identity until the layer at its depth changes.
-  private wrap(layer: Layer, d: number): Component<any> {
+  // One component per layer and depth, so each layer has its own React hook boundary and keeps its identity until the layer at its depth changes.
+  private wrap(layer: Layer, d: number): ComponentType<any> {
     let byDepth = this.wrapped.get(layer);
     if (!byDepth) {
       byDepth = new Map();
@@ -95,7 +103,9 @@ export class PartRegistry {
     let c = byDepth.get(d);
     if (!c) {
       const next = this.depth(layer.name, d + 1);
-      c = (props: any) => layer.impl(props, next);
+      const Wrapped = (props: any): ReactNode => layer.impl(props, next);
+      Wrapped.displayName = `${layer.owner}:${layer.name}#${d}`;
+      c = Wrapped;
       byDepth.set(d, c);
     }
     return c;

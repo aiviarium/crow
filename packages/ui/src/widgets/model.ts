@@ -2,7 +2,7 @@
 // Pure data and functions; `createWidgetBoard` keeps a layout and `WidgetZone` draws one zone of it.
 
 import type { MenuItem } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
+import type { ReactNode } from "react"
 import type { GridItem } from "./grid"
 
 /**
@@ -69,7 +69,7 @@ export interface WidgetType<X = undefined> {
   menu?: (x: X, cfg: WidgetConfig) => MenuItem[]
   /** In a zone with `grow`, it takes a full-width `row` while this holds. */
   expands?: (x: X, cfg: WidgetConfig) => boolean
-  render: (x: X, form: WidgetForm, cfg: WidgetConfig) => JSX.Element
+  render: (x: X, form: WidgetForm, cfg: WidgetConfig) => ReactNode
 }
 
 /** A place in a view that holds widgets. */

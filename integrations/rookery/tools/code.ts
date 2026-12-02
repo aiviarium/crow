@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { BunPlugin } from "bun"
-import { nodeModule, webDir } from "./solid"
+import { nodeModule, webDir } from "./shared"
 
 /** Builds a worker's entry (src/code/<name>.worker.ts) to one file's text. It runs before the module's build: a build inside a plugin hangs. */
 export async function buildWorker(name: string): Promise<string> {

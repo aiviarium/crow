@@ -2,14 +2,13 @@
 // a revision, rolling back, and a host's volumes.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
-import { flush } from "solid-js"
 import type { Revision, Service, ServiceSpec, Volume } from "../src/api"
 import { placeIds } from "../src/app"
 import { servicesPlace, servicesStore, serviceViews } from "../src/views/services"
 import { formatArgs, generatedName, parseArgs, specChanges } from "../src/views/servicespec"
 import { hostVolumesView } from "../src/views/volumes"
 import { FakeRpc, HOST_ID } from "./fake"
-import { button, collected, type Drawn, draw, fill as fillNow, NS, text, until } from "./render"
+import { button, collected, type Drawn, draw, fill as fillNow, fire, flush, NS, press, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -27,15 +26,13 @@ const SVC_ID = "5b0a6c1e-2f3d-4e5f-8a90-abcdefabcdef"
 
 const fill = (scope: ParentNode, label: string, value: string) => {
   fillNow(scope, label, value)
-  flush()
 }
 const flow = () => document.body.querySelector(".sp-flow") as HTMLElement
 const dialog = () => document.body.querySelector(".sp-dialog") as HTMLElement
 const radio = (scope: ParentNode, label: string) => {
-  const r = [...scope.querySelectorAll("[role=radio]")].find((b) => text(b) === label) as HTMLElement
+  const r = [...scope.querySelectorAll(".sp-segmented__item")].find((b) => text(b) === label) as HTMLElement
   if (!r) throw new Error(`no choice ${label}`)
   r.click()
-  flush()
 }
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
@@ -245,7 +242,7 @@ group("services", () => {
     await until(() => text(flow()).includes("web-1"), "the docker host")
     const choice = [...flow().querySelectorAll(".sp-flow__choice")].find((b) => text(b).includes("web-1")) as HTMLElement
     choice.click()
-    flush()
+    await flush()
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("What does it run?"), "the image step")
     button(flow(), "Next").click()
@@ -254,7 +251,7 @@ group("services", () => {
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add port"), "the ports step")
     button(flow(), "Add port").click()
-    flush()
+    await flush()
     fill(flow(), "Container port", "80")
     radio(flow(), "Public")
     expect(text(flow())).toContain("bypasses the host's firewall")
@@ -262,14 +259,14 @@ group("services", () => {
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add volume"), "the volumes step")
     button(flow(), "Add volume").click()
-    flush()
+    await flush()
     fill(flow(), "Volume name", "shop-data")
     fill(flow(), "Owner", "1000:1000")
     fill(flow(), "Target path", "/data")
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add variable"), "the environment step")
     button(flow(), "Add a variable from a secret").click()
-    flush()
+    await flush()
     fill(flow(), "Name", "DB_PASSWORD")
     button(flow(), "New secret").click()
     await until(() => fake.called("Secrets.set").length === 1, "the secret set")
@@ -324,7 +321,7 @@ group("services", () => {
     button(d.el, "Save").click()
     await until(() => !!dialog(), "the offer")
     button(dialog(), "Later").click()
-    flush()
+    await flush()
     await tick()
     expect(fake.called("Deploys.deploy")).toHaveLength(0)
     expect(st.revisions).toHaveLength(4)
@@ -341,7 +338,7 @@ group("services", () => {
     button(d.el, "Deploy").click()
     await until(() => !!dialog() && text(dialog()).includes("Deploy revision 3?"), "the deploy offer")
     button(dialog(), "Cancel").click()
-    flush()
+    await flush()
     await until(() => !dialog(), "the dialog gone")
     button(d.el, "Roll back").click()
     await until(() => !!dialog() && text(dialog()).includes("Roll back to revision 1?"), "the rollback offer")
@@ -379,8 +376,7 @@ group("volumes", () => {
 
   async function openRowMenu(el: HTMLElement, row: number) {
     const trigger = [...el.querySelectorAll("button")].filter((x) => x.getAttribute("aria-label") === "Row actions")[row]!
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-    trigger.click()
+    press(trigger)
     await until(() => document.body.querySelectorAll("[role=menuitem]").length > 0, "the menu")
     return [...document.body.querySelectorAll("[role=menuitem]")].find((x) => text(x).trim() === "Remove") as HTMLElement
   }
@@ -397,10 +393,10 @@ group("volumes", () => {
     expect(mountedRemove.getAttribute("aria-disabled") ?? mountedRemove.getAttribute("data-disabled")).toBeTruthy()
     mountedRemove.click()
     await tick()
-    flush()
+    await flush()
     expect(fake.called("Volumes.remove")).toHaveLength(0)
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
-    flush()
+    fire(document.body, new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    await flush()
     await tick()
     const free = await openRowMenu(d.el, 1)
     free.click()
@@ -421,8 +417,7 @@ group("volumes", () => {
     })
     await until(() => text(d.el).includes("stale"), "the volumes")
     const trigger = [...d.el.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === "Volume actions")!
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-    trigger.click()
+    press(trigger)
     await until(() => !!document.body.querySelector("[role=menuitem]"), "the menu")
     ;(
       [...document.body.querySelectorAll("[role=menuitem]")].find((x) => text(x).trim() === "Prune orphaned") as HTMLElement

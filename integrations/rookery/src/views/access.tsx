@@ -5,24 +5,22 @@
 
 import type { Ref } from "@crow/kit"
 import { Badge, Button, Callout, CopyBlock, Dialog, Empty, Form, Props, Table } from "@crow/kit"
-import { createSignal, Show } from "solid-js"
+import { useState } from "react"
 import type { Account, AccountState, Grant, Group, Level, Tone, User } from "../api"
 import { ago, parsePrincipal, principalLabel, when } from "../format"
-import type { Loaded } from "../load"
-import { load } from "../load"
+import { type Loaded, useLoad } from "../load"
 import { type Ctx, kinds, Loading, Missing, Page, Section, useAction, usePeople } from "./common"
 import { AddPersonFlow } from "./invites"
 
-/** The grants on one resource, with adding and taking away. */
-export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) {
+function GrantsEditorInner(p: { ctx: Ctx; resource: string; title?: string }) {
   const ctx = p.ctx
-  if (!ctx.api.has("rookery.access")) return <Missing facet="rookery.access" what="Grants" />
-  const grants = load(() => ctx.api.access.grants(p.resource))
+  const grants = useLoad(() => ctx.api.access.grants(p.resource), [p.resource])
   const act = useAction(ctx)
-  const [adding, setAdding] = createSignal(false)
+  const people = usePeople(ctx)
+  const [adding, setAdding] = useState(false)
   const revoke = async (g: Grant) => {
     const ok = await ctx.ui.confirm({
-      title: `Take ${g.level} away from ${usePeople(ctx)(g.principal)}?`,
+      title: `Take ${g.level} away from ${people(g.principal)}?`,
       confirm: "Take away",
       danger: true,
     })
@@ -35,7 +33,7 @@ export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) 
   return (
     <Section
       title={p.title ?? "Grants"}
-      sub={<span class="sp-mono">{p.resource}</span>}
+      sub={<span className="sp-mono">{p.resource}</span>}
       end={
         <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
           Grant
@@ -45,12 +43,12 @@ export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) 
       <Loading data={grants} what="the grants">
         {(gl) => (
           <>
-            <Show when={gl.owner}>{(o) => <div class="sp-small">Owner: {usePeople(ctx)(o())}</div>}</Show>
+            {gl.owner ? <div className="sp-small">Owner: {people(gl.owner)}</div> : null}
             <Table
               rows={[...gl.grants, ...gl.inherited.map((g) => ({ ...g, inherited: true }))]}
-              key={(g: Grant & { inherited?: boolean }) => `${g.principal}@${g.resource}`}
+              rowKey={(g: Grant & { inherited?: boolean }) => `${g.principal}@${g.resource}`}
               columns={[
-                { key: "principal", title: "Who", value: (g: Grant) => usePeople(ctx)(g.principal) },
+                { key: "principal", title: "Who", value: (g: Grant) => people(g.principal) },
                 {
                   key: "level",
                   title: "Level",
@@ -64,7 +62,7 @@ export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) 
                 {
                   key: "createdBy",
                   title: "Granted by",
-                  value: (g: Grant) => `${usePeople(ctx)(g.createdBy)}, ${ago(g.createdAt)}`,
+                  value: (g: Grant) => `${people(g.createdBy)}, ${ago(g.createdAt)}`,
                 },
               ]}
               menu={(g: Grant & { inherited?: boolean }) => [
@@ -75,7 +73,7 @@ export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) 
           </>
         )}
       </Loading>
-      <Dialog open={adding()} onClose={() => setAdding(false)} title="Grant a level" description={p.resource}>
+      <Dialog open={adding} onClose={() => setAdding(false)} title="Grant a level" description={p.resource}>
         <Form
           fields={[
             {
@@ -111,6 +109,12 @@ export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) 
   )
 }
 
+/** The grants on one resource, with adding and taking away. */
+export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) {
+  if (!p.ctx.api.has("rookery.access")) return <Missing facet="rookery.access" what="Grants" />
+  return <GrantsEditorInner ctx={p.ctx} resource={p.resource} title={p.title} />
+}
+
 const stateTone: Record<AccountState, Tone> = { active: "ok", inactive: "danger", initial: "info", locked: "warn" }
 const stateLabel: Record<AccountState, string> = {
   active: "active",
@@ -129,14 +133,14 @@ function People(p: {
 }) {
   const ctx = p.ctx
   // Directory's methods are for administrators: anyone else sees the records.
-  const people = load(async () => {
+  const people = useLoad(async () => {
     const d = await ctx.api.users.directory().catch(() => ({ available: false, provider: undefined, reason: undefined }))
     return { d, accounts: d.available ? await ctx.api.users.accounts() : [] }
-  })
+  }, [])
   const act = useAction(ctx)
-  const [adding, setAdding] = createSignal(false)
-  const [resetting, setResetting] = createSignal<Account>()
-  const [link, setLink] = createSignal<{ title: string; link: string }>()
+  const [adding, setAdding] = useState(false)
+  const [resetting, setResetting] = useState<Account | undefined>()
+  const [link, setLink] = useState<{ title: string; link: string } | undefined>()
   const reload = async () => {
     await people.reload()
     await p.users.reload()
@@ -171,127 +175,124 @@ function People(p: {
   }
   return (
     <Loading data={people} what="the identity provider">
-      {({ d, accounts }) => (
-        <Show
-          when={d.available}
-          fallback={
-            <Section title="People">
-              <Show when={d.reason}>{(r) => <Callout tone="info">{r()}</Callout>}</Show>
-              <Loading data={p.users} what="the people">
-                {(list) => (
-                  <Table
-                    rows={list}
-                    key={(u: User) => u.id}
-                    columns={[
-                      { key: "name", title: "Name", sortable: true },
-                      { key: "login", title: "Sign-in", value: (u: User) => u.login ?? principalLabel(u.principal) },
-                      { key: "email", title: "Email", value: (u: User) => u.email ?? "" },
-                      { key: "groups", title: "Groups", value: (u: User) => u.groups.map(p.groupName).join(", ") },
-                      { key: "lastSeenAt", title: "Last seen", value: (u: User) => ago(u.lastSeenAt) },
-                      {
-                        key: "disabled",
-                        title: "",
-                        render: (u: User) => (u.disabled ? <Badge tone="danger">disabled</Badge> : <span />),
-                      },
-                    ]}
-                    menu={(u: User) => [
-                      { label: u.disabled ? "Let sign in" : "Disable", danger: !u.disabled, run: () => void p.toggle(u) },
-                    ]}
-                    empty={<Empty title="Nobody yet" />}
-                  />
-                )}
-              </Loading>
+      {({ d, accounts }) =>
+        d.available ? (
+          <>
+            <Section
+              title="People"
+              sub={d.provider}
+              end={
+                <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
+                  Add person
+                </Button>
+              }
+            >
+              <Table
+                rows={accounts}
+                rowKey={(a: Account) => a.subject}
+                columns={[
+                  { key: "name", title: "Name", sortable: true },
+                  { key: "login", title: "Sign-in" },
+                  { key: "email", title: "Email", value: (a: Account) => a.email ?? "" },
+                  {
+                    key: "state",
+                    title: "State",
+                    render: (a: Account) => (
+                      <span>
+                        <Badge tone={stateTone[a.state] ?? "neutral"}>{stateLabel[a.state] ?? a.state}</Badge>
+                        {a.machine ? " service account" : ""}
+                        {a.user?.disabled && a.state !== "inactive" ? " disabled in Rookery" : ""}
+                      </span>
+                    ),
+                  },
+                  { key: "groups", title: "Groups", value: (a: Account) => (a.user?.groups ?? []).map(p.groupName).join(", ") },
+                  {
+                    key: "lastSeenAt",
+                    title: "Last seen",
+                    value: (a: Account) => (a.user?.lastSeenAt ? ago(a.user.lastSeenAt) : "never"),
+                  },
+                ]}
+                menu={(a: Account) => [
+                  a.state === "inactive"
+                    ? { label: "Reactivate", run: () => void setActive(a, true) }
+                    : { label: "Deactivate", danger: true, run: () => void setActive(a, false) },
+                  { label: "Reset password", disabled: a.machine, run: () => setResetting(a) },
+                  { label: "Remove", danger: true, run: () => void remove(a) },
+                ]}
+                empty={<Empty title="Nobody yet" />}
+              />
             </Section>
-          }
-        >
-          <Section
-            title="People"
-            sub={d.provider}
-            end={
-              <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
-                Add person
-              </Button>
-            }
-          >
-            <Table
-              rows={accounts}
-              key={(a: Account) => a.subject}
-              columns={[
-                { key: "name", title: "Name", sortable: true },
-                { key: "login", title: "Sign-in" },
-                { key: "email", title: "Email", value: (a: Account) => a.email ?? "" },
-                {
-                  key: "state",
-                  title: "State",
-                  render: (a: Account) => (
-                    <span>
-                      <Badge tone={stateTone[a.state] ?? "neutral"}>{stateLabel[a.state] ?? a.state}</Badge>
-                      {a.machine ? " service account" : ""}
-                      {a.user?.disabled && a.state !== "inactive" ? " disabled in Rookery" : ""}
-                    </span>
-                  ),
-                },
-                { key: "groups", title: "Groups", value: (a: Account) => (a.user?.groups ?? []).map(p.groupName).join(", ") },
-                {
-                  key: "lastSeenAt",
-                  title: "Last seen",
-                  value: (a: Account) => (a.user?.lastSeenAt ? ago(a.user.lastSeenAt) : "never"),
-                },
-              ]}
-              menu={(a: Account) => [
-                a.state === "inactive"
-                  ? { label: "Reactivate", run: () => void setActive(a, true) }
-                  : { label: "Deactivate", danger: true, run: () => void setActive(a, false) },
-                { label: "Reset password", disabled: a.machine, run: () => setResetting(a) },
-                { label: "Remove", danger: true, run: () => void remove(a) },
-              ]}
-              empty={<Empty title="Nobody yet" />}
+            <AddPersonFlow
+              ctx={ctx}
+              open={adding}
+              groups={p.groups}
+              provider={d.provider}
+              onClose={() => setAdding(false)}
+              onAdded={() => void reload()}
             />
-          </Section>
-          <AddPersonFlow
-            ctx={ctx}
-            open={adding()}
-            groups={p.groups}
-            provider={d.provider}
-            onClose={() => setAdding(false)}
-            onAdded={() => void reload()}
-          />
-          <Dialog
-            open={!!resetting()}
-            onClose={() => setResetting(undefined)}
-            title={`Reset ${resetting()?.name ?? ""}'s password`}
-          >
-            <Form
-              fields={[
-                {
-                  key: "mail",
-                  kind: "boolean",
-                  title: "Email them the link",
-                },
-              ]}
-              value={{ mail: false }}
-              submit="Start the reset"
-              onSubmit={async (v) => {
-                const a = resetting()
-                if (!a) return
-                const r = await ctx.api.users.resetPassword(a.subject, v.mail === true)
-                setResetting(undefined)
-                if (r.link) setLink({ title: `A new password for ${a.name}`, link: r.link })
-                else ctx.ui.toast({ title: `The provider emails ${a.login} a link`, tone: "ok" })
-              }}
-            />
-          </Dialog>
-          <Dialog open={!!link()} onClose={() => setLink(undefined)} title={link()?.title ?? ""}>
-            <Show when={link()}>
-              {(l) => (
-                <div class="rk-stack rk-stack--loose">
-                  <CopyBlock text={l().link} label="Link" />
+            <Dialog
+              open={!!resetting}
+              onClose={() => setResetting(undefined)}
+              title={`Reset ${resetting?.name ?? ""}'s password`}
+            >
+              <Form
+                fields={[
+                  {
+                    key: "mail",
+                    kind: "boolean",
+                    title: "Email them the link",
+                  },
+                ]}
+                value={{ mail: false }}
+                submit="Start the reset"
+                onSubmit={async (v) => {
+                  const a = resetting
+                  if (!a) return
+                  const r = await ctx.api.users.resetPassword(a.subject, v.mail === true)
+                  setResetting(undefined)
+                  if (r.link) setLink({ title: `A new password for ${a.name}`, link: r.link })
+                  else ctx.ui.toast({ title: `The provider emails ${a.login} a link`, tone: "ok" })
+                }}
+              />
+            </Dialog>
+            <Dialog open={!!link} onClose={() => setLink(undefined)} title={link?.title ?? ""}>
+              {link ? (
+                <div className="rk-stack rk-stack--loose">
+                  <CopyBlock text={link.link} label="Link" />
                 </div>
+              ) : null}
+            </Dialog>
+          </>
+        ) : (
+          <Section title="People">
+            {d.reason ? <Callout tone="info">{d.reason}</Callout> : null}
+            <Loading data={p.users} what="the people">
+              {(list) => (
+                <Table
+                  rows={list}
+                  rowKey={(u: User) => u.id}
+                  columns={[
+                    { key: "name", title: "Name", sortable: true },
+                    { key: "login", title: "Sign-in", value: (u: User) => u.login ?? principalLabel(u.principal) },
+                    { key: "email", title: "Email", value: (u: User) => u.email ?? "" },
+                    { key: "groups", title: "Groups", value: (u: User) => u.groups.map(p.groupName).join(", ") },
+                    { key: "lastSeenAt", title: "Last seen", value: (u: User) => ago(u.lastSeenAt) },
+                    {
+                      key: "disabled",
+                      title: "",
+                      render: (u: User) => (u.disabled ? <Badge tone="danger">disabled</Badge> : <span />),
+                    },
+                  ]}
+                  menu={(u: User) => [
+                    { label: u.disabled ? "Let sign in" : "Disable", danger: !u.disabled, run: () => void p.toggle(u) },
+                  ]}
+                  empty={<Empty title="Nobody yet" />}
+                />
               )}
-            </Show>
-          </Dialog>
-        </Show>
-      )}
+            </Loading>
+          </Section>
+        )
+      }
     </Loading>
   )
 }
@@ -300,13 +301,12 @@ function People(p: {
 export function accessPlace(ctx: Ctx, only?: "people" | "groups" | "grants") {
   const k = kinds(ctx.ns)
   const part = (x: "people" | "groups" | "grants") => !only || only === x
-  return function Access() {
-    if (!ctx.api.has("rookery.users")) return <Missing facet="rookery.users" what="People and groups" />
-    const users = load(() => ctx.api.users.list(true))
-    const groups = load(() => ctx.api.users.groups())
+  function AccessInner() {
+    const users = useLoad(() => ctx.api.users.list(true), [])
+    const groups = useLoad(() => ctx.api.users.groups(), [])
     const act = useAction(ctx)
-    const [newGroup, setNewGroup] = createSignal(false)
-    const [resource, setResource] = createSignal<string>()
+    const [newGroup, setNewGroup] = useState(false)
+    const [resource, setResource] = useState<{ path: string; gen: number } | undefined>()
     const groupName = (id: string) => groups.value()?.find((g) => g.id === id)?.name ?? id
     const toggle = async (u: User) => {
       if (!u.disabled) {
@@ -338,10 +338,10 @@ export function accessPlace(ctx: Ctx, only?: "people" | "groups" | "grants") {
     }
     return (
       <Page label="Access">
-        <Show when={part("people")}>
+        {part("people") ? (
           <People ctx={ctx} groups={groups.value() ?? []} groupName={groupName} users={users} toggle={toggle} />
-        </Show>
-        <Show when={part("groups")}>
+        ) : null}
+        {part("groups") ? (
           <Section
             title="Groups"
             end={
@@ -354,7 +354,7 @@ export function accessPlace(ctx: Ctx, only?: "people" | "groups" | "grants") {
               {(list) => (
                 <Table
                   rows={list}
-                  key={(g: Group) => g.id}
+                  rowKey={(g: Group) => g.id}
                   onOpen={(g: Group) => ctx.ui.nav.open({ kind: k.group, id: g.id, label: g.name })}
                   columns={[
                     { key: "name", title: "Group", sortable: true },
@@ -370,23 +370,20 @@ export function accessPlace(ctx: Ctx, only?: "people" | "groups" | "grants") {
               )}
             </Loading>
           </Section>
-        </Show>
-        <Show when={part("grants")}>
+        ) : null}
+        {part("grants") ? (
           <Section title="Grants on a resource">
             <Form
               fields={[{ key: "resource", kind: "text", title: "Resource", required: true, mono: true, placeholder: "host://…" }]}
               submit="Show grants"
               onSubmit={(v) => {
-                setResource(undefined)
-                queueMicrotask(() => setResource(String(v.resource).trim()))
+                setResource((cur) => ({ path: String(v.resource).trim(), gen: (cur?.gen ?? 0) + 1 }))
               }}
             />
-            <Show when={resource()} keyed>
-              {(r) => <GrantsEditor ctx={ctx} resource={r} />}
-            </Show>
+            {resource ? <GrantsEditor key={`${resource.path}-${resource.gen}`} ctx={ctx} resource={resource.path} /> : null}
           </Section>
-        </Show>
-        <Dialog open={newGroup()} onClose={() => setNewGroup(false)} title="New group">
+        ) : null}
+        <Dialog open={newGroup} onClose={() => setNewGroup(false)} title="New group">
           <Form
             fields={[
               { key: "name", kind: "text", title: "Name", required: true },
@@ -403,21 +400,25 @@ export function accessPlace(ctx: Ctx, only?: "people" | "groups" | "grants") {
       </Page>
     )
   }
+  return function Access() {
+    if (!ctx.api.has("rookery.users")) return <Missing facet="rookery.users" what="People and groups" />
+    return <AccessInner />
+  }
 }
 
 export function groupView(ctx: Ctx) {
   return function GroupView(p: { target: Ref }) {
     const id = p.target.id
-    const members = load(() => ctx.api.users.members(id))
-    const users = load(() => ctx.api.users.list(false))
+    const members = useLoad(() => ctx.api.users.members(id), [id])
+    const users = useLoad(() => ctx.api.users.list(false), [])
     const act = useAction(ctx)
-    const [adding, setAdding] = createSignal(false)
-    const others = () => (users.value() ?? []).filter((u) => !(members.value() ?? []).some((m) => m.id === u.id))
+    const [adding, setAdding] = useState(false)
+    const others = (users.value() ?? []).filter((u) => !(members.value() ?? []).some((m) => m.id === u.id))
     return (
       <Page label="Group">
         <Section
           title={p.target.label ?? "Group"}
-          sub={<span class="sp-mono">group:{p.target.label}</span>}
+          sub={<span className="sp-mono">group:{p.target.label}</span>}
           end={
             <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
               Add someone
@@ -428,7 +429,7 @@ export function groupView(ctx: Ctx) {
             {(list) => (
               <Table
                 rows={list}
-                key={(u: User) => u.id}
+                rowKey={(u: User) => u.id}
                 columns={[
                   { key: "name", title: "Name" },
                   { key: "principal", title: "Sign-in", value: (u: User) => principalLabel(u.principal) },
@@ -450,8 +451,8 @@ export function groupView(ctx: Ctx) {
             )}
           </Loading>
         </Section>
-        <Dialog open={adding()} onClose={() => setAdding(false)} title="Add someone">
-          <Show when={others().length} fallback={<Empty title="Nobody left to add" />}>
+        <Dialog open={adding} onClose={() => setAdding(false)} title="Add someone">
+          {others.length > 0 ? (
             <Form
               fields={[
                 {
@@ -459,7 +460,7 @@ export function groupView(ctx: Ctx) {
                   kind: "enum",
                   title: "Person",
                   required: true,
-                  options: others().map((u) => ({ value: u.id, label: `${u.name} (${principalLabel(u.principal)})` })),
+                  options: others.map((u) => ({ value: u.id, label: `${u.name} (${principalLabel(u.principal)})` })),
                 },
               ]}
               submit="Add"
@@ -469,7 +470,9 @@ export function groupView(ctx: Ctx) {
                 await members.reload()
               }}
             />
-          </Show>
+          ) : (
+            <Empty title="Nobody left to add" />
+          )}
         </Dialog>
         <Props items={[{ label: "Id", value: id, mono: true }]} />
       </Page>

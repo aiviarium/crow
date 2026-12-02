@@ -1,7 +1,8 @@
+/// <reference lib="dom" />
 // The page's one UI root, and the handles modules and the shell use it through (docs/ui.md sections 2.3 and 6).
 
-import { createComponent, type Component } from 'solid-js';
-import { cell, once } from './cell.js';
+import { createElement, useSyncExternalStore, type ComponentType } from 'react';
+import { StoreHub, cell, once, useCell } from './cell.js';
 import { Contributions, Nav, type ForPage, type NavNode, type NavStore, type PageNode, type TreePage, type Command, type Panel, type StatusItem, type Widget } from './nav.js';
 import { PartRegistry, type LayerInfo, type Props, type PartImpl, type Rank } from './parts.js';
 import type { ConfirmRequest, KitParts, PromptRequest, Toast, ToastOptions } from './types.js';
@@ -15,9 +16,13 @@ export interface Modal {
 
 /** Queued toasts and the confirm and prompt dialogs waiting to be answered. The outlet draws them. */
 export class Overlays {
-  readonly toasts = cell<readonly Toast[]>([]);
-  readonly modals = cell<readonly Modal[]>([]);
+  private readonly hub = new StoreHub();
+  readonly toasts = cell<readonly Toast[]>([], this.hub.notify);
+  readonly modals = cell<readonly Modal[]>([], this.hub.notify);
   private next = 1;
+
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
 
   toast(opts: ToastOptions): number {
     const id = this.next++;
@@ -80,6 +85,35 @@ export type Renderer = 'immersive' | 'console';
 /** The page's root. The client package is loaded once per page (through the import map), so this is shared. */
 export const root = new UiRoot();
 
+/** Subscribes to `overlays` (default: `root.overlays`) and returns `{ toasts, modals }`. */
+export function useOverlays(overlays: Overlays = root.overlays): { toasts: readonly Toast[]; modals: readonly Modal[] } {
+  const toasts = useCell(overlays.toasts);
+  const modals = useCell(overlays.modals);
+  return { toasts, modals };
+}
+
+/** Subscribes to `r.renderer` (default: `root.renderer`) and returns the active `Renderer`. */
+export function useRenderer(r: UiRoot = root): Renderer {
+  return useCell(r.renderer);
+}
+
+/** Subscribes to `r.railEnd` (default: `root.railEnd`) and returns the rail-end container element. */
+export function useRailEnd(r: UiRoot = root): HTMLElement | undefined {
+  return useCell(r.railEnd);
+}
+
+/** Subscribes to `nav` (default: `root.nav`) and returns it. */
+export function useNav(nav: Nav = root.nav): Nav {
+  useSyncExternalStore(nav.subscribe, nav.version, nav.version);
+  return nav;
+}
+
+/** Subscribes to `c` (default: `root.contributions`) and returns it. */
+export function useContributions(c: Contributions = root.contributions): Contributions {
+  useSyncExternalStore(c.subscribe, c.version, c.version);
+  return c;
+}
+
 export interface HandleOptions {
   /** Shown in overrides(), errors and debugging: a module id, or "shell". */
   owner: string;
@@ -119,13 +153,13 @@ export class UiHandle {
    * A part's component. With a default, adds it as the part's default layer (docs/ui.md 2.2); without, draws
    * whatever is registered under the name, and nothing while nothing is.
    */
-  part<N extends keyof KitParts>(name: N): Component<KitParts[N]>;
-  part<P extends Props>(name: string, Default?: Component<P>): Component<P>;
-  part<P extends Props>(name: string, Default?: Component<P>): Component<P> {
+  part<N extends keyof KitParts>(name: N): ComponentType<KitParts[N]>;
+  part<P extends Props>(name: string, Default?: ComponentType<P>): ComponentType<P>;
+  part<P extends Props>(name: string, Default?: ComponentType<P>): ComponentType<P> {
     if (Default) {
       if (name.startsWith('sparrow.')) throw new Error(`${this.owner}: sparrow.* parts are the kit's; override them instead`);
       this.check(name, 'define');
-      this.keep(this.r.parts.add<P>(name, 'default', this.owner, (props) => createComponent(Default, props)));
+      this.keep(this.r.parts.add<P>(name, 'default', this.owner, (props) => createElement(Default, props)));
     }
     return this.r.parts.component<P>(name);
   }
@@ -205,7 +239,7 @@ export class UiHandle {
     this.r.overlays.dismiss(id);
   }
 
-  /** The renderer drawing the places now, tracked: a view shows the immersive one less chrome and less detail. */
+  /** The renderer drawing the places now, read synchronously. React components should use `useRenderer()`. */
   renderer(): Renderer {
     return this.r.renderer.get();
   }

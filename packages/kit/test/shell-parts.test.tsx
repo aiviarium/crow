@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 // The shell parts (kit/shell.tsx), the Esc stack (kit/layers.ts) and the appearance (kit/appearance.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSignal, flush } from 'solid-js';
-import { render } from '@solidjs/web';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { CommandPalette, paletteScore, rankPalette } from '../src/shell.js';
+import { cell, useCell } from '../src/cell.js';
 import { escLayer, openLayers } from '../src/layers.js';
 import { applyAppearance, createAppearance } from '../src/appearance.js';
 import type { PaletteSection } from '../src/types.js';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -14,14 +17,24 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 };
-function draw(view: () => any): HTMLElement {
+function draw(view: () => ReactNode): HTMLElement {
   const el = document.createElement('div');
   document.body.append(el);
-  cleanups.push(render(view, el));
+  const root = createRoot(el);
+  const Host = () => view();
+  act(() => {
+    root.render(<Host />);
+  });
+  cleanups.push(() => {
+    act(() => {
+      root.unmount();
+    });
+    el.remove();
+  });
   return el;
 }
 const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
@@ -45,31 +58,37 @@ describe('palette ranking', () => {
 describe('command palette', () => {
   it('searches, lists actions after >, and runs the one picked', async () => {
     const go = vi.fn();
-    const act = vi.fn();
-    const [open, setOpen] = createSignal(true);
+    const runAction = vi.fn();
+    const open = cell(true);
     draw(() => (
       <CommandPalette
-        open={open()}
-        onClose={() => setOpen(false)}
+        open={useCell(open)}
+        onClose={() => open.set(false)}
         search={() => [{ title: 'Machines', commands: ['build-01', 'db-primary'].map((h) => ({ id: h, label: h, run: () => go(h) })) }]}
-        actions={[{ title: 'Actions', commands: [{ id: 'theme', label: 'Switch theme', run: act }] }]}
+        actions={[{ title: 'Actions', commands: [{ id: 'theme', label: 'Switch theme', run: runAction }] }]}
       />
     ));
     await tick();
     const input = document.querySelector<HTMLInputElement>('.sp-palette__input')!;
+    const setQuery = (q: string) => {
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, q);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
     expect(document.querySelectorAll('.sp-palette__item').length).toBe(2);
-    input.value = 'db';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    setQuery('db');
     await tick();
     expect([...document.querySelectorAll('.sp-palette__label')].map((e) => e.textContent)).toEqual(['db-primary']);
-    input.value = '>';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    setQuery('>');
     await tick();
     expect(document.querySelector('.sp-palette__list')!.textContent).toContain('Switch theme');
-    (document.querySelector('.sp-palette__item') as HTMLElement).click();
+    act(() => {
+      (document.querySelector('.sp-palette__item') as HTMLElement).click();
+    });
     await tick();
-    expect(act).toHaveBeenCalled();
-    expect(open()).toBe(false);
+    expect(runAction).toHaveBeenCalled();
+    expect(open.peek()).toBe(false);
   });
 });
 

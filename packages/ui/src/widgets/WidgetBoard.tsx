@@ -2,11 +2,27 @@
 // much as the bars and columns around a conversation. `createWidgetBoard` keeps the layout and its edits,
 // crow.widget-board@1 hosts them, and each crow.widget-zone@1 draws the widgets of one zone where the view puts it.
 
-import { Button, Icon, IconButton, longPress, Menu, type MenuItem, PointMenu, Select, Switch, sheetOr } from "@crow/kit"
-import { type JSX, Portal } from "@solidjs/web"
-import { MenuContent, MenuItem as MenuEntry, Menu as MenuRoot, MenuTrigger } from "@ui-sdk/solid/menu"
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/solid/popover"
-import { type Accessor, createSignal, createUniqueId, For, onCleanup, onSettled, Show, untrack } from "solid-js"
+import { Drawer } from "@base-ui/react/drawer"
+import { Menu as MenuBase } from "@base-ui/react/menu"
+import { Popover } from "@base-ui/react/popover"
+import {
+  Button,
+  cell,
+  cx,
+  Icon,
+  IconButton,
+  longPress,
+  Menu,
+  type MenuItem,
+  PointMenu,
+  Select,
+  StoreHub,
+  Switch,
+  usePhone,
+  useVersion,
+} from "@crow/kit"
+import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 import { type GridItem, normalizeGrid, placeInGrid } from "./grid"
@@ -82,16 +98,18 @@ interface Drag {
 
 export interface WidgetBoardState<X> {
   readonly options: WidgetBoardOptions<X>
-  layout: Accessor<WidgetPlacement[]>
+  subscribe: (listener: () => void) => () => void
+  version: () => number
+  layout: () => WidgetPlacement[]
   setLayout: (next: WidgetPlacement[]) => void
-  editing: Accessor<boolean>
+  editing: () => boolean
   setEditing: (on: boolean) => void
   /** The widget whose settings are open, while editing. */
-  settingsOf: Accessor<string | null>
+  settingsOf: () => string | null
   openSettings: (id: string | null) => void
   /** The width `fit` reads. Give the element that decides it to `measure` as a ref. */
-  width: Accessor<number>
-  measure: (el: HTMLElement) => void
+  width: () => number
+  measure: (el: HTMLElement | null) => void
   zone: (id: string) => WidgetZoneDef | undefined
   /** Whether a zone shows at this width: `fit` keeps its own widgets in it. */
   visible: (zone: WidgetZoneDef) => boolean
@@ -118,8 +136,8 @@ export interface WidgetBoardState<X> {
   addable: () => WidgetType<X>[]
   /** The board's actions for a view's header; crow.widget-board-actions@1 draws them. */
   actions: () => WidgetBoardAction[]
-  drag: Accessor<Drag | null>
-  target: Accessor<{ zone: string; before?: string } | null>
+  drag: () => Drag | null
+  target: () => { zone: string; before?: string } | null
   /** Starts dragging a widget of a row or column zone from a press on it. */
   startDrag: (e: PointerEvent, id: string, item: HTMLElement, form: WidgetForm) => void
   /** Zone elements, for finding where a drag lands. */
@@ -128,6 +146,8 @@ export interface WidgetBoardState<X> {
   ghostForm: () => WidgetForm
   /** A widget changing zone remounts, and its settings popover reports closing as it goes: not the person's close. */
   moving: () => string | undefined
+  /** Disconnects the board's ResizeObserver when the host unmounts. */
+  dispose: () => void
 }
 
 /**
@@ -136,6 +156,7 @@ export interface WidgetBoardState<X> {
  */
 export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoardState<X> {
   const o = options
+  const hub = new StoreHub()
   const read = () => {
     if (!o.key || !o.storage) return o.initial
     try {
@@ -144,9 +165,9 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
       return o.initial
     }
   }
-  const [layout, setLayoutRaw] = createSignal<WidgetPlacement[]>(read(), { ownedWrite: true })
+  const layoutCell = cell<WidgetPlacement[]>(read(), hub.notify)
   const setLayout = (next: WidgetPlacement[]) => {
-    setLayoutRaw(next)
+    layoutCell.set(next)
     if (!o.key || !o.storage) return
     try {
       o.storage.setItem(o.key, serializeWidgetLayout(next))
@@ -154,23 +175,24 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
       // A full or blocked storage keeps the layout for this page only.
     }
   }
-  const [editing, setEditingRaw] = createSignal(false, { ownedWrite: true })
-  const [settingsOf, openSettings] = createSignal<string | null>(null, { ownedWrite: true })
+  const editingCell = cell(false, hub.notify)
+  const settingsCell = cell<string | null>(null, hub.notify)
+  const openSettings = (id: string | null) => settingsCell.set(id)
   const setEditing = (on: boolean) => {
-    setEditingRaw(on)
+    editingCell.set(on)
     if (!on) openSettings(null)
   }
-  const [width, setWidth] = createSignal(Number.POSITIVE_INFINITY, { ownedWrite: true })
+  const widthCell = cell(Number.POSITIVE_INFINITY, hub.notify)
   let ro: ResizeObserver | undefined
-  const measure = (el: HTMLElement) => {
+  const measure = (el: HTMLElement | null) => {
     ro?.disconnect()
-    if (typeof ResizeObserver === "undefined") return
-    ro = new ResizeObserver(([e]) => setWidth(Math.round(e!.contentRect.width)))
+    ro = undefined
+    if (!el || typeof ResizeObserver === "undefined") return
+    ro = new ResizeObserver(([e]) => widthCell.set(Math.round(e!.contentRect.width)))
     ro.observe(el)
   }
-  onCleanup(() => ro?.disconnect())
 
-  const fitOf = (zone: string) => (o.fit ? o.fit(zone, width()) : zone)
+  const fitOf = (zone: string) => (o.fit ? o.fit(zone, widthCell.get()) : zone)
   const zone = (id: string) => o.zones.find((z) => z.id === id)
   const typeOf = (p: WidgetPlacement) => o.types[widgetPlacementType(p)]
   const configOf = (p: WidgetPlacement) => widgetConfig(typeOf(p) as WidgetType<never> | undefined, p.cfg)
@@ -179,10 +201,10 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
     const t = typeOf(p)
     if (x === undefined || !t) return false
     // While editing an empty widget shows too, so it can be moved and set up.
-    return !o.hideEmpty || editing() || (t.live?.(x, configOf(p)) ?? true)
+    return !o.hideEmpty || editingCell.get() || (t.live?.(x, configOf(p)) ?? true)
   }
   const visible = (z: WidgetZoneDef) => fitOf(z.id) === z.id
-  const itemsIn = (z: WidgetZoneDef) => layout().filter((p) => fitOf(p.zone) === z.id && shown(p))
+  const itemsIn = (z: WidgetZoneDef) => layoutCell.get().filter((p) => fitOf(p.zone) === z.id && shown(p))
   const isRow = (p: WidgetPlacement, z: WidgetZoneDef) => {
     const x = o.context()
     return !!z.grow && x !== undefined && !!typeOf(p)?.expands?.(x, configOf(p))
@@ -201,52 +223,52 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
     setTimeout(() => {
       if (movingId === id) movingId = undefined
     }, 0)
-    setLayout(moveWidget(layout(), id, to, before, (p) => fitOf(p.zone) === to))
+    setLayout(moveWidget(layoutCell.peek(), id, to, before, (p) => fitOf(p.zone) === to))
   }
   const step = (id: string, by: -1 | 1) => {
-    const p = layout().find((x) => x.id === id)
+    const p = layoutCell.peek().find((x) => x.id === id)
     const z = p ? zone(fitOf(p.zone)) : undefined
-    if (z) setLayout(stepWidget(layout(), itemsIn(z), id, by))
+    if (z) setLayout(stepWidget(layoutCell.peek(), itemsIn(z), id, by))
   }
   const remove = (id: string) => {
-    if (settingsOf() === id) openSettings(null)
-    setLayout(layout().filter((p) => p.id !== id))
+    if (settingsCell.peek() === id) openSettings(null)
+    setLayout(layoutCell.peek().filter((p) => p.id !== id))
   }
   /** A new instance, in the zone the initial layout first had its type in, else the first zone it can go in. */
   const add = (type: string) => {
     const t = o.types[type]
-    const id = newWidgetId(layout(), type)
+    const cur = layoutCell.peek()
+    const id = newWidgetId(cur, type)
     const to =
       o.initial.find((p) => widgetPlacementType(p) === type)?.zone ??
       o.zones.find((z) => widgetFormsIn(t as WidgetType<never> | undefined, z).length)?.id ??
       o.zones[0]!.id
-    setLayout([...layout(), { id, type, zone: to }])
+    setLayout([...cur, { id, type, zone: to }])
     return id
   }
   const patch = (id: string, change: Partial<WidgetPlacement>) =>
-    setLayout(layout().map((p) => (p.id === id ? { ...p, ...change } : p)))
-  const addable = () => Object.values(o.types).filter((t) => t.multiple || !layout().some((p) => widgetPlacementType(p) === t.id))
+    setLayout(layoutCell.peek().map((p) => (p.id === id ? { ...p, ...change } : p)))
+  const addable = () =>
+    Object.values(o.types).filter((t) => t.multiple || !layoutCell.get().some((p) => widgetPlacementType(p) === t.id))
 
   // Dragging between row and column zones. A sortable: the widget lifts into a ghost held where it was grabbed, a
   // gap of its size opens where it will land and the source closes up. Over a zone of another form the ghost takes
   // that zone's form. Esc cancels; a drop is never also a click. A finger doesn't drag (it scrolls): on a touch
   // screen the widget's menu moves it.
   const zoneEls = new Map<string, HTMLElement>()
-  const [drag, setDrag] = createSignal<Drag | null>(null, { ownedWrite: true })
-  const [target, setTarget] = createSignal<{ zone: string; before?: string } | null>(null, {
-    ownedWrite: true,
-  })
+  const dragCell = cell<Drag | null>(null, hub.notify)
+  const targetCell = cell<{ zone: string; before?: string } | null>(null, hub.notify)
   const ghostForm = (): WidgetForm => {
-    const d = drag()
-    const t = target()
+    const d = dragCell.get()
+    const t = targetCell.get()
     const z = t ? zone(t.zone) : undefined
-    const p = d ? layout().find((x) => x.id === d.id) : undefined
+    const p = d ? layoutCell.get().find((x) => x.id === d.id) : undefined
     return d && z && p ? formOf({ ...p, form: undefined }, z) : (d?.form ?? "card")
   }
   const findTarget = (x: number, y: number, id: string) => {
     // Zones may overlap: the smallest under the pointer wins, then the nearest within a margin.
     let best: { zid: string; el: HTMLElement; z: WidgetZoneDef; score: number } | undefined
-    const p = layout().find((q) => q.id === id)
+    const p = layoutCell.peek().find((q) => q.id === id)
     for (const [zid, el] of zoneEls) {
       const z = zone(zid)
       if (!z || z.layout === "grid" || !el.isConnected || !visible(z)) continue
@@ -286,7 +308,7 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
     const move = (m: PointerEvent) => {
       if (!moved && Math.hypot(m.clientX - sx, m.clientY - sy) < 4) return
       moved = true
-      setDrag({
+      dragCell.set({
         id,
         x: m.clientX,
         y: m.clientY,
@@ -296,18 +318,18 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
         h: box.height,
         form,
       })
-      setTarget(findTarget(m.clientX, m.clientY, id))
+      targetCell.set(findTarget(m.clientX, m.clientY, id))
     }
     const end = (drop: boolean) => {
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", up)
       window.removeEventListener("pointercancel", cancel)
       window.removeEventListener("keydown", key, true)
-      const t = target()
+      const t = targetCell.peek()
       if (moved && drop && t) moveTo(id, t.zone, t.before)
       if (moved) swallowClick()
-      setDrag(null)
-      setTarget(null)
+      dragCell.set(null)
+      targetCell.set(null)
     }
     const up = () => end(true)
     const cancel = () => end(false)
@@ -324,7 +346,7 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
   }
 
   const actions = (): WidgetBoardAction[] =>
-    editing()
+    editingCell.get()
       ? [
           ...(addable().length
             ? [
@@ -352,13 +374,15 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
 
   return {
     options: o,
-    layout,
+    subscribe: hub.subscribe,
+    version: hub.version,
+    layout: () => layoutCell.get(),
     setLayout,
-    editing,
+    editing: () => editingCell.get(),
     setEditing,
-    settingsOf,
+    settingsOf: () => settingsCell.get(),
     openSettings,
-    width,
+    width: () => widthCell.get(),
     measure,
     zone,
     visible,
@@ -375,19 +399,20 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
     add,
     setForm: (id, form) => patch(id, { form }),
     setConfig: (id, key, value) => {
-      const p = layout().find((x) => x.id === id)
+      const p = layoutCell.peek().find((x) => x.id === id)
       patch(id, { cfg: { ...p?.cfg, [key]: value } })
     },
-    toggleOpen: (id) => patch(id, { open: !layout().find((p) => p.id === id)?.open }),
+    toggleOpen: (id) => patch(id, { open: !layoutCell.peek().find((p) => p.id === id)?.open }),
     reset: () => setLayout(o.initial),
     addable,
     actions,
-    drag,
-    target,
+    drag: () => dragCell.get(),
+    target: () => targetCell.get(),
     startDrag,
     zoneEls,
     ghostForm,
     moving: () => movingId,
+    dispose: () => ro?.disconnect(),
   }
 }
 
@@ -396,7 +421,7 @@ type AnyBoard = WidgetBoardState<any>
 
 export interface WidgetBoardProps<X = unknown> {
   board: WidgetBoardState<X>
-  children: JSX.Element
+  children: ReactNode
 }
 
 /**
@@ -406,8 +431,10 @@ export interface WidgetBoardProps<X = unknown> {
 export const WidgetBoard = part<WidgetBoardProps<unknown>>("crow.widget-board@1", (props) => {
   ensureCrowStyles()
   const b = props.board as AnyBoard
-  let ghostEl: HTMLElement | undefined
-  onSettled(() => {
+  useVersion(b)
+  const ghostRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || !b.editing() || b.drag()) return
       const active = document.activeElement as HTMLElement | null
@@ -417,14 +444,21 @@ export const WidgetBoard = part<WidgetBoardProps<unknown>>("crow.widget-board@1"
       else b.setEditing(false)
     }
     window.addEventListener("keydown", key)
-    return () => window.removeEventListener("keydown", key)
-  })
-  /** The ghost: held at the grab point while it keeps its form, else just under the pointer, and on screen. */
+    return () => {
+      window.removeEventListener("keydown", key)
+      b.dispose()
+    }
+  }, [b])
+
+  const d = b.drag()
+  const p = d ? b.layout().find((x) => x.id === d.id) : undefined
+  const ghostForm = b.ghostForm()
+
   const ghostAt = () => {
-    const d = b.drag()!
-    const same = b.ghostForm() === d.form
-    const w = ghostEl?.offsetWidth ?? d.w
-    const h = ghostEl?.offsetHeight ?? d.h
+    if (!d) return undefined
+    const same = ghostForm === d.form
+    const w = ghostRef.current?.offsetWidth ?? d.w
+    const h = ghostRef.current?.offsetHeight ?? d.h
     const x = same ? d.x - d.dx : d.x - Math.min(24, w / 2)
     const y = same ? d.y - d.dy : d.y - Math.min(14, h / 2)
     return {
@@ -433,38 +467,26 @@ export const WidgetBoard = part<WidgetBoardProps<unknown>>("crow.widget-board@1"
       width: same && (d.form === "card" || d.form === "line") ? `${d.w}px` : undefined,
     }
   }
+
   return (
     <div
       data-part="widget-board"
-      class="cr-wboard"
+      className="cr-wboard"
       data-editing={b.editing() ? "" : undefined}
-      data-dragging={b.drag() ? "" : undefined}
+      data-dragging={d ? "" : undefined}
     >
       {props.children}
-      <Show when={b.drag()}>
-        {(d) => {
-          const p = () => b.layout().find((x) => x.id === d().id)
-          return (
-            <Portal>
-              <div
-                class="sp-ui cr-wboard__ghost"
-                data-form={b.ghostForm()}
-                ref={(el) => {
-                  ghostEl = el
-                }}
-                style={ghostAt()}
-              >
-                <Show when={p() && b.options.context() !== undefined}>
-                  {b.typeOf(p()!)?.render(b.options.context(), b.ghostForm(), b.configOf(p()!))}
-                </Show>
-              </div>
-            </Portal>
+      {d && typeof document !== "undefined"
+        ? createPortal(
+            <div className="sp-ui cr-wboard__ghost" data-form={ghostForm} ref={ghostRef} style={ghostAt()}>
+              {p && b.options.context() !== undefined ? b.typeOf(p)?.render(b.options.context(), ghostForm, b.configOf(p)) : null}
+            </div>,
+            document.body,
           )
-        }}
-      </Show>
+        : null}
     </div>
   )
-}) as <X>(props: WidgetBoardProps<X>) => JSX.Element
+}) as <X>(props: WidgetBoardProps<X>) => ReactNode
 
 export interface WidgetBoardActionsProps<X = unknown> {
   board: WidgetBoardState<X>
@@ -476,47 +498,61 @@ export interface WidgetBoardActionsProps<X = unknown> {
  */
 export const WidgetBoardActions = part<WidgetBoardActionsProps<unknown>>("crow.widget-board-actions@1", (props) => {
   ensureCrowStyles()
+  const isPhone = usePhone()
   const b = props.board as AnyBoard
+  useVersion(b)
   return (
-    <div class="cr-wboard-actions" data-part="widget-board-actions">
-      <For each={b.actions()}>
-        {(a) =>
-          a.items ? (
-            <MenuRoot presentation={sheetOr("popover")} onAction={(id: string) => setTimeout(() => a.run(id), 0)}>
-              <MenuTrigger
-                render={(t: Record<string, unknown>) => (
-                  <button {...t} type="button" class="sp-btn" data-part="button">
-                    <Show when={a.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>
-                    {a.label}
-                  </button>
-                )}
-              />
-              <MenuContent class="sp-ui sp-menu cr-wadd" sideOffset={4} align="end" aria-label={a.label}>
-                <For each={a.items}>
-                  {(t) => (
-                    <MenuEntry value={t.id} label={t.label} class="sp-menu__item cr-wadd__item">
+    <div className="cr-wboard-actions" data-part="widget-board-actions">
+      {b.actions().map((a) =>
+        a.items ? (
+          <MenuBase.Root key={a.id}>
+            <MenuBase.Trigger
+              render={(t) => (
+                <button {...(t as Record<string, unknown>)} type="button" className="sp-btn" data-part="button">
+                  {a.icon ? <Icon name={a.icon} size="sm" /> : null}
+                  {a.label}
+                </button>
+              )}
+            />
+            <MenuBase.Portal>
+              <MenuBase.Positioner sideOffset={4} align="end">
+                <MenuBase.Popup
+                  className="sp-ui sp-menu cr-wadd"
+                  data-presentation={isPhone ? "sheet" : "popover"}
+                  aria-label={a.label}
+                >
+                  {a.items.map((t) => (
+                    <MenuBase.Item
+                      key={t.id}
+                      label={t.label}
+                      className="sp-menu__item cr-wadd__item"
+                      onClick={() => setTimeout(() => a.run(t.id), 0)}
+                    >
                       <Icon name={t.icon} size="sm" />
-                      <span class="cr-wadd__text">
+                      <span className="cr-wadd__text">
                         <span>{t.label}</span>
-                        <Show when={t.hint}>
-                          <span class="cr-wadd__hint">{t.hint}</span>
-                        </Show>
+                        {t.hint ? <span className="cr-wadd__hint">{t.hint}</span> : null}
                       </span>
-                    </MenuEntry>
-                  )}
-                </For>
-              </MenuContent>
-            </MenuRoot>
-          ) : (
-            <Button icon={a.icon} variant={a.primary ? "primary" : a.overflow ? "ghost" : "default"} onClick={() => a.run()}>
-              {a.label}
-            </Button>
-          )
-        }
-      </For>
+                    </MenuBase.Item>
+                  ))}
+                </MenuBase.Popup>
+              </MenuBase.Positioner>
+            </MenuBase.Portal>
+          </MenuBase.Root>
+        ) : (
+          <Button
+            key={a.id}
+            icon={a.icon}
+            variant={a.primary ? "primary" : a.overflow ? "ghost" : "default"}
+            onClick={() => a.run()}
+          >
+            {a.label}
+          </Button>
+        ),
+      )}
     </div>
   )
-}) as <X>(props: WidgetBoardActionsProps<X>) => JSX.Element
+}) as <X>(props: WidgetBoardActionsProps<X>) => ReactNode
 
 export interface WidgetZoneProps<X = unknown> {
   board: WidgetBoardState<X>
@@ -526,7 +562,7 @@ export interface WidgetZoneProps<X = unknown> {
   side?: "top" | "right" | "bottom" | "left"
   /** For a grid zone: the height of a row in px. */
   rowHeight?: number
-  class?: string
+  className?: string
 }
 
 /**
@@ -536,73 +572,66 @@ export interface WidgetZoneProps<X = unknown> {
 export const WidgetZone = part<WidgetZoneProps<unknown>>("crow.widget-zone@1", (props) => {
   ensureCrowStyles()
   const b = props.board as AnyBoard
-  const z = () => b.zone(props.zone)
-  return (
-    <Show when={z() && b.visible(z()!) ? z() : undefined} keyed>
-      {(zone) =>
-        zone.layout === "grid" ? <GridZone {...props} board={b} def={zone} /> : <ListZone {...props} board={b} def={zone} />
-      }
-    </Show>
-  )
-}) as <X>(props: WidgetZoneProps<X>) => JSX.Element
+  useVersion(b)
+  const z = b.zone(props.zone)
+  if (!z || !b.visible(z)) return null
+  return z.layout === "grid" ? <GridZone {...props} board={b} def={z} /> : <ListZone {...props} board={b} def={z} />
+}) as <X>(props: WidgetZoneProps<X>) => ReactNode
 
 type Entry = { key: string; placed?: WidgetPlacement }
 type ZoneProps = WidgetZoneProps<unknown> & { board: AnyBoard; def: WidgetZoneDef }
 
 function ListZone(props: ZoneProps) {
   const b = props.board
-  const entries = (): Entry[] => {
-    const d = b.drag()
-    const t = b.target()
-    // A widget grown to a row draws in WidgetRows, so the zone keeps its place and size.
-    const list = b.itemsIn(props.def).filter((x) => !(d && t && x.id === d.id) && !b.isRow(x, props.def))
-    const out: Entry[] = list.map((x) => ({ key: x.id, placed: x }))
-    if (d && t?.zone === props.def.id) {
-      const at = t.before ? list.findIndex((x) => x.id === t.before) : -1
-      out.splice(at < 0 ? out.length : at, 0, { key: "__gap" })
-    }
-    return out
+  const d = b.drag()
+  const t = b.target()
+  // A widget grown to a row draws in WidgetRows, so the zone keeps its place and size.
+  const list = b.itemsIn(props.def).filter((x) => !(d && t && x.id === d.id) && !b.isRow(x, props.def))
+  const entries: Entry[] = list.map((x) => ({ key: x.id, placed: x }))
+  if (d && t?.zone === props.def.id) {
+    const at = t.before ? list.findIndex((x) => x.id === t.before) : -1
+    entries.splice(at < 0 ? outLength(entries) : at, 0, { key: "__gap" })
   }
+
+  const ghostForm = b.ghostForm()
   /** The gap's size: the widget's own where it keeps its form; else the form's usual size, from widgets.css. */
-  const gap = () => {
-    const d = b.drag()
-    const f = b.ghostForm()
-    if (d && f === d.form) return { w: f === "chip" || f === "tile" ? d.w : undefined, h: d.h }
-    return undefined
-  }
+  const gap =
+    d && ghostForm === d.form ? { w: ghostForm === "chip" || ghostForm === "tile" ? d.w : undefined, h: d.h } : undefined
+
   return (
     <div
       data-part="widget-zone"
-      class={["cr-wzone", props.class]}
+      className={cx("cr-wzone", props.className)}
       data-zone={props.def.id}
       data-layout={props.def.layout ?? "column"}
-      data-target={b.target()?.zone === props.def.id ? "" : undefined}
-      data-empty={entries().length ? undefined : ""}
+      data-target={t?.zone === props.def.id ? "" : undefined}
+      data-empty={entries.length ? undefined : ""}
       data-label={props.def.label}
       aria-label={props.def.label}
       role="group"
       ref={(el) => {
-        b.zoneEls.set(props.def.id, el)
+        if (el) b.zoneEls.set(props.def.id, el)
+        else b.zoneEls.delete(props.def.id)
       }}
     >
-      <For each={entries()} keyed={(x) => x.key}>
-        {(e) => (
-          <Show
-            when={e().placed}
-            fallback={
-              <div
-                class="cr-wzone__gap"
-                data-form={b.ghostForm()}
-                style={gap() ? { width: gap()!.w ? `${gap()!.w}px` : undefined, height: `${gap()!.h}px` } : undefined}
-              />
-            }
-          >
-            {(placed) => <WidgetItem board={b} placed={placed()} zone={props.def} side={props.side} />}
-          </Show>
-        )}
-      </For>
+      {entries.map((e) =>
+        e.placed ? (
+          <WidgetItem key={e.key} board={b} placed={e.placed} zone={props.def} side={props.side} />
+        ) : (
+          <div
+            key="__gap"
+            className="cr-wzone__gap"
+            data-form={ghostForm}
+            style={gap ? { width: gap.w ? `${gap.w}px` : undefined, height: `${gap.h}px` } : undefined}
+          />
+        ),
+      )}
     </div>
   )
+}
+
+function outLength(arr: unknown[]) {
+  return arr.length
 }
 
 type Cell = WidgetPlacement & GridItem
@@ -610,44 +639,43 @@ type Cell = WidgetPlacement & GridItem
 function GridZone(props: ZoneProps) {
   const b = props.board
   // Placements without a cell yet (added, or moved in from another zone) get the first free one of their size.
-  const cells = (): Cell[] => {
-    const placed: Cell[] = []
-    for (const p of b.itemsIn(props.def)) {
-      const g = b.typeOf(p)?.grid ?? { w: 4, h: 2 }
-      const w = p.w ?? g.w
-      const h = p.h ?? g.h
-      const at = p.x !== undefined && p.y !== undefined ? { x: p.x, y: p.y } : placeInGrid(placed, { w, h })
-      placed.push({
-        ...p,
-        ...at,
-        w,
-        h,
-        minW: p.minW ?? g.minW,
-        minH: p.minH ?? g.minH,
-        maxW: p.maxW ?? g.maxW,
-        maxH: p.maxH ?? g.maxH,
-      })
-    }
-    // A stored layout may overlap (another version wrote it, or two widgets came back at once).
-    return normalizeGrid(placed)
+  const placed: Cell[] = []
+  for (const p of b.itemsIn(props.def)) {
+    const g = b.typeOf(p)?.grid ?? { w: 4, h: 2 }
+    const w = p.w ?? g.w
+    const h = p.h ?? g.h
+    const at = p.x !== undefined && p.y !== undefined ? { x: p.x, y: p.y } : placeInGrid(placed, { w, h })
+    placed.push({
+      ...p,
+      ...at,
+      w,
+      h,
+      minW: p.minW ?? g.minW,
+      minH: p.minH ?? g.minH,
+      maxW: p.maxW ?? g.maxW,
+      maxH: p.maxH ?? g.maxH,
+    })
   }
-  const empty = () => {
-    const x = b.options.context()
-    return b.editing() || x === undefined
+  // A stored layout may overlap (another version wrote it, or two widgets came back at once).
+  const cells = normalizeGrid(placed)
+
+  const x = b.options.context()
+  const empty =
+    b.editing() || x === undefined
       ? []
       : b
           .itemsIn(props.def)
           .filter((p) => !(b.typeOf(p)?.live?.(x, b.configOf(p)) ?? true))
           .map((p) => p.id)
-  }
+
   return (
     <WidgetGrid
       label={props.def.label}
-      class={props.class}
-      items={cells()}
+      className={props.className}
+      items={cells}
       editing={b.editing()}
       rowHeight={props.rowHeight}
-      empty={empty()}
+      empty={empty}
       itemLabel={(p) => b.typeOf(p)?.label ?? p.id}
       onChange={(next) =>
         b.setLayout(
@@ -658,7 +686,7 @@ function GridZone(props: ZoneProps) {
         )
       }
     >
-      {(cell) => <WidgetItem board={b} placed={cell()} zone={props.def} side={props.side} />}
+      {(cell) => <WidgetItem board={b} placed={cell} zone={props.def} side={props.side} />}
     </WidgetGrid>
   )
 }
@@ -667,7 +695,7 @@ export interface WidgetRowsProps<X = unknown> {
   board: WidgetBoardState<X>
   zones: string[]
   side?: "top" | "right" | "bottom" | "left"
-  class?: string
+  className?: string
 }
 
 /**
@@ -677,21 +705,20 @@ export interface WidgetRowsProps<X = unknown> {
 export const WidgetRows = part<WidgetRowsProps<unknown>>("crow.widget-rows@1", (props) => {
   ensureCrowStyles()
   const b = props.board as AnyBoard
-  const rows = () =>
-    props.zones.flatMap((id) => {
-      const z = b.zone(id)
-      return z && b.visible(z) ? b.rowsIn(z).map((p) => ({ p, z })) : []
-    })
+  useVersion(b)
+  const rows = props.zones.flatMap((id) => {
+    const z = b.zone(id)
+    return z && b.visible(z) ? b.rowsIn(z).map((p) => ({ p, z })) : []
+  })
+  if (!rows.length) return null
   return (
-    <Show when={rows().length}>
-      <div data-part="widget-rows" class={["cr-wrows", props.class]}>
-        <For each={rows()} keyed={(r) => r.p.id}>
-          {(r) => <WidgetItem board={b} placed={r().p} zone={r().z} side={props.side} />}
-        </For>
-      </div>
-    </Show>
+    <div data-part="widget-rows" className={cx("cr-wrows", props.className)}>
+      {rows.map((r) => (
+        <WidgetItem key={r.p.id} board={b} placed={r.p} zone={r.z} side={props.side} />
+      ))}
+    </div>
   )
-}) as <X>(props: WidgetRowsProps<X>) => JSX.Element
+}) as <X>(props: WidgetRowsProps<X>) => ReactNode
 
 const sideFor = (zone: WidgetZoneDef) => (zone.layout === "row" ? "top" : "right")
 
@@ -703,65 +730,68 @@ function WidgetItem(props: {
   zone: WidgetZoneDef
   side?: "top" | "right" | "bottom" | "left"
 }) {
+  const isPhone = usePhone()
   const b = props.board
-  // The item is keyed by its widget, so its type never changes.
-  const type = untrack(() => b.typeOf(props.placed))! as WidgetType<unknown>
-  const cfg = () => b.configOf(props.placed)
-  const x = () => b.options.context()
-  const grid = () => props.zone.layout === "grid"
-  const [pop, setPop] = createSignal(false, { ownedWrite: true })
-  const [itemEl, setItemEl] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true })
+  const type = b.typeOf(props.placed)! as WidgetType<unknown>
+  const cfg = b.configOf(props.placed)
+  const x = b.options.context()
+  const grid = props.zone.layout === "grid"
+  const [pop, setPop] = useState(false)
+  const [itemEl, setItemEl] = useState<HTMLDivElement | null>(null)
+  const itemRef = useRef<HTMLDivElement | null>(null)
   // While resizing, the form and height the handle shows, committed when it lets go.
-  const [sizing, setSizing] = createSignal<Size | null>(null, { ownedWrite: true })
-  const form = () => sizing()?.form ?? b.formOf(props.placed, props.zone)
-  const height = () => {
-    if (props.zone.layout !== "column" || form() !== "card") return undefined
-    const s = sizing()
-    const h = s ? s.height : props.placed.height
+  const [sizing, setSizing] = useState<Size | null>(null)
+  const sizingRef = useRef<Size | null>(null)
+  sizingRef.current = sizing
+
+  const form = sizing?.form ?? b.formOf(props.placed, props.zone)
+  const height = (() => {
+    if (props.zone.layout !== "column" || form !== "card") return undefined
+    const h = sizing ? sizing.height : props.placed.height
     return h !== undefined && type.heights?.includes(h) ? h : undefined
-  }
-  const forms = (): WidgetForm[] => widgetFormsIn(type as WidgetType<never>, props.zone).filter((f) => f !== "row")
+  })()
+
+  const forms: WidgetForm[] = widgetFormsIn(type as WidgetType<never>, props.zone).filter((f) => f !== "row")
   /**
    * The sizes a widget steps through, smallest first: in a column a line, its card, then its type's taller
    * `heights`; in a bar a chip, then a line. Only what the zone allows and the type supports.
    */
   const steps = (): Size[] => {
-    const f = forms()
     if (props.zone.layout === "row")
-      return (["chip", "line"] as WidgetForm[]).filter((x) => f.includes(x)).map((form) => ({ form }))
-    const out: Size[] = (["line", "card"] as WidgetForm[]).filter((x) => f.includes(x)).map((form) => ({ form }))
-    if (f.includes("card")) for (const h of type.heights ?? []) out.push({ form: "card", height: h })
+      return (["chip", "line"] as WidgetForm[]).filter((f) => forms.includes(f)).map((f) => ({ form: f }))
+    const out: Size[] = (["line", "card"] as WidgetForm[]).filter((f) => forms.includes(f)).map((f) => ({ form: f }))
+    if (forms.includes("card")) for (const h of type.heights ?? []) out.push({ form: "card", height: h })
     return out
   }
-  const stepOf = (s: Size) => {
-    const i = steps().findIndex((x) => x.form === s.form && x.height === s.height)
+  const stepOf = (s: Size, all: Size[]) => {
+    const i = all.findIndex((k) => k.form === s.form && k.height === s.height)
     return i < 0
       ? Math.max(
           0,
-          steps().findIndex((x) => x.form === s.form),
+          all.findIndex((k) => k.form === s.form),
         )
       : i
   }
-  const resizable = () => !grid() && form() !== "row" && steps().length > 1
+  const resizable = !grid && form !== "row" && steps().length > 1
   /** Dragging moves one step per 40px, down in a column and across in a bar; it never sets a size of its own. */
-  const startResize = (e: PointerEvent) => {
+  const startResize = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
     const sx = e.clientX
     const sy = e.clientY
     const column = props.zone.layout !== "row"
-    const from = stepOf({ form: form(), height: height() })
+    const all = steps()
+    const from = stepOf({ form, height }, all)
     const move = (m: PointerEvent) => {
       const by = Math.round((column ? m.clientY - sy : m.clientX - sx) / 40)
-      const all = steps()
       setSizing(all[Math.max(0, Math.min(all.length - 1, from + by))]!)
     }
     const end = () => {
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", end)
       window.removeEventListener("pointercancel", end)
-      const s = sizing()
+      const s = sizingRef.current
       if (s) b.setSize(props.placed.id, s.form, s.height)
       setSizing(null)
       const swallow = (c: MouseEvent) => {
@@ -775,13 +805,14 @@ function WidgetItem(props: {
     window.addEventListener("pointerup", end)
     window.addEventListener("pointercancel", end)
   }
-  const collapsed = () => !!b.options.collapsible && !grid() && form() === "line" && !props.placed.form
+
+  const collapsed = !!b.options.collapsible && !grid && form === "line" && !props.placed.form
   // A chip or tile opens its card; so does a line in a bar, where there is no room for the card.
-  const opens = () =>
-    !type.interactive && (form() === "chip" || form() === "tile" || (form() === "line" && props.zone.layout === "row"))
-  const side = () => props.side ?? sideFor(props.zone)
-  const setting = () => b.settingsOf() === props.placed.id
-  const title = () => type.label
+  const opens = !type.interactive && (form === "chip" || form === "tile" || (form === "line" && props.zone.layout === "row"))
+  const side = props.side ?? sideFor(props.zone)
+  const setting = b.settingsOf() === props.placed.id
+  const title = type.label
+
   const openSettings = () => {
     b.setEditing(true)
     // After the menu that chose it has closed and given focus back, or its closing would close the settings too.
@@ -799,56 +830,78 @@ function WidgetItem(props: {
   ]
   // The context menu, editing or not: the widget's own actions, then the board's, and Edit widgets (or Done).
   const contextItems = (): MenuItem[] => [
-    ...(type.menu?.(x(), cfg()) ?? []),
+    ...(type.menu?.(x, cfg) ?? []),
     ...boardItems(),
     b.editing()
       ? { label: "Done editing", icon: "check", run: () => b.setEditing(false) }
       : { label: "Edit widgets", icon: "layout-dashboard", run: () => b.setEditing(true) },
   ]
-  const [menuAt, setMenuAt] = createSignal<{ x: number; y: number; items: MenuItem[]; back?: HTMLElement } | null>(null, {
-    ownedWrite: true,
-  })
-  const openMenu = (at: { x: number; y: number }) => setMenuAt({ ...at, items: contextItems(), back: itemEl() })
-  const mark = () => type.mark?.(x(), cfg())
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; items: MenuItem[]; back?: HTMLElement | null } | null>(null)
+  const openMenu = (at: { x: number; y: number }) => setMenuAt({ ...at, items: contextItems(), back: itemRef.current })
+  const mark = type.mark?.(x, cfg)
   /** Events from the item's portaled menus and popovers may bubble here; only its own element counts. */
-  const own = (e: Event) => {
-    const t = e.target as HTMLElement
+  const own = (e: { target: EventTarget | null; currentTarget: EventTarget | null }) => {
+    const t = e.target as HTMLElement | null
     return (
-      (e.currentTarget as Node).contains(t) && !t.closest('[role="menu"], [role="listbox"], [role="dialog"], .cr-witem__more')
+      !!t &&
+      (e.currentTarget as Node).contains(t) &&
+      !t.closest('[role="menu"], [role="listbox"], [role="dialog"], .cr-witem__more')
     )
   }
-  onSettled(() => {
-    const el = itemEl()
+
+  const openMenuRef = useRef(openMenu)
+  openMenuRef.current = openMenu
+
+  useEffect(() => {
+    const el = itemEl
     if (!el) return
     // A long press is a touch screen's right click.
     return longPress(el, (at, target) => {
-      if (target instanceof Node && el.contains(target) && !(target as Element).closest?.(".cr-witem__more")) openMenu(at)
+      if (target instanceof Node && el.contains(target) && !(target as Element).closest?.(".cr-witem__more"))
+        openMenuRef.current(at)
     })
-  })
-  const body = () => type.render(x(), form(), cfg())
+  }, [itemEl])
+
+  const body = type.render(x, form, cfg)
+  const triggerBtn = (t: Record<string, unknown>) => (
+    <button
+      {...t}
+      type="button"
+      className="cr-witem__body cr-witem__press"
+      tabIndex={b.editing() ? -1 : undefined}
+      aria-label={title}
+    >
+      {body}
+      {mark ? <span className="cr-witem__mark" data-tone={mark} aria-hidden="true" /> : null}
+    </button>
+  )
+
   return (
     <div
       data-part="widget-item"
       role="group"
-      aria-label={title()}
-      class="cr-witem"
-      ref={setItemEl}
+      aria-label={title}
+      className="cr-witem"
+      ref={(el) => {
+        itemRef.current = el
+        setItemEl(el)
+      }}
       data-widget-id={props.placed.id}
-      data-form={form()}
-      data-sized={height() ? "" : undefined}
-      data-resizing={sizing() ? "" : undefined}
-      style={height() ? { height: `${height()}px` } : undefined}
+      data-form={form}
+      data-sized={height ? "" : undefined}
+      data-resizing={sizing ? "" : undefined}
+      style={height ? { height: `${height}px` } : undefined}
       data-lifted={b.drag()?.id === props.placed.id ? "" : undefined}
-      data-selected={setting() ? "" : undefined}
+      data-selected={setting ? "" : undefined}
       onPointerDown={(e) => {
         // While editing the whole widget drags, past 4px. A grid zone drags its own cells.
-        if (!b.editing() || grid() || !own(e)) return
-        b.startDrag(e, props.placed.id, e.currentTarget as HTMLElement, form())
+        if (!b.editing() || grid || !own(e)) return
+        b.startDrag(e.nativeEvent, props.placed.id, e.currentTarget, form)
       }}
       onClick={(e) => {
-        if (!b.editing() || grid() || !own(e)) return
+        if (!b.editing() || grid || !own(e)) return
         e.preventDefault()
-        b.openSettings(setting() ? null : props.placed.id)
+        b.openSettings(setting ? null : props.placed.id)
       }}
       onContextMenu={(e) => {
         if (!own(e)) return
@@ -862,168 +915,186 @@ function WidgetItem(props: {
         openMenu({ x: r.left + 8, y: r.bottom })
       }}
     >
-      <PointMenu at={menuAt() ?? undefined} label={`${title()} widget`} onClose={() => setMenuAt(null)} />
-      <Show when={opens() || collapsed()} fallback={<div class="cr-witem__body">{body()}</div>}>
-        <Show
-          when={opens()}
-          fallback={
-            <button
-              type="button"
-              class="cr-witem__body cr-witem__press"
-              tabindex={b.editing() ? -1 : undefined}
-              aria-expanded="false"
-              aria-label={title()}
-              onClick={() => {
-                if (!b.editing()) b.toggleOpen(props.placed.id)
-              }}
-            >
-              {body()}
-            </button>
-          }
-        >
-          <Popover
-            open={pop() && !b.editing()}
-            onOpenChange={(open: boolean) => setPop(open && !b.editing())}
-            presentation={sheetOr("popover")}
+      <PointMenu at={menuAt ?? undefined} label={`${title} widget`} onClose={() => setMenuAt(null)} />
+      {opens || collapsed ? (
+        opens ? (
+          isPhone ? (
+            <Drawer.Root open={pop && !b.editing()} onOpenChange={(open) => setPop(open && !b.editing())} swipeDirection="down">
+              <Drawer.Trigger render={(t) => triggerBtn(t as Record<string, unknown>) as ReactElement} />
+              <Drawer.Portal>
+                <Drawer.Backdrop className="sp-ui sp-scrim" />
+                <Drawer.Viewport>
+                  <Drawer.Popup className="sp-ui sp-sheet sp-pop cr-witem__pop" data-presentation="sheet">
+                    <Drawer.Content>
+                      <Drawer.Title className="sp-sr-only">{title}</Drawer.Title>
+                      {type.render(x, "card", cfg)}
+                    </Drawer.Content>
+                  </Drawer.Popup>
+                </Drawer.Viewport>
+              </Drawer.Portal>
+            </Drawer.Root>
+          ) : (
+            <Popover.Root open={pop && !b.editing()} onOpenChange={(open) => setPop(open && !b.editing())}>
+              <Popover.Trigger render={(t) => triggerBtn(t as Record<string, unknown>) as ReactElement} />
+              <Popover.Portal>
+                <Popover.Positioner side={side} align="start" sideOffset={6} collisionPadding={8}>
+                  <Popover.Popup className="sp-ui sp-pop cr-witem__pop" data-presentation="popover">
+                    <Popover.Title className="sp-sr-only">{title}</Popover.Title>
+                    {type.render(x, "card", cfg)}
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+          )
+        ) : (
+          <button
+            type="button"
+            className="cr-witem__body cr-witem__press"
+            tabIndex={b.editing() ? -1 : undefined}
+            aria-expanded="false"
+            aria-label={title}
+            onClick={() => {
+              if (!b.editing()) b.toggleOpen(props.placed.id)
+            }}
           >
-            <PopoverTriggerButton editing={b.editing()} label={title()} mark={mark()}>
-              {body()}
-            </PopoverTriggerButton>
-            <PopoverContent class="sp-ui sp-pop cr-witem__pop" side={side()} align="start" sideOffset={6} collisionPadding={8}>
-              <PopoverTitle class="sp-sr-only">{title()}</PopoverTitle>
-              {type.render(x(), "card", cfg())}
-            </PopoverContent>
-          </Popover>
-        </Show>
-      </Show>
-      <Show when={b.editing() && resizable()}>
+            {body}
+          </button>
+        )
+      ) : (
+        <div className="cr-witem__body">{body}</div>
+      )}
+      {b.editing() && resizable ? (
         <span
-          class="cr-witem__resize"
+          className="cr-witem__resize"
           data-part="widget-item-resize"
           aria-hidden="true"
           onPointerDown={startResize}
           onClick={(e) => e.stopPropagation()}
         />
-      </Show>
-      <Show when={!b.editing() && b.options.collapsible && !grid() && props.placed.open && form() === "card"}>
-        <span class="cr-witem__fold">
-          <IconButton size="sm" icon="chevron-up" label={`Collapse ${title()}`} onClick={() => b.toggleOpen(props.placed.id)} />
+      ) : null}
+      {!b.editing() && b.options.collapsible && !grid && props.placed.open && form === "card" ? (
+        <span className="cr-witem__fold">
+          <IconButton size="sm" icon="chevron-up" label={`Collapse ${title}`} onClick={() => b.toggleOpen(props.placed.id)} />
         </span>
-      </Show>
-      <Show when={b.editing()}>
-        <span class="cr-witem__more">
-          <Menu label={`${title()} widget`} items={boardItems()} />
-        </span>
-        <Popover
-          open={setting()}
-          onOpenChange={(open: boolean) => {
-            if (!open && b.moving() !== props.placed.id && setting()) b.openSettings(null)
-          }}
-          presentation={sheetOr("popover")}
-        >
-          <PopoverContent
-            class="sp-ui sp-pop cr-wsettings"
-            data-part="widget-settings"
-            anchor={itemEl() ?? null}
-            side={side()}
-            align="start"
-            sideOffset={6}
-            collisionPadding={8}
-          >
-            <WidgetSettings board={b} placed={props.placed} zone={props.zone} />
-          </PopoverContent>
-        </Popover>
-      </Show>
+      ) : null}
+      {b.editing() ? (
+        <>
+          <span className="cr-witem__more">
+            <Menu label={`${title} widget`} items={boardItems()} />
+          </span>
+          {isPhone ? (
+            <Drawer.Root
+              open={setting}
+              swipeDirection="down"
+              onOpenChange={(open) => {
+                if (!open && b.moving() !== props.placed.id && setting) b.openSettings(null)
+              }}
+            >
+              <Drawer.Portal>
+                <Drawer.Backdrop className="sp-ui sp-scrim" />
+                <Drawer.Viewport>
+                  <Drawer.Popup
+                    className="sp-ui sp-sheet sp-pop cr-wsettings"
+                    data-part="widget-settings"
+                    data-presentation="sheet"
+                  >
+                    <Drawer.Content>
+                      <WidgetSettings board={b} placed={props.placed} zone={props.zone} Title={Drawer.Title} />
+                    </Drawer.Content>
+                  </Drawer.Popup>
+                </Drawer.Viewport>
+              </Drawer.Portal>
+            </Drawer.Root>
+          ) : (
+            <Popover.Root
+              open={setting}
+              onOpenChange={(open) => {
+                if (!open && b.moving() !== props.placed.id && setting) b.openSettings(null)
+              }}
+            >
+              <Popover.Portal>
+                <Popover.Positioner anchor={itemEl} side={side} align="start" sideOffset={6} collisionPadding={8}>
+                  <Popover.Popup className="sp-ui sp-pop cr-wsettings" data-part="widget-settings" data-presentation="popover">
+                    <WidgetSettings board={b} placed={props.placed} zone={props.zone} Title={Popover.Title} />
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+          )}
+        </>
+      ) : null}
     </div>
-  )
-}
-
-/** The press target of a chip or tile, the trigger of the popover with its card. */
-function PopoverTriggerButton(props: { editing: boolean; label: string; mark?: string; children: JSX.Element }) {
-  return (
-    <PopoverTrigger
-      render={(t: Record<string, unknown>) => (
-        <button
-          {...t}
-          type="button"
-          class="cr-witem__body cr-witem__press"
-          tabindex={props.editing ? -1 : undefined}
-          aria-label={props.label}
-        >
-          {props.children}
-          <Show when={props.mark}>{(m) => <span class="cr-witem__mark" data-tone={m()} aria-hidden="true" />}</Show>
-        </button>
-      )}
-    />
   )
 }
 
 /** A widget's settings, while editing: where it sits, its form, the settings its type declares, and Remove. */
-function WidgetSettings(props: { board: AnyBoard; placed: WidgetPlacement; zone: WidgetZoneDef }) {
+function WidgetSettings(props: {
+  board: AnyBoard
+  placed: WidgetPlacement
+  zone: WidgetZoneDef
+  Title: typeof Popover.Title | typeof Drawer.Title
+}) {
   const b = props.board
-  const type = untrack(() => b.typeOf(props.placed))! as WidgetType<unknown>
-  const forms = (): WidgetForm[] => widgetFormsIn(type as WidgetType<never>, props.zone).filter((f) => f !== "row")
-  const places = () => b.options.zones.filter((z) => b.visible(z) && widgetFormsIn(type as WidgetType<never>, z).length)
+  const type = b.typeOf(props.placed)! as WidgetType<unknown>
+  const forms: WidgetForm[] = widgetFormsIn(type as WidgetType<never>, props.zone).filter((f) => f !== "row")
+  const places = b.options.zones.filter((z) => b.visible(z) && widgetFormsIn(type as WidgetType<never>, z).length)
+  const Title = props.Title
   return (
-    <div class="cr-wsettings__body">
-      <div class="cr-wsettings__head">
+    <div className="cr-wsettings__body">
+      <div className="cr-wsettings__head">
         <Icon name={type.icon} size="sm" />
-        <PopoverTitle class="cr-wsettings__title">{type.label}</PopoverTitle>
+        <Title className="cr-wsettings__title">{type.label}</Title>
         <IconButton size="sm" icon="trash-2" label={`Remove ${type.label}`} onClick={() => b.remove(props.placed.id)} />
       </div>
-      <Show when={places().length > 1}>
+      {places.length > 1 ? (
         <SettingRow label="Place">
           <Select
             label="Place"
-            options={places().map((z) => ({ value: z.id, label: z.label }))}
+            options={places.map((z) => ({ value: z.id, label: z.label }))}
             value={props.zone.id}
             onChange={(z) => b.moveTo(props.placed.id, z)}
           />
         </SettingRow>
-      </Show>
-      <Show when={forms().length > 1}>
+      ) : null}
+      {forms.length > 1 ? (
         <SettingRow label="Size">
           <Select
             label="Size"
-            options={forms().map((f, i) => ({
+            options={forms.map((f, i) => ({
               value: i === 0 ? "auto" : f,
               label: i === 0 ? `${WIDGET_FORM_LABEL[f]} (default)` : WIDGET_FORM_LABEL[f],
             }))}
-            value={props.placed.form && forms().indexOf(props.placed.form) > 0 ? props.placed.form : "auto"}
+            value={props.placed.form && forms.indexOf(props.placed.form) > 0 ? props.placed.form : "auto"}
             onChange={(f) => b.setForm(props.placed.id, f === "auto" ? undefined : (f as WidgetForm))}
           />
         </SettingRow>
-      </Show>
-      <For each={type.settings ?? []}>
-        {(s) => (
-          <SettingControl
-            setting={s}
-            value={b.configOf(props.placed)[s.key]}
-            onChange={(v) => b.setConfig(props.placed.id, s.key, v)}
-          />
-        )}
-      </For>
+      ) : null}
+      {(type.settings ?? []).map((s) => (
+        <SettingControl
+          key={s.key}
+          setting={s}
+          value={b.configOf(props.placed)[s.key]}
+          onChange={(v) => b.setConfig(props.placed.id, s.key, v)}
+        />
+      ))}
     </div>
   )
 }
 
-function SettingRow(props: { label: string; for?: string; children: JSX.Element }) {
+function SettingRow(props: { label: string; htmlFor?: string; children: ReactNode }) {
   // A div, not a label: a Select's list draws inside the row, and a click in a label clicks its control again. A
   // switch is named by a label of its own; a select by its hidden one, so the visible word is not read twice.
   return (
-    <div class="cr-wsettings__row">
-      <Show
-        when={props.for}
-        fallback={
-          <span class="cr-wsettings__label" aria-hidden="true">
-            {props.label}
-          </span>
-        }
-      >
-        <label class="cr-wsettings__label" for={props.for}>
+    <div className="cr-wsettings__row">
+      {props.htmlFor ? (
+        <label className="cr-wsettings__label" htmlFor={props.htmlFor}>
           {props.label}
         </label>
-      </Show>
+      ) : (
+        <span className="cr-wsettings__label" aria-hidden="true">
+          {props.label}
+        </span>
+      )}
       {props.children}
     </div>
   )
@@ -1035,9 +1106,9 @@ function SettingControl(props: {
   onChange: (v: string | boolean) => void
 }) {
   const s = props.setting
-  const id = createUniqueId()
+  const id = useId()
   return s.kind === "toggle" ? (
-    <SettingRow label={s.label} for={id}>
+    <SettingRow label={s.label} htmlFor={id}>
       <Switch id={id} checked={!!props.value} onChange={props.onChange} />
     </SettingRow>
   ) : (

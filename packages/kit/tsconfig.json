@@ -12,8 +12,8 @@
     "noImplicitOverride": true,
     "skipLibCheck": true,
     "sourceMap": true,
-    "jsx": "preserve",
-    "jsxImportSource": "@solidjs/web"
+    "jsx": "react-jsx",
+    "jsxImportSource": "react"
   },
   "include": ["src"]
 }

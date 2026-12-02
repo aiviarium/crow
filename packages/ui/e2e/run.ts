@@ -6,8 +6,8 @@
 import { mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { type Browser, type BrowserContextOptions, chromium } from "playwright-core"
+import { pkgDir } from "../tools/bundle"
 import { startPlayground } from "../tools/playground"
-import { pkgDir } from "../tools/solid"
 import type { Spec } from "./spec"
 
 const out = join(pkgDir, "e2e", "out")

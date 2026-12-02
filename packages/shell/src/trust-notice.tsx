@@ -5,9 +5,10 @@
 // for the person), Trust takes it in one click; otherwise the person pastes the publisher's key, which has to be
 // the key the modules name.
 
-import { For, Show, createSignal } from 'solid-js';
-import { render, type JSX } from '@solidjs/web';
+import { useState, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import type { ModuleRejection } from '@aiviarium/sparrow-client';
+import { cell, useCell } from '@crow/kit/cell.js';
 import { ensureStyles, errText } from '@crow/kit/common.js';
 import { Button, Dialog, Field, IconButton, TextField } from '@crow/kit';
 import type { HubContext } from './hub-ui.js';
@@ -65,11 +66,11 @@ export async function trustFor(ctx: HubContext, q: TrustQuestion): Promise<boole
   return showDialog<boolean>((done) => <PasteKey ctx={ctx} q={q} done={done} />);
 }
 
-function PasteKey(p: { ctx: HubContext; q: TrustQuestion; done: (ok: boolean) => void }): JSX.Element {
-  const [open, setOpen] = createSignal(true);
-  const [key, setKey] = createSignal('');
-  const [error, setError] = createSignal('');
-  const [busy, setBusy] = createSignal(false);
+function PasteKey(p: { ctx: HubContext; q: TrustQuestion; done: (ok: boolean) => void }): ReactNode {
+  const [open, setOpen] = useState(true);
+  const [key, setKey] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const close = (ok: boolean) => {
     setOpen(false);
     p.done(ok);
@@ -78,7 +79,7 @@ function PasteKey(p: { ctx: HubContext; q: TrustQuestion; done: (ok: boolean) =>
     setError('');
     setBusy(true);
     try {
-      await p.ctx.connections!.trustHubKeys!(p.q.profileId, key().trim(), p.q.keyId);
+      await p.ctx.connections!.trustHubKeys!(p.q.profileId, key.trim(), p.q.keyId);
       close(true);
     } catch (e) {
       setError(errText(e));
@@ -88,7 +89,7 @@ function PasteKey(p: { ctx: HubContext; q: TrustQuestion; done: (ok: boolean) =>
   };
   return (
     <Dialog
-      open={open()}
+      open={open}
       onClose={() => close(false)}
       title={`Trust apps from ${p.q.hub}?`}
       description={`Fingerprint ${p.q.fingerprint}`}
@@ -96,62 +97,58 @@ function PasteKey(p: { ctx: HubContext; q: TrustQuestion; done: (ok: boolean) =>
       footer={
         <>
           <Button onClick={() => close(false)}>Cancel</Button>
-          <Button variant="primary" busy={busy()} onClick={() => void save()}>
+          <Button variant="primary" busy={busy} onClick={() => void save()}>
             Trust
           </Button>
         </>
       }
     >
       <form
-        class="sp-form"
+        className="sp-form"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <Field label="Publisher key" for="sp-trust-key" error={error() || undefined}>
-          <TextField id="sp-trust-key" value={key()} onChange={setKey} mono autoComplete="off" invalid={!!error()} placeholder="64 hex characters" />
+        <Field label="Publisher key" for="sp-trust-key" error={error || undefined}>
+          <TextField id="sp-trust-key" value={key} onChange={setKey} mono autoComplete="off" invalid={!!error} placeholder="64 hex characters" />
         </Field>
       </form>
     </Dialog>
   );
 }
 
-function Notice(p: { ctx: HubContext; questions: TrustQuestion[]; onDismiss: (q: TrustQuestion) => void; onTrusted: () => void }): JSX.Element {
-  const [error, setError] = createSignal('');
+function Notice(p: { ctx: HubContext; questions: TrustQuestion[]; onDismiss: (q: TrustQuestion) => void; onTrusted: () => void }): ReactNode {
+  const [error, setError] = useState('');
   return (
-    <div class="sp-trust-notices" data-trust-notice>
-      <For each={p.questions}>
-        {(q) => (
-          <div class="sp-toast sp-trust-notice" role="status">
-            <div class="sp-toast__text">
-              <div class="sp-toast__title">{noticeText(q)}</div>
-              <Show when={q.publisher}>
-                <div class="sp-toast__desc">Publisher: {q.publisher}</div>
-              </Show>
-              <Show when={error()}>
-                <div class="sp-toast__desc" role="alert">
-                  {error()}
-                </div>
-              </Show>
-            </div>
-            <Button
-              size="sm"
-              variant="primary"
-              icon="shield"
-              onClick={() =>
-                void trustFor(p.ctx, q).then(
-                  (ok) => ok && p.onTrusted(),
-                  (e) => setError(errText(e)),
-                )
-              }
-            >
-              Trust
-            </Button>
-            <IconButton icon="x" size="sm" label="Dismiss" onClick={() => p.onDismiss(q)} />
+    <div className="sp-trust-notices" data-trust-notice="">
+      {p.questions.map((q) => (
+        <div key={`${q.profileId}:${q.keyId}`} className="sp-toast sp-trust-notice" role="status">
+          <div className="sp-toast__text">
+            <div className="sp-toast__title">{noticeText(q)}</div>
+            {q.publisher ? <div className="sp-toast__desc">Publisher: {q.publisher}</div> : null}
+            {error ? (
+              <div className="sp-toast__desc" role="alert">
+                {error}
+              </div>
+            ) : null}
           </div>
-        )}
-      </For>
+          <Button
+            size="sm"
+            variant="primary"
+            icon="shield"
+            onClick={() =>
+              void trustFor(p.ctx, q).then(
+                (ok) => ok && p.onTrusted(),
+                (e) => setError(errText(e)),
+              )
+            }
+          >
+            Trust
+          </Button>
+          <IconButton icon="x" size="sm" label="Dismiss" onClick={() => p.onDismiss(q)} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -165,38 +162,39 @@ export function mountTrustNotice(ctx: HubContext, rejected: () => readonly Modul
   const host = document.createElement('div');
   host.className = 'sp-ui sp-trust-host';
   document.body.appendChild(host);
-  const [questions, setQuestions] = createSignal<TrustQuestion[]>([]);
+  const questions = cell<TrustQuestion[]>([]);
   const dismissed = new Set<string>();
   const keyOf = (q: TrustQuestion) => `${q.profileId}\u0000${q.keyId}\u0000${q.count}`;
   let gen = 0;
   const refresh = () => {
     const mine = ++gen;
     void trustQuestions(ctx, rejected()).then((qs) => {
-      if (mine === gen) setQuestions(qs.filter((q) => !dismissed.has(keyOf(q))));
+      if (mine === gen) questions.set(qs.filter((q) => !dismissed.has(keyOf(q))));
     });
   };
-  const dispose = render(
-    () => (
-      <Show when={questions().length}>
-        <Notice
-          ctx={ctx}
-          questions={questions()}
-          onDismiss={(q) => {
-            dismissed.add(keyOf(q));
-            setQuestions(questions().filter((x) => x !== q));
-          }}
-          onTrusted={refresh}
-        />
-      </Show>
-    ),
-    host,
-  );
+  const r = createRoot(host);
+  function TrustHost(): ReactNode {
+    const qs = useCell(questions);
+    if (!qs.length) return null;
+    return (
+      <Notice
+        ctx={ctx}
+        questions={qs}
+        onDismiss={(q) => {
+          dismissed.add(keyOf(q));
+          questions.set(questions.peek().filter((x) => x !== q));
+        }}
+        onTrusted={refresh}
+      />
+    );
+  }
+  r.render(<TrustHost />);
   refresh();
   return {
     refresh,
     dispose: () => {
       gen++;
-      dispose();
+      r.unmount();
       host.remove();
     },
   };

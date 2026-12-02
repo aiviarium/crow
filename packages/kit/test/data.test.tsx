@@ -1,38 +1,55 @@
 // @vitest-environment happy-dom
 // The data parts (kit/data.tsx): the table's head, groups, row menu, long tables and phone layout; lists of rows,
 // property lists, the filter and selection bars and the tree.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createComponent, createSignal, flush, type Component } from 'solid-js';
-import { render, type JSX } from '@solidjs/web';
-import { FilterBar, Props, Rows, SelectionBar, Table, Tree, groupRuns, type MenuItem } from '../src/index.js';
+import { act, createElement, type ComponentType, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { FilterBar, Props, Rows, SelectionBar, Table, Tree, closeMenu, groupRuns, type MenuItem } from '../src/index.js';
+import { cell, useCell } from '../src/cell.js';
 import { forcePhone } from '../src/phone.js';
 import { root } from '../src/root.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
+  closeMenu();
   cleanups.splice(0).forEach((c) => c());
-  forcePhone(null);
+  act(() => {
+    forcePhone(null);
+  });
 });
 
-function mount(view: () => JSX.Element): HTMLElement {
+function mount(view: () => ReactNode): HTMLElement {
   const el = document.createElement('div');
   el.className = 'sp-ui';
   document.body.appendChild(el);
-  const dispose = render(view, el);
+  const r = createRoot(el);
+  act(() => {
+    r.render(view());
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      r.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
 
-const part = (c: unknown, props: Record<string, unknown>) => () => createComponent(c as Component<any>, props);
+const part = (c: unknown, props: Record<string, unknown>) => () => createElement(c as ComponentType<Record<string, unknown>>, props);
+
+const flush = async () => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
 
 const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
+  await flush();
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  await flush();
 };
 
 type M = { id: string; name: string; state: string };
@@ -54,13 +71,13 @@ describe('data', () => {
     ]);
   });
 
-  it('draws a head with search and tools, group rows and dimmed rows', () => {
+  it('draws a head with search and tools, group rows and dimmed rows', async () => {
     const onChange = vi.fn();
     const el = mount(
       part(Table, {
         label: 'Machines',
         rows: ROWS,
-        key: (r: M) => r.id,
+        rowKey: (r: M) => r.id,
         columns: COLS,
         search: { value: '', onChange, placeholder: 'Search machines' },
         tools: <button type="button">Tool</button>,
@@ -74,9 +91,11 @@ describe('data', () => {
     expect(box.querySelector('.sp-table-box__tools')!.textContent).toBe('Tool');
     expect(box.querySelector('.sp-table-box__note')!.textContent).toBe('A note');
     const input = box.querySelector('input')!;
-    input.value = 'al';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'al');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
     expect(onChange).toHaveBeenCalledWith('al');
     expect(Array.from(el.querySelectorAll('.sp-table__group')).map((g) => g.textContent)).toEqual(['running', 'stopped']);
     expect(el.querySelector('tr[data-key="c"]')!.hasAttribute('data-dim')).toBe(true);
@@ -85,34 +104,38 @@ describe('data', () => {
   it('opens the row menu on a right-click', async () => {
     const run = vi.fn();
     const menu: MenuItem[] = [{ label: 'Open', run }];
-    const el = mount(part(Table, { rows: ROWS, key: (r: M) => r.id, columns: COLS, menu: () => menu }));
+    const el = mount(part(Table, { rows: ROWS, rowKey: (r: M) => r.id, columns: COLS, menu: () => menu }));
     const tr = el.querySelector('tr[data-key="b"]')!;
-    tr.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+    act(() => {
+      tr.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+    });
     await tick();
-    const item = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="menu-item"]')).find((i) => i.textContent?.includes('Open'));
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent?.includes('Open'));
     expect(item).toBeTruthy();
-    item!.click();
+    act(() => {
+      item!.click();
+    });
     await tick();
     expect(run).toHaveBeenCalled();
   });
 
   it('draws only the rows in view of a long table, and all of a short one', () => {
     const many = Array.from({ length: 1000 }, (_, i) => ({ id: `r${i}`, name: `row ${i}`, state: 'running' }));
-    const el = mount(part(Table, { rows: many, key: (r: M) => r.id, columns: COLS, height: '300px' }));
+    const el = mount(part(Table, { rows: many, rowKey: (r: M) => r.id, columns: COLS, height: '300px' }));
     expect(el.querySelector('table')!.hasAttribute('data-virtual')).toBe(true);
     const drawn = el.querySelectorAll('tbody tr:not(.sp-table__spacer)').length;
     expect(drawn).toBeGreaterThan(0);
     expect(drawn).toBeLessThan(100);
     const spacer = el.querySelector<HTMLElement>('.sp-table__spacer td')!;
     expect(parseInt(spacer.style.height)).toBeGreaterThan(1000);
-    const short = mount(part(Table, { rows: ROWS, key: (r: M) => r.id, columns: COLS }));
+    const short = mount(part(Table, { rows: ROWS, rowKey: (r: M) => r.id, columns: COLS }));
     expect(short.querySelector('table')!.hasAttribute('data-virtual')).toBe(false);
     expect(short.querySelectorAll('tbody tr').length).toBe(3);
   });
 
   it('lays a table out as a list on a phone, unless told to stay a table', () => {
     forcePhone(true);
-    const el = mount(part(Table, { rows: ROWS, key: (r: M) => r.id, columns: COLS, group: (r: M) => r.state }));
+    const el = mount(part(Table, { rows: ROWS, rowKey: (r: M) => r.id, columns: COLS, group: (r: M) => r.state }));
     const list = el.querySelector('[data-layout="list"]')!;
     expect(list).toBeTruthy();
     expect(el.querySelector('table')).toBeNull();
@@ -120,31 +143,35 @@ describe('data', () => {
     expect(list.querySelector('[data-row-key="a"] .sp-list__sub')!.textContent).toBe('running');
     expect(list.querySelector('[data-row-key="a"]')!.getAttribute('data-part')).toBe('list-row');
     expect(list.querySelectorAll('.sp-list__group').length).toBe(2);
-    const kept = mount(part(Table, { rows: ROWS, key: (r: M) => r.id, columns: COLS, phone: 'table' }));
+    const kept = mount(part(Table, { rows: ROWS, rowKey: (r: M) => r.id, columns: COLS, phone: 'table' }));
     expect(kept.querySelector('table')).toBeTruthy();
     const many = Array.from({ length: 1000 }, (_, i) => ({ id: `r${i}`, name: `row ${i}`, state: 'running' }));
-    const long = mount(part(Table, { rows: many, key: (r: M) => r.id, columns: COLS }));
+    const long = mount(part(Table, { rows: many, rowKey: (r: M) => r.id, columns: COLS }));
     expect(long.querySelector('[data-layout="list"]')).toBeTruthy();
     expect(long.querySelectorAll('.sp-list__row').length).toBeLessThan(100);
     expect(long.querySelector('[data-row-key="r0"]')!.getAttribute('aria-setsize')).toBe('1000');
   });
 
-  it('groups rows and selects them', () => {
-    const [sel, setSel] = createSignal<string[]>([]);
-    const el = mount(
-      part(Rows, {
-        label: 'Machines',
-        items: ROWS.map((r) => ({ id: r.id, label: r.name, group: r.state })),
-        get selected() {
-          return sel();
-        },
-        onSelect: setSel,
-      }),
-    );
+  it('groups rows and selects them', async () => {
+    const sel = cell<string[]>([]);
+    function Harness() {
+      const selected = useCell(sel);
+      return (
+        <Rows
+          label="Machines"
+          items={ROWS.map((r) => ({ id: r.id, label: r.name, group: r.state }))}
+          selected={selected}
+          onSelect={(v) => sel.set(v)}
+        />
+      );
+    }
+    const el = mount(() => <Harness />);
     expect(Array.from(el.querySelectorAll('.sp-list__group')).map((g) => g.textContent)).toEqual(['running', 'stopped']);
-    el.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!.click();
-    flush();
-    expect(sel()).toEqual(['b']);
+    act(() => {
+      el.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!.click();
+    });
+    await flush();
+    expect(sel.peek()).toEqual(['b']);
   });
 
   it('copies a property value', async () => {
@@ -152,54 +179,66 @@ describe('data', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
     const el = mount(part(Props, { items: [{ label: 'ID', value: 'x1', copy: 'x1', help: 'The id.' }] }));
     expect(el.querySelector('.sp-props__help')!.textContent).toBe('The id.');
-    el.querySelector<HTMLButtonElement>('dd button')!.click();
+    act(() => {
+      el.querySelector<HTMLButtonElement>('dd button')!.click();
+    });
     await tick();
     expect(write).toHaveBeenCalledWith('x1');
   });
 
-  it('shows a chip per filter that is on, and clears them', () => {
-    const [value, setValue] = createSignal<Record<string, string[]>>({ state: ['running'] });
-    const el = mount(
-      part(FilterBar, {
-        filters: [{ key: 'state', label: 'State', options: [{ value: 'running', label: 'Running' }, { value: 'stopped' }] }],
-        get value() {
-          return value();
-        },
-        onChange: setValue,
-      }),
-    );
+  it('shows a chip per filter that is on, and clears them', async () => {
+    const value = cell<Record<string, string[]>>({ state: ['running'] });
+    function Harness() {
+      const v = useCell(value);
+      return (
+        <FilterBar
+          filters={[{ key: 'state', label: 'State', options: [{ value: 'running', label: 'Running' }, { value: 'stopped' }] }]}
+          value={v}
+          onChange={(next) => value.set(next)}
+        />
+      );
+    }
+    const el = mount(() => <Harness />);
     expect(el.querySelector('.sp-filter-bar__chip')!.textContent).toContain('Running');
-    el.querySelector<HTMLButtonElement>('.sp-filter-bar__chip .sp-chip__remove')!.click();
-    flush();
-    expect(value()).toEqual({ state: [] });
+    act(() => {
+      el.querySelector<HTMLButtonElement>('.sp-filter-bar__chip .sp-chip__remove')!.click();
+    });
+    await flush();
+    expect(value.peek()).toEqual({ state: [] });
     expect(el.querySelector('.sp-filter-bar__chip')).toBeNull();
   });
 
-  it('shows the selection bar while anything is selected', () => {
-    const [count, setCount] = createSignal(0);
+  it('shows the selection bar while anything is selected', async () => {
+    const count = cell(0);
     const onClear = vi.fn();
-    const el = mount(
-      part(SelectionBar, {
-        get count() {
-          return count();
-        },
-        noun: (n: number) => (n === 1 ? 'machine' : 'machines'),
-        actions: [
-          { label: 'Delete', danger: true, run: () => {} },
-          { label: 'Start', run: () => {} },
-        ],
-        onClear,
-      }),
-    );
+    function Harness() {
+      const c = useCell(count);
+      return (
+        <SelectionBar
+          count={c}
+          noun={(n: number) => (n === 1 ? 'machine' : 'machines')}
+          actions={[
+            { label: 'Delete', danger: true, run: () => {} },
+            { label: 'Start', run: () => {} },
+          ]}
+          onClear={onClear}
+        />
+      );
+    }
+    const el = mount(() => <Harness />);
     expect(el.querySelector('[data-part="selection-bar"]')).toBeNull();
-    setCount(2);
-    flush();
+    act(() => {
+      count.set(2);
+    });
+    await flush();
     const bar = el.querySelector('[data-part="selection-bar"]')!;
     expect(bar.querySelector('.sp-selection-bar__count')!.textContent).toBe('2 machines selected');
     expect(bar.querySelector('[role="toolbar"]')).toBeTruthy();
     const labels = Array.from(bar.querySelectorAll('button')).map((b) => b.textContent);
     expect(labels.slice(0, 2)).toEqual(['Start', 'Delete']);
-    bar.querySelector<HTMLButtonElement>('.sp-selection-bar__clear')!.click();
+    act(() => {
+      bar.querySelector<HTMLButtonElement>('.sp-selection-bar__clear')!.click();
+    });
     expect(onClear).toHaveBeenCalled();
   });
 
@@ -226,14 +265,16 @@ describe('data', () => {
 
   // ---------- lists and tables as one system (docs/ui.md 3.5) ----------
 
-  const key = (target: Element, k: string, more: KeyboardEventInit = {}) => {
+  const key = async (target: Element, k: string, more: KeyboardEventInit = {}) => {
     const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more });
-    target.dispatchEvent(ev);
-    flush();
+    act(() => {
+      target.dispatchEvent(ev);
+    });
+    await flush();
     return ev;
   };
 
-  it('moves through rows with the keys, opens on Enter and jumps by typing', () => {
+  it('moves through rows with the keys, opens on Enter and jumps by typing', async () => {
     const opened: string[] = [];
     const el = mount(
       part(Rows, {
@@ -246,128 +287,151 @@ describe('data', () => {
     expect(rows().map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
     expect(rows()[2]!.getAttribute('aria-posinset')).toBe('3');
     expect(rows()[2]!.getAttribute('aria-setsize')).toBe('4');
-    rows()[0]!.focus();
-    key(rows()[0]!, 'ArrowDown');
+    act(() => {
+      rows()[0]!.focus();
+    });
+    await key(rows()[0]!, 'ArrowDown');
     expect(document.activeElement).toBe(rows()[1]);
     expect(rows().map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
-    key(document.activeElement!, 'End');
+    await key(document.activeElement!, 'End');
     expect(document.activeElement).toBe(rows()[3]);
     // An arrow at the end is left to the page.
-    expect(key(document.activeElement!, 'ArrowDown').defaultPrevented).toBe(false);
-    key(document.activeElement!, 'Home');
-    key(document.activeElement!, 'b');
+    expect((await key(document.activeElement!, 'ArrowDown')).defaultPrevented).toBe(false);
+    await key(document.activeElement!, 'Home');
+    await key(document.activeElement!, 'b');
     expect(document.activeElement).toBe(rows()[1]);
-    key(document.activeElement!, 'Enter');
+    await key(document.activeElement!, 'Enter');
     expect(opened).toEqual(['beta']);
     // Escape with nothing selected is not the list's: the shell goes up.
-    expect(key(document.activeElement!, 'Escape').defaultPrevented).toBe(false);
+    expect((await key(document.activeElement!, 'Escape')).defaultPrevented).toBe(false);
   });
 
-  it('selects with Space, Shift and the arrows, Cmd+A, clicks with keys held, and clears with Escape', () => {
-    const [sel, setSel] = createSignal<string[]>([]);
-    const el = mount(
-      part(Table, {
-        rows: ROWS,
-        key: (r: M) => r.id,
-        columns: COLS,
-        get selected() {
-          return sel();
-        },
-        onSelect: setSel,
-      }),
-    );
+  it('selects with Space, Shift and the arrows, Cmd+A, clicks with keys held, and clears with Escape', async () => {
+    const sel = cell<string[]>([]);
+    function Harness() {
+      const selected = useCell(sel);
+      return (
+        <Table
+          rows={ROWS}
+          rowKey={(r: M) => r.id}
+          columns={COLS}
+          selected={selected}
+          onSelect={(v) => sel.set(v)}
+        />
+      );
+    }
+    const el = mount(() => <Harness />);
     const tr = (k: string) => el.querySelector<HTMLElement>(`tr[data-row-key="${k}"]`)!;
     expect(el.querySelector('table')!.getAttribute('aria-rowcount')).toBe('4');
     expect(tr('b').getAttribute('aria-rowindex')).toBe('3');
-    tr('a').focus();
-    key(tr('a'), ' ');
-    expect(sel()).toEqual(['a']);
+    act(() => {
+      tr('a').focus();
+    });
+    await key(tr('a'), ' ');
+    expect(sel.peek()).toEqual(['a']);
     expect(tr('a').getAttribute('aria-selected')).toBe('true');
-    key(tr('a'), 'ArrowDown', { shiftKey: true });
-    key(document.activeElement!, 'ArrowDown', { shiftKey: true });
-    expect(sel()).toEqual(['a', 'b', 'c']);
-    key(document.activeElement!, 'Escape');
-    expect(sel()).toEqual([]);
-    key(document.activeElement!, 'a', { ctrlKey: true });
-    expect(sel()).toEqual(['a', 'b', 'c']);
+    await key(tr('a'), 'ArrowDown', { shiftKey: true });
+    await key(document.activeElement!, 'ArrowDown', { shiftKey: true });
+    expect(sel.peek()).toEqual(['a', 'b', 'c']);
+    await key(document.activeElement!, 'Escape');
+    expect(sel.peek()).toEqual([]);
+    await key(document.activeElement!, 'a', { ctrlKey: true });
+    expect(sel.peek()).toEqual(['a', 'b', 'c']);
     // A plain click on a row that opens nothing takes it alone; Ctrl toggles; Shift selects the range.
-    tr('b').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    flush();
-    expect(sel()).toEqual(['b']);
-    tr('c').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
-    flush();
-    expect(sel()).toEqual(['b', 'c']);
-    tr('a').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
-    flush();
-    expect(sel()).toEqual(['a', 'b', 'c']);
+    act(() => {
+      tr('b').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+    expect(sel.peek()).toEqual(['b']);
+    act(() => {
+      tr('c').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    });
+    await flush();
+    expect(sel.peek()).toEqual(['b', 'c']);
+    act(() => {
+      tr('a').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    });
+    await flush();
+    expect(sel.peek()).toEqual(['a', 'b', 'c']);
     expect(el.querySelector('th [role="checkbox"]')!.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('sorts on any plain column and keeps the sort and widths under its persist id', () => {
+  it('sorts on any plain column and keeps the sort and widths under its persist id', async () => {
     const cols = [
       { key: 'name', title: 'Name' },
       { key: 'state', title: 'State', render: (r: M) => <b>{r.state}</b> },
       { key: 'n', title: 'Length', value: (r: M) => r.name.length },
     ];
     const names = (el: HTMLElement) => Array.from(el.querySelectorAll('tbody tr[data-row-key]')).map((t) => t.getAttribute('data-row-key'));
-    const el = mount(part(Table, { rows: ROWS, key: (r: M) => r.id, columns: cols, persist: 'test.sort' }));
+    const el = mount(part(Table, { rows: ROWS, rowKey: (r: M) => r.id, columns: cols, persist: 'test.sort' }));
     // A column that only renders does not sort; the others do.
     expect(el.querySelectorAll('.sp-table__sort').length).toBe(2);
     expect(el.querySelector('th[data-col="state"] .sp-table__sort')).toBeNull();
-    el.querySelector<HTMLButtonElement>('th[data-col="name"] .sp-table__sort')!.click();
-    el.querySelector<HTMLButtonElement>('th[data-col="name"] .sp-table__sort')!.click();
-    flush();
+    act(() => {
+      el.querySelector<HTMLButtonElement>('th[data-col="name"] .sp-table__sort')!.click();
+    });
+    await flush();
+    act(() => {
+      el.querySelector<HTMLButtonElement>('th[data-col="name"] .sp-table__sort')!.click();
+    });
+    await flush();
     expect(names(el)).toEqual(['c', 'b', 'a']);
     expect(el.querySelector('th[data-col="name"]')!.getAttribute('aria-sort')).toBe('descending');
     // A column edge moves with the arrow keys, and the width is kept.
     const edge = el.querySelector<HTMLElement>('th[data-col="name"] .sp-table__resize')!;
     expect(edge.getAttribute('role')).toBe('separator');
     expect(el.querySelector('th[data-col="n"] .sp-table__resize')).toBeNull();
-    key(edge, 'ArrowRight');
+    await key(edge, 'ArrowRight');
     // Kept through the nav store (localStorage in a page; this page's memory here).
     expect(root.nav.listPrefs('test.sort')).toMatchObject({ sort: { key: 'name', dir: 'desc' }, widths: { name: expect.any(Number) } });
     const w = root.nav.listPrefs('test.sort').widths!.name!;
     expect(el.querySelector('table')!.hasAttribute('data-fixed')).toBe(true);
     // Drawn again (a reload), it starts from them.
-    const again = mount(part(Table, { rows: ROWS, key: (r: M) => r.id, columns: cols, persist: 'test.sort' }));
+    const again = mount(part(Table, { rows: ROWS, rowKey: (r: M) => r.id, columns: cols, persist: 'test.sort' }));
     expect(names(again)).toEqual(['c', 'b', 'a']);
     expect(again.querySelector<HTMLElement>('col[data-col="name"]')!.style.width).toBe(`${w}px`);
     // Enter on the edge gives the column back its own width.
-    key(again.querySelector<HTMLElement>('th[data-col="name"] .sp-table__resize')!, 'Enter');
+    await key(again.querySelector<HTMLElement>('th[data-col="name"] .sp-table__resize')!, 'Enter');
     expect(again.querySelector('table')!.hasAttribute('data-fixed')).toBe(false);
   });
 
-  it('shows skeleton rows while loading, the error with Retry, and the empty state', () => {
+  it('shows skeleton rows while loading, the error with Retry, and the empty state', async () => {
     const retry = vi.fn();
-    const [state, setState] = createSignal<'loading' | 'error' | 'empty'>('loading');
-    const el = mount(
-      part(Table, {
-        columns: COLS,
-        key: (r: M) => r.id,
-        get rows() {
-          return state() === 'empty' ? [] : ROWS;
-        },
-        get loading() {
-          return state() === 'loading';
-        },
-        get error() {
-          return state() === 'error' ? { title: 'Can’t reach the hub', detail: 'Timed out', retry } : undefined;
-        },
-        empty: <p class="nothing">Nothing yet</p>,
-      }),
-    );
+    const state = cell<'loading' | 'error' | 'empty'>('loading');
+    function Harness() {
+      const s = useCell(state);
+      return (
+        <Table
+          columns={COLS}
+          rowKey={(r: M) => r.id}
+          rows={s === 'empty' ? [] : ROWS}
+          loading={s === 'loading'}
+          error={s === 'error' ? { title: 'Can’t reach the hub', detail: 'Timed out', retry } : undefined}
+          empty={<p className="nothing">Nothing yet</p>}
+        />
+      );
+    }
+    const el = mount(() => <Harness />);
     expect(el.querySelector('table')!.getAttribute('aria-busy')).toBe('true');
     expect(el.querySelectorAll('.sp-table__skeleton').length).toBe(5);
-    setState('error');
-    flush();
+    act(() => {
+      state.set('error');
+    });
+    await flush();
     expect(el.querySelector('[data-state="error"]')!.textContent).toContain('Can’t reach the hub');
-    Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Retry')!.click();
+    act(() => {
+      Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Retry')!.click();
+    });
     expect(retry).toHaveBeenCalled();
-    setState('empty');
-    flush();
+    act(() => {
+      state.set('empty');
+    });
+    await flush();
     expect(el.querySelector('.nothing')!.textContent).toBe('Nothing yet');
     // A list draws the same states.
-    forcePhone(true);
+    act(() => {
+      forcePhone(true);
+    });
     const list = mount(part(Rows, { items: [], loading: true }));
     expect(list.querySelector('[data-state="loading"]')!.getAttribute('aria-busy')).toBe('true');
     const failed = mount(part(Rows, { items: [], error: { title: 'Failed' } }));

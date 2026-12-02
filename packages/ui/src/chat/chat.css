@@ -42,7 +42,7 @@
   .cr-step__row--button:hover .cr-step__verb, .cr-step__row--button:hover .cr-step__chevron { color: var(--sp-text); }
   .cr-step__row--button:focus-visible { outline: none; box-shadow: var(--sp-focus); }
   @media (prefers-reduced-motion: no-preference) { .cr-step__chevron { transition: transform 120ms ease-out; } }
-  .cr-step__row--button[data-open] .cr-step__chevron { transform: rotate(90deg); }
+  .cr-step__row--button:is([data-panel-open], [data-open]) .cr-step__chevron { transform: rotate(90deg); }
   .cr-step__output { box-sizing: border-box; width: fit-content; min-width: 160px; max-width: calc(100% - 22px); max-height: 320px; margin: 2px 0 8px 22px; padding: 8px 12px; overflow: auto; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-field); color: var(--sp-text-2); font-family: var(--sp-mono); font-size: var(--sp-fs-caption); line-height: 1.6; white-space: pre; font-variant-ligatures: none; }
   :root[data-phone] .cr-step__row--button { min-height: var(--sp-phone-hit); }
   :root[data-phone] .cr-step__output { max-width: 100%; margin-left: 0; }

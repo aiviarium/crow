@@ -2,8 +2,9 @@
 // Lists and tables as one system (docs/ui.md 3.5): sorting, selection, keyboard movement and column widths as pure
 // functions, and `rowKeys`, the controller every list layout and table shares, so they move, select and open alike.
 
-import { createMemo, flush } from 'solid-js';
-import { cell } from './cell.js';
+import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import { flushSync } from 'react-dom';
+import { StoreHub, cell } from './cell.js';
 import type { Column, Sort } from './types.js';
 
 // ---------- sorting ----------
@@ -231,13 +232,15 @@ export interface RowKeys {
   /** A row's checkbox. */
   toggle: (key: string) => void;
   /** A click on a row: true when the list took it (a selection gesture), so the row must not open. */
-  press: (key: string, e: MouseEvent) => boolean;
+  press: (key: string, e: MouseEvent | ReactMouseEvent) => boolean;
   /** Focuses a row, revealing it first. */
   focus: (key: string) => void;
-  onKeyDown: (e: KeyboardEvent) => void;
-  onFocusIn: (e: FocusEvent) => void;
+  onKeyDown: (e: KeyboardEvent | ReactKeyboardEvent) => void;
+  onFocusIn: (e: FocusEvent | ReactFocusEvent) => void;
   /** Call when the drawn window changes: focus that was on a row scrolled away moves to the list. */
   keepFocus: () => void;
+  subscribe: (listener: () => void) => () => void;
+  version: () => number;
 }
 
 const rowOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? t.closest<HTMLElement>('[data-row-key]') : null);
@@ -249,19 +252,36 @@ const rowOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Eleme
  * range. Rows carry `data-row-key`.
  */
 export function rowKeys(o: RowKeysOptions): RowKeys {
-  const focused = cell<string | undefined>(undefined);
-  const anchor = cell<string | null>(null);
+  const hub = new StoreHub();
+  const focused = cell<string | undefined>(undefined, hub.notify);
+  const anchor = cell<string | null>(null, hub.notify);
   let had = false;
   let buffer = '';
   let bufferAt = 0;
   const selectedList = () => o.selected?.() ?? [];
-  const selectedSet = createMemo(() => new Set(selectedList()));
+  let prevSelected: readonly string[] | undefined;
+  let prevSelectedSet = new Set<string>();
+  const selectedSet = () => {
+    const cur = selectedList();
+    if (cur !== prevSelected) {
+      prevSelected = cur;
+      prevSelectedSet = new Set(cur);
+    }
+    return prevSelectedSet;
+  };
   const selecting = () => (o.selectable ? o.selectable() : !!o.onSelect);
-  const keyIndex = createMemo(() => {
-    const m = new Map<string, number>();
-    o.keys().forEach((k, i) => m.set(k, i));
-    return m;
-  });
+  let prevKeys: readonly string[] | undefined;
+  let prevKeyIndex = new Map<string, number>();
+  const keyIndex = () => {
+    const cur = o.keys();
+    if (cur !== prevKeys) {
+      prevKeys = cur;
+      const m = new Map<string, number>();
+      cur.forEach((k, i) => m.set(k, i));
+      prevKeyIndex = m;
+    }
+    return prevKeyIndex;
+  };
   const stop = () => {
     const f = focused.get();
     if (f !== undefined && keyIndex().has(f)) return f;
@@ -278,8 +298,8 @@ export function rowKeys(o: RowKeysOptions): RowKeys {
   };
   const focus = (key: string) => {
     focused.set(key);
-    o.reveal?.(key);
-    flush();
+    // The reveal may move a virtual window: draw it now, so the row is there to focus.
+    flushSync(() => o.reveal?.(key));
     const el = o.rowEl(key);
     if (!el) return;
     el.focus({ preventScroll: true });
@@ -311,9 +331,10 @@ export function rowKeys(o: RowKeysOptions): RowKeys {
     focus,
     onFocusIn(e) {
       had = true;
-      const row = rowOf(e.target);
+      const target = e.target as EventTarget | null;
+      const row = rowOf(target);
       const key = row?.dataset.rowKey;
-      if (key !== undefined && row === e.target) focused.set(key);
+      if (key !== undefined && row === target) focused.set(key);
     },
     keepFocus() {
       const box = o.container();
@@ -327,11 +348,13 @@ export function rowKeys(o: RowKeysOptions): RowKeys {
       box.focus({ preventScroll: true });
     },
     onKeyDown(e) {
-      if (e.defaultPrevented || e.isComposing || e.altKey) return;
+      const composing = 'nativeEvent' in e ? e.nativeEvent.isComposing : e.isComposing;
+      if (e.defaultPrevented || composing || e.altKey) return;
       const box = o.container();
       // Keys on a row or on the list itself; a control inside a row (a checkbox, the menu button) keeps its own.
-      const row = rowOf(e.target);
-      if (!(row === e.target || e.target === box)) return;
+      const target = e.target as EventTarget | null;
+      const row = rowOf(target);
+      if (!(row === target || target === box)) return;
       const keys = o.keys();
       if (!keys.length) return;
       const mod = e.metaKey || e.ctrlKey;
@@ -342,8 +365,8 @@ export function rowKeys(o: RowKeysOptions): RowKeys {
       if (to !== undefined) {
         e.preventDefault();
         // From the list itself (the focused row scrolled away), an arrow first brings that row back.
-        const target = e.target === box && cur !== undefined && (e.key === 'ArrowDown' || e.key === 'ArrowUp') ? i : to;
-        const key = keys[target]!;
+        const targetIdx = target === box && cur !== undefined && (e.key === 'ArrowDown' || e.key === 'ArrowUp') ? i : to;
+        const key = keys[targetIdx]!;
         if (e.shiftKey && selecting() && cur !== undefined) {
           const from = anchor.peek() !== null && keyIndex().has(anchor.peek()!) ? anchor.peek() : cur;
           apply('range', key, from);
@@ -384,5 +407,7 @@ export function rowKeys(o: RowKeysOptions): RowKeys {
         }, 750);
       }
     },
+    subscribe: hub.subscribe,
+    version: hub.version,
   };
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { root } from "@crow/kit"
-import { createSignal, flush } from "solid-js"
+import { cell, root, useCell } from "@crow/kit"
+import { act } from "react"
 import {
   ChatMedia,
   type ChatMediaItem,
@@ -34,8 +34,9 @@ const one = <T extends Element = HTMLElement>(sel: string, in_: ParentNode = doc
 }
 const all = <T extends Element = HTMLElement>(sel: string, in_: ParentNode = document): T[] => [...in_.querySelectorAll<T>(sel)]
 const key = (el: Element | null, k: string) => {
-  el?.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }))
-  flush()
+  act(() => {
+    el?.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }))
+  })
 }
 
 const image = (n: number, extra: Partial<ChatMediaItem> = {}): ChatMediaItem => ({
@@ -122,8 +123,10 @@ describe("crow.chat-media@1 images", () => {
   test("loading, loaded and failed", async () => {
     track(mount(() => <ChatMedia items={images(2)} />))
     const [a, b] = tiles()
-    a?.querySelector("img")?.dispatchEvent(new Event("load"))
-    b?.querySelector("img")?.dispatchEvent(new Event("error"))
+    act(() => {
+      a?.querySelector("img")?.dispatchEvent(new Event("load"))
+      b?.querySelector("img")?.dispatchEvent(new Event("error"))
+    })
     await tick()
     expect(a?.dataset.state).toBe("loaded")
     expect(b?.dataset.state).toBe("failed")
@@ -146,7 +149,7 @@ describe("crow.media-viewer@1", () => {
     track(mount(() => <ChatMedia items={images(3)} />))
     expect(all("[data-part=media-viewer]")).toHaveLength(0)
     const second = tiles()[1] as HTMLElement
-    second.focus()
+    act(() => second.focus())
     press(second)
     await tick()
     const viewer = one("[data-part=media-viewer]")
@@ -165,7 +168,6 @@ describe("crow.media-viewer@1", () => {
     expect(one<HTMLImageElement>(".cr-viewer__img").alt).toBe("Image 1")
 
     press(one("[aria-label='Next image']"))
-    flush()
     expect(viewer.textContent).toContain("2 of 3")
 
     key(document.activeElement ?? viewer, "Escape")
@@ -182,8 +184,12 @@ describe("crow.media-viewer@1", () => {
   })
 
   test("a sideways swipe steps between images", async () => {
-    const [index, setIndex] = createSignal(0)
-    track(mount(() => <MediaViewer open items={images(3)} index={index()} onIndexChange={setIndex} onClose={() => {}} />))
+    const index = cell(0)
+    track(
+      mount(() => (
+        <MediaViewer open items={images(3)} index={useCell(index)} onIndexChange={(i) => index.set(i)} onClose={() => {}} />
+      )),
+    )
     await tick()
     const stage = one(".cr-viewer__stage")
     const fire = (type: string, x: number, y = 100) => {
@@ -191,18 +197,19 @@ describe("crow.media-viewer@1", () => {
       const list = [{ clientX: x, clientY: y }]
       Object.defineProperty(event, "touches", { value: type === "touchend" ? [] : list })
       Object.defineProperty(event, "changedTouches", { value: list })
-      stage.dispatchEvent(event)
-      flush()
+      act(() => {
+        stage.dispatchEvent(event)
+      })
     }
     fire("touchstart", 300)
     fire("touchend", 180)
-    expect(index()).toBe(1)
+    expect(index.peek()).toBe(1)
     fire("touchstart", 100)
     fire("touchend", 260)
-    expect(index()).toBe(0)
+    expect(index.peek()).toBe(0)
     fire("touchstart", 300, 100)
     fire("touchend", 280, 300)
-    expect(index()).toBe(0)
+    expect(index.peek()).toBe(0)
   })
 })
 

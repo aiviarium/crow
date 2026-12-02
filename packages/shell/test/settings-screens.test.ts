@@ -3,7 +3,7 @@
 // app's settings, over a fake sparrow.hub.admin.
 import { describe, expect, it, vi } from 'vitest';
 import { cbor } from '@aiviarium/sparrow';
-import { flush } from 'solid-js';
+import { run, settled, type, until } from './react.js';
 import { renderAccess, renderAppSettings, renderNodes, type Connections, type HubContext, type HubSession } from '../src/hub-ui.js';
 import { unmountScreen } from '../src/hub-screens.js';
 import type { AdminConfig } from '../src/settings.js';
@@ -58,42 +58,37 @@ describe('settings screens', () => {
   it('lists nodes and disables one through a commit', async () => {
     const { sess, commits } = admin(cfg(), ['charts-link', 'db-link']);
     const el = mounted();
-    await renderNodes(el, ctx(sess));
+    await settled(() => renderNodes(el, ctx(sess)));
     const rows = [...el.querySelectorAll('tbody tr')];
     expect(rows.map((r) => r.querySelector('.sp-mono')?.textContent)).toEqual(['acme.charts', 'acme.db']);
     expect(rows[1]!.textContent).toContain('disabled');
-    button(rows[0]!, 'Disable')!.click();
-    await vi.waitFor(() => expect(commits.length).toBe(1));
+    run(() => button(rows[0]!, 'Disable')!.click());
+    await until(() => expect(commits.length).toBe(1));
     expect(commits[0]!.nodes['acme.charts']!.enabled).toBe(false);
-    unmountScreen(el);
+    run(() => unmountScreen(el));
     el.remove();
   });
 
   it('edits access rules, checks them and saves them as a whole', async () => {
     const { sess, commits } = admin(cfg(), ['charts-link', 'spare']);
     const el = mounted();
-    await renderAccess(el, ctx(sess));
+    await settled(() => renderAccess(el, ctx(sess)));
     expect(el.querySelector('[data-screen="access"]')).not.toBeNull();
-    const inputs = () => [...el.querySelectorAll<HTMLInputElement>('table[aria-label="Access rules"] input, [aria-label="Access rules"] input')];
+    // The text fields only: each level's select keeps a hidden input of its own.
+    const inputs = () => [...el.querySelectorAll<HTMLInputElement>('table[aria-label="Access rules"] input, [aria-label="Access rules"] input')].filter((i) => i.getAttribute('aria-hidden') !== 'true');
     expect(inputs()[0]!.value).toBe('user:ada');
     expect(button(el, 'Save changes')).toBeUndefined();
-    button(el, 'Add rule')!.click();
-    flush();
+    run(() => button(el, 'Add rule')!.click());
     const who = inputs()[2]!;
-    who.value = 'nobody';
-    who.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
+    type(who, 'nobody');
     // Typing does not draw the row again, which would take the focus away.
     expect(who.isConnected).toBe(true);
-    button(el, 'Save changes')!.click();
-    flush();
+    run(() => button(el, 'Save changes')!.click());
     expect(el.textContent).toContain('Who is user:<id>');
     expect(commits.length).toBe(0);
-    who.value = 'group:ops';
-    who.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
-    button(el, 'Save changes')!.click();
-    await vi.waitFor(() => expect(commits.length).toBe(1));
+    type(who, 'group:ops');
+    run(() => button(el, 'Save changes')!.click());
+    await until(() => expect(commits.length).toBe(1));
     expect(cbor.decode(commits[0]!.extensions!['ref.policy']!)).toEqual([
       ['user:ada', '*', 'manage'],
       ['group:ops', '*', 'use'],
@@ -101,30 +96,25 @@ describe('settings screens', () => {
     // A secret a node uses has no delete action.
     expect(button(el, 'Delete charts-link')).toBeFalsy();
     expect(button(el, 'Delete spare')!.disabled).toBe(false);
-    unmountScreen(el);
+    run(() => unmountScreen(el));
     el.remove();
   });
 
   it('saves this app’s settings from the save bar', async () => {
     const updateSettings = vi.fn(async () => {});
     const el = mounted();
-    await renderAppSettings(el, ctx(null, { updateSettings, oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: [], profiles: [{ id: 'a', name: 'cloud', kind: 'direct', baseUrl: 'https://c' }] as never }));
+    await settled(() => renderAppSettings(el, ctx(null, { updateSettings, oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: [], profiles: [{ id: 'a', name: 'cloud', kind: 'direct', baseUrl: 'https://c' }] as never })));
     expect(el.textContent).toContain('Show performance');
     expect(el.textContent).toContain('cloud');
     expect(button(el, 'Save')).toBeUndefined();
     const port = el.querySelector<HTMLInputElement>('#sp-callback-port')!;
-    port.value = '80';
-    port.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
-    button(el, 'Save')!.click();
-    flush();
+    type(port, '80');
+    run(() => button(el, 'Save')!.click());
     expect(el.textContent).toContain('between 1024 and 65535');
-    port.value = '8123';
-    port.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
-    button(el, 'Save')!.click();
-    await vi.waitFor(() => expect(updateSettings).toHaveBeenCalledWith({ oidcBrowser: 'system', oidcCallbackPort: 8123, rootKeys: [] }));
-    unmountScreen(el);
+    type(port, '8123');
+    run(() => button(el, 'Save')!.click());
+    await until(() => expect(updateSettings).toHaveBeenCalledWith({ oidcBrowser: 'system', oidcCallbackPort: 8123, rootKeys: [] }));
+    run(() => unmountScreen(el));
     el.remove();
   });
 });

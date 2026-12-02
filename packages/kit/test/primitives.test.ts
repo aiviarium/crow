@@ -2,8 +2,8 @@
 // The primitives (kit/primitives.tsx): avatars, identicons, counts, chips, keys, truncation, loading marks and
 // tooltips.
 import { afterEach, describe, expect, it } from 'vitest';
-import { createComponent, flush, type Component } from 'solid-js';
-import { render } from '@solidjs/web';
+import { act, createElement, type ComponentType } from 'react';
+import { createRoot } from 'react-dom/client';
 import {
   Avatar,
   AvatarStack,
@@ -25,18 +25,24 @@ import {
   middleText,
 } from '../src/index.js';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
 
-function mountInto<P extends Record<string, any>>(C: Component<P>, props: P): HTMLElement {
+function mountInto<P extends Record<string, any>>(C: ComponentType<P>, props: P): HTMLElement {
   const el = document.createElement('div');
   document.body.appendChild(el);
-  const dispose = render(() => createComponent(C, props), el);
+  const root = createRoot(el);
+  act(() => {
+    root.render(createElement(C, props));
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      root.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
 
@@ -156,7 +162,7 @@ describe('primitives', () => {
     const el = mountInto(IconButton, { icon: 'refresh', label: 'Refresh' });
     const btn = el.querySelector('button')!;
     expect(btn.getAttribute('aria-label')).toBe('Refresh');
-    const tip = document.querySelector('[role="tooltip"]');
+    const tip = document.querySelector('[data-part="tooltip"]');
     expect(tip?.textContent).toContain('Refresh');
   });
 

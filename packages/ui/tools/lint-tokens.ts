@@ -2,7 +2,7 @@
 // colours, radii or font sizes.
 
 import { join } from "node:path"
-import { pkgDir } from "./solid"
+import { pkgDir } from "./bundle"
 
 const script = join(pkgDir, "..", "kit", "scripts", "lint-tokens.mjs")
 const p = Bun.spawn(["node", script, join(pkgDir, "src")], { stdout: "inherit", stderr: "inherit" })
