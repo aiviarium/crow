@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { cx } from './common.js';
 import { Callout, Empty, Icon, IconButton, Outlet } from './kit.js';
-import type { Ref, Segment, Shown } from './nav.js';
+import { refKey, type Ref, type Segment, type Shown } from './nav.js';
 import { Collection } from './nav-parts.js';
 import { root, useContributions, useNav, useRailEnd } from './root.js';
 
@@ -82,7 +82,7 @@ export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'til
 /** The layers of what is on the path: the dialogs their actions and menus open. */
 export function Layers(): ReactNode {
   useNav();
-  return nav.layers().map((l) => <Guarded key={l.id} component={l.layer} props={{}} what="its dialogs" />);
+  return nav.layers().map((l) => <Guarded key={`${l.id}\u0000${refKey(l.target)}`} component={l.layer} props={{ target: l.target }} what="its dialogs" />);
 }
 
 /**

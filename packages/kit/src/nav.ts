@@ -91,10 +91,10 @@ export interface PageNode extends NodeBase {
   fill?: boolean;
   /** Panels whose content the page already is. */
   covers?: string[];
-  /** What can be done here; the shell draws them. */
-  actions?: () => MenuItem[];
-  /** Drawn while the page is shown: the dialogs its actions open. */
-  layer?: ComponentType;
+  /** What can be done here; the shell draws them. A page `for` a kind gets its thing. */
+  actions?: (target?: Ref) => MenuItem[];
+  /** Drawn while the page is shown, with its thing when it is `for` a kind: the dialogs its actions open. */
+  layer?: ComponentType<{ target?: Ref }>;
 }
 
 export interface SectionNode extends NodeBase {
@@ -104,8 +104,8 @@ export interface SectionNode extends NodeBase {
 
 export interface SubjectNode extends NodeBase {
   kind: 'subject';
-  actions?: () => MenuItem[];
-  layer?: ComponentType;
+  actions?: (target?: Ref) => MenuItem[];
+  layer?: ComponentType<{ target?: Ref }>;
 }
 
 /** An action on the items selected. */
@@ -114,7 +114,8 @@ export interface BulkAction extends Omit<MenuItem, 'run'> {
 }
 
 export interface CollectionOps {
-  create?: () => void;
+  /** Makes a new item; a collection `for` a kind gets its thing. */
+  create?: (target?: Ref) => void;
   rename?: (item: Item, label: string) => void | Promise<void>;
   /** Removes; with `restore` the kit offers Undo instead of asking first. */
   remove?: (items: Item[]) => void | Promise<void>;
@@ -135,7 +136,8 @@ export interface CollectionNode extends NodeBase, QueryShape {
   search?: true | { placeholder?: string };
   layout?: 'list' | 'table' | 'tiles' | 'board';
   columns?: Column<Item>[];
-  actions?: () => MenuItem[];
+  /** What can be done with the collection; one `for` a kind gets its thing. */
+  actions?: (target?: Ref) => MenuItem[];
   bulk?: () => BulkAction[];
   groupActions?: (g: ItemGroup) => MenuItem[];
   ops?: CollectionOps;
@@ -143,11 +145,17 @@ export interface CollectionNode extends NodeBase, QueryShape {
   limit?: number;
   /** Drawn as the collection's page in place of the default body. */
   page?: ComponentType<{ collection: CollectionState; target?: Ref }>;
-  layer?: ComponentType;
-  /** Whether it is still loading its items, for the empty and loading states. */
-  loading?: () => boolean;
-  /** Why its items could not be loaded, drawn in place of them. */
-  error?: () => CollectionError | undefined;
+  /** Drawn while the collection is shown, with its thing when it is `for` a kind: loading, polling, its dialogs. */
+  layer?: ComponentType<{ target?: Ref }>;
+  /** Whether it is still loading its items, for the empty and loading states; one `for` a kind gets its thing. */
+  loading?: (target?: Ref) => boolean;
+  /** Why its items could not be loaded, drawn in place of them; one `for` a kind gets its thing. */
+  error?: (target?: Ref) => CollectionError | undefined;
+  /**
+   * What it says while it has no items and nothing narrows it, in place of "No <noun>s yet": a host with no Docker
+   * has no services, and says so. Its New action is offered under it only while the collection has one.
+   */
+  empty?: (target?: Ref) => { title: string; icon?: string } | undefined;
 }
 
 /** Why a collection could not load its items: a title, one line of what failed, and how to try again. */
@@ -392,6 +400,8 @@ export interface CollectionState {
   error(): CollectionError | undefined;
   selected(): readonly string[];
   select(ids: readonly string[]): void;
+  /** Redraws what draws it: a module calls it when the stores its `items`, `loading` or `error` read changed. */
+  refresh(): void;
   /** The item shown, if any. */
   current(): string | undefined;
   open(item: Item): void;
@@ -424,7 +434,7 @@ export const sameRef = (a: Ref | undefined, b: Ref | undefined): boolean =>
   a === b ||
   (!!a && !!b && a.kind === b.kind && a.id === b.id && JSON.stringify(a.params ?? {}) === JSON.stringify(b.params ?? {}));
 
-const refKey = (r: Ref | undefined) => (r ? `${r.kind}:${r.id}:${JSON.stringify(r.params ?? {})}` : '');
+export const refKey = (r: Ref | undefined) => (r ? `${r.kind}:${r.id}:${JSON.stringify(r.params ?? {})}` : '');
 const sameSeg = (a: Segment, b: Segment): boolean => a.node === b.node && sameRef(a.ref, b.ref);
 
 /** How many leading segments two stacks share, by node and ref (not page or query). */
@@ -458,6 +468,15 @@ export class Nav {
     private readonly store?: NavStore,
   ) {
     this.c.subscribe(this.hub.notify);
+  }
+
+  /**
+   * Redraws whatever reads the navigation, without moving. A module calls it when its own state changes what a
+   * node's `actions`, `badge` or `when` give (a job that finished has no Cancel), since the shell reads those only
+   * when it redraws.
+   */
+  refresh(): void {
+    this.hub.notify();
   }
 
   /** Lets collections ask for confirmation and show Undo (the root sets it). */
@@ -637,22 +656,22 @@ export class Nav {
   }
 
   /** The layers of everything on the path: the subjects' and the page's or collection's. */
-  layers(): { id: string; layer: ComponentType }[] {
+  layers(): { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] {
     const stack = this.location().stack;
-    const out: { id: string; layer: ComponentType }[] = [];
-    for (const seg of stack) {
+    const out: { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] = [];
+    stack.forEach((seg, i) => {
       const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
-      if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer });
-    }
+      if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer, target: this.targetOf(stack, i) });
+    });
     const s = this.shown();
-    if (s.kind !== 'empty' && s.node.layer && !out.some((x) => x.id === s.node.id)) out.push({ id: s.node.id, layer: s.node.layer });
+    if (s.kind !== 'empty' && s.node.layer && !out.some((x) => x.id === s.node.id)) out.push({ id: s.node.id, layer: s.node.layer, target: s.target });
     return out;
   }
 
   /** What can be done at what is shown: a page's actions, or a collection's. */
   actions(): MenuItem[] {
     const s = this.shown();
-    if (s.kind === 'page') return s.node.actions?.() ?? [];
+    if (s.kind === 'page') return s.node.actions?.(s.target) ?? [];
     if (s.kind === 'collection') return s.state.actions();
     return [];
   }
@@ -1026,7 +1045,7 @@ export class Nav {
       const menu = acts.length ? (n.show === 'inline' ? acts : this.entryActions(acts, n.id, on)) : undefined;
       return { ...base, kind: 'collection', show: n.show, state, ...(menu ? { menu } : {}) };
     }
-    const acts = n.actions?.();
+    const acts = n.actions?.(target);
     return { ...base, kind: n.kind, ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
   }
 
@@ -1140,10 +1159,11 @@ export class Nav {
       groups: () => groupItems(items(), node() ?? {}, query()),
       counts: () => folderCounts(all(), node() ?? {}, query()),
       total: () => flatten(all()).length,
-      loading: () => node()?.loading?.() ?? false,
-      error: () => node()?.error?.(),
+      loading: () => node()?.loading?.(target) ?? false,
+      error: () => node()?.error?.(target),
       selected: () => selected.get(),
       select: (ids) => selected.set([...ids]),
+      refresh: () => hub.notify(),
       current() {
         const stack = nav.location().stack;
         for (let j = stack.length - 1; j >= 0; j--) {
@@ -1171,9 +1191,9 @@ export class Nav {
       },
       actions() {
         const n = node();
-        const list = n?.actions?.() ?? [];
+        const list = n?.actions?.(target) ?? [];
         const create = n?.ops?.create;
-        if (create) return [{ label: `New ${n.noun}`, icon: 'plus', primary: true, run: create }, ...list];
+        if (create) return [{ label: `New ${n.noun}`, icon: 'plus', primary: true, run: () => create(target) }, ...list];
         // With no New, its first action is its primary one unless it names one.
         return list.length && !list.some((a) => a.primary) ? [{ ...list[0]!, primary: true }, ...list.slice(1)] : list;
       },

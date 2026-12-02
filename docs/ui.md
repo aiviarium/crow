@@ -379,7 +379,7 @@ Modules contribute nodes with `ui.node(node)`, which returns a disposer; all are
 
 The kinds:
 
-- **page** `{ kind: "page", render: Component<{ target? }>, fill?, covers?, actions?(): MenuItem[], layer? }`: one destination. `render` draws it; a page `for` a kind always gets the thing as `target` (its `render` may require it, and the types say so), a page in the tree gets none. A node is either `in` a node or `for` a kind, not both. `fill` marks a page that is one big surface, a desktop or a terminal. `covers` names the panels whose content it already is (section 5.9). `actions` are what can be done here, drawn by the shell (in the console's head, at the end of the immersive bar) and in the palette. `layer` is drawn while the page is shown, by every renderer: the dialogs its actions open live there.
+- **page** `{ kind: "page", render: Component<{ target? }>, fill?, covers?, actions?(target?): MenuItem[], layer?: Component<{ target? }> }`: one destination. `render` draws it; a page `for` a kind always gets the thing as `target` (its `render` may require it, and the types say so), a page in the tree gets none. A node is either `in` a node or `for` a kind, not both. `fill` marks a page that is one big surface, a desktop or a terminal. `covers` names the panels whose content it already is (section 5.9). `actions` are what can be done here, drawn by the shell (in the console's head, at the end of the immersive bar) and in the palette. `layer` is drawn while the page is shown, by every renderer: the dialogs its actions open live there. A page `for` a kind gets its thing in `actions(target)` and as the `layer`'s `target`, so a thing's page declares its actions like any other (a host's "New service"), never as buttons it draws.
 - **section** `{ kind: "section", fold?: "never" | "open" | "closed" }`: a static heading over its children (`in` set to its id, or `group` set to its label). `fold` says whether the person can fold it and how it starts; default `"open"`. A section is never a destination.
 - **subject** `{ kind: "subject", actions?, layer? }`: somewhere the person goes into, with pages of its own: the hub's Settings, a module's area with several pages. Its children are the nodes `in` it. Opening it shows its first page; while inside, the navigation shows its children (section 5.6).
 - **collection** (section 5.3): a list of things from data, with its query and actions.
@@ -406,14 +406,14 @@ type Collection = NodeBase & {
   groupBy?: Grouping[]
   layout?: "list" | "table" | "tiles" | "board"
   columns?: Column<Item>[]                      // section 3.1, for the table layout
-  actions?: () => MenuItem[]                    // on the collection: New, Import, Roll out
+  actions?: (target?) => MenuItem[]             // on the collection: New, Import, Roll out
   bulk?: () => BulkAction[]                     // on a selection
   groupActions?: (g: ItemGroup) => MenuItem[]   // on one dynamic group
-  ops?: { create?(): void; rename?(it, label): void | Promise<void>; remove?(its): void | (() => void);
+  ops?: { create?(target?): void; rename?(it, label): void | Promise<void>; remove?(its): void | (() => void);
           archive?(its, on: boolean): void; pin?(it, on: boolean): void; reorder?(ids: string[]): void }
   limit?: number                                // inline: how many show before "Show N more"; default 8
   page?: Component<{ collection: CollectionState; target?: Ref }>
-  layer?: Component
+  layer?: Component<{ target? }>               // for a kind: with its thing
 }
 type Item = { id: string; label: string; icon?: string; avatar?: { name: string; src?: string }; meta?: string;
               status?: { tone: Tone; label?: string }; unread?: boolean | number; pinned?: boolean; archived?: boolean;

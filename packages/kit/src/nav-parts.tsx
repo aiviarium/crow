@@ -1009,9 +1009,11 @@ export const Collection = def('sparrow.collection@1', (p) => {
   const selectable = s.bulk().length > 0;
   const primary = s.actions().find((a) => a.primary);
 
+  const own = s.query().text ? undefined : node.empty?.(s.target);
   const empty = (
     <Empty
-      title={s.query().text ? `No ${node.noun} matches` : `No ${node.noun}s yet`}
+      {...(own?.icon ? { icon: own.icon } : {})}
+      title={own?.title ?? (s.query().text ? `No ${node.noun} matches` : `No ${node.noun}s yet`)}
       actions={
         primary ? (
           <Button variant="primary" onClick={() => primary.run()}>

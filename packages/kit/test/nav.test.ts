@@ -209,6 +209,46 @@ describe('things', () => {
     expect(ids(nav)).toEqual(['acme.hosts', 'a']);
   });
 
+  it('hands a page or collection for a thing its thing: in its actions, its New and its layer', () => {
+    const { c, nav } = setup();
+    const seen: string[] = [];
+    const Layer = (p: { target?: Ref }) => (seen.push(`layer:${p.target?.id}`), null);
+    c.nodes.add({ kind: 'page', id: 'acme.host.memo', label: 'Memo', for: 'acme.host', render: () => null, layer: Layer, actions: (t) => [{ label: `Note on ${t?.id}`, run: () => {} }] });
+    c.nodes.add({
+      kind: 'collection',
+      id: 'acme.host.keys',
+      label: 'Keys',
+      for: 'acme.host',
+      noun: 'key',
+      show: 'own',
+      items: () => [],
+      actions: (t) => [{ label: `Rotate on ${t?.id}`, run: () => {} }],
+      ops: { create: (t) => seen.push(`create:${t?.id}`) },
+    });
+    nav.go('acme.hosts');
+    nav.open(host('b'));
+    nav.setPage('acme.host.memo');
+    expect(nav.actions().map((a) => a.label)).toEqual(['Note on b']);
+    expect(nav.layers().map((l) => [l.id, l.target?.id])).toEqual([['acme.host.memo', 'b']]);
+    nav.setPage('acme.host.keys');
+    const acts = nav.actions();
+    expect(acts.map((a) => a.label)).toEqual(['New key', 'Rotate on b']);
+    acts[0]!.run();
+    expect(seen).toEqual(['create:b']);
+  });
+
+  it('redraws its readers on refresh without moving', () => {
+    const { nav } = setup();
+    nav.go('acme.keys');
+    const before = nav.location();
+    const heard = vi.fn();
+    const off = nav.subscribe(heard);
+    nav.refresh();
+    off();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(nav.location()).toEqual(before);
+  });
+
   it('offers the panels the page shown does not cover, and drills a panel', () => {
     const { nav } = setup();
     nav.go('acme.hosts');

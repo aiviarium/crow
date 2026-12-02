@@ -98,7 +98,9 @@ to move between things.
   (a heading among siblings), `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words
   for something unusual).
 - **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (console
-  head, end of the immersive bar, palette); `layer` holds the dialogs they open.
+  head, end of the immersive bar, palette); `layer` holds the dialogs they open. On a node `for` a kind,
+  `actions(target)`, `ops.create(target)` and the `layer`'s `target` prop carry the thing, so a thing's page or
+  collection declares its actions too; a page never draws a heading with its own label or a button row of its own.
 - **section**: a heading over its children, `fold?`. Usually just `group` on the children.
 - **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's screens are subjects in
   `"manage"` (`overview`, `nodes`, `access`, `settings`); add to one with `in: 'settings'` (`order` below 0 comes
