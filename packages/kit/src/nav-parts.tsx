@@ -681,11 +681,7 @@ function RailCollGroup(p: { box: Extract<RailRun, { label: string }>; ce: Collec
             aria-current={p.box.holds ? 'true' : undefined}
             onClick={p.onUnfold}
           >
-            <span className="sp-imm-folder" aria-hidden="true">
-              {items.slice(0, 4).map((x) => (
-                <Icon key={x.id} name={x.icon ?? 'file'} />
-              ))}
-            </span>
+            <Icon name={p.box.icon ?? items[0]?.icon ?? 'folder'} />
             <span className="sp-imm-tab__label" aria-hidden="true">
               {p.box.label}
             </span>
@@ -852,11 +848,7 @@ function RailEntries(p: { entries: Entry[]; levelKey: string; label?: string }):
                   aria-current={box.holds ? 'true' : undefined}
                   onClick={() => unfold(box.group)}
                 >
-                  <span className="sp-imm-folder" aria-hidden="true">
-                    {box.tiles.slice(0, 4).map((x) => (
-                      <Icon key={entryKey(x)} name={x.icon ?? 'file'} />
-                    ))}
-                  </span>
+                  <Icon name={box.icon ?? box.tiles[0]?.icon ?? 'folder'} />
                   <span className="sp-imm-tab__label" aria-hidden="true">
                     {box.label}
                   </span>

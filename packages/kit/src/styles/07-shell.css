@@ -142,12 +142,8 @@
   :where(.sp-ui) :where(.sp-imm-tab__label) { display: none; }
   :root[data-icon-labels] :where(.sp-ui) :where(.sp-imm-rail--start) { width: 88px; }
   :root[data-icon-labels] :where(.sp-ui) :where(.sp-imm-rail--start .sp-imm-tab) { width: 72px; height: 64px; grid-template-rows: 20px auto; align-content: start; gap: 4px; padding: 10px 4px 0; }
-  :root[data-icon-labels] :where(.sp-ui) :where(.sp-imm-rail--start .sp-imm-tab .sp-imm-folder) { grid-template-columns: repeat(2, 9px); gap: 2px; }
-  :root[data-icon-labels] :where(.sp-ui) :where(.sp-imm-rail--start .sp-imm-tab .sp-imm-folder .sp-icon) { width: 9px; height: 9px; }
   :root[data-icon-labels] :where(.sp-ui) :where(.sp-imm-rail--start .sp-imm-tab__label) { display: -webkit-box; max-width: 100%; overflow: hidden; color: inherit; font-size: var(--sp-fs-micro); line-height: 1.2; text-align: center; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: break-word; }
   :root[data-icon-labels] :where(.sp-ui) :where(.sp-imm-rail--start .sp-imm-rail__fold) { width: 72px; }
-  :where(.sp-ui) :where(.sp-imm-folder) { display: grid; grid-template-columns: repeat(2, 12px); gap: 3px; }
-  :where(.sp-ui) :where(.sp-imm-tab .sp-imm-folder .sp-icon) { width: 12px; height: 12px; }
   :where(.sp-ui) :where(.sp-imm-kbd--on) { background: color-mix(in srgb, var(--sp-on-accent) 15%, transparent); color: var(--sp-on-accent); }
 
   :where(.sp-ui) :where(.sp-imm-icon--lg) { width: 20px; height: 20px; }

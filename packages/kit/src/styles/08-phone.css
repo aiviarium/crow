@@ -56,24 +56,24 @@
   :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="popover"] { min-width: 220px; }
   :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="popover"] :where(.sp-menu__item) { height: var(--sp-phone-control); padding: 0 12px; font-size: var(--sp-phone-fs-body); }
 
-  :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"] { --sheet-backdrop: var(--sp-scrim); width: auto; min-width: 0; max-width: none; max-height: calc(var(--visual-viewport-height, 100dvh) - var(--sp-safe-top) - 24px); margin: 0; padding: 0 0 var(--sp-safe-bottom); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; background: var(--sp-raised); box-shadow: var(--sp-shadow); }
+  :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"] { --sheet-backdrop: var(--sp-scrim); width: auto; min-width: 0; max-width: none; max-height: calc(var(--visual-viewport-height, 100dvh) - var(--sp-safe-top) - 24px); margin: 0; padding: 0 0 var(--sp-safe-bottom); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; background: var(--sp-raised); box-shadow: var(--sp-shadow); }
   /* A sheet sits on the bottom edge, full width, whatever the overlay it presents would do; a swipe moves it down. */
   :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"] { position: fixed; inset: auto 0 0 0; z-index: 2147483000; display: flex; flex-direction: column; box-sizing: border-box; transform: translateY(var(--drawer-swipe-movement-y, 0px)); transition: opacity 150ms ease-out, transform 280ms cubic-bezier(0.32, 0.72, 0, 1); }
   :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"]:is([data-starting-style], [data-ending-style]) { opacity: 1; transform: translateY(100%); }
   :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"][data-swiping] { transition: none; }
-  :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"]::before { content: ""; display: block; flex: none; width: 36px; height: 5px; margin: 8px auto 4px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); }
-  :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="sheet"] { padding: 0 8px calc(8px + var(--sp-safe-bottom)); overflow: auto; }
-  :root[data-phone] :where(.sp-ui.sp-calendar)[data-presentation="sheet"] { padding: 0 12px calc(12px + var(--sp-safe-bottom)); }
-  :root[data-phone] :where(.sp-ui.sp-calendar)[data-presentation="sheet"] :where(.sp-calendar__grid) { margin: 0 auto; }
-  :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]) { box-sizing: border-box; width: 100%; height: var(--sp-phone-control); margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-field); color: var(--sp-text); font: inherit; font-size: var(--sp-phone-fs-input); outline: none; }
-  :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]:focus) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
-  :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(.sp-menu__item) { height: var(--sp-phone-row); padding: 0 12px; border-radius: var(--sp-radius-md); font-size: var(--sp-phone-fs-body); }
-  :root[data-phone] :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot) { padding-bottom: 16px; }
-  :root[data-phone] :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot > .sp-btn) { flex: 1; height: var(--sp-control-lg); }
+  :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"]::before { content: ""; display: block; flex: none; width: 36px; height: 5px; margin: 8px auto 4px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] { padding: 0 8px calc(8px + var(--sp-safe-bottom)); overflow: auto; }
+  :where(.sp-ui.sp-calendar)[data-presentation="sheet"] { padding: 0 12px calc(12px + var(--sp-safe-bottom)); }
+  :where(.sp-ui.sp-calendar)[data-presentation="sheet"] :where(.sp-calendar__grid) { margin: 0 auto; }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]) { box-sizing: border-box; width: 100%; height: var(--sp-phone-control); margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-field); color: var(--sp-text); font: inherit; font-size: var(--sp-phone-fs-input); outline: none; }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]:focus) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(.sp-menu__item) { height: var(--sp-phone-row); padding: 0 12px; border-radius: var(--sp-radius-md); font-size: var(--sp-phone-fs-body); }
+  :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot) { padding-bottom: 16px; }
+  :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot > .sp-btn) { flex: 1; height: var(--sp-control-lg); }
 
   :root[data-phone] :where(.sp-ui) :where(.sp-sheet__foot > .sp-btn) { flex: 1; height: var(--sp-control-lg); }
-  :root[data-phone] :where(.sp-ui.sp-pop)[data-presentation="sheet"] { width: auto; min-width: 0; max-width: none; padding: 0 16px calc(16px + var(--sp-safe-bottom)); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; --sheet-backdrop: var(--sp-scrim); }
-  :root[data-phone] :where(.sp-ui.sp-pop)[data-presentation="sheet"]::before { content: ""; display: block; width: 36px; height: 5px; margin: 8px auto 8px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); }
+  :where(.sp-ui.sp-pop)[data-presentation="sheet"] { width: auto; min-width: 0; max-width: none; padding: 0 16px calc(16px + var(--sp-safe-bottom)); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; --sheet-backdrop: var(--sp-scrim); }
+  :where(.sp-ui.sp-pop)[data-presentation="sheet"]::before { content: ""; display: block; width: 36px; height: 5px; margin: 8px auto 8px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); }
 
   /* ---------- Navigation and tabs on a phone ---------- */
   :root[data-phone] :where(.sp-ui) :where(.sp-nav-set__close) { width: 32px; height: 32px; opacity: 1; }
@@ -88,28 +88,28 @@
   :root[data-phone] :where(.sp-ui) :where(.sp-palette__item) { height: var(--sp-phone-row); }
 
   /* ---------- The phone shell (immersive.tsx on a phone) ---------- */
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm__back, .sp-imm__icon) { display: grid; place-items: center; width: var(--sp-phone-control); height: var(--sp-phone-control); margin-left: -6px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: var(--sp-text); cursor: pointer; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__top) { height: calc(var(--sp-phone-bar) + var(--sp-safe-top)); padding: var(--sp-safe-top) calc(var(--sp-phone-gutter) + var(--sp-safe-right)) 0 calc(var(--sp-phone-gutter) + var(--sp-safe-left)); }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__crumbs) { display: none; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__back + .sp-imm__logo, .sp-imm__icon + .sp-imm__logo) { display: none; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__title) { max-width: 60vw; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) b { font-size: var(--sp-phone-fs-bar-title); }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) span { font-size: var(--sp-phone-fs-caption); }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage) { padding: 8px calc(var(--sp-phone-gutter) + var(--sp-safe-right)) var(--sp-safe-bottom) calc(var(--sp-phone-gutter) + var(--sp-safe-left)); scrollbar-gutter: auto; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage--fill) { padding: 0; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm__stage--swiping) > .sp-imm__in { transform: translateX(var(--imm-swipe, 0px)); }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-home) { gap: 22px; padding-top: 2vh; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero__mark) { width: 40px; height: 40px; margin-bottom: 4px; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero) h1 { font-size: var(--sp-phone-fs-large-title); line-height: 32px; font-weight: 700; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero) p { flex-wrap: wrap; justify-content: center; font-size: var(--sp-phone-fs-secondary); }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tiles) { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; gap: 4px 0; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile) { flex: 0 0 25%; width: 25%; min-width: 0; padding: 10px 2px 8px; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile) > .sp-imm-mark { width: 48px; height: 48px; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__label) { font-size: var(--sp-phone-fs-secondary); }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__sub) { display: none; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-omni__box) { height: var(--sp-input-lg); }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-col) { padding-top: 0; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-view) { padding: 12px var(--sp-phone-gutter) 24px; }
+  :where(.sp-ui) :where(.sp-imm__back, .sp-imm__icon) { display: grid; place-items: center; width: var(--sp-phone-control); height: var(--sp-phone-control); margin-left: -6px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: var(--sp-text); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__top) { height: calc(var(--sp-phone-bar) + var(--sp-safe-top)); padding: var(--sp-safe-top) calc(var(--sp-phone-gutter) + var(--sp-safe-right)) 0 calc(var(--sp-phone-gutter) + var(--sp-safe-left)); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__crumbs) { display: none; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__back + .sp-imm__logo, .sp-imm__icon + .sp-imm__logo) { display: none; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__title) { max-width: 60vw; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) b { font-size: var(--sp-phone-fs-bar-title); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) span { font-size: var(--sp-phone-fs-caption); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage) { padding: 8px calc(var(--sp-phone-gutter) + var(--sp-safe-right)) var(--sp-safe-bottom) calc(var(--sp-phone-gutter) + var(--sp-safe-left)); scrollbar-gutter: auto; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage--fill) { padding: 0; }
+  :where(.sp-ui) :where(.sp-imm__stage--swiping) > .sp-imm__in { transform: translateX(var(--imm-swipe, 0px)); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-home) { gap: 22px; padding-top: 2vh; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero__mark) { width: 40px; height: 40px; margin-bottom: 4px; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero) h1 { font-size: var(--sp-phone-fs-large-title); line-height: 32px; font-weight: 700; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero) p { flex-wrap: wrap; justify-content: center; font-size: var(--sp-phone-fs-secondary); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tiles) { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; gap: 4px 0; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile) { flex: 0 0 25%; width: 25%; min-width: 0; padding: 10px 2px 8px; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile) > .sp-imm-mark { width: 48px; height: 48px; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__label) { font-size: var(--sp-phone-fs-secondary); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__sub) { display: none; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-omni__box) { height: var(--sp-input-lg); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-col) { padding-top: 0; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-view) { padding: 12px var(--sp-phone-gutter) 24px; }
 
   /* Drawer, pushed screens, panels and hub screens on a phone */
   :where(.sp-ui) :where(.sp-imm-drawer) { width: min(300px, 80vw); padding: 4px 0 calc(16px + var(--sp-safe-bottom, 0px)); }

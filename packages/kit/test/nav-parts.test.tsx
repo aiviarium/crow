@@ -205,6 +205,8 @@ describe('sparrow.nav-level@1', () => {
     });
     await flush();
     expect(groups()).toEqual(['Apps']);
+    // A folded section is one tile with one icon, not a grid of its pages' icons.
+    expect(el.querySelectorAll('.sp-imm-tab--folder[aria-label="Access"] svg.sp-icon')).toHaveLength(1);
     act(() => {
       el.querySelector<HTMLButtonElement>('.sp-imm-tab--folder[aria-label="Access"]')!.click();
     });
