@@ -544,7 +544,7 @@ A shell draws navigation only through these parts. Each takes a `form` that says
 
 The trail (`sparrow.trail@1`) and history arrows (`sparrow.history-arrows@1`) are the other two, section 3.
 
-**The console** draws the history arrows and the trail in its head with, at its end, the actions of the page shown, Search and the swap to the immersive renderer. Its sidebar starts with a line naming the hub and its status, then `nav-level` in the `sidebar` form. A collection shown draws through `sparrow.collection@1` as a table.
+**The console** draws the history arrows and the trail in its head with, at its end, the actions of the page shown, Search and the swap to the immersive renderer. Its sidebar starts with a line naming the hub and its status, then `nav-level` in the `sidebar` form. A collection shown draws through `sparrow.collection@1` as a table. It starts on the first destination, the hub's overview; at home (nothing open) its main view is the root level in the `home` form.
 
 **The immersive renderer** draws back and the way here at the start of its bar, `nav.here()` in the middle and the page's actions at the end (a menu on a phone). Home is the root level in the `home` form; inside a subject or thing the level is a `rail` at the start edge; a collection shown is tiles. Section 8.1 has the rest.
 

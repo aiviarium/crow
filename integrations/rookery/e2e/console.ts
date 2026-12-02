@@ -109,13 +109,18 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "the page mounts the integration for rookery.console", async () => {
     await page.goto(info.url)
-    await sideRow(page, "Hosts").waitFor()
+    // The console opens on the hub's Overview, whose pages include Rookery's.
+    await sideRow(page, "Rookery").waitFor()
     const local = await page.evaluate(() =>
       (window as any).__sparrowHull.localModules().map((m: { id: string; facet: string }) => `${m.id} ${m.facet}`),
     )
     if (!local.includes("rookery.console.web rookery.console")) throw new Error(`mounted: ${local}`)
-    for (const p of ["Rookery", "Machines", "Projects", "Mesh", "Provisioners", "People", "Activity", "Plugins", "Settings"])
+    await page.locator(".sp-side__up").click()
+    // Projects needs rookery.spaces, which the in-memory platform doesn't offer.
+    for (const p of ["Overview", "Nodes & peers", "Settings", "Machines", "People", "Groups", "Jobs", "Audit"])
       await sideRow(page, p).waitFor()
+    await sideRow(page, "Nodes & peers").click()
+    for (const p of ["Hosts", "Services", "Provisioners", "Mesh"]) await sideRow(page, p).waitFor()
   })
 
   await step(page, "the overview counts web-1 online", async () => {
@@ -306,7 +311,7 @@ async function run(browser: Browser, info: Info) {
     await sees(page, area, "Docker container", "Incus container", ".prov.docker.container")
     await place(page, "Machines")
     await sees(page, area, "No machines yet")
-    await page.getByRole("button", { name: "Make a machine" }).click()
+    await page.locator(".sp-main__head").getByRole("button", { name: "Make a machine" }).click()
     const dlg = page.getByRole("dialog").last()
     await dlg.getByRole("button", { name: /^Docker container/ }).click()
     await dlg.getByRole("button", { name: "Next" }).click()
@@ -344,7 +349,7 @@ async function otherRoot(browser: Browser, info: Info) {
   const page = await ctx.newPage()
   await step(page, "under another root key the console is still there", async () => {
     await page.goto(info.url)
-    await sideRow(page, "Hosts").waitFor()
+    await sideRow(page, "Rookery").waitFor()
     const loaded = await page.evaluate(() => (window as any).__sparrowHull.loadedModules().length)
     if (loaded !== 0) throw new Error(`${loaded} hub modules loaded under a root the page doesn't trust`)
   })

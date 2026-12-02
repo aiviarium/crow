@@ -72,7 +72,8 @@ export function Layers(): JSX.Element {
  * The current location's content, the side segment, an open panel and the status items. `collectionForm` is how a
  * collection shown is laid out, when the collection does not say: the console's tables, the immersive tiles.
  */
-export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board' }): JSX.Element {
+/** The shown node with its panels. `home` is drawn while nothing is open (default: an empty state). */
+export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board'; home?: () => JSX.Element }): JSX.Element {
   const panel = createMemo(() => {
     const id = nav.panel();
     return id ? c.panels.get(id) : undefined;
@@ -82,7 +83,7 @@ export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'bo
     <div class="sp-area">
       <div class="sp-area__row">
         <div class="sp-area__main">
-          <Show when={nav.location().stack.length > 0} fallback={<Empty title="Nothing is open" />}>
+          <Show when={nav.location().stack.length > 0} fallback={props.home ? props.home() : <Empty title="Nothing is open" />}>
             <ShownView shown={nav.shown()} collectionForm={props.collectionForm} />
           </Show>
           <Layers />

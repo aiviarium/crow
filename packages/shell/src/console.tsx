@@ -52,16 +52,21 @@ export function Console(props: ConsoleProps): JSX.Element {
   const live = () => (props.tick(), ctx);
   let scroller: HTMLDivElement | undefined;
 
-  // The console always shows something: with nothing open it opens the first destination, the hub's overview.
+  // The console starts on the first destination, the hub's overview, once there is one. Going home later shows the
+  // root level, in the sidebar and as the main view.
+  let started = untrack(() => nav.location().stack.length) > 0;
   const openFirst = () => {
+    if (started) return;
     const id = firstDestination(nav.rootLevel().entries);
-    if (id) nav.go(id);
+    if (!id) return;
+    started = true;
+    if (untrack(() => nav.location().stack.length) === 0) nav.go(id);
   };
-  if (untrack(() => nav.location().stack.length) === 0) untrack(openFirst);
+  untrack(openFirst);
   createEffect(
-    () => nav.location().stack.length === 0 && !!firstDestination(nav.rootLevel().entries),
-    (empty) => {
-      if (empty) queueMicrotask(openFirst);
+    () => !started && !!firstDestination(nav.rootLevel().entries),
+    (ready) => {
+      if (ready) queueMicrotask(openFirst);
     },
   );
   // A new location starts at the top, as a page does.
@@ -160,7 +165,7 @@ export function Console(props: ConsoleProps): JSX.Element {
       <div class="sp-main__row">
         <div class="sp-main__body" ref={(el) => (scroller = el)}>
           <div class="sp-main__inner">
-            <Stage collectionForm="table" />
+            <Stage collectionForm="table" home={() => <NavLevel level={nav.level()} form="home" label="Home" />} />
           </div>
         </div>
       </div>

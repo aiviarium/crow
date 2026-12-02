@@ -31,6 +31,21 @@ function mounted() {
 }
 
 describe('console', () => {
+  it('starts on the first destination, and going home stays home, the root in the sidebar and the main view', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    expect(root.nav.location().stack.length).toBeGreaterThan(0);
+    root.nav.home();
+    await tick();
+    await tick();
+    expect(root.nav.location().stack).toEqual([]);
+    const home = el.querySelector('.sp-main [data-part="nav-level"][data-form="home"]');
+    expect(home).not.toBeNull();
+    expect(home!.textContent).toContain('Nodes & peers');
+    expect(row(el.querySelector('.sp-sidebar')!, 'Nodes & peers')).toBeDefined();
+  });
+
   it('lists the screens and the destinations, and opens them', async () => {
     registerFakeHub();
     const { el } = mounted();
