@@ -15,6 +15,7 @@ import {
   Menu,
   type MenuItem,
   PointMenu,
+  positionerStyle,
   Select,
   StoreHub,
   Switch,
@@ -515,7 +516,7 @@ export const WidgetBoardActions = part<WidgetBoardActionsProps<unknown>>("crow.w
               )}
             />
             <MenuBase.Portal>
-              <MenuBase.Positioner sideOffset={4} align="end">
+              <MenuBase.Positioner sideOffset={4} align="end" style={positionerStyle(isPhone)}>
                 <MenuBase.Popup
                   className="sp-ui sp-menu cr-wadd"
                   data-presentation={isPhone ? "sheet" : "popover"}

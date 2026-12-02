@@ -3,7 +3,7 @@
 // sheet like every kit menu.
 
 import { Menu as MenuBase } from "@base-ui/react/menu"
-import { Icon, usePhone } from "@crow/kit"
+import { Icon, positionerStyle, usePhone } from "@crow/kit"
 import type { ReactElement, ReactNode } from "react"
 
 export interface ChoiceOption {
@@ -28,7 +28,7 @@ export function ChoiceMenu(props: {
     <MenuBase.Root>
       <MenuBase.Trigger render={(t) => props.trigger(t as Record<string, unknown>) as ReactElement} />
       <MenuBase.Portal>
-        <MenuBase.Positioner sideOffset={4} side="top" align="start" collisionPadding={8}>
+        <MenuBase.Positioner sideOffset={4} side="top" align="start" collisionPadding={8} style={positionerStyle(isPhone)}>
           <MenuBase.Popup
             className="sp-ui sp-menu cr-choice"
             data-presentation={isPhone ? "sheet" : "popover"}
