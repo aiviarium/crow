@@ -114,7 +114,7 @@
   :where(.sp-ui) :where(.sp-imm) { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--sp-bg); isolation: isolate; }
   :where(.sp-ui) :where(.sp-imm__glow) { position: absolute; inset: -30% 10% auto; height: 70%; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--sp-accent) 7%, transparent), transparent 65%); }
   :where(.sp-ui) :where(.sp-imm__top) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 56px; padding: 0 20px; flex: none; }
-  :where(.sp-ui) :where(.sp-imm__title) { grid-column: 2; grid-row: 1; display: flex; justify-content: center; max-width: min(40vw, 420px); min-width: 0; line-height: 1.25; }
+  :where(.sp-ui) :where(.sp-imm__title) { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 4px; justify-content: center; max-width: min(40vw, 420px); min-width: 0; line-height: 1.25; }
   :where(.sp-ui) :where(.sp-imm__name) { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
   :where(.sp-ui) :where(.sp-imm__name) b { max-width: 100%; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-large); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
   :where(.sp-ui) :where(.sp-imm__name) span { max-width: 100%; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-label); white-space: nowrap; text-overflow: ellipsis; }
@@ -123,11 +123,14 @@
   :where(.sp-ui) :where(.sp-imm__logo) { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; cursor: pointer; }
   :where(.sp-ui) :where(.sp-imm__logo:hover) { background: var(--sp-hover); }
   :where(.sp-ui) :where(.sp-imm__logo) > img { width: 22px; height: 22px; }
-  :where(.sp-ui) :where(.sp-imm__crumbs) { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--sp-text-3); white-space: nowrap; overflow: hidden; }
-  :where(.sp-ui) :where(.sp-imm__crumbs) > button { padding: 2px 6px; border: 0; border-radius: var(--sp-radius-sm); background: transparent; color: var(--sp-text-3); cursor: pointer; }
-  :where(.sp-ui) :where(.sp-imm__crumbs) > button:hover { background: var(--sp-hover); color: var(--sp-text); }
-  :where(.sp-ui) :where(.sp-imm__crumbs .sp-icon) { width: 12px; height: 12px; color: var(--sp-text-4); }
-  :where(.sp-ui) :where(.sp-imm__crumbs) > span { padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; }
+  /* The way here: the console's trail (.sp-trail) without the crumb the title names, closed by a slash that leads to it. */
+  :where(.sp-ui) :where(.sp-imm__crumbs) { flex-wrap: nowrap; gap: 0; min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--sp-fs-body); }
+  :where(.sp-ui) :where(.sp-imm__crumbs .sp-trail__list) { flex: 0 1 auto; flex-wrap: nowrap; }
+  :where(.sp-ui) :where(.sp-imm__crumbs .sp-trail__crumb) { flex-shrink: 8; min-width: 40px; overflow: hidden; }
+  :where(.sp-ui) :where(.sp-imm__crumbs .sp-trail__crumb:last-child) { flex-shrink: 1; }
+  :where(.sp-ui) :where(.sp-imm__crumbs .sp-imm__root) { flex: none; min-width: 0; }
+  :where(.sp-ui) :where(.sp-imm__root img) { display: block; width: 16px; height: 16px; }
+  :where(.sp-ui) :where(.sp-imm__crumbs-end) { flex: none; padding: 0 4px; color: var(--sp-text-3); opacity: 0.6; }
   :where(.sp-ui) :where(.sp-imm__actions) { display: flex; align-items: center; min-width: 0; }
 
   :where(.sp-ui) :where(.sp-imm-rail--start) { overflow-y: auto; scrollbar-width: none; }
@@ -146,7 +149,7 @@
   :root[data-icon-labels] :where(.sp-ui) :where(.sp-imm-rail--start .sp-imm-rail__fold) { width: 72px; }
   :where(.sp-ui) :where(.sp-imm-kbd--on) { background: color-mix(in srgb, var(--sp-on-accent) 15%, transparent); color: var(--sp-on-accent); }
 
-  :where(.sp-ui) :where(.sp-imm-icon--lg) { width: 20px; height: 20px; }
+  :where(.sp-ui) :where(.sp-imm-icon--lg) { width: 16px; height: 16px; }
   :where(.sp-ui) :where(.sp-imm-mark) { position: relative; display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--sp-radius-md); background: var(--sp-raised); box-shadow: inset 0 0 0 1px var(--sp-line); color: var(--sp-text-2); }
   :where(.sp-ui) :where(.sp-imm-mark) .sp-icon { width: 18px; height: 18px; }
   :where(.sp-ui) :where(.sp-imm-mark__letter) { font-weight: 600; font-size: var(--sp-fs-heading); color: var(--sp-text); }

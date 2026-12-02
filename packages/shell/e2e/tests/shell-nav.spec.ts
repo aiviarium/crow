@@ -99,11 +99,15 @@ test('the immersive shell: the way here and the title in the bar, the pages on o
   await expect(page.locator('.sp-imm-place, .sp-imm-sheet__head')).toHaveCount(0);
   await page.locator('.sp-imm-tile', { hasText: 'atelier' }).click();
   await expect(top.locator('.sp-imm__back')).toBeVisible();
-  if (!isPhone(info.project.name)) await expect(top.locator('.sp-imm__crumbs')).toHaveText('Hosts');
-  // No panel buttons or second way out, and the title opens nothing.
+  // On a desktop the trail ends with the host and its switcher, then a slash; a phone has no trail, so its title keeps them.
+  if (!isPhone(info.project.name)) {
+    await expect(top.locator('.sp-imm__crumbs')).toHaveText('Hostsatelier/');
+    await expect(top.locator('.sp-imm__crumbs').getByRole('button', { name: 'Switch host' })).toBeVisible();
+  }
+  // No panel buttons or second way out, and the title opens nothing but the switcher.
   await expect(top.getByRole('button', { name: 'Notes' })).toHaveCount(0);
   await expect(top.getByRole('button', { name: 'Console' })).toHaveCount(0);
-  await expect(top.locator('.sp-imm__title button')).toHaveCount(0);
+  await expect(top.locator('.sp-imm__title button')).toHaveCount(isPhone(info.project.name) ? 1 : 0);
   await expect(top.locator('.sp-imm__title')).toContainText('Overview');
   await expect(page.locator('.sp-imm-rail--end')).toBeHidden();
   // The record's actions are in its head, not in the shell's chrome.

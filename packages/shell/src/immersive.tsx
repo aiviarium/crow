@@ -11,12 +11,12 @@ import { BRAND, ICONS, cx } from '@crow/kit/common.js';
 import { useCell, type Cell } from '@crow/kit/cell.js';
 import { Guarded, Layers, ShownView } from '@crow/kit/area.js';
 import { bindNavKeys, keyTaken, keyTarget, type Level, type Segment, type Tone } from '@crow/kit/nav.js';
-import { NavLevel } from '@crow/kit/nav-parts.js';
+import { NavLevel, SwitchMenu } from '@crow/kit/nav-parts.js';
 import { flatten } from '@crow/kit/collection.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { phone, usePhone } from '@crow/kit/phone.js';
 import { Avatar, Kbd } from '@crow/kit/primitives.js';
-import { Actions, Dialog, Menu } from '@crow/kit/kit.js';
+import { Actions, Dialog, Icon, Menu } from '@crow/kit/kit.js';
 import { Sheet } from '@crow/kit/overlays.js';
 import { bindContextMenus } from '@crow/kit/menus.js';
 import { CommandPalette } from '@crow/kit/shell.js';
@@ -299,9 +299,18 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
 
   // ---------- chrome ----------
 
-  /** The way here, at the start of the bar: every crumb above the one shown, which the title names. */
-  const crumbs = nav.trail().slice(0, -1);
   const heading = atHome ? undefined : nav.here();
+  /**
+   * The way here, at the start of the bar. When the title's subtitle names the last crumb (the thing a page
+   * belongs to), a desktop bar draws that crumb in the trail, switcher and all, and the title keeps only the
+   * page. Otherwise the title names the last crumb and the trail stops above it.
+   */
+  const trail = nav.trail();
+  const last = trail[trail.length - 1];
+  const identityInTrail = !onPhone && !!heading?.sub && last?.label === heading.sub;
+  const crumbs = identityInTrail ? trail : trail.slice(0, -1);
+  /** The crumb the title names, if any: its siblings give the title a switcher, as in the console's trail. */
+  const titled = identityInTrail ? undefined : last;
   const barActions = atHome ? [] : nav.actions();
 
   const keyList = useMemo(() => {
@@ -392,20 +401,35 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
               <img src={BRAND.icon} alt="Crow" />
             </span>
           ) : null}
-          {crumbs.length > 0 && !onPhone ? (
-            <nav className="sp-imm__crumbs" aria-label="Location">
-              {crumbs.map((cr, i) => (
-                <Fragment key={cr.depth}>
-                  {i > 0 ? <Ic name="chevron-right" /> : null}
-                  {cr.go ? (
-                    <button type="button" onClick={() => cr.go!()} data-nav="">
-                      {cr.label}
-                    </button>
-                  ) : (
-                    <span>{cr.label}</span>
-                  )}
-                </Fragment>
-              ))}
+          {!atHome && !onPhone ? (
+            // The way here from the app's icon, which goes home, down to the crumb above the title; the closing slash leads to it.
+            <nav className="sp-trail sp-imm__crumbs" aria-label="Location">
+              <ol className="sp-trail__list">
+                <li className="sp-trail__crumb sp-imm__root">
+                  <button type="button" className="sp-trail__link" aria-label="Home" title="Home" onClick={() => nav.home()} data-nav="">
+                    <img src={BRAND.icon} alt="" />
+                  </button>
+                </li>
+                {crumbs.map((cr) => (
+                  <li key={cr.depth} className="sp-trail__crumb">
+                    {cr.go ? (
+                      <button type="button" className="sp-trail__link" onClick={() => cr.go!()} data-nav="">
+                        {cr.icon ? <Icon name={cr.icon} size="sm" /> : null}
+                        <span className="sp-trail__label">{cr.label}</span>
+                      </button>
+                    ) : (
+                      <span className="sp-trail__here">
+                        {cr.icon ? <Icon name={cr.icon} size="sm" /> : null}
+                        <span className="sp-trail__label">{cr.label}</span>
+                      </span>
+                    )}
+                    {cr.siblings ? <SwitchMenu state={cr.siblings} noun={cr.noun ?? 'item'} className="sp-trail__switch" /> : null}
+                  </li>
+                ))}
+              </ol>
+              <span className="sp-imm__crumbs-end" aria-hidden="true">
+                /
+              </span>
             </nav>
           ) : null}
         </div>
@@ -413,8 +437,9 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
           <h1 className="sp-imm__title" aria-live="polite">
             <span className="sp-imm__name">
               <b>{heading.title}</b>
-              {heading.sub ? <span>{heading.sub}</span> : null}
+              {heading.sub && !identityInTrail ? <span>{heading.sub}</span> : null}
             </span>
+            {titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
           </h1>
         ) : null}
         <div className="sp-imm__corner sp-imm__corner--end">

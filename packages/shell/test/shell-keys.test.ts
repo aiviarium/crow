@@ -179,7 +179,7 @@ describe('immersive keys', () => {
     expect(at()).toBe(false);
   });
 
-  it('shows a thing’s pages on a rail: one click or a number each, groups in boxes that fold, no actions in the title', async () => {
+  it('shows a thing’s pages on a rail: one click or a number each, groups in boxes that fold, the thing and its switcher in the trail', async () => {
     const el = await shell('immersive');
     run(() => root.nav.go('hosts'));
     run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
@@ -198,9 +198,10 @@ describe('immersive keys', () => {
     run(() => (rail.querySelector('.sp-imm-tab--folder[aria-label="Run"]') as HTMLElement).click());
     await tick();
     expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Settings']);
-    // The title names the page and the thing, and opens nothing.
+    // The title names the page and opens nothing; the thing, with its switcher, is the trail's last step.
     const title = () => el.querySelector('.sp-imm__title')!;
     expect(title().querySelector('button')).toBeNull();
+    expect(el.querySelector('.sp-imm__crumbs [aria-label="Switch host"]')).not.toBeNull();
     expect(title().textContent).toContain('Overview');
     run(() => tabs()[3]!.click());
     await tick();
@@ -227,7 +228,7 @@ describe('immersive keys', () => {
     await tick();
     await tick();
     expect(tile('Storage').getAttribute('aria-current')).toBe('true');
-    expect(el.querySelector('.sp-imm__title')?.textContent).toContain('Settings');
+    expect(el.querySelector('.sp-imm__crumbs')?.textContent).toContain('Settings');
   });
 
   it('puts names under the rail tiles with Icon labels on', () => {
