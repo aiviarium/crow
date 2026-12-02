@@ -209,7 +209,8 @@ describe('kit', () => {
     const btn = (label: string) => Array.from(flow.querySelectorAll('button')).find((b) => b.textContent?.includes(label))!;
     btn('Back').click();
     expect(onBack).toHaveBeenCalledTimes(1);
-    btn('Cancel').click();
+    // Closing is an X named by closeLabel (default Cancel).
+    flow.querySelector<HTMLButtonElement>('.sp-flow__end button[aria-label="Cancel"]')!.click();
     expect(onClose).toHaveBeenCalledTimes(1);
     // A key something inside took is left to it.
     const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });

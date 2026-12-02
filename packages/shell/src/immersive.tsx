@@ -617,6 +617,19 @@ function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?:
           }}
         >
           <CollectionQuery state={s} form="compact" />
+          {/* One way back to every item: the search, the filters, the folder, the grouping and the sort at once. */}
+          {set ? (
+            <button
+              type="button"
+              className="sp-btn sp-btn--ghost sp-btn--sm"
+              onClick={() => {
+                setOpen(true);
+                s.setQuery({ text: '', folder: undefined, facets: {}, toggles: [], sort: undefined, group: undefined });
+              }}
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

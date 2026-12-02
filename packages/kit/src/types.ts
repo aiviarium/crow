@@ -360,7 +360,7 @@ export interface FlowProps {
   description?: ReactNode;
   /** Goes a step back; without it there is no Back button. */
   onBack?: () => void;
-  /** The close button's label, default Cancel (Close once the work is done, say). */
+  /** The name of the close button, an X: default Cancel (Close once the work is done, say). */
   closeLabel?: string;
   /** The person has to finish: there is no close button and Esc does nothing. */
   required?: boolean;

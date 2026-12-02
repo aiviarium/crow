@@ -121,7 +121,7 @@
   :where(.sp-ui) :where(.sp-imm__name) b { max-width: 100%; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-large); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
   :where(.sp-ui) :where(.sp-imm__name) span { max-width: 100%; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-label); white-space: nowrap; text-overflow: ellipsis; }
   /* The search and filters of the collection shown, as the title's second line. The pick buttons count what is on, so the chips stay out of the bar. */
-  :where(.sp-ui) :where(.sp-imm__query) { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: center; min-width: 0; padding-bottom: 8px; contain: inline-size; }
+  :where(.sp-ui) :where(.sp-imm__query) { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding-bottom: 8px; contain: inline-size; }
   :where(.sp-ui) :where(.sp-imm__query .sp-coll-query) { flex-wrap: nowrap; }
   :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__row) { flex-wrap: nowrap; }
   :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__chips) { display: none; }

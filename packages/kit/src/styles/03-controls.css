@@ -9,7 +9,7 @@
   :where(.sp-ui) :where(.sp-field__error) { color: var(--sp-danger); font-size: var(--sp-fs-label); line-height: 16px; }
 
   :where(.sp-ui) :where(.sp-input) { width: 100%; height: var(--sp-input); padding: 0 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-field); color: var(--sp-text); outline: none; }
-  :where(.sp-ui) :where(.sp-input::placeholder) { color: var(--sp-text-4); }
+  :where(.sp-ui) :where(.sp-input)::placeholder { color: var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-input:hover) { border-color: var(--sp-line-strong); }
   :where(.sp-ui) :where(.sp-input:focus) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-input--error) { border-color: var(--sp-danger); }
@@ -100,8 +100,8 @@
   :where(.sp-ui) :where(.sp-input--group:focus-within) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-input--group[data-disabled], .sp-input--group:has(:disabled)) { opacity: 0.6; cursor: default; }
   :where(.sp-ui) :where(.sp-input__bare) { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--sp-text); font: inherit; outline: none; }
-  :where(.sp-ui) :where(.sp-input__bare::placeholder) { color: var(--sp-text-4); }
-  :where(.sp-ui) :where(.sp-input__bare::-webkit-search-cancel-button) { display: none; }
+  :where(.sp-ui) :where(.sp-input__bare)::placeholder { color: var(--sp-text-4); }
+  :where(.sp-ui) :where(.sp-input__bare)::-webkit-search-cancel-button { display: none; }
   :where(.sp-ui) :where(.sp-input--group > .sp-icon) { flex: none; }
   :where(.sp-ui) :where(.sp-input__suffix) { flex: none; padding-right: 6px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
   :where(.sp-ui) :where(.sp-input__btn) { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--sp-radius-xs); background: transparent; color: var(--sp-text-3); cursor: pointer; }
@@ -187,7 +187,7 @@
   :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"]) { box-sizing: content-box; width: 2ch; margin: 0; padding: 1px 2px; border: 0; border-radius: var(--sp-radius-2xs); background: transparent; color: var(--sp-text); font: inherit; font-variant-numeric: tabular-nums; text-align: center; outline: none; }
   :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"][data-type="literal"]) { width: auto; padding: 0; color: var(--sp-text-3); }
   :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"][data-type="dayPeriod"]) { width: 3ch; }
-  :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"]::placeholder) { color: var(--sp-text-4); }
+  :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"])::placeholder { color: var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"]:focus) { background: var(--sp-accent-soft); }
   :where(.sp-ui.sp-calendar, .sp-ui .sp-calendar) { margin: 0; padding: 10px; border: 0; border-radius: var(--sp-radius-lg); color: var(--sp-text); background: var(--sp-raised); box-shadow: var(--sp-shadow); outline: none; }
   :where(.sp-ui) :where(.sp-calendar__head) { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
@@ -211,7 +211,7 @@
   :where(.sp-ui) :where(.sp-inline-field) { width: 100%; min-width: 0; margin: 0 -6px; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--sp-radius-sm); background: transparent; color: var(--sp-text); font: inherit; outline: none; text-overflow: ellipsis; }
   :where(.sp-ui) :where(.sp-inline-field[data-variant="title"]) { font-size: var(--sp-fs-title); font-weight: 600; }
   :where(.sp-ui) :where(.sp-inline-field[data-variant="mono"]) { font-family: var(--sp-mono); font-size: var(--sp-fs-label); }
-  :where(.sp-ui) :where(.sp-inline-field::placeholder) { color: var(--sp-text-4); }
+  :where(.sp-ui) :where(.sp-inline-field)::placeholder { color: var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-inline-field:not([readonly]):hover) { background: var(--sp-hover); }
   :where(.sp-ui) :where(.sp-inline-field:not([readonly]):focus) { border-color: var(--sp-accent-text); background: var(--sp-field); box-shadow: var(--sp-focus); }
 

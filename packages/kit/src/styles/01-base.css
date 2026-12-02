@@ -7,7 +7,7 @@
     -webkit-font-smoothing: antialiased;
     color-scheme: var(--sp-scheme);
   }
-  :where(.sp-ui) :where(*, *::before, *::after) { box-sizing: border-box; }
+  :where(.sp-ui) :where(*) { box-sizing: border-box; }
   :where(.sp-ui)::selection, :where(.sp-ui) ::selection { background: var(--sp-selection); color: var(--sp-selection-text); }
   :where(.sp-ui) :where(h1, h2, h3, p, dl, dd, form) { margin: 0; }
   :where(.sp-ui) :where(button, input, textarea, select) { font: inherit; color: inherit; }

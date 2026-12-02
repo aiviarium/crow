@@ -3790,7 +3790,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "closeLabel",
         "type": "string",
         "optional": true,
-        "doc": "The close button's label, default Cancel (Close once the work is done, say)."
+        "doc": "The name of the close button, an X: default Cancel (Close once the work is done, say)."
       },
       {
         "name": "required",

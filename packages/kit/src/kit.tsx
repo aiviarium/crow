@@ -904,9 +904,7 @@ function FlowFrame(p: FlowProps): ReactElement {
         </div>
         <div className="sp-flow__end">
           {!p.required ? (
-            <Button variant="ghost" onClick={() => p.onClose()}>
-              {p.closeLabel ?? 'Cancel'}
-            </Button>
+            <IconButton icon="x" label={p.closeLabel ?? 'Cancel'} onClick={() => p.onClose()} />
           ) : null}
         </div>
       </div>

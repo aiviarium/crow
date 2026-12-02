@@ -157,3 +157,19 @@ describe('tokens', () => {
     expect([...used].filter((t) => !defined.has(t))).toEqual([]);
   });
 });
+
+describe('stylesheets', () => {
+  // :where() takes a forgiving list: a pseudo-element inside it is dropped without a word, and with it the whole rule
+  // when it was the only selector. The pseudo-element goes after the :where(), as in `:where(.a)::placeholder`.
+  it('put no pseudo-element inside :where()', () => {
+    const dir = join(UI, 'styles');
+    const bad = readdirSync(dir)
+      .filter((f) => f.endsWith('.css'))
+      .flatMap((f) =>
+        readFileSync(join(dir, f), 'utf8')
+          .split('\n')
+          .flatMap((line, i) => (/:where\([^)]*::/.test(line) ? [`${f}:${i + 1}`] : [])),
+      );
+    expect(bad).toEqual([]);
+  });
+});
