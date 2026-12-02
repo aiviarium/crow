@@ -39,6 +39,15 @@ const docOf = (...paras: string[]) =>
 const textOf = (view: EditorView) => view.state.doc.textBetween(0, view.state.doc.content.size, "\n")
 
 /** A handler that answers with `parts`, one per macrotask, and records what it was asked. */
+/** Sends one chunk and then stays open until the request is aborted. */
+function hanging(asked: AiRequest[]) {
+  return async function* (req: AiRequest) {
+    asked.push(req)
+    yield "a"
+    await new Promise((r) => req.signal.addEventListener("abort", r, { once: true }))
+  }
+}
+
 function scripted(parts: string[], asked: AiRequest[] = []) {
   return async function* (req: AiRequest) {
     asked.push(req)
@@ -373,7 +382,7 @@ describe("the editor plugin", () => {
 
   test("the range follows edits before it, and closing from outside stops the request", async () => {
     const asked: AiRequest[] = []
-    const e = editor(scripted(["a", "b", "c", "d"], asked))
+    const e = editor(hanging(asked))
     e.select(5, 8)
     act(() => {
       openAssistant(e.view)
