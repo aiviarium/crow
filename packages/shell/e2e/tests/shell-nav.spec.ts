@@ -106,11 +106,21 @@ test('the immersive shell: the way here and the title in the bar, the pages on o
   // A collection: its name in the middle of the bar, its items as tiles, and no heading of its own.
   await expect(top.locator('.sp-imm__name')).toHaveText('Hosts');
   await expect(page.locator('.sp-imm-place, .sp-imm-sheet__head')).toHaveCount(0);
-  // A desktop draws the collection's search and filters as the title's second line, not over the tiles; a phone keeps them in the page.
+  // A desktop opens the collection's search and filters from the icon after the name, as the title's second line,
+  // not over the tiles; Escape with nothing set folds it away. A phone keeps them in the page.
   if (!isPhone(info.project.name)) {
-    await expect(top.locator('.sp-imm__query [data-part="filter-bar"]')).toBeVisible();
     await expect(page.locator('.sp-imm__stage [data-part="filter-bar"]')).toHaveCount(0);
-    await expect(top.getByRole('button', { name: 'Search' })).toHaveCount(0);
+    await expect(top.locator('.sp-imm__query')).toHaveCount(0);
+    await expect(top.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
+    await top.getByRole('button', { name: 'Search Hosts' }).click();
+    const find = top.locator('.sp-imm__query input[type="search"]');
+    await expect(find).toBeFocused();
+    await find.fill('atel');
+    await expect(page.locator('.sp-imm-tile', { hasText: 'basement-nas' })).toHaveCount(0);
+    await find.fill('');
+    await page.keyboard.press('Escape');
+    await expect(top.locator('.sp-imm__query')).toHaveCount(0);
+    await expect(top.locator('.sp-imm__name')).toHaveText('Hosts');
   }
   await page.locator('.sp-imm-tile', { hasText: 'atelier' }).click();
   // A phone goes up by back; a desktop by its trail, which starts at the app's menu.

@@ -5,21 +5,21 @@
 // shown at the end. It draws the same navigation tree as the console (docs/ui.md section 5) through the same parts;
 // Ctrl+B swaps between the two.
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type RefObject } from 'react';
 import { Command } from 'cmdk';
 import { BRAND, ICONS, cx } from '@crow/kit/common.js';
 import { useCell, type Cell } from '@crow/kit/cell.js';
 import { Guarded, Layers, ShownView } from '@crow/kit/area.js';
 import { bindNavKeys, keyTaken, keyTarget, type Level, type Segment, type Tone } from '@crow/kit/nav.js';
 import { CollectionQuery, NavLevel, SwitchMenu } from '@crow/kit/nav-parts.js';
-import { flatten } from '@crow/kit/collection.js';
+import { flatten, folderOf, type QueryShape } from '@crow/kit/collection.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { phone, usePhone } from '@crow/kit/phone.js';
 import { Avatar, Kbd } from '@crow/kit/primitives.js';
 import { Dialog, Icon, IconButton, Menu } from '@crow/kit/kit.js';
 import { Sheet } from '@crow/kit/overlays.js';
 import { appearance } from '@crow/kit/appearance.js';
-import type { MenuItem } from '@crow/kit/nav.js';
+import type { CollectionState, MenuItem } from '@crow/kit/nav.js';
 import { bindContextMenus } from '@crow/kit/menus.js';
 import { CommandPalette } from '@crow/kit/shell.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
@@ -440,24 +440,16 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
           ) : null}
         </div>
         {heading ? (
-          <div className="sp-imm__title">
-            <div className="sp-imm__line">
-              <h1 className="sp-imm__name" aria-live="polite">
-                <b>{heading.title}</b>
-                {heading.sub && !identityInTrail ? <span>{heading.sub}</span> : null}
-              </h1>
-              {titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
-              {!onPhone ? <TitleActions items={barActions} label={`${heading.title} actions`} /> : null}
-            </div>
-            {/* A desktop draws the search and filters of a collection shown under its title, not over the items. */}
-            {barQuery ? (
-              <div className="sp-imm__query">
-                <CollectionQuery state={barQuery} form="compact" />
-              </div>
-            ) : null}
-          </div>
+          <BarTitle
+            key={barQuery?.key ?? 'page'}
+            title={heading.title}
+            sub={heading.sub && !identityInTrail ? heading.sub : undefined}
+            query={barQuery}
+            switcher={titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
+          />
         ) : null}
         <div className="sp-imm__corner sp-imm__corner--end">
+          {!onPhone ? <BarActions items={barActions} label={`${heading?.title ?? 'Page'} actions`} /> : null}
           {/* A phone's bar has room for the title only: the actions go in a menu. */}
           {onPhone && barActions.length > 0 ? (
             <div className="sp-imm__actions">
@@ -546,16 +538,88 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
   );
 }
 
-/** The title's actions, as icons beside it: the first (the primary one, when there is one), then a menu of the rest. */
-function TitleActions(p: { items: MenuItem[]; label: string }): ReactElement | null {
+/** The actions of what is shown, as icons at the end of the bar: the first (the primary one, when there is one), then a menu of the rest. */
+function BarActions(p: { items: MenuItem[]; label: string }): ReactElement | null {
   if (!p.items.length) return null;
   const first = p.items.find((a) => a.primary) ?? p.items[0]!;
   const rest = p.items.filter((a) => a !== first);
   return (
-    <span className="sp-imm__title-acts" data-part="actions">
+    <span className="sp-imm__actions" data-part="actions">
       <IconButton icon={first.icon ?? 'plus'} label={first.label} size="sm" disabled={first.disabled} onClick={() => first.run()} />
       {rest.length ? <Menu items={rest} label={p.label} /> : null}
     </span>
+  );
+}
+
+const noSubscribe = () => () => {};
+const noVersion = () => 0;
+
+/** Whether anything narrows or orders the items: a search, a filter, a folder other than the first, a grouping or a sort. */
+function querySet(state: CollectionState): boolean {
+  const q = state.query();
+  return (
+    !!q.text?.trim() ||
+    Object.values(q.facets ?? {}).some((v) => v.length > 0) ||
+    (q.toggles?.length ?? 0) > 0 ||
+    !!q.group ||
+    q.sort !== undefined ||
+    (q.folder !== undefined && q.folder !== folderOf(state.node() as QueryShape, {})?.id)
+  );
+}
+
+/**
+ * The bar's title: the name, its switcher and, for a collection, a search icon. The collection's search and filters
+ * are the title's second line while the icon has them open or any of them is set.
+ */
+function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?: CollectionState }): ReactElement {
+  const s = p.query;
+  useSyncExternalStore(s?.subscribe ?? noSubscribe, s?.version ?? noVersion, s?.version ?? noVersion);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const set = !!s && querySet(s);
+  const shown = !!s && (open || set);
+  const focusSearch = () => queueMicrotask(() => boxRef.current?.querySelector<HTMLInputElement>('input')?.focus());
+  return (
+    <div className="sp-imm__title">
+      <div className="sp-imm__line">
+        <h1 className="sp-imm__name" aria-live="polite">
+          <b>{p.title}</b>
+          {p.sub ? <span>{p.sub}</span> : null}
+        </h1>
+        {p.switcher}
+        {s ? (
+          <IconButton
+            icon="search"
+            size="sm"
+            label={`Search ${p.title}`}
+            variant={shown ? 'default' : 'ghost'}
+            onClick={() => {
+              if (!shown) {
+                setOpen(true);
+                focusSearch();
+              } else if (set) focusSearch();
+              else setOpen(false);
+            }}
+          />
+        ) : null}
+      </div>
+      {s && shown ? (
+        <div
+          className="sp-imm__query"
+          ref={boxRef}
+          onKeyDown={(e) => {
+            // Escape with nothing set folds the line away, and leaves the place as it is.
+            if (e.key === 'Escape' && !querySet(s)) {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        >
+          <CollectionQuery state={s} form="compact" />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

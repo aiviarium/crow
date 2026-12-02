@@ -123,7 +123,6 @@
   :where(.sp-ui) :where(.sp-imm__name) { display: flex; flex-direction: column; align-items: center; min-width: 0; margin: 0; font: inherit; text-align: center; }
   :where(.sp-ui) :where(.sp-imm__name) b { max-width: 100%; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-large); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
   :where(.sp-ui) :where(.sp-imm__name) span { max-width: 100%; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-label); white-space: nowrap; text-overflow: ellipsis; }
-  :where(.sp-ui) :where(.sp-imm__title-acts) { display: inline-flex; align-items: center; gap: 2px; }
   /* The search and filters of the collection shown, as the title's second line. The pick buttons count what is on, so the chips stay out of the bar. */
   :where(.sp-ui) :where(.sp-imm__query) { display: flex; justify-content: center; max-width: 100%; min-width: 0; }
   :where(.sp-ui) :where(.sp-imm__query .sp-coll-query) { flex-wrap: nowrap; }
@@ -143,7 +142,7 @@
   :where(.sp-ui) :where(.sp-imm__slash) { flex: none; padding: 2px 4px; border: 0; border-radius: var(--sp-radius-xs); background: none; color: var(--sp-text-3); font: inherit; opacity: 0.6; }
   :where(.sp-ui) :where(button.sp-imm__slash) { cursor: pointer; }
   :where(.sp-ui) :where(button.sp-imm__slash:hover) { background: var(--sp-hover); color: var(--sp-text); opacity: 1; }
-  :where(.sp-ui) :where(.sp-imm__actions) { display: flex; align-items: center; min-width: 0; }
+  :where(.sp-ui) :where(.sp-imm__actions) { display: flex; align-items: center; gap: 2px; min-width: 0; }
 
   :where(.sp-ui) :where(.sp-imm-rail--start) { overflow-y: auto; scrollbar-width: none; }
   :where(.sp-ui) :where(.sp-imm-rail__group) { display: flex; flex: none; flex-direction: column; align-items: center; gap: 2px; padding: 0; border-radius: var(--sp-radius-xl); background: var(--sp-hover); }
