@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
-// Parts a shell is built from, after Nocturne's shell: the command palette, a resizable split and the appearance
-// settings. Each takes what to show as props, so the console, the immersive shell on a phone and a
-// module's own shell use the same ones.
+// Parts a shell is built from: the command palette, a resizable split and the appearance settings.
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Dialog as DialogBase } from '@base-ui/react/dialog';

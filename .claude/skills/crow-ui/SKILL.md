@@ -15,7 +15,7 @@ it first; this skill only adds what is Crow's.
   type checks read its sources; a kit change shows up here with no copy or build.
 - Bundles keep `react*`, `react-dom*`, `@base-ui/react*`, `@crow/kit*`, `@aiviarium/sparrow-client*` and
   `prosemirror-*` as imports (see `tools/bundle.ts`): the page serves one copy of each (`packages/web/lib.mjs` has the import map).
-- Imports from the kit go through `@crow/kit` only. Never import Nocturne; it is a reference to port from.
+- Imports from the kit go through `@crow/kit` only.
 
 ## Parts
 

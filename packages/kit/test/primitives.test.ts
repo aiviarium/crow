@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The primitives (kit/primitives.tsx): avatars, identicons, counts, chips, keys, truncation, loading marks and
-// tooltips.
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';

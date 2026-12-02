@@ -1,7 +1,4 @@
-// Typed calls on Rookery's facets, as their interfaces in interfaces/ define them: the types are the ones
-// interfaces/internal/gen emits into generated.ts, so a changed interface fails the type check here. Values are
-// the codec's JS representation: uuids are strings, timestamps Dates, enums their value names, unions
-// { variant, value }.
+// Typed calls on Rookery's facets, using the types generated from its interfaces, so a changed interface fails here.
 
 import type {
   access,

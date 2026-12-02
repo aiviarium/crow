@@ -1,6 +1,5 @@
-// Machines and the provisioners that make them: rookery.machines and rookery.provisioners. A provisioner is a
-// facet a nest publishes; the arguments a machine takes are its createMachine method's input, read from its
-// schema. A machine made with a host joins the mesh by itself, through the engine, and is applied; no SSH.
+// Machines and the provisioners that make them. A provisioner is a facet a nest publishes; a machine's arguments are
+// its createMachine method's input, read from the schema.
 
 import {
   Badge,

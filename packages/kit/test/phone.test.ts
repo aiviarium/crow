@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The phone switch (kit/phone.ts), the phone scale against tokens.css, and the gesture decisions (kit/gestures.ts).
+// Also covers the phone scale against tokens.css and the gesture decisions in gestures.ts.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

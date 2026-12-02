@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// The UI playground (plans/design-system.md, "Playground"): a page per part with its states and props table, both
-// themes, live token overrides, a phone-width frame, and both shells running on an in-memory hub. Served at
-// /playground by the web client, and standalone by npm run playground.
+// The UI playground: a page per part with its states and props, token overrides, a phone frame, and both shells on
+// an in-memory hub.
 //
 // Routes are hashes: #/ (every part), #/part/<part name>, #/shell/immersive and #/shell/console. A hub module adds
 // pages of its own by registering parts named <namespace>.playground.<page>@<major>; they are listed under Modules.
@@ -32,7 +31,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = { theme: 'dark', accent: '', radius: 1, density: 1 };
 
-/** Applies settings to a document: its theme, and token overrides on its root (kit/appearance.ts). */
+/** Applies settings to a document: its theme, and token overrides on its root. */
 export function applySettings(s: Settings, doc: Document = document): void {
   applyAppearance(s, doc);
 }
@@ -383,7 +382,7 @@ export function mountPlayground(el: HTMLElement): () => void {
   const frame = new URLSearchParams(location.search).has('frame');
   if (frame) forcePhone(true);
   watchPhone();
-  // The playground is a shell: the browser's own context menu never shows, as in the console (docs/ui.md 3.4).
+  // The playground is a shell: the browser's own context menu is suppressed, as in the console.
   const unbind = bindContextMenus();
   const unmount = mount(el, () => <Playground frame={frame} />);
   return () => {

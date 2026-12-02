@@ -1,9 +1,6 @@
 /// <reference lib="dom" />
-// The notice about web modules the window refused because nobody trusts their publisher (unknown_key): "N modules
-// from <hub> are blocked: unknown publisher <fingerprint>", with a Trust action. Trusting goes through
-// Connections.trustHubKeys, scoped to that hub. When the hub advertises the key (its publisher changed and waits
-// for the person), Trust takes it in one click; otherwise the person pastes the publisher's key, which has to be
-// the key the modules name.
+// The notice about web modules refused for an unknown publisher, with a Trust action scoped to that hub. A pasted key
+// has to be the key the modules name.
 
 import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';

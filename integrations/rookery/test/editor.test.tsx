@@ -1,6 +1,4 @@
-// The rich-text editor's pieces in happy-dom: the schema, plain text and Markdown in and out, the shortcuts and
-// keys, and the view's field. What only a real browser shows (caret, selection, composition, the clipboard) is in
-// e2e/editor.ts.
+// The rich-text editor in happy-dom; what only a real browser shows (caret, composition, clipboard) is in e2e/editor.ts.
 
 import { expect, describe as group, test } from "bun:test"
 import { cell, useCell } from "@crow/kit"

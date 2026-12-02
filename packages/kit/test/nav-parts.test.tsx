@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The navigation parts (kit/nav-parts.tsx, docs/ui.md 5.12): a level in each form, an inline collection with its
-// search, folders and New action, an item's inline rename, a working set, and a collection drawn as a page.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';

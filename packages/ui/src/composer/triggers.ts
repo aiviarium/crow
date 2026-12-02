@@ -1,5 +1,4 @@
-// The `/`, `@` and `$` triggers of the composer: finding the one at the caret, the rules ui-sdk's trigger menu
-// matches with, and filtering items by what was typed after the trigger.
+// The composer's `/`, `@` and `$` triggers: finding the one at the caret and filtering items by what follows it.
 
 import type { TriggerChar } from "./editor"
 
@@ -15,8 +14,8 @@ export interface ActiveTrigger {
 
 /**
  * The trigger the caret is inside, if any. `@` and `$` start a word; `/` must start a line. Returns null when the
- * word under the caret does not begin with a trigger. A chip (U+FFFC) ends a word as whitespace does, as in ui-sdk's
- * matching, but a `/` right after one is still not at a line start.
+ * word under the caret does not begin with a trigger. A chip (U+FFFC) ends a word as whitespace does, but a `/` right
+ * after one is still not at a line start.
  */
 export function findTrigger(text: string, caret: number): ActiveTrigger | null {
   let i = Math.min(caret, text.length)
@@ -31,7 +30,7 @@ export function findTrigger(text: string, caret: number): ActiveTrigger | null {
 /** What a query may hold: anything but whitespace and chips, as `findTrigger` reads a word. */
 export const QUERY_CHAR = /[^\s\uFFFC]/u
 
-/** How ui-sdk's trigger menu matches each trigger, the same way `findTrigger` does. */
+/** How the trigger menu matches each trigger, the same way `findTrigger` does. */
 export function triggerRule(char: TriggerChar): { char: TriggerChar; boundary: "line" | "word"; pattern: RegExp } {
   return { char, boundary: char === "/" ? "line" : "word", pattern: QUERY_CHAR }
 }

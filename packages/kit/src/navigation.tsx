@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
-// The trail and the history arrows (docs/ui.md 5.7 and 5.8). Each draws what Nav computes (nav.trail(), nav.stops())
-// and moves through the callbacks in it, so a shell passes the model and a playground can pass a made-up one. The
-// levels, sections, entries and collections are in nav-parts.tsx.
+// The trail and the history arrows, drawn from what Nav computes (nav.trail(), nav.stops()).
 
 import { useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { def } from './def.js';

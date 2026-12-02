@@ -17,7 +17,7 @@ packages/ui/           @crow/ui: Crow's own parts (chat, composer, dictation, di
 packages/web/          The page: runs Sparrow's hull, the shell and the integrations; built into dist/
 integrations/rookery/  @crow/rookery: the Rookery console, mounted for every rookery.console facet
 desktop-electron/      The desktop app: Electron with a TypeScript main process and a slim Go hub sidecar
-docs/                  ui.md (the UI contract for modules) and plans/
+docs/                  ui.md: the UI contract for modules
 deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install) and Rookery
                        (@rookery/api, and the dev hub the integration's browser tests run against)
 ```

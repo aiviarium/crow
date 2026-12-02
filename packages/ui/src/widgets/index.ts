@@ -1,5 +1,4 @@
-// Widget boards: the grid of a dashboard and the zones (bars, columns, grids) a view puts widgets in, with the layout
-// maths and the board's model as plain functions. The widgets' contents are the kit's (WidgetCard, Sparkline, Ring...).
+// Widget boards: the dashboard grid and the zones a view puts widgets in.
 
 export * from "./grid"
 export * from "./model"

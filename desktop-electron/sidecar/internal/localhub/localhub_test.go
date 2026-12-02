@@ -247,7 +247,7 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 	}
 	defer svcNode.Close()
 
-	// Start our embedded local hub federated with the remote hub over WebTransport!
+	// Start the embedded local hub federated with the remote hub over WebTransport.
 	localInst, err := Start(ctx, Config{
 		RootKeys: []string{hex.EncodeToString(pubKey)},
 		Peers: []PeerConfig{{
@@ -264,7 +264,7 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 	}
 	defer localInst.Close()
 
-	// Connect client to local hub and call federated remote/svc!
+	// Connect a client to the local hub and call the federated remote/svc.
 	cli := nd.New(nd.Options{
 		Auth: &wire.Auth{Scheme: "bearer", Credentials: cbor.AppendText(nil, localInst.Info.Token)},
 	})
@@ -285,7 +285,7 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 		t.Fatalf("remote/svc.hello = %v, %v", res, err)
 	}
 
-	// Verify peer module proxy + offline disk cache: fetch module hosted ONLY on remote hub!
+	// Peer module proxy and disk cache: fetch a module hosted only on the remote hub.
 	modURL := localInst.Info.BaseURL + web.FileName(modHash, "js")
 	fetchMod := func() (*http.Response, []byte) {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, modURL, nil)
@@ -303,7 +303,7 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 		t.Fatalf("proxied module mismatch: status=%d got=%q", resp.StatusCode, got)
 	}
 
-	// Shut down remote HTTP server and prove the local disk cache still serves the module offline!
+	// With the remote HTTP server down, the local disk cache still serves the module.
 	remHTTP.Close()
 	resp2, got2 := fetchMod()
 	if resp2.StatusCode != http.StatusOK || !bytes.Equal(got2, modBytes) {

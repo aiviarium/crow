@@ -1,6 +1,4 @@
-// A code editor in a view: it draws the kit's text area at once, then swaps in Monaco when the code module has
-// loaded. Where Monaco can't load, the text area stays, so the text can always be read and changed. Right-click,
-// long-press and the menu key open the kit's context menu, not Monaco's.
+// A code editor: the kit's text area until Monaco loads, and if it can't. The context menu is the kit's, not Monaco's.
 
 import { CodeBlock, ContextMenu, TextArea } from "@crow/kit"
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"

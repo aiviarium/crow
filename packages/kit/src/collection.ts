@@ -1,6 +1,4 @@
-// Collections (docs/ui.md 5.3): the one data container of navigation. These are the pure parts, the query applied to
-// a collection's items: toggles, folders, facets, search, sorting, pinned first, trees and dynamic groups. Nav builds
-// each collection's state on top of them.
+// The collection query as pure functions: toggles, folders, facets, search, sorting, pinned first, trees and groups.
 
 import type { Tone } from './nav.js';
 

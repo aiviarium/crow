@@ -1,7 +1,4 @@
-// crow.widget-grid@1: a page of widgets on a grid of 12 columns. While editing an item is dragged to move it and by
-// its corner to resize it, or moved with the arrow keys (Shift resizes). Below 640px the grid stacks its items in
-// reading order, one to a row; editing it there reorders them with the arrow keys or each item's Move buttons, never a
-// precise drag.
+// crow.widget-grid@1: widgets on a 12-column grid. Below 640px it stacks them in reading order.
 
 import { cx, IconButton } from "@crow/kit"
 import {

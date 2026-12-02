@@ -1,8 +1,5 @@
-// Adding a host, as a flow (sparrow.flow@1): how it is reached (over SSH from the server, a command run on it
-// with an invite, or cloud-init user data with the invite for a new VM at a provider), its name, type and labels, its features, then for SSH the address and how to log in and the
-// host key to confirm; a review; then live progress until the host is online and, when its profile applies,
-// applied. The SSH route is Hosts.add: the server logs in with its own key or a password given once, which goes
-// to the server in that one call and nowhere else.
+// Adding a host as a flow: over SSH from the server, by an invite command, or by cloud-init. An SSH password goes to
+// the server in the one Hosts.add call and isn't kept.
 
 import { Badge, Button, Callout, Control, CopyBlock, Field, Flow, Props, State, useSteps } from "@crow/kit"
 import { useEffect, useMemo, useRef, useState } from "react"

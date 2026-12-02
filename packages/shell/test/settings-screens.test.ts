@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The settings editors as components (settings-screens.tsx): the nodes table, access rules and secrets, and this
+// The settings editors: the nodes table, access rules and secrets, and this
 // app's settings, over a fake sparrow.hub.admin.
 import { describe, expect, it, vi } from 'vitest';
 import { cbor } from '@aiviarium/sparrow';

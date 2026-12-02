@@ -1,5 +1,4 @@
-// The model of a widget board: the types an app offers, the zones a view has, and the layout, a list of placements.
-// Pure data and functions; `createWidgetBoard` keeps a layout and `WidgetZone` draws one zone of it.
+// The widget board's model as pure data and functions.
 
 import type { MenuItem } from "@crow/kit"
 import type { ReactNode } from "react"

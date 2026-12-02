@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Text, code and widgets (kit/text.tsx, kit/widgets.tsx, kit/highlight.ts).
+// Also covers widgets.tsx and highlight.ts.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType, type ReactNode } from 'react';

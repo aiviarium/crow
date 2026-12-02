@@ -1,5 +1,3 @@
-// Small helpers of the code area.
-
 import { useCallback, useRef, useState } from "react"
 
 /**

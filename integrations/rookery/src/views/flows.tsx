@@ -1,5 +1,4 @@
-// What the console's flows (sparrow.flow@1, stepped with the kit's useSteps) share: following a job to its end,
-// waiting for a host to come online, and the progress step that shows both.
+// Shared by the console's flows: following a job, waiting for a host to come online, and the progress step.
 
 import { Callout, LogViewer, State } from "@crow/kit"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"

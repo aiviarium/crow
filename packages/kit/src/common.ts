@@ -8,7 +8,7 @@ export const asset = (path: string): string => new URL(path, import.meta.url).hr
 /** URL of sparrow-ui.css. */
 export const STYLESHEET = asset('./sparrow-ui.css');
 
-/** URLs of Crow's marks (from aiviarium/.github brand/). */
+/** URLs of Crow's marks. */
 export const BRAND = {
   icon: asset('./brand/crow-icon.svg'),
   pixel: asset('./brand/crow-16.svg'),

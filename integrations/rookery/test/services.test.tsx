@@ -1,5 +1,4 @@
-// Services (rookery.services@1) against a fake services facet: the list, the new-service flow, saving and deploying
-// a revision, rolling back, and a host's volumes.
+// Services against a fake services facet: the list, the new-service flow, deploys, rollbacks and a host's volumes.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
 import type { Revision, Service, ServiceSpec, Volume } from "../src/api"

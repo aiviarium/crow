@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// sparrow.terminal@1 (docs/ui.md section 3): a terminal any module can show, over herdr core's attach semantics
-// (terminal-stream.ts). It draws with an emulator loaded on first use (terminal-xterm.ts), takes every key while
-// focused, fits its pane, and keeps the stream's flow control: credit only for bytes it has drawn.
+// sparrow.terminal@1, over herdr core's attach stream (terminal-stream.ts). Flow control: it gives credit only for
+// bytes it has drawn.
 
 import { useCallback, useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { def } from './def.js';
@@ -68,7 +67,7 @@ export function withModifiers(s: string, ctrl: boolean, alt: boolean): string {
   return alt ? '\x1b' + out : out;
 }
 
-/** OSC 52: "c;<base64>" sets the clipboard; "?" asks for it, which is never answered. */
+/** OSC 52: "c;<base64>" sets the clipboard; "?" asks for it, which isn't answered. */
 export function osc52Text(data: string): string | undefined {
   const i = data.indexOf(';');
   const b64 = i < 0 ? '' : data.slice(i + 1);
@@ -242,8 +241,8 @@ export const Terminal = def('sparrow.terminal@1', (p) => {
     return () => clearTimeout(t);
   }, [searching]);
 
-  // Every key typed into the terminal is the program's, Esc included: none reaches the shell's bindings or the
-  // Esc stack (docs/ui.md 5.14).
+  // Every key typed into the terminal is the program's, Esc included, so none reaches the shell's bindings or the
+  // Esc stack.
   const keys = (e: ReactKeyboardEvent) => e.stopPropagation();
 
   const menuRef = useRef<() => MenuItem[]>(() => []);

@@ -1,5 +1,4 @@
-// What the console knows of the code module without loading it: its id, its capability key and the types of what
-// it offers. Only types cross over, so the console's bundle stays free of Monaco.
+// Ids and types of the code module, so the console can use it without bundling Monaco.
 
 /** One entry of the editor's context menu, shaped as the kit's MenuItem. */
 export interface CodeMenuItem {

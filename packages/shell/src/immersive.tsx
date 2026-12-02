@@ -1,9 +1,6 @@
 /// <reference lib="dom" />
-// The immersive renderer: Crow's default look, a quiet full-screen home layer in the manner of a TV's. One stage
-// shows one thing at a time and depth replaces navigation: home, then a subject or a thing with its pages on a rail at
-// the start edge. One bar over it: back and the way here at the start, the title in the middle, the actions of what is
-// shown at the end. It draws the same navigation tree as the console (docs/ui.md section 5) through the same parts;
-// Ctrl+B swaps between the two.
+// The immersive renderer: one full-screen stage that shows one thing at a time, under a single bar. It draws the
+// same navigation tree as the console; Ctrl+B swaps between the two.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type RefObject } from 'react';
 import { Command } from 'cmdk';
@@ -194,7 +191,7 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
 
   // Items' actions open where they were right-clicked or long-pressed, or with the menu key or Shift F10 on them.
   useEffect(() => bindContextMenus(), []);
-  // History and pages (docs/ui.md 5.10), as in the console.
+  // History and pages, as in the console.
   useEffect(() => bindNavKeys(nav), []);
 
   const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -361,7 +358,7 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
   );
   const paletteSearchFn = useMemo(() => paletteSearch(hooks), [hooks]);
 
-  // A panel opens as a sheet: from the bottom on a phone, at the end elsewhere (docs/ui.md 5.9).
+  // A panel opens as a sheet: from the bottom on a phone, at the end elsewhere.
   const panelId = nav.panel();
   const openPanel = panelId ? c.panels.get(panelId) : undefined;
 

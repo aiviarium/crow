@@ -1,8 +1,6 @@
-// The code editor in headless Chromium, from the module as it ships (dist/code.js: run
-// make web-bundle first): open a file, type, highlighting, the theme from Sparrow's tokens in dark and light, and
-// the keys the shell owns, which Monaco must leave to the window's bubble-phase listener (docs/ui.md 5.14).
+// The code editor from the built dist/code.js in headless Chromium: typing, highlighting, the theme, the shell's keys.
 //
-// bun e2e/code.ts [--shots]   (from web/; make web-code-e2e). PLAYWRIGHT_CHROMIUM names Chromium.
+// bun e2e/code.ts [--shots], after bun run build. PLAYWRIGHT_CHROMIUM names Chromium.
 
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"

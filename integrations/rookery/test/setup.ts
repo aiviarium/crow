@@ -1,5 +1,4 @@
-// Test preload: a DOM (happy-dom), and React told it runs under act. Bun compiles .tsx with React's automatic
-// runtime (tsconfig.json), and the kit comes from its sources in packages/kit (tsconfig.json's paths).
+// Test preload: happy-dom, and React told it runs under act.
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { act } from "react"

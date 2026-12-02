@@ -1,5 +1,4 @@
-// A roll-out, as a flow (sparrow.flow@1): which hosts (by type, or chosen), how many at a time, a review of the
-// hosts it applies, then the job (Actions.rollout, what rookery rollout runs).
+// A roll-out as a flow: which hosts, how many at a time, a review, then the job.
 
 import { Button, Callout, Control, Field, Flow, Props, useSteps } from "@crow/kit"
 import { useMemo, useState } from "react"

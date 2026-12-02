@@ -1,16 +1,9 @@
 package localhub
 
-// A user link brings a remote hub into the local hub as the signed-in user, without a link credential on the
-// remote side. The local hub cannot do that itself: hub-to-hub links authenticate with ["link", credential], which
-// only a hub admin can register. So the user link sits in between. Towards the remote hub it is an ordinary web
-// client (POST /sparrow/connect with the user's token, then a session with the ticket), so the remote hub sees the
-// user with the user's own permissions. Towards the local hub it is a peer: a loopback wss:// endpoint with a
-// self-signed, pinned certificate that the local hub dials like any peer, so the remote facets appear as
-// "<id>/<facet>". Calls are relayed byte for byte (session.Relay); credit, deadlines and cancellation behave as
-// across any hop.
-//
-// It works one way: the remote hub cannot call into this computer. The token is kept fresh through Token (which
-// may use a refresh token); the ticket is refreshed before the session expires (9.2).
+// A user link brings a remote hub into the local hub as the signed-in user. Hub-to-hub links need a link credential
+// that only a hub admin can register, so the user link sits in between: an ordinary web client towards the remote hub
+// (which sees the user's own permissions), and a pinned loopback peer towards the local hub. Calls are relayed byte
+// for byte. It works one way: the remote hub cannot call into this computer.
 
 import (
 	"context"
@@ -385,8 +378,8 @@ func upEnd(sess *session.Session) error {
 	return errors.New("the hub ended the session")
 }
 
-// publish offers the remote schema to the local hub: plain-named facets only (imported ones are never re-exported,
-// 10.8), each with a downstream ID that stays the same for its name and major version, and without interface
+// publish offers the remote schema to the local hub: plain-named facets only (imported ones are not re-exported),
+// each with a downstream ID that stays the same for its name and major version, and without interface
 // claims, which the local hub could only check against interface documents it may not hold.
 func (l *UserLink) publish(remote *schema.Schema) {
 	sc := emptySchema()

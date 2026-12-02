@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// Widgets (docs/ui.md section 3): a small card (WidgetCard, since Widget is the registry's type in nav.ts) with one live reading, and the live parts that go in it (a
-// sparkline, a gauge, a ring, an uptime strip, meters). Ported from Nocturne's Widget family. A widget board is
-// the shell's, not the kit's.
+// WidgetCard (Widget is taken by the registry type in nav.ts) and the live parts that go in it: sparkline, gauge,
+// ring, uptime strip, meters.
 
 import type { CSSProperties, ReactNode } from 'react';
 import { Meter } from '@base-ui/react/meter';

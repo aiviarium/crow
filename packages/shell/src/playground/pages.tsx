@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
-// A page for every sparrow.*@1 part: its states and sizes, controlled and uncontrolled use, and what its keys do.
-// The props table under each page comes from kit/types.ts (props-data.ts). test/playground.test.ts fails while a
-// registered part has no page here.
+// A page for every sparrow.*@1 part. test/playground.test.ts fails while a registered part has no page here.
 
 import { NAV_PAGES } from './nav-pages.js';
 import { TABS_PAGES } from './tabs-pages.js';

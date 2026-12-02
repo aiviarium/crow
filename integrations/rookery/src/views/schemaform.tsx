@@ -1,6 +1,4 @@
-// SchemaForm: every form the console draws from a Sparrow struct type. The fields are the kit's, from fieldsFor
-// over the type's rookery.ui.* annotations (schema.ts), and the kit's Form draws them; this adds what Rookery's
-// forms hold beyond the kit's: numbers and sizes sent as text. What it gives back is the struct's value.
+// Forms from a Sparrow struct type, on the kit's fieldsFor and Form, plus numbers and sizes sent as text.
 
 import { Form } from "@crow/kit"
 import { type ReactNode, useEffect, useRef, useState } from "react"

@@ -1,7 +1,5 @@
-// Crow's integrations: the UI Crow ships for a system built on Sparrow (Rookery's console, say). Each one names the
-// facet it works for, and the page mounts it once for every facet of that name the hub offers, its own or one a
-// linked hub brings in under a peer prefix ("peer/rookery.console"), through the hull's mountLocal. It goes when the
-// facet goes. An integration's module is { id, version, facet, register(host), lazy? } (packages/web/README.md).
+// Crow's integrations: each names the facet it works for, and is mounted once for every facet of that name the hub
+// offers, including ones under a peer prefix ("peer/rookery.console"). It goes when the facet goes.
 
 /** Whether a schema facet's name is `facet` or `facet` under a peer prefix. */
 export const matches = (name, facet) => name === facet || name.endsWith('/' + facet);

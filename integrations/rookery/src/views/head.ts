@@ -1,5 +1,4 @@
-// What a page of a thing shares with its node's actions: the thing as last loaded, by id, so `actions(target)` can say
-// what can be done with it, and a way to have the shell read those actions again after the thing changed.
+// A thing's last-loaded value by id, so a node's `actions(target)` can read it, and a way to redraw those actions.
 
 import { cell } from "@crow/kit"
 import { useSyncExternalStore } from "react"

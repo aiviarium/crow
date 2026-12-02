@@ -1,6 +1,5 @@
-// A file on a host in the editor: opened, dirty, saved with the SHA-256 it was read at, and what happens when the
-// file changed on the host (a conflict on save, a change noticed by the watch). The editor is the text area the view
-// keeps where the code module can't load; Monaco itself is in e2e/code.ts.
+// A host's file in the editor: saving with the read SHA-256, conflicts and watched changes. It runs on the text area
+// fallback; Monaco itself is in e2e/code.ts.
 
 import { expect, describe as group, test } from "bun:test"
 import type { FileInfo } from "../src/api"

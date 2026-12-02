@@ -274,6 +274,32 @@ describe('things', () => {
     nav.closeSide();
     expect(nav.side()).toBeUndefined();
   });
+
+  it('opens a collection item beside it, marks it, switches its pages and opens it whole', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    const hosts = nav.collection('acme.hosts')!;
+    hosts.open({ id: 'b', label: 'host-b', ref: host('b') }, { as: 'side' });
+    expect(ids(nav)).toEqual(['acme.hosts']);
+    expect(hosts.current()).toBe('b');
+    expect(nav.sidePages().map((p) => p.id)).toEqual(['acme.host.overview', 'acme.host.jobs', 'acme.host.files', 'acme.host.notes']);
+    expect(nav.sidePage()).toBe('acme.host.overview');
+    nav.setSidePage('acme.host.files');
+    const shown = nav.shownAt([nav.side()!], 0);
+    expect(shown.kind === 'page' && shown.node.id).toBe('acme.host.files');
+    nav.expandSide();
+    expect(nav.side()).toBeUndefined();
+    expect(ids(nav)).toEqual(['acme.hosts', 'b']);
+    expect(shownId(nav)).toBe('acme.host.files');
+  });
+
+  it('closes the side when the location moves elsewhere', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    nav.collection('acme.hosts')!.open({ id: 'a', label: 'host-a', ref: host('a') }, { as: 'side' });
+    nav.go('acme.keys');
+    expect(nav.side()).toBeUndefined();
+  });
 });
 
 describe('inline collections', () => {

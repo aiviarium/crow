@@ -1,6 +1,5 @@
-// Projects: teams and the projects in them, as spaces in a tree. A space's members are its grants (inherited from
-// the spaces it sits in), and its settings are the settings at its level, which the spaces in it inherit unless they
-// set their own. Personal spaces are everyone's own and are not listed here.
+// Projects: teams and their projects, as a tree of spaces. Members are grants and settings are layers, both inherited
+// from the enclosing spaces. Personal spaces aren't listed.
 
 import type { Column, Filter, Item, Ref } from "@crow/kit"
 import { Actions, Badge, Button, cell, Dialog, Empty, Form, type MenuItem, Props, Rows, useCell, useVersion } from "@crow/kit"

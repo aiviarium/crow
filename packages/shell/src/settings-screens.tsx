@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-// The settings editors as React components: the hub's nodes and the node editor, access rules and secrets, and this
-// app's settings. The data and the rules (commitConfig, grants, appSettings) stay in settings.ts, framework-free.
+// The settings editors: the hub's nodes, access rules and secrets, and this app's settings. The data side is in
+// settings.ts.
 
 import { cbor } from '@aiviarium/sparrow';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -586,7 +586,7 @@ export function AppSettingsScreen(props: ScreenProps): ReactNode {
 }
 
 /**
- * The one place hubs are switched, added and removed (docs/ui.md 5.12): this computer's hub and the saved ones. The
+ * Where hubs are switched, added and removed: this computer's hub and the saved ones. The
  * shells point here when a hub can't be reached or none is linked.
  */
 function HubsSection(p: { ctx: HubContext; reload: () => void }): ReactNode {

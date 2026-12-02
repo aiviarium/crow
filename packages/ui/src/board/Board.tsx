@@ -1,12 +1,4 @@
-// crow.board@1: a kanban board. Lanes sit side by side, each BOARD_LANE_WIDTH wide, and scroll sideways inside the
-// board when they don't fit (never squeezed). Narrower than BOARD_STACK_WIDTH of its own width (a container query, and
-// `useBoard().stacked` for code) the lanes stack as grouped lists: a section header per lane and its cards as rows.
-//
-// Given `lanes` and `onMove` the board moves cards itself: a mouse drags a card within its lane or to another (a
-// ghost follows the pointer and a dashed slot shows where it lands); the keyboard grabs the focused card with Space,
-// moves it with the arrows and drops it with Space or Enter; a touch screen long-presses a card for its menu, which
-// moves it up, down or to another lane. A click selects a card. crow.board-lane@1 and crow.board-card@1 are the lane
-// and the card it draws with, usable on their own for a board laid out by its caller.
+// crow.board@1: a kanban board, drawn with crow.board-lane@1 and crow.board-card@1.
 
 import { Avatar, Badge, cx, Icon, IconButton, longPress, Menu, type MenuItem, type Tone } from "@crow/kit"
 import {

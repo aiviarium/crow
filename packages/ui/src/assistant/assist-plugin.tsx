@@ -1,12 +1,4 @@
-// The writing assistant as a ProseMirror plugin, made from a ProseMirror the caller passes in, so it never brings a
-// copy of its own: plugin.ts makes it with the prosemirror-state and prosemirror-view the host's bundler resolves,
-// and a page that loads ProseMirror itself (the playground) passes what it loaded.
-//
-// The plugin decides when the assistant opens (Mod-J, or openAssistant(view) from a toolbar button or a "/" menu),
-// keeps the range it is about in step with every edit and marks it, and draws crow.writing-assistant@1 over the
-// editor. The handler's answer streams into the overlay; the document changes only when the person accepts it, in one
-// undo step. Accepted text goes through the editor's own clipboardTextParser when it has one (a Rookery field's reads
-// Markdown), else each line becomes a paragraph.
+// The writing assistant as a ProseMirror plugin, built from the ProseMirror the caller passes in so it bundles none.
 
 import { cell, useCell, useVersion } from "@crow/kit"
 import type { EditorState, Plugin, PluginKey, TextSelection } from "prosemirror-state"

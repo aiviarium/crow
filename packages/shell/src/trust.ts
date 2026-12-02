@@ -1,9 +1,6 @@
 /// <reference lib="dom" />
-// Module publisher trust, for the sign-in flow's trust step and the notice about blocked modules.
-//
-// A hub says who signs its web modules in GET /sparrow/auth ("modules": publisher and keys). A key's fingerprint
-// is its key ID (spec 9.5): the first 16 bytes of the key's SHA-256, which module signatures carry, so the
-// fingerprint shown when linking is the one a blocked module names.
+// Module publisher trust. A key's fingerprint is its key ID (the first 16 bytes of its SHA-256), which module
+// signatures carry, so the fingerprint shown when linking is the one a blocked module names.
 
 export interface ModuleRejectionLike {
   facet: string;

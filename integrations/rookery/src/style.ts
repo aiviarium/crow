@@ -1,5 +1,4 @@
-// The console's own layout classes (rk-*), in the page's app layer above the kit's components. Colours, radii and
-// type come from Sparrow's --sp-* tokens; the token lint checks this file with the rest of src.
+// The console's own layout classes (rk-*), on the --sp-* tokens; the token lint checks this file.
 
 const css = `
 @layer app {

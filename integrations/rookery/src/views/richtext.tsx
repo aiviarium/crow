@@ -1,5 +1,4 @@
-// A rich-text field in a view: it draws the kit's text area at once, then swaps in the editor when its lazy module
-// has loaded. Where the editor can't load, the text area stays, so the field always works.
+// A rich-text field: the kit's text area until the lazy editor module loads, and if it can't.
 
 import { longPress, type MenuItem, PointMenu, TextArea } from "@crow/kit"
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
@@ -70,8 +69,8 @@ function RichTextField(p: RichTextProps): ReactNode {
 
   const menuLabel = `${p.label} actions`
 
-  // The kit's menu opened at a point leaves focus where it was, which here is the text: keys would go on typing,
-  // and Escape and the arrows would never reach the menu. It takes focus once it is drawn.
+  // The kit's menu opened at a point leaves focus in the text, where keys would go on typing and Escape and the arrows
+  // wouldn't reach the menu. It takes focus once it is drawn.
   useEffect(() => {
     if (!menuAt) return
     const doc = mountRef.current?.ownerDocument ?? document
@@ -144,7 +143,7 @@ function RichTextField(p: RichTextProps): ReactNode {
         const f = make(m, mountRef.current, c && shared && fragment ? c.bind({ ...shared, fragment }) : undefined)
         fieldRef.current = f
         setField(() => f)
-        // A right-click or a long press opens the field's menu, never the browser's.
+        // A right-click or a long press opens the field's menu in place of the browser's.
         const onMenu = (e: MouseEvent) => {
           e.preventDefault()
           if (!menuAtRef.current) openMenu(f, { x: e.clientX, y: e.clientY })
@@ -178,7 +177,7 @@ function RichTextField(p: RichTextProps): ReactNode {
   }, [fragment])
 
   useEffect(() => {
-    // A shared document's content is the document's: a value from the view never replaces it.
+    // A shared document's content is the document's: a value from the view doesn't replace it.
     if (!field || p.value === shownRef.current || p.collab) return
     shownRef.current = p.value
     field.setValue(p.value)

@@ -1,4 +1,4 @@
-/* The playground's own chrome (playground.tsx): the parts list, the settings bar, demo boxes and the phone frame.
+/* The playground's own chrome: the parts list, the settings bar, demo boxes and the phone frame.
    Tokens only, in the app layer, so the parts it shows look exactly as they do anywhere else. */
 @layer app {
 html, body { height: 100%; margin: 0; background: var(--sp-bg); color-scheme: var(--sp-scheme, dark); }

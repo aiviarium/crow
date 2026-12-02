@@ -1,6 +1,4 @@
-// The editor's web module, rookery.console.editor: lazy, so ProseMirror and Markdown load the first time a view
-// draws a field. It offers createField on the client's
-// capability bus under the key editorKey names.
+// The editor module, loaded lazily so ProseMirror loads only when a view first draws a field.
 
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 import { type EditorModule, editorKey } from "./api"

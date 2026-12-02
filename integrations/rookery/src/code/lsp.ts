@@ -1,7 +1,4 @@
-// Language servers over a channel: monaco-languageclient's client on a socket-shaped transport, so the editor gets
-// completion, hover, diagnostics, definitions, rename and formatting from whatever answers on the other end. The
-// host-side runner (plan section 3: the server next to the files, its stdio relayed over a hub stream) hands
-// attachLanguageServer an LspChannel; webSocketChannel is one, for a server behind a WebSocket today.
+// Language servers through monaco-languageclient over an LspChannel; webSocketChannel makes one from a WebSocket.
 
 import { MonacoLanguageClient } from "monaco-languageclient"
 import { Uri } from "vscode"

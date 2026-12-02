@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-// Forms (docs/ui.md sections 3 and 4): a form from a struct type's annotations, an editor for a list of rows
-// (environment variables, ports), and a settings row.
+// A form from a struct type's annotations, an editor for a list of rows, and a settings row.
 
 import { useId, useMemo, type CSSProperties } from 'react';
 import { def } from './def.js';

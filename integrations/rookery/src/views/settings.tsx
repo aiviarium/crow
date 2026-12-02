@@ -1,7 +1,5 @@
-// Settings, as an editor of layered values: a setting resolves through the layers of the place it is read at
-// (the server, a machine, each space from the outermost in, you, you in the space), and a value at one layer covers
-// the ones before it unless one of them is locked. The page shows what each setting is here and where that comes
-// from, and edits one layer at a time, which the picker at the top chooses.
+// Settings as layered values: a value at one layer covers the ones before it unless one of them is locked. The page
+// shows where each value comes from and edits one layer at a time.
 
 import type { FieldSpec } from "@crow/kit"
 import { Badge, Button, Checkbox, Control, cell, Empty, Select, SettingRow, Table, useCell } from "@crow/kit"
@@ -18,7 +16,7 @@ export interface LayerChoice extends SettingLayerRef {
 
 const LOCKABLE: SettingScope[] = ["default", "global", "host", "space"]
 
-/** One of the client's own settings (docs/ui.md 5.5, sparrow.app.settings). */
+/** One of the client's own settings (sparrow.app.settings). */
 export interface AppSetting {
   key: string
   title: string

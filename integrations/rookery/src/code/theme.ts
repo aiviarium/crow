@@ -1,7 +1,5 @@
-// Monaco's look from Sparrow's tokens. The colours are read from the page (the --sp-* tokens as they compute
-// where the editor sits), so the theme follows light and dark, the accent and anything a hub restyles. Nothing
-// here imports Monaco: it makes the values for VS Code's `workbench.colorCustomizations` and
-// `editor.tokenColorCustomizations`, which the code module hands to its configuration.
+// Monaco's theme from the --sp-* tokens as they compute where the editor sits, so it follows light, dark and restyles.
+// Imports nothing from Monaco.
 
 /** A CSS colour as #rrggbb, or #rrggbbaa when it is not opaque. */
 export function hex(css: string): string | undefined {

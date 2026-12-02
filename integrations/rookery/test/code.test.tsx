@@ -1,6 +1,4 @@
-// The code editor's pieces that don't need Monaco: the theme from tokens, the keys the shell owns, and the view
-// that draws a text area until the module loads (and keeps it where it can't). What Monaco does with them,
-// highlighting, themes and keys in a page, is in e2e/code.ts.
+// The code editor's pieces that don't need Monaco; Monaco itself is covered by e2e/code.ts.
 
 import { expect, describe as group, test } from "bun:test"
 import { cell, useCell } from "@crow/kit"

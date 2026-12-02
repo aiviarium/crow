@@ -1,11 +1,5 @@
-// Package localhub embeds a Sparrow hub in-process for desktop (Wails) clients.
-//
-// It listens on 127.0.0.1 with both WebTransport (HTTP/3, self-signed ECDSA
-// certificate + serverCertificateHashes) and WebSocket (plain loopback),
-// mints a per-launch random bearer token for the embedded WebView, supports
-// local Go nodes and 1-hop federation to remote Sparrow hubs over WebTransport,
-// and proxies/caches federated web.modules from peer hubs so the WebView can
-// load signed UI modules from both local and remote services through one origin.
+// Package localhub runs a Sparrow hub in-process on 127.0.0.1 for the desktop app. It federates remote hubs and
+// proxies their web modules so the window loads every module through one origin.
 package localhub
 
 import (
@@ -43,7 +37,7 @@ import (
 	"github.com/aiviarium/sparrow/go/wire"
 )
 
-// PeerConfig describes a remote Sparrow hub to federate with (1-hop, core 10.8).
+// PeerConfig describes a remote Sparrow hub to federate with (one hop).
 type PeerConfig struct {
 	// ID is the peer hub's local name; its facets are imported as "<ID>/<facet>".
 	ID string `json:"id"`
@@ -504,7 +498,7 @@ func (i *Instance) AttachLocalNode(ctx context.Context, id string, facets ...*nd
 
 // AllowCalls lets a local node call the facets the local user may use,
 // at use level. Its calls are checked as its own and, when they carry
-// the context of a call the window made (core 10.6), as the window's
+// the context of a call the window made, as the window's
 // principal's as well, so it reaches no more than the window does.
 func (i *Instance) AllowCalls(ctx context.Context, id string) error {
 	i.mu.Lock()
@@ -518,7 +512,7 @@ func (i *Instance) AllowCalls(ctx context.Context, id string) error {
 	return i.commitLocked(ctx)
 }
 
-// AddPeer configures 1-hop federation to a remote Sparrow hub (core 10.8).
+// AddPeer configures one-hop federation to a remote Sparrow hub.
 // Facets exported by the peer appear as "<peer.ID>/<facet>".
 func (i *Instance) AddPeer(ctx context.Context, p PeerConfig) error {
 	if p.ID == "" || p.URL == "" || p.Credential == "" {
@@ -662,7 +656,7 @@ func mustHex(s string) []byte {
 	return b
 }
 
-// MarshalInfoJSON returns ClientInfo serialized as JSON (convenience helper).
+// MarshalInfoJSON returns ClientInfo serialized as JSON.
 func (i *Instance) MarshalInfoJSON() ([]byte, error) {
 	return json.Marshal(i.Info)
 }

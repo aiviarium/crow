@@ -1,6 +1,4 @@
-// What the console adds to the hub's UI: its pages and collections in the navigation tree, the pages of its refs,
-// and panels. Every id is under the
-// module's namespace, its facet's name (docs/ui.md 1.2).
+// Registers the console's pages, collections and panels in the hub's navigation tree, under its facet's namespace.
 
 import type { CollectionNode, Ui } from "@crow/kit"
 import type { Api } from "./api"
@@ -408,8 +406,8 @@ export function registerConsole(
     error: plp.sources.error,
   })
 
-  // The client's own settings page points here, where they show as the app's level (docs/ui.md 5.5). Only the
-  // hub's own Rookery offers it, as only it names the hub.
+  // The client's own settings page points here, as the app's level. Only the hub's own Rookery offers it, as only it
+  // names the hub.
   const appView =
     nameHub && caps && api.has("rookery.settings")
       ? caps.provide("sparrow.app.settings.view", () => {
@@ -418,8 +416,8 @@ export function registerConsole(
         })
       : undefined
 
-  // The shell shows the person by name (docs/ui.md 5.7). Only the hub's own Rookery describes them: one linked in
-  // through a peer serves people of its own.
+  // The shell shows the person by name. Only the hub's own Rookery describes them: one linked in through a peer serves
+  // people of its own.
   let described: (() => void) | undefined
   let asked = 0
   const describeMe =

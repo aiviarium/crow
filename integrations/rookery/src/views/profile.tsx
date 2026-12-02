@@ -1,7 +1,5 @@
-// A host's profile: its type and the features it applies, chosen with the feature picker (features.tsx), each
-// with a value of the feature's config type. Save is the one primary action: it asks rookery.profiles to check the
-// draft, stores it as a new revision when it is valid, then offers to apply it. Checking without saving and applying
-// the saved revision again are in the section's menu.
+// A host's profile: its type and features. Save checks the draft with rookery.profiles, stores a new revision, then
+// offers to apply it.
 
 import type { FieldSpec } from "@crow/kit"
 import { Actions, Button, Callout, Control, Dialog, Field, useVersion } from "@crow/kit"
@@ -85,7 +83,7 @@ function Editor(p: { ctx: Ctx; host: string; profile: Profile; catalogue: Catalo
     setProblems(undefined)
     setDirty(true)
   }
-  // Made once for this editor: a reload of the profile must not drop the changes being made.
+  // Made once for this editor, so a reload of the profile doesn't drop the changes being made.
   const [features] = useState(() => featureDraft(p.catalogue, p.profile.features, changed))
   useVersion(features)
   const draft = (): ProfileDraft => ({ type, features: features.uses(), settings: p.profile.settings })

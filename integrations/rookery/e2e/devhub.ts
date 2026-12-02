@@ -1,7 +1,4 @@
-// The end-to-end tests' hub: Rookery's dev hub (rookery/cmd/webdev in a Rookery checkout: a hub, rookery serve with
-// fakes, a rookeryd as host web-1), serving Crow's web build (packages/web/dist) at its root. webdev prints its
-// address, tokens and the configuration a desktop app's Go side would give the page; the tests stand in for that Go
-// side with a window.sparrowHost made from it, so the page connects to the hub as the owner.
+// Rookery's dev hub (cmd/webdev) serving Crow's web build, with a stand-in window.sparrowHost so the page connects as owner.
 //
 // ROOKERY_DIR picks the checkout (else the deps/rookery submodule), WEBDEV a built webdev instead of building one.
 

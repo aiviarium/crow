@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Forms (kit/forms.tsx), the newer field kinds and fields from annotations (kit/fields.ts).
+// Also covers fields from annotations (fields.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';

@@ -1,9 +1,6 @@
-// The console end to end: Crow's page in headless Chromium against Rookery's dev hub (e2e/devhub.ts: a hub,
-// rookery serve on the in-memory platform with the mesh and a fake rookery.plugins, and a rookeryd as host web-1),
-// signed in as the owner. It checks that the page mounts the integration for rookery.console, whatever module roots
-// it trusts, then manages hosts, a terminal, files, access, the mesh, plugins, jobs and audit from the page alone.
+// The console end to end: Crow's page in headless Chromium against Rookery's dev hub (e2e/devhub.ts), as the owner.
 //
-// bun e2e/console.ts [--keep]   (from integrations/rookery, after bun run build at the root).
+// bun e2e/console.ts [--keep], after bun run build at the root.
 
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -57,7 +54,7 @@ async function step(page: Page, name: string, f: () => Promise<void>) {
 const sideRow = (page: Page, label: string) =>
   page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: new RegExp(`^${label}$`) }) }).first()
 
-/** The hub's own screen each place that extends one is a page of (docs/ui.md 5.6). */
+/** The hub's own screen each place that extends one is a page of. */
 const SCREEN: Record<string, string> = {
   Rookery: "Overview",
   Hosts: "Nodes & peers",

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The console as a React component (console.tsx), mounted by mountWorkspace: screens, the navigation, the head, the hubs in
+// The console, mounted by mountWorkspace: screens, the navigation, the head, the hubs in
 // Settings and the pill.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { run, tick, type, until } from './react.js';
@@ -148,7 +148,7 @@ describe('console', () => {
     expect(el.querySelector('.sp-sidebar__hub .sp-dot--live')).not.toBeNull();
     expect(el.querySelector('nav[aria-label="Hubs"]')).toBeNull();
     expect(el.textContent).not.toContain('Connect a hub');
-    // Ctrl+Shift+K no longer switches hubs.
+    // Ctrl+Shift+K does not switch hubs.
     const ev = new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, cancelable: true });
     run(() => window.dispatchEvent(ev));
     await tick();

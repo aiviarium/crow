@@ -29,6 +29,8 @@
   :where(.sp-ui) :where(.sp-sidebar__body, .sp-main__body) { position: relative; }
   /* One column for every view and place: the same width and padding whatever it shows, so switching moves nothing. */
   :where(.sp-ui) :where(.sp-main__inner) { box-sizing: border-box; width: 100%; max-width: 1040px; margin: 0 auto; padding: 28px 32px 40px; }
+  /* With a thing open beside the list, the list keeps its reading width and the side gets the room beyond it. */
+  :where(.sp-ui) :where(.sp-main__inner:has(.sp-area__side--thing)) { max-width: calc(1040px + min(440px, 40%)); }
   :where(.sp-ui) :where(.sp-main .sp-card, .sp-main .sp-stat) { background: var(--sp-bg); }
 
   @media (max-width: 760px) {
@@ -103,6 +105,7 @@
   :where(.sp-ui) :where(.sp-area__row) { display: flex; flex: 1; gap: 16px; min-height: 0; }
   :where(.sp-ui) :where(.sp-area__main) { flex: 1; min-width: 0; }
   :where(.sp-ui) :where(.sp-area__side) { display: flex; flex: none; flex-direction: column; gap: 8px; width: min(360px, 40%); padding-left: 16px; border-left: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-area__side--thing) { width: min(440px, 40%); }
   :where(.sp-ui) :where(.sp-area__bottom) { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--sp-line); }
   :where(.sp-ui) :where(.sp-area__side-head) { display: flex; align-items: center; gap: 8px; }
   :where(.sp-ui) :where(.sp-area__side-title) { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -115,7 +118,7 @@
   :where(.sp-ui) :where(.sp-imm__glow) { position: absolute; inset: -30% 10% auto; height: 70%; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--sp-accent) 7%, transparent), transparent 65%); }
   :where(.sp-ui) :where(.sp-imm__top) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 56px; align-items: center; column-gap: 16px; padding: 0 20px; flex: none; }
   :where(.sp-ui) :where(.sp-imm__title) { display: contents; line-height: 1.25; }
-  /* The bar's first row is always 56px, so the trail, the title and the end never move; the search line is a row of its own under it. */
+  /* The bar's first row is a fixed 56px so the trail, title and end don't shift; the search line is a row under it. */
   :where(.sp-ui) :where(.sp-imm__line) { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 4px; max-width: min(40vw, 420px); min-width: 0; line-height: 1.25; }
   :where(.sp-ui) :where(.sp-imm__name) { display: flex; flex-direction: column; align-items: center; min-width: 0; margin: 0; font: inherit; text-align: center; }
   :where(.sp-ui) :where(.sp-imm__name) b { max-width: 100%; overflow: hidden; color: var(--sp-text); font-size: var(--sp-fs-large); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }

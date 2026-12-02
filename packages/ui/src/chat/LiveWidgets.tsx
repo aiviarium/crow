@@ -1,5 +1,4 @@
-// Live widgets beside a chat, on the kit's WidgetCard: crow.context-widget@1 (an agent's context window, from a ring to
-// the full account of what fills it) and crow.rate-widget@1 (a rate, such as output in tokens per second).
+// crow.context-widget@1 and crow.rate-widget@1, on the kit's WidgetCard.
 
 import { Progress, Ring, Sparkline, WidgetCard, type WidgetHue } from "@crow/kit"
 import type { CSSProperties, ReactNode } from "react"

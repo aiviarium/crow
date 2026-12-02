@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-// The sign-in flow's drawing: each step of sign-in.ts as a page of a full-window flow (sparrow.flow@1). The steps
-// and what the buttons do live in createSignInFlow; this only draws the step it is given.
+// Draws the sign-in flow's steps as pages of a full-window flow; createSignInFlow decides what they do.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BRAND } from '@crow/kit/common.js';

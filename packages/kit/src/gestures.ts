@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// Touch gestures for phones, after Nocturne's lib/gestures.ts and lib/swipe.ts: the decisions as pure functions, so
-// they are tested without a finger, and small pointer helpers built on them and a pure velocity tracker.
-// Distances are px, velocities px per ms (positive: right or down).
+// Touch gestures for phones: the decisions as pure functions so they test without a finger, and pointer helpers on
+// them. Distances are px, velocities px per ms (positive: right or down).
 
 const VELOCITY_WINDOW_MS = 100;
 
@@ -102,7 +101,7 @@ export function edgeFollow(dx: number, width: number): number {
 
 /**
  * A long press on a touch screen: `onPress` runs when a finger rests 500ms without moving more than 8px. A mouse
- * never long-presses; it right-clicks. The click that ends the press is swallowed. Returns the remover.
+ * doesn't long-press; it right-clicks. The click that ends the press is swallowed. Returns the remover.
  */
 export function longPress(el: HTMLElement, onPress: (at: { x: number; y: number }, target: EventTarget | null) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;

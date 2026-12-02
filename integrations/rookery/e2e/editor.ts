@@ -1,10 +1,7 @@
-// The rich-text editor in real browsers: Chromium and WebKit, each at desktop size and as a 375x812 phone. It checks
-// what happy-dom can't: typing, the caret and selection, composition input (IME), paste and copy, undo, and the
-// Markdown shortcuts, against e2e/editor-page.ts served from this process.
+// The rich-text editor in Chromium and WebKit, desktop and phone: what happy-dom can't check (caret, IME, paste, undo).
 //
-// bun e2e/editor.ts [--shots] [--only=chromium|webkit]   (from web/; make web-editor-e2e)
-// PLAYWRIGHT_CHROMIUM names Chromium. WEBKIT_LIBS is a directory of libraries Playwright's WebKit needs and the
-// system lacks (on a distribution Playwright doesn't build for), put first on its library path.
+// bun e2e/editor.ts [--shots] [--only=chromium|webkit]. PLAYWRIGHT_CHROMIUM names Chromium. WEBKIT_LIBS is a
+// directory of libraries Playwright's WebKit needs and the system lacks, put first on its library path.
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"

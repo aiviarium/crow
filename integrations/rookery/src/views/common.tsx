@@ -1,4 +1,4 @@
-// What every screen of the console shares: the context it runs in, sections, and loaded data with its states.
+// What the console's screens share: the context, sections, and loaded data with its states.
 
 import { Callout, type Cell, cell, cx, Empty, IconButton, type Ref, type Ui, useCell, useRenderer, useVersion } from "@crow/kit"
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react"
@@ -15,9 +15,9 @@ export interface Ctx {
   ui: Ui
   /** The namespace of every id the console registers: its facet's name. */
   ns: string
-  /** The client's capability bus (docs/ui.md 5.4, 5.5), when the console runs in one. */
+  /** The client's capability bus, when the console runs in one. */
   caps?: Caps
-  /** Tells the shell again who the person is, after they changed their profile (docs/ui.md 5.7). */
+  /** Tells the shell again who the person is, after they changed their profile. */
   describeMe?: () => void
   /** Loads the rich-text editor's module, which is lazy; absent where the client can't load it. */
   editor?: () => Promise<EditorModule>
@@ -225,8 +225,8 @@ export function useNotifyCollection(
 }
 
 /**
- * Lines of text with no identity of their own, such as a validation's messages: the list is replaced whole and
- * never reordered, so each line is keyed by its place.
+ * Lines of text with no identity of their own, such as a validation's messages: the list is replaced whole, not
+ * reordered, so each line is keyed by its place.
  */
 export function Lines(p: { items: readonly string[]; className?: string }) {
   return (

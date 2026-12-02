@@ -1,13 +1,6 @@
 /// <reference lib="dom" />
-// @aiviarium/sparrow-client/ui: Sparrow's built-in hub UI. It has the hub views, the connect dialog and a
-// workspace that holds them.
-//
-// The main entry of this package has no UI; this subpath is opt-in. A hull shows the workspace before a shell
-// module mounts, and a shell can mount any single view into its own DOM instead of writing it again. Every
-// function reads a HubContext; build it from getters so a view always sees the current connection.
-//
-// Styling is in sparrow-ui.css next to this file (ensureStyles() loads it once). It is scoped to .sp-ui and themed
-// by --sp-* custom properties, so a shell restyles a view by overriding those, or the sp-* classes.
+// The shell's built-in hub UI: the hub views, the connect dialog, and the workspace and switcher that hold them.
+// Every function reads a HubContext; build it from getters so a view always sees the current connection.
 
 import { cbor } from '@aiviarium/sparrow';
 import { createElement } from 'react';
@@ -26,7 +19,6 @@ import { Console, SwitcherPill } from './console.js';
 import { phone } from '@crow/kit/phone.js';
 
 export { BRAND, STYLESHEET, ensureStyles, esc, icon } from '@crow/kit/common.js';
-// The UI contract for web modules (docs/ui.md): parts, the kit, fields, places and navigation.
 export * from '@crow/kit';
 export { openSignIn, friendlyError, type SignInOptions } from './sign-in.js';
 export { mountTrustNotice, trustQuestions, trustFor, noticeText, type TrustQuestion } from './trust-notice.js';
@@ -74,7 +66,7 @@ export interface ModuleRejection {
   error?: unknown;
 }
 
-/** The person signed in to the hub (docs/ui.md 5.7). */
+/** The person signed in to the hub. */
 export interface HubUser {
   readonly principal: string;
   readonly name?: string;
@@ -282,10 +274,6 @@ export interface ConnectDialogOptions {
 
 
 /**
- * Opens the connect dialog: paste a sparrow:// string, enter a hub by hand, or pick a saved hub.
- * Needs ctx.connections. Returns a function that closes it.
- */
-/**
  * The saved hubs to offer as hubs of their own. A hub linked through this computer is not one: its facets are part
  * of this computer's hub, and Nodes & peers lists it.
  */
@@ -333,7 +321,7 @@ export async function signOutHub(ctx: HubContext, id?: string): Promise<void> {
   await ctx.connections!.signOut!(id);
 }
 
-/** Opens the connect dialog (connect-dialog.tsx). Needs ctx.connections. Returns a function that closes it. */
+/** Opens the connect dialog. Needs ctx.connections. Returns a function that closes it. */
 export function openConnectDialog(ctx: HubContext, opts: ConnectDialogOptions = {}): () => void {
   ensureStyles();
   return openConnect(ctx, opts);
@@ -377,7 +365,7 @@ export interface Workspace {
 
 /**
  * The console: the hub and the navigation level in a sidebar, and what is shown beside it. The hub's screens are
- * subjects in the navigation tree with the nodes modules register (docs/ui.md 5); the Stage draws what is shown.
+ * subjects in the navigation tree alongside the nodes modules register.
  */
 export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmersive?: () => void; app?: { name: string; back: () => void } } = {}): Workspace {
   ensureStyles();
@@ -421,7 +409,7 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
 }
 
 /**
- * The immersive layer (immersive.tsx) in an element: Crow's default look. `onConsole` swaps it for the console;
+ * The immersive layer in an element: Crow's default look. `onConsole` swaps it for the console;
  * `app` puts it over an app that owns the window, with a way back.
  */
 export function mountImmersive(el: HTMLElement, ctx: HubContext, opts: { onConsole: () => void; app?: { name: string; back: () => void } }): Workspace {
@@ -483,7 +471,7 @@ export interface Shell extends Workspace {
  * than the phone breakpoint switches to it, and back when it is widened again.
  */
 export function mountShell(el: HTMLElement, ctx: HubContext, opts: { mode?: ShellMode } = {}): Shell {
-  // The person's theme, accent, corners and density, kept on the device (kit/appearance.ts).
+  // The person's theme, accent, corners and density, kept on the device.
   appearance();
   let chosen: ShellMode = opts.mode ?? savedMode();
   const wanted = (): ShellMode => (phone() ? 'immersive' : chosen);
@@ -511,7 +499,7 @@ export function mountShell(el: HTMLElement, ctx: HubContext, opts: { mode?: Shel
   // The immersive renderer takes Ctrl+B itself; the console's comes from here.
   const onKey = (e: KeyboardEvent) => {
     if (mode !== 'console' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'b') return;
-    // Ctrl+B in a text field or editable is the field's (bold), as is a key an editor took (docs/ui.md 5.14).
+    // Ctrl+B in a text field or editable is the field's (bold), as is a key an editor took.
     if (keyTaken(e) || typingIn(keyTarget(e))) return;
     const a = document.activeElement;
     if (a && a !== document.body && !el.contains(a)) return;
@@ -610,9 +598,8 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
     hidden.set(true);
     show('immersive');
   };
-  // Keys a field, an editor, a menu or a dialog took are theirs (docs/ui.md 5.14). Escape closes the app's window
-  // only from the console itself: not from a text field, and not while the console has a panel or the side open,
-  // which Escape closes first.
+  // Keys a field, an editor, a menu or a dialog took are theirs. Escape closes the app's window only from the
+  // console itself: not from a text field, and not while a panel or the side is open, which Escape closes first.
   const onKey = (e: KeyboardEvent) => {
     if (keyTaken(e)) return;
     const mod = e.ctrlKey || e.metaKey;

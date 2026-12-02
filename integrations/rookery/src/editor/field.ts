@@ -1,5 +1,4 @@
-// The text field at the editor's core: ProseMirror with history and the base keymap, and nothing that changes
-// what typing, selecting, pasting or composing does. Every feature on top is a plugin the field can leave out.
+// The text field: ProseMirror with history and the base keymap. Each feature on top is an optional plugin.
 
 import { baseKeymap } from "prosemirror-commands"
 import { gapCursor } from "prosemirror-gapcursor"
@@ -56,9 +55,8 @@ export interface FieldOptions {
   /** Who the mentions feature offers. */
   mentions?: MentionSource
   /**
-   * Edit a shared Yjs document instead of a value of its own, through a binding the collab module makes
-   * (CollabModule.bind): the content is the document's, `value` is not read, and undo takes back only this person's
-   * changes. Without it the field is a field of its own, and Yjs is never loaded.
+   * Edit a shared Yjs document through a binding from the collab module: `value` is not read, and undo covers only
+   * this person's changes. Yjs loads only for fields that have one.
    */
   collab?: CollabBinding
   /** Where the "/" menu's Image gets an image; without one the menu has no Image. */
@@ -82,7 +80,7 @@ export interface Field {
   setReadOnly(readOnly: boolean): void
   /**
    * The field's menu for a right-click or long press at a point: the caret moves there first unless the point is in
-   * the selection. The view draws it with the kit's menu, so the browser's own never opens.
+   * the selection. The view draws it with the kit's menu in place of the browser's.
    */
   menu(at?: { x: number; y: number }): FieldMenuItem[]
   focus(): void
@@ -218,7 +216,7 @@ export function createField(mount: HTMLElement, opts: FieldOptions = {}): Field 
     },
   })
 
-  // A key the field acted on is the field's: the page around it (a shell's Mod-B, Mod-K or Escape) must not act too.
+  // A key the field acted on stops here, so the page around it (a shell's Mod-B, Mod-K or Escape) doesn't act too.
   const ownKeys = (e: KeyboardEvent) => {
     if (e.defaultPrevented && (e.ctrlKey || e.metaKey || e.altKey || e.key === "Escape")) e.stopPropagation()
   }

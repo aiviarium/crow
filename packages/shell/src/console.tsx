@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// The console: the dense renderer, as a React component. A sidebar with the hub and the current level of the navigation
-// tree (sparrow.nav-level@1 in its sidebar form, docs/ui.md 5.12); a head with the history arrows, the trail, the
-// actions of what is shown and search; and the stage. Hubs are switched and added in Settings, nowhere else.
+// The console: the dense renderer. A sidebar with the hub and the current navigation level, a head with history, the
+// trail, actions and search, and the stage.
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { BRAND, cx } from '@crow/kit/common.js';
@@ -86,12 +85,12 @@ export function Console(props: ConsoleProps): ReactElement {
   }, [ctx]);
 
   // ---------- keys ----------
-  // History and pages (docs/ui.md 5.10), and the palette on Ctrl+K and Ctrl+Shift+P. In a text field or editable,
+  // History and pages, and the palette on Ctrl+K and Ctrl+Shift+P. In a text field or editable,
   // Ctrl+K is the field's; Ctrl+Shift+P works everywhere. What the console opens beside the page goes on the Esc
   // stack, so Escape closes the newest first and leaves a dialog's own Escape alone.
   const [palette, setPalette] = useState(false);
   useEffect(() => bindNavKeys(nav), []);
-  // Right-click and long press open the kit's menus, never the browser's (docs/ui.md 3.4).
+  // Right-click and long press open the kit's menus instead of the browser's.
   useEffect(() => bindContextMenus(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -168,7 +167,7 @@ export function Console(props: ConsoleProps): ReactElement {
       <div className="sp-main__row">
         <div className="sp-main__body" ref={scrollerRef}>
           <div className="sp-main__inner">
-            <Stage collectionForm="table" home={() => <NavLevel level={nav.level()} form="home" label="Home" />} />
+            <Stage collectionForm="table" collectionOpen="side" home={() => <NavLevel level={nav.level()} form="home" label="Home" />} />
           </div>
         </div>
       </div>

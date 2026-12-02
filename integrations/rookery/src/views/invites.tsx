@@ -1,6 +1,4 @@
-// Inviting, as flows (sparrow.flow@1): a person's machine to the mesh (Invites.invite, what rookery mesh invite
-// makes), with the command to run and live waiting until it joins; and a person to the identity provider
-// (Directory.invite), with their groups, then the set-up link and the offer to invite their machine too.
+// Inviting as flows: a person's machine to the mesh, and a person to the identity provider.
 
 import { Button, Callout, Control, CopyBlock, Field, Flow, Props, State, useSteps } from "@crow/kit"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"

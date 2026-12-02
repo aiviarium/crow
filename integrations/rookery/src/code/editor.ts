@@ -1,5 +1,4 @@
-// Monaco through monaco-vscode-api: VS Code's own services (models, languages, TextMate grammars, themes,
-// configuration) around standalone editors. The first editor starts the services; later ones share them.
+// Monaco through monaco-vscode-api. The first editor starts VS Code's services; later ones share them.
 
 import { updateUserConfiguration } from "@codingame/monaco-vscode-configuration-service-override"
 import * as monaco from "@codingame/monaco-vscode-editor-api"

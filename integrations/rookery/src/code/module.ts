@@ -1,5 +1,4 @@
-// The code editor's web module, rookery.console.code: lazy, so Monaco and its services load the first time a view
-// draws an editor. It offers createEditor on the client's capability bus under the key codeKey names.
+// The code module, loaded lazily so Monaco loads only when a view first draws an editor.
 
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 import { type CodeModule, codeKey } from "./api"

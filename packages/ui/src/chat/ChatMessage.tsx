@@ -1,6 +1,4 @@
-// A conversation's pieces: crow.chat-message@1 (a person's bubble or the assistant's reply), crow.tool-step@1 and
-// crow.tool-steps@1 (what the assistant did, one line each), crow.approval-card@1 (a decision it waits on) and
-// crow.token@1 (a picked command, reference, skill or person, inline in a message or the composer).
+// Conversation parts: chat message, tool steps, approval card and token.
 
 import { Collapsible } from "@base-ui/react/collapsible"
 import { Avatar, Button, Icon, State, StatusDot, type Tone } from "@crow/kit"

@@ -1,6 +1,4 @@
-// Docker services (rookery.services@1): the list, making one as a flow, and a service's views: its overview,
-// its settings (the spec, saved as revisions), revisions, logs and a shell in its container. A service is keyed by
-// its id; its name is for display.
+// Docker services: the list, the new-service flow, and a service's overview, settings, revisions, logs and shell.
 
 import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {

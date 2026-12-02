@@ -1,7 +1,5 @@
-// A host's remote desktop, drawn in the console: the shared desktop of workstation/desktop (VNC on the host's
-// loopback), through the hub with rookery.host@1 Network.connect, in noVNC's RFB client (vnc.ts). It needs nothing
-// of the shell but the session, so it works in every Sparrow shell. Below it: the RDP login of
-// workstation/remote-desktop for native clients (`rookery desktop`), and the ports the host's features declare.
+// A host's remote desktop: workstation/desktop's VNC through Network.connect in noVNC (vnc.ts), then the RDP login
+// for native clients and the ports the host's features declare.
 
 import type { FieldSpec, Ref } from "@crow/kit"
 import { Button, Callout, Control, CopyBlock, copyText, Empty, Flow, Props, RailButton, State, ViewRail } from "@crow/kit"
@@ -308,7 +306,6 @@ export function DesktopView(p: {
           hidden={immersive}
         />
       </div>
-      {/* size full is in Sparrow's kit from rookery-prereqs on; an older kit draws a column without a maximum width. */}
       <Flow open={immersive} onClose={leave} closeLabel="Leave full window" title={`${p.name}: desktop`} size={"full" as never}>
         <div className="rk-stack rk-fill">
           {controls()}

@@ -1,5 +1,3 @@
-// The widgets playground pages: the grid on its own, and boards with zones of each layout.
-
 import { Button, Gauge, Icon, Meters, Ring, Sparkline, Uptime, WidgetCard } from "@crow/kit"
 import { type ReactNode, useState } from "react"
 import { page } from "../playground/demo"

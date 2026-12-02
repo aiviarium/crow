@@ -378,8 +378,8 @@ group("schema forms", () => {
 })
 
 group("the fake", () => {
-  // The fake stands in for Rookery's facets, so it must not drift from interfaces/: every facet it offers is
-  // an interface's, and every method it answers is one of that interface's.
+  // The fake stands in for Rookery's facets, so it's checked against interfaces/: every facet it offers is an
+  // interface's, and every method it answers is one of that interface's.
   const ifaceOf = (facet: string) => (facet === "host" || facet.startsWith("host.") ? "rookery.host" : facet)
   test("offers only facets of interfaces", () => {
     // A feature's or a provisioner's facet implements rookery.feature or rookery.provisioner under its own name.

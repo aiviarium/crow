@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
-// Controls (docs/ui.md section 3): text, numbers, switches, choices, tags, dates and times. Each is a Base UI
-// control with Sparrow's look; Base UI owns the behaviour, the keyboard and the ARIA. The field kinds (kit.tsx)
-// are built from these.
+// Text, number, switch, choice, tag, date and time controls on Base UI. The field kinds in kit.tsx are built from these.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Checkbox as CheckboxBase } from '@base-ui/react/checkbox';

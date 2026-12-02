@@ -1,5 +1,4 @@
-// Monaco's workers (the editor's: diffing, word ranges, links; and the TextMate tokenizer's), built into the module as text and started from
-// a Blob: the module is one file the hub serves, so there is no second file for a worker to load from.
+// Monaco's workers, embedded as text and started from a Blob: the module is a single file the hub serves.
 
 import editorWorker from "rk-worker:editor"
 import textmateWorker from "rk-worker:textmate"

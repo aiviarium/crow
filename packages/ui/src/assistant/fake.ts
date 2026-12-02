@@ -1,5 +1,4 @@
-// A stand-in AiHandler for the playground and the tests: it streams a made-up answer word by word, and fails when the
-// instruction says "fail", so every state of the assistant can be seen without a model.
+// A stand-in AiHandler for the playground and tests: streams a made-up answer, and fails when asked to "fail".
 
 import type { AiRequest } from "./types"
 

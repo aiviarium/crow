@@ -1,7 +1,4 @@
-// crow.diff-view@1: one file's changes, unified or side by side, with word-level marks on changed lines. Unchanged
-// runs are folded and open on a tap when the view has the whole text; the file folds from its header; lines can be
-// selected from their numbers (to comment on them). On a phone it is always unified and scrolls sideways.
-// crow.diff-files@1 is a multi-file patch as a list of them.
+// crow.diff-view@1 (one file's changes) and crow.diff-files@1 (a multi-file patch).
 
 import { Button, highlight, Icon, knownLanguage, Segmented, usePhone } from "@crow/kit"
 import { Fragment, type ReactNode, useMemo, useRef, useState } from "react"
@@ -189,8 +186,8 @@ export const DiffView = part<DiffViewProps>("crow.diff-view@1", (props) => {
   const [selected, setSelected] = useState<readonly string[]>([])
   const anchorRef = useRef<string | undefined>(undefined)
 
-  // New text starts folded again, with nothing selected. This is reset during render, not in an effect, so the new
-  // lines never draw for a frame with the old text's selection and opened gaps.
+  // New text starts folded again, with nothing selected. Reset during render, not in an effect, so the new lines
+  // don't draw for a frame with the old text's selection and opened gaps.
   const [shownModel, setShownModel] = useState(model)
   if (shownModel !== model) {
     setShownModel(model)

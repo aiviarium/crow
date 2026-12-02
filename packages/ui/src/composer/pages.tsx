@@ -1,5 +1,3 @@
-// The composer's playground page: crow.playground.composer@1.
-
 import { useEffect, useRef, useState } from "react"
 import type { ComposerOption, EffortLevel } from "../chat/EffortMenu"
 import { ComposerChoice } from "../chat/EffortMenu"

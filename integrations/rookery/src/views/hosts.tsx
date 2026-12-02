@@ -114,8 +114,8 @@ export function updateRookeryd(ctx: Ctx, act: ReturnType<typeof createAction>, h
 }
 
 /**
- * The hosts as a navigation collection (docs/ui.md 5.3): its items with their columns and filters, its actions, and
- * the layer their dialogs live in. The shell draws the list, its search and filters, and the actions.
+ * The hosts as a navigation collection: its items with their columns and filters, its actions, and the layer their
+ * dialogs live in.
  */
 export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
   const k = kinds(ctx.ns)

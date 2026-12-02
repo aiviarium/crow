@@ -1,4 +1,3 @@
-// The icon table: Lucide icons generated into src/icon-data.ts (scripts/gen-icons.mjs).
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

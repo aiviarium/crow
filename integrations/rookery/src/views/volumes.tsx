@@ -1,5 +1,4 @@
-// A host's Docker volumes (rookery.services@1 Volumes): what each holds, its owner, the services that mount it and
-// whether it is kept; making one, removing one nothing mounts, and pruning the orphans.
+// A host's Docker volumes: listing, making, removing and pruning orphans.
 
 import type { Column, Item, Ref } from "@crow/kit"
 import { Badge, cell, Dialog, Form, useCell, useVersion } from "@crow/kit"

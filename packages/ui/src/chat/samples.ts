@@ -1,5 +1,4 @@
-// Media for the playground pages, drawn as inline SVG data URLs so the pages load nothing from the network. An image
-// file has no access to the page's tokens, so the colours here are literals.
+// Playground media as inline SVG data URLs. An image can't read the page's tokens, so the colours are literals.
 
 const url = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 

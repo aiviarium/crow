@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// The navigation parts (docs/ui.md 5.12): the only way a shell draws navigation. Each takes the model Nav computes (a
-// level, its entries, a collection's state) and a `form` that says where it is drawn, so a custom shell or style
-// overrides these and changes all of navigation at once.
+// The navigation parts. Each takes the model Nav computes and a `form` that says where it is drawn, so overriding
+// them restyles all of a shell's navigation at once.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
@@ -1009,6 +1008,17 @@ export const Collection = def('sparrow.collection@1', (p) => {
   const selectable = s.bulk().length > 0;
   const primary = s.actions().find((a) => a.primary);
 
+  // When the item beside the collection closes, focus goes back to its row, so the keys carry on from there.
+  const current = s.current();
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const shownBeside = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!p.openAs) return;
+    const was = shownBeside.current;
+    shownBeside.current = current;
+    if (was && !current) boxRef.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(was)}"]`)?.focus();
+  }, [current, p.openAs]);
+
   const own = s.query().text ? undefined : node.empty?.(s.target);
   const empty = (
     <Empty
@@ -1062,8 +1072,9 @@ export const Collection = def('sparrow.collection@1', (p) => {
           rows={items}
           rowKey={(it: Item) => it.id}
           columns={node.columns ?? defaultColumns}
-          onOpen={(it: Item) => s.open(it)}
+          onOpen={(it: Item) => s.open(it, p.openAs ? { as: p.openAs } : undefined)}
           menu={(it: Item) => s.itemMenu(it)}
+          {...(p.openAs && current ? { current } : {})}
           label={group?.label ?? p.label ?? node.label}
           persist={p.persist ?? node.id}
           empty={empty}
@@ -1093,7 +1104,7 @@ export const Collection = def('sparrow.collection@1', (p) => {
   const groups = s.groups();
 
   return (
-    <div className={cx('sp-coll', `sp-coll--${p.form}`)} data-part="collection">
+    <div ref={boxRef} className={cx('sp-coll', `sp-coll--${p.form}`)} data-part="collection">
       {p.query !== false && <CollectionQuery state={s} form="bar" />}
       <SelectionBar count={sel.length} actions={s.bulk()} onClear={() => s.select([])} noun={(n) => (n === 1 ? `1 ${node.noun} selected` : `${n} ${node.noun}s selected`)} />
       {groups ? (

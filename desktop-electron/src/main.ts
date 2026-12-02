@@ -1,5 +1,4 @@
-// Electron main process for Crow desktop. All app logic (config, OIDC, saved hubs, trust, web serving) lives in
-// TypeScript here; the Go sidecar (sidecar/) runs only the embedded local Sparrow hub daemon.
+// Electron main process for Crow desktop. App logic lives here; the Go sidecar runs only the local hub.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

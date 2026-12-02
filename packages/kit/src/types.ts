@@ -1,4 +1,4 @@
-// Props of the sparrow.*@1 parts (docs/ui.md section 3).
+// Props of the sparrow.*@1 parts.
 
 import type { Appearance } from './appearance.js';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
@@ -71,7 +71,7 @@ export interface ActionItem extends MenuItem {
 }
 
 export interface ActionsProps {
-  /** In order. Danger actions always go in the overflow menu, last, behind a line. */
+  /** In order. Danger actions go in the overflow menu, last, behind a line. */
   items: ActionItem[];
   /** Names the overflow menu, as "atelier actions". Default "More actions". */
   label?: string;
@@ -125,7 +125,7 @@ export interface PropsProps {
   items: PropsItem[];
   /** Names the list, for a screen reader. */
   label?: string;
-  /** Labels above values, at any width. A phone always stacks them. */
+  /** Labels above values, at any width. A phone stacks them either way. */
   stacked?: boolean;
 }
 
@@ -242,6 +242,8 @@ export interface TableProps<R = any> {
   menu?: (row: R) => MenuItem[];
   selected?: string[];
   onSelect?: (keys: string[]) => void;
+  /** The key of the row that is open elsewhere, such as beside the table: it takes the selection fill. */
+  current?: string;
   /** The sort, controlled. Without it the table keeps its own (saved with `persist`). */
   sort?: Sort;
   /**
@@ -251,10 +253,7 @@ export interface TableProps<R = any> {
   onSort?: (sort: Sort | undefined) => void;
   /** Whether column titles sort. Default true; a column's own `sortable` wins. */
   sortable?: boolean;
-  /**
-   * Remembers the sort and the column widths across reloads under this id, through the nav store (docs/ui.md 3.5):
-   * one id per view, such as "rookery.machines".
-   */
+  /** Remembers the sort and column widths across reloads under this id, one per view, such as "rookery.machines". */
   persist?: string;
   /** Whether column edges can be dragged to resize them (desktop, with the head shown). Default true. */
   resizable?: boolean;
@@ -850,7 +849,7 @@ export interface NavLevelProps {
 export interface NavSectionProps {
   entry: SectionEntry;
   form: NavForm;
-  /** Its entries are hidden. A section holding the current entry never folds. */
+  /** Its entries are hidden. A section holding the current entry stays open. */
   folded?: boolean;
   /** Without it the heading does not fold. */
   onFold?: (folded: boolean) => void;
@@ -897,6 +896,8 @@ export interface CollectionProps {
   persist?: string;
   /** False leaves out its search and filters, for a shell that draws them elsewhere with CollectionQuery. */
   query?: boolean;
+  /** "side" opens an item beside the collection, which stays in view, instead of in its place. */
+  openAs?: 'side';
 }
 
 export interface CollectionQueryProps {
@@ -1264,7 +1265,7 @@ export interface TerminalStream {
   onResize?(fn: (cols: number, rows: number) => void): () => void;
   /**
    * Input for the program. automatic is true for replies the emulator made to the program's queries (cursor
-   * position, device attributes, colours), which hc sends as AUTOMATIC_INPUT, so they never count as typing.
+   * position, device attributes, colours), which hc sends as AUTOMATIC_INPUT so they don't count as typing.
    */
   input(bytes: Uint8Array, automatic: boolean): void;
   /** n bytes from onData are drawn: the provider may send that much more (hc's CREDIT). */

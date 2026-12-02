@@ -1,6 +1,5 @@
-// The hub's own screens as navigation nodes (docs/ui.md 5.2): `overview`, `nodes`, `access` and `settings` are
-// subjects in the root's "manage" slot, each with its own page first, named by its short name. Modules add pages and
-// collections to them with `in`. Both renderers draw them through the navigation parts like everything else.
+// The hub's own screens as navigation nodes: subjects in the root's "manage" slot that modules can add pages to with
+// `in`.
 
 import { createElement, useSyncExternalStore, type ReactNode } from 'react';
 import { cell, useCell, type Cell } from '@crow/kit/cell.js';

@@ -1,13 +1,8 @@
-// The rich-text editor where people use it: a project's About in the Rookery console, inside Crow's shell, against
-// Rookery's dev hub on Postgres (e2e/devhub.ts). Real key events in Chromium and WebKit, at desktop size and as a phone: deleting
-// at a word, a line, across blocks, a range and everything; undo, redo and paste; tables (Tab, rows, getting below
-// one, deleting one); the shell's own keys (Mod-B must not swap the renderer under the editor); and the field's kit
-// menu on a right-click or a long press, with its formatting, "Turn into" and table entries.
+// The rich-text editor in a project's About, inside Crow's shell against Rookery's dev hub, in Chromium and WebKit.
 //
-// bun e2e/editor-console.ts [--shots] [--only=chromium|webkit]   (from integrations/rookery, after bun run build)
-// ROOKERY_TEST_POSTGRES is the database webdev keeps projects in (make pg-up in Rookery). WEBDEV=path runs a built
-// webdev.
-// WEBKIT_LIBS as for e2e/editor.ts.
+// bun e2e/editor-console.ts [--shots] [--only=chromium|webkit], after bun run build.
+// ROOKERY_TEST_POSTGRES is the database webdev keeps projects in; WEBDEV=path runs a built webdev; WEBKIT_LIBS as for
+// e2e/editor.ts.
 
 import { spawn } from "node:child_process"
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"

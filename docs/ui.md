@@ -1,8 +1,8 @@
 # Crow UI (host API, sparrow.ui v1)
 
-> Crow's UI contract for web modules, on top of Sparrow's Web Profile (Sparrow's `core.md`, section 9.4): the part of the browser client's host API that modules and Crow's integrations draw their UI through. It moved here from Sparrow's `spec/ui.md` when the UI left Sparrow; the part names (`sparrow.*@1`), classes (`sp-*`) and tokens (`--sp-*`) keep their names.
+> The contract between web modules and Crow's client: parts, fields, navigation and tokens. Part names keep the `sparrow.*@1` prefix, classes `sp-*` and tokens `--sp-*`. The types in `packages/kit/src` are the reference; where this document and the code disagree, check which is right and fix the other.
 
-A web module runs on the client and draws its own UI with React. It does not know which shell it runs in: the client's built-in fallback, a design system such as nocturne, or a product's own shell. This document gives modules a small set of named, overridable building blocks (**parts**) and a shell-neutral **navigation tree**, so a module looks right in any shell, and a shell can restyle or replace anything a module draws.
+A web module runs on the client and draws its own UI with React. It does not know which shell it runs in: the client's stock shells or a product's own shell. This document gives modules a small set of named, overridable building blocks (**parts**) and a shell-neutral **navigation tree**, so a module looks right in any shell, and a shell can restyle or replace anything a module draws.
 
 Only two things here reach the wire: the `ui.*` schema annotations (section 4.3) and the top-level annotation `web.ui.shell` (section 6). Everything else is the client's host API: it is versioned with `hostApi` (core section 9.4), and adding this contract is a minor version.
 
@@ -53,100 +53,9 @@ Each name has a stack of **layers**, of three ranks: **default**, **module** ove
 
 The kit is the set of `sparrow.*@1` parts. The client registers a default for every one of them (its fallback), so every name in the list always draws. A shell restyles the client by overriding them. Props marked `?` are optional; `children` is any React node.
 
-The client's defaults mark their root element with `data-part`, the part's local name (`button`, `table`, `dialog`), and carry their state in attributes: `data-variant`, `data-size` and `data-tone` from the props, and `data-busy`, `data-selected`, `data-invalid` and the like while they hold, beside Base UI's own state attributes (`data-open`, `data-highlighted`, `data-checked` and the like). A theme styles a part through these and the tokens of section 8 instead of overriding it. Neither the attributes nor the classes are part of this contract; a shell that overrides a part draws what it likes.
+The client's defaults mark their root element with `data-part`, the part's local name (`button`, `table`, `dialog`), and carry their state in attributes: `data-variant`, `data-size` and `data-tone` from the props, and `data-busy`, `data-selected`, `data-invalid` and the like while they hold, beside Base UI's own state attributes (`data-open`, `data-highlighted`, `data-checked` and the like). A theme styles a part through these and the tokens of section 7 instead of overriding it. Neither the attributes nor the classes are part of this contract; a shell that overrides a part draws what it likes.
 
-**Shared types**
-
-```ts
-type Tone = "neutral" | "info" | "ok" | "warn" | "danger"
-type MenuItem = { label: string; icon?: string; danger?: boolean; disabled?: boolean; group?: string; run: () => void }
-type Hue = "sky" | "teal" | "mint" | "amber" | "ember" | "rose" | "orchid"  // tells things apart, means nothing
-type Choice = { value: string; label?: string; icon?: string; help?: string; disabled?: boolean }
-```
-
-The controls below are controlled: they show `value` and call `onChange` with the new one. Each takes `id?`, `disabled?` and, where it applies, `readOnly?`, `invalid?` and `placeholder?`. `label` names a control that has no visible label; inside `sparrow.field@1` the field's label names it, through `for` for a control that is one element and through `labelledBy` (the label's id, `<for>-label`) for a group.
-
-| Part | Props |
-|---|---|
-| `sparrow.icon@1` | `name`, `size?: "sm" \| "md"`. Names from the Lucide set; a name the shell does not know draws nothing. |
-| `sparrow.button@1` | `children?`, `icon?`, `variant?: "default" \| "primary" \| "danger" \| "ghost"`, `size?: "sm" \| "md"`, `busy?`, `disabled?`, `type?: "button" \| "submit"`, `title?`, `onClick?` |
-| `sparrow.icon-button@1` | `icon`, `label` (its accessible name and its tooltip), `variant?`, `size?`, `busy?`, `disabled?`, `shortcut?` (shown in the tooltip), `onClick?` |
-| `sparrow.tooltip@1` | `content` (plain text), `children(triggerProps)` (draws the trigger with the props spread on it), `shortcut?`, `side?: "top" \| "right" \| "bottom" \| "left"`, `type?: "label" \| "description"`. Opens on hover and focus, never on touch: not on a phone or a touch screen, nor for a press by a finger or pen. |
-| `sparrow.info-tip@1` | `children` (the tip), `label?` (the button's name, default "More information"). Opens on hover, focus or a press. |
-| `sparrow.avatar@1` | `name`, `src?`, `size?: "xs" \| "sm" \| "md" \| "lg"`, `kind?: "person" \| "thing"`, `hue?: Hue`, `decorative?`. Initials until the picture loads, and if it fails. |
-| `sparrow.avatar-stack@1` | `people: { name, src? }[]`, `max?` (default 4, then +N), `size?` |
-| `sparrow.identicon@1` | `seed`, `size?: "sm" \| "md"`, `label?` (without it, decorative). The same seed always draws the same image. |
-| `sparrow.count@1` | `value`, `max?` (default 99, then "99+"), `tone?` |
-| `sparrow.chip@1` | `children`, `icon?`, `hue?: Hue`, `onRemove?` (draws a remove button named after the chip), `disabled?` |
-| `sparrow.status-dot@1` | `tone`, `label?` (names it when no text does), `pulse?` |
-| `sparrow.kbd@1` | `keys?` (a shortcut such as `"mod+k"`, drawn for the platform), `children?` (text as it is) |
-| `sparrow.truncate@1` | `text`, `middle?` (keeps the end, for ids), `lines?`, `mono?`. The whole text is in the title. |
-| `sparrow.skeleton@1` | `shape?: "text" \| "block" \| "circle"`, `lines?`, `width?`, `height?` |
-| `sparrow.spinner@1` | `size?: "sm" \| "md" \| "lg"`, `label?` (read out, default "Loading") |
-| `sparrow.progress@1` | `value: number \| null` (null: under way, how far unknown), `max?`, `label?`, `showValue?`, `tone?` |
-| `sparrow.actions@1` | `items: (MenuItem & { primary?, busy? })[]`, `label?` (names the overflow menu, as "atelier actions"), `max?: 1 \| 2` (default 2), `size?`. A record's or a section's actions (section 3.6): the items marked `primary`, else the first that is not destructive, as buttons, up to `max`; the rest in a menu after them. Destructive items are always in the menu. A menu that would hold one item that is not destructive shows it as a button instead. Draws nothing without items. |
-| `sparrow.menu@1` | `items: MenuItem[]`, `label?` (the trigger's accessible name and the menu's), `icon?` (the trigger's icon, default a "more" icon), `trigger?: "button" \| "context"`, `children?`. With `"context"` there is no button: a right-click, a long press, Shift+F10 or the menu key on `children` opens it, by the pointer. Destructive items go last, behind a line, and a line goes where `group` changes. From a button it is a sheet on a phone. |
-| `sparrow.badge@1` | `children`, `tone?` |
-| `sparrow.state@1` | `tone`, `children` (a short status: a dot and a word) |
-| `sparrow.callout@1` | `tone?`, `title?`, `children`, `actions?` |
-| `sparrow.empty@1` | `title`, `children?`, `icon?`, `actions?` |
-| `sparrow.stat@1` | `label`, `value`, `hint?`, `tone?` |
-| `sparrow.props@1` | `items: { label, value, mono?, copy?, help? }[]` (a definition list; `copy` is text a button puts on the clipboard), `label?`, `stacked?` (each label over its value, as on a phone) |
-| `sparrow.rows@1` | `items: RowItem[]`, `empty?`, `label?`, `selected?: string[]`, `onSelect?(ids)` (a checkbox per row, and the selection keys), `loading?`, `error?: ListError`, `virtual?`, `height?`, `plain?`. The kit's list layout (section 3.5): consecutive items with the same `group` are drawn under a heading; rows are one tab stop and move, select and open with the keys; past 100 rows only those in view are drawn. `plain` leaves out the box and the lines between rows, for rows on a page or in a shell's column. |
-| `sparrow.list-row@1` | `RowItem` (`id`, `label`, `sub?` (the meta line), `icon?` \| `avatar?: { name, src? }` \| `lead?` (the leading mark), `tone?`, `end?` (the trailing state), `onOpen?`, `menu?: MenuItem[]`, `group?`, `disabled?`, `dim?`, `text?` (for typeahead when `label` is not a string)), `selectable?`, `selected?`, `onSelectChange?(on)`; set by the list that draws it: `pos?`, `setsize?`, `tabIndex?`, `onPress?(event): boolean`. One row of the list layout (section 3.5): the leading mark, the title over its meta, the trailing state, then the menu, which is behind a button at the row's end and is also its context menu (section 3.4). A row alone that opens is a tab stop and opens on Enter. |
-| `sparrow.table@1` | sections 3.1 and 3.5 |
-| `sparrow.filter-bar@1` | `filters: { key, label, options: Choice[], single? }[]`, `value: Record<key, string[]>`, `onChange(value)`, `search?: { value, onChange, placeholder? }`, `end?`. Each filter opens a popover of checkboxes; each value that is on shows as a removable chip, with "Clear all". |
-| `sparrow.selection-bar@1` | `count`, `actions: MenuItem[]` (destructive last), `onClear`, `noun?(count)` (for "3 machines selected"). Shown while `count` is above 0, as a toolbar the arrow keys move through. |
-| `sparrow.tree@1` | `items: TreeNode[]` (`{ id, label, icon?, meta?, tone?, children?, disabled? }`; `children: []` is a branch that loads), `label`, `selected?`, `onSelect?(id \| null)`, `onOpen?(id)` (Enter or a double click), `expanded?`, `onExpandedChange?`, `current?`, `onLoad?(id): Promise<TreeNode[]>`, `menu?(node): MenuItem[]`, `virtual?`, `height?`. Past 100 open nodes it draws only those in view, flat, each placed at its row (section 3.5), and keeps which branches are open itself while `expanded` is not given. |
-| `sparrow.trail@1` | `crumbs: Crumb[]` (`nav.trail()`, section 5.7), `label?`. A crumb with `siblings` has a switcher beside it. On a phone it collapses to back and the current title. |
-| `sparrow.history-arrows@1` | `behind: Stop[]`, `ahead: Stop[]` (`nav.stops()`, section 5.8), `onBack()`, `onForward()`. Right-click on an arrow lists its stops. |
-| `sparrow.tabs@1` | `tabs: { id, label, icon?, count?, disabled?, render?() }[]`, `label` (names the tab list), `value?` (controlled; an id that is missing or disabled shows the first enabled tab), `defaultValue?`, `onChange?(id)`, `variant?: "tabs" \| "segmented"`, `fill?`, `activation?: "automatic" \| "manual"`, `keepMounted?`, `onClose?(id)` (a close button on each tab; Delete and a middle click close too), `closeLabel?(tab)`, `menu?(tab): MenuItem[]` (the tab's context menu, section 3.4; with `onClose` it ends with Close and Close others, which call `onClose` once per tab), `end?` (after the strip, kept in view). When any tab has `render`, the chosen tab's panel is drawn under the strip; otherwise the strip is drawn alone and the caller shows what the tab means. A single tab, without `onClose` or `end`, draws only its panel. A count shows above zero. Tabs that don't fit scroll sideways with the chosen one kept in view, and a menu at the end lists those out of sight. |
-| `sparrow.command-palette@1` | `open`, `onClose()`, `search(text): PaletteSection[]`, `actions?: PaletteSection[]` (listed after `>`), `views?: PaletteCommand[]` (after `:`), `placeholder?`, `label?`. A command is `{ id, label, hint?, icon?, shortcut?, keywords?, run() }`; the palette ranks each section by where the text matches. Full screen on a phone. |
-| `sparrow.split@1` | `first`, `second`, `id?` (keeps the sizes on the device), `orientation?`, `size?`, `min?`, `max?` (percent, or `px`, `rem` or `%` strings), `end?` (size the second pane), `collapsible?`, `label?` (the handle's name). On `react-resizable-panels`. |
-| `sparrow.appearance-settings@1` | `appearance?` (default: the page's). Theme (system, light or dark), accent, corners, density and icon labels. |
-| `sparrow.code-block@1` | `code`, `language?` (ts, js, rust, py, sh, go, json, css, yaml, toml; anything else is plain), `title?`, `startLine?`, `lineNumbers?` (default true), `currentLine?`, `errors?: { line, from, to, message? }[]` (a wavy underline, the message under the line), `copy?` (default true), `actions?`, `bare?`, `wrap?`, `maxHeight?` |
-| `sparrow.log-viewer@1` | `entries: { id?, text, at?, level?: "debug" \| "info" \| "warn" \| "error" }[]` (oldest first), `title?`, `label?`, `follow?` (default true: keeps the newest line in view while the reader is at the bottom, with a button back to it), `wrap?` (where the wrap switch starts), `timestamps?`, `copy?`, `actions?`, `empty?`, `height?`, `bare?`. Past 300 lines a log that does not wrap draws only the lines in view, with the window maths of section 3.5. |
-| `sparrow.terminal@1` | `stream: TerminalStream` (read once when it mounts; another stream is another part), `label` (names the terminal), `onTitle?(title)` (OSC 0 and 2), `onCwd?(path)` (OSC 7), `onLink?(url)` (OSC 8 and detected links; default a new window), `confirmClipboard?(text): Promise<boolean>` (asked before a program sets the clipboard with OSC 52; without it the part refuses), `scrollback?` (lines, default 10000), `fontSize?`, `keyRow?` (Esc, Tab, sticky Ctrl and Alt, arrows and a few symbols; default on a phone), `autoFocus?`. `TerminalStream` follows herdr core's attach: `onData(fn)` (the first paint, then output), `onClose?(fn)`, `onResize?(fn)` (the size changed elsewhere), `input(bytes, automatic)` (automatic for the emulator's replies to queries, sent as hc's AUTOMATIC_INPUT so they never count as typing), `credit(n)` (sent once n bytes are drawn), `resize(cols, rows)` (when the part fits its pane), `focus(focused)`, `facts?(payload)`, `observe?` (watching only: no input, no resize, no key row). `hcFrames(channel, id)` gives one over hc's frames on a byte channel. Keys typed in the terminal stay in it, the shell's shortcuts included; its context menu has Copy, Paste, Select all, Find and Clear. Colours come from the `--sp-term-*` tokens and follow the theme. |
-| `sparrow.json-view@1` | `value`, `label?`, `open?` (levels open at first, default 1), `copy?`. A tree: arrow keys move and open, values coloured by type, branches summarised as `{n}` or `[n]`. |
-| `sparrow.copy-block@1` | `text`, `label?`, `secret?` (dots until shown, hidden again after a minute), `multiline?` |
-| `sparrow.widget@1` | `title?`, `figure?` (a large reading in the widget's hue), `value?`, `unit?`, `hue?: "accent" \| "ok" \| "warn" \| "danger" \| "info"`, `size?: "row" \| "sm" \| "md" \| "lg"`, `axis?: string[]`, `caption?`, `foot?` (at `lg`), `label?`, `onOpen?`, `children` (the live part). Exported as `WidgetCard`, since `Widget` is the contribution type of section 5.2; a widget contribution can draw one. |
-| `sparrow.sparkline@1` | `values: number[]`, `label`, `variant?: "bars" \| "wave"` |
-| `sparrow.gauge@1` | `value` (0 to 100), `label`, `display?` |
-| `sparrow.ring@1` | `value` (0 to 100), `label`, `size?: "sm" \| "md"` |
-| `sparrow.uptime@1` | `days: ("up" \| "down" \| "none")[]`, `label` |
-| `sparrow.meters@1` | `items: { label, value, display?, hue? }[]`, `label`. Each row is a meter; rows without a hue take the label hues in turn. |
-| `sparrow.value@1` | `spec: FieldSpec`, `value` (one value, read-only, as the field kind shows it) |
-| `sparrow.text-field@1` | `value: string`, `onChange`, `label?`, `type?: "text" \| "email" \| "url" \| "tel"`, `mono?`, `maxLength?`, `icon?`, `suffix?` (a unit after the text), `clearable?`, `autoComplete?` |
-| `sparrow.search-field@1` | `value`, `onChange`, `label?` (default "Search"), `shortcut?` (shown while empty), `onSubmit?(value)` on Enter |
-| `sparrow.text-area@1` | `value`, `onChange`, `label?`, `rows?`, `autoResize?`, `mono?`, `maxLength?`, `onSubmit?(value)` on mod+Enter |
-| `sparrow.number-field@1` | `value: number \| undefined` (empty is undefined), `onChange`, `label?`, `min?`, `max?`, `step?`, `unit?`, `stepper?` (minus and plus buttons) |
-| `sparrow.password-input@1` | `value`, `onChange`, `label?`, `newPassword?` (for password managers). A button shows and hides it. |
-| `sparrow.switch@1` | `checked`, `onChange(checked)`, `label?` (text after it, the same in both states), `disabled?`, `readOnly?`. For a setting that applies at once. |
-| `sparrow.checkbox@1` | `checked: boolean \| "mixed"`, `onChange(checked)`, `label?`, `ariaLabel?` (when nothing visible names it), `disabled?` |
-| `sparrow.radio-group@1` | `value`, `options: Choice[]`, `onChange`, `label?` or `labelledBy?`, `orientation?: "vertical" \| "horizontal"` |
-| `sparrow.segmented@1` | `value`, `options: Choice[]`, `onChange`, `label?` or `labelledBy?`, `size?: "sm" \| "md"`, `fill?` (shares its row's width) |
-| `sparrow.slider@1` | `value: number`, `onChange`, `min?`, `max?`, `step?`, `label?` or `labelledBy?`, `unit?`, `showValue?` (default true) |
-| `sparrow.select@1` | `value: string` ("" for none), `options: Choice[]`, `onChange`, `label?` or `labelledBy?`, `noneLabel?` (a first choice that sets it back to none). A sheet on a phone. |
-| `sparrow.combobox@1` | `value: string`, `options: Choice[]`, `onChange`, `label?`, `allowCustom?` (text that matches no choice can be the value), `empty?` (shown when nothing matches) |
-| `sparrow.tag-input@1` | `value: string[]`, `onChange`, `label?`, `suggestions?: string[]`, `create?` (default true: typed text becomes a tag), `max?`. Tags are chips with remove buttons named after them. |
-| `sparrow.date-picker@1` | `value: string \| null` (an ISO day, `"2026-10-16"`), `onChange`, `label?`, `min?`, `max?`. Typed in the reader's language or picked from a calendar. |
-| `sparrow.time-input@1` | `value: string \| null` (24-hour, `"14:30"`), `onChange`, `label?` or `labelledBy?`, `seconds?`. Shown on the reader's clock. |
-| `sparrow.inline-field@1` | `value`, `onCommit(value)` (on Enter or leaving it, when changed; Escape puts the value back), `label` (its accessible name), `placeholder?`, `variant?: "title" \| "text" \| "mono"`, `readOnly?` |
-| `sparrow.field@1` | `label`, `help?`, `error?`, `required?`, `for?` (control id), `children` (the control) |
-| `sparrow.field.<kind>@1` | section 4.2 |
-| `sparrow.form@1` | section 4.4 |
-| `sparrow.schema-form@1` | section 4.4 |
-| `sparrow.row-editor@1` | `columns: FieldSpec[]` (each cell is its kind's control), `value: Record<key, unknown>[]`, `onChange(rows)`, `label`, `add?` (the add button's text), `newRow?()` (default: the columns' defaults), `title?(row, index)`, `problems?` (by `"<index>.<key>"`), `empty?`, `max?`, `readOnly?`. A grid under the column titles; on a phone, a card per row. |
-| `sparrow.setting-row@1` | `label`, `description?`, `for?` (the control's id), `children` (the control), `danger?`. The label and description on the left, the control on the right; stacked on a phone. |
-| `sparrow.dialog@1` | `open`, `onClose`, `title`, `description?`, `size?: "sm" \| "md" \| "lg"`, `footer?`, `children` |
-| `sparrow.flow@1` | `open`, `onClose`, `title`, `steps?: { id, label }[]`, `step?`, `heading?`, `description?`, `onBack?`, `closeLabel?`, `footer?`, `size?: "sm" \| "md" \| "lg" \| "full"`, `children`; section 3.3, `required?` (no close button, and Esc does nothing) |
-| `sparrow.confirm@1` | `title`, `body?`, `confirm?` (button label), `danger?`, `onResult(ok: boolean)` |
-| `sparrow.prompt@1` | `title`, `body?`, `field: FieldSpec`, `value?`, `confirm?`, `onResult(value \| undefined)` |
-| `sparrow.toasts@1` | `items: Toast[]`, `dismiss(id)`; draws the queue of section 3.2, times each toast and calls `dismiss` when it goes |
-| `sparrow.popover@1` | `trigger(props)` (draws the trigger with `props` spread on it), `children`, `title?`, `side?`, `open?`, `onOpenChange?`. A sheet on a phone. |
-| `sparrow.hover-card@1` | `trigger(props)`, `children` (a preview: nothing in it can be reached only from here), `side?`, `delay?` (ms, default 500). Not on touch screens. |
-| `sparrow.context-menu@1` | `items: MenuItem[]`, `children` (the area), `label?` (default "Actions"). Draws `sparrow.menu@1` with `trigger: "context"`: the area is a tab stop of its own, for an area with nothing focusable in it. An item that is focusable or holds something focusable uses `itemMenu` or `WithMenu` instead (section 3.4). |
-| `sparrow.sheet@1` | `open`, `onClose`, `title`, `description?`, `side?: "bottom" \| "start" \| "end"`, `snapPoints?` (fractions of the screen, `"<n>px"` or `"content"`; the first is where it opens), `children`, `footer?` |
+The parts and their props are `KitParts` in `packages/kit/src/types.ts`, each prop with a doc comment; the playground shows them per part. Controls are controlled: they show `value` and call `onChange`. `label` names a control that has no visible label; inside `sparrow.field@1` the field's label names it.
 
 **Highlighting.** `highlight(code, language?)` splits source text into lines of `{ text, kind? }` tokens (`CodeToken`), where `kind` (`TokenKind`) is `k` keyword, `s` string, `f` function, `t` type, `n` number, `c` comment or `p` punctuation; `sparrow.code-block@1` colours them with the `--sp-syn-*` tokens as `sp-syn-<kind>`. It knows the languages listed for the code block and their aliases (tsx, jsx, yml, jsonc and the like); anything else is one plain token per line. `knownLanguage(language)` says whether it colours a language. A module that draws code itself, such as an editor, uses these rather than a tokenizer of its own.
 
@@ -533,7 +442,7 @@ A shell draws navigation only through these parts. Each takes a `form` that says
 
 | Part | Props | Draws |
 |---|---|---|
-| `sparrow.nav-level@1` | `level: Level`, `form: "sidebar" \| "rail" \| "home" \| "drawer"`, `label?` | The level: its head (`title`, `up`, `switcher`), then its entries through the parts below. `sidebar`: the console's list of rows under section headings. `rail`: icon tiles at the start edge, each section a box that folds into one tile, the least recently used folding first when they do not all fit (section 8.1). `home`: a shelf of tiles per section, and an inline collection as a shelf of its own under its name, with its latest items up to `limit` and its primary action as the last tile. `drawer`: the sidebar in a sheet on a phone. |
+| `sparrow.nav-level@1` | `level: Level`, `form: "sidebar" \| "rail" \| "home" \| "drawer"`, `label?` | The level: its head (`title`, `up`, `switcher`), then its entries through the parts below. `sidebar`: the console's list of rows under section headings. `rail`: icon tiles at the start edge, each section a box that folds into one tile, the least recently used folding first when they do not all fit (section 7.1). `home`: a shelf of tiles per section, and an inline collection as a shelf of its own under its name, with its latest items up to `limit` and its primary action as the last tile. `drawer`: the sidebar in a sheet on a phone. |
 | `sparrow.nav-section@1` | `entry`, `form`, `children` | A section: its heading and, when `fold` allows, its fold. A section holding the entry shown does not fold. |
 | `sparrow.nav-entry@1` | `entry` (a page, subject or collection with `show: "own"`), `form` | One destination: a row (with its badge and its `menu` behind a button and as its context menu), a tile, a rail tile. |
 | `sparrow.nav-collection@1` | `entry` (a collection with `show: "inline"`), `form` | The collection in the navigation: its heading with its primary action and the rest in a menu, its search and folders when it has them, its dynamic groups with their actions, its items through `nav-item`, "Show N more" past `limit` (the item shown always shows). |
@@ -546,7 +455,7 @@ The trail (`sparrow.trail@1`) and history arrows (`sparrow.history-arrows@1`) ar
 
 **The console** draws the history arrows and the trail in its head with, at its end, the actions of the page shown, Search and the swap to the immersive renderer. Its sidebar starts with a line naming the hub and its status, then `nav-level` in the `sidebar` form. A collection shown draws through `sparrow.collection@1` as a table. It starts on the first destination, the hub's overview; at home (nothing open) its main view is the root level in the `home` form.
 
-**The immersive renderer** draws back and the way here at the start of its bar, `nav.here()` in the middle and the page's actions at the end (a menu on a phone). Home is the root level in the `home` form; inside a subject or thing the level is a `rail` at the start edge; a collection shown is tiles. Section 8.1 has the rest.
+**The immersive renderer** draws back and the way here at the start of its bar, `nav.here()` in the middle and the page's actions at the end (a menu on a phone). Home is the root level in the `home` form; inside a subject or thing the level is a `rail` at the start edge; a collection shown is tiles. Section 7.1 has the rest.
 
 The console has one place for hubs: Settings, under Hubs, lists this computer and the saved hubs, and switches, adds, renames, signs out of and forgets them. No sidebar list, header button or key switches hubs; the palette's Hubs command opens Settings.
 
@@ -554,11 +463,7 @@ The console has one place for hubs: Settings, under Hubs, lists this computer an
 
 The top-level schema annotation `web.ui.shell` (core section 9.4) names the module, by `id`, that has shell rank in section 2.3. It is a top-level annotation because client-wide settings come from the hub, never from a facet. Without it, only the client's own code has shell rank. A shell module typically mounts into the element its host offers it and mounts the overlay outlet there.
 
-## 7. Server-driven UI (reserved)
-
-A later version will let a server describe UI as data: a tree of nodes `{ part, props, children }` that a client-side module renders through the parts of section 2, limited to `sparrow.*` and the parts of the facet that sent it. Nothing in this version defines that format.
-
-## 8. Tokens and themes
+## 7. Tokens and themes
 
 The client's stylesheet (`packages/kit/src/styles/`, with `tokens.css`) draws every default from CSS custom properties, the **tokens**, so a hub, shell or app can restyle the defaults without overriding parts. Like the classes, they belong to the client's fallback, not to this contract.
 
@@ -576,7 +481,7 @@ The client's stylesheet (`packages/kit/src/styles/`, with `tokens.css`) draws ev
 
 The person's **appearance** is a theme (`system`, `light` or `dark`; unset leaves the page's own), an accent colour, multipliers for the radius and density tokens, and icon labels: a name under each tile of the immersive rail, as desktop icons have (`data-icon-labels` on the document element). `appearance()` gives the page's, kept on the device and applied to the document element as `data-theme` and token overrides; the shell applies it when it mounts, and the client's Settings screen shows `AppearanceSettings`.
 
-### 8.1 Phones
+### 7.1 Phones
 
 A window up to 720px wide, or a touch screen in landscape under 500px tall, is laid out as a **phone**. The client sets `data-phone` on the document element while it is one, and the density and type tokens take the phone's values (`--sp-phone-*`: taller rows, 15px body text, 16px in fields, hit areas of at least 44px). Safe areas come from `--sp-safe-top`, `--sp-safe-bottom`, `--sp-safe-left` and `--sp-safe-right`.
 
@@ -593,6 +498,6 @@ A window up to 720px wide, or a touch screen in landscape under 500px tall, is l
   - The hub's screens fill the width: no card around them, tables as lists.
 - Nothing is revealed by hover alone on a touch screen.
 
-### 8.2 The playground
+### 7.2 The playground
 
 The web client serves a playground at `/playground/` (and `npm run playground` in `packages/ui/` serves it alone): a page for every `sparrow.*@1` part with its props, both themes, token overrides, a phone-width frame, and both shells on an in-memory hub. A module adds pages of its own by registering parts named `<namespace>.playground.<page>@<major>`; the playground lists them under Modules and draws each with no props.

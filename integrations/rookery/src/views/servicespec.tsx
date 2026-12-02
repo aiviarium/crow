@@ -1,6 +1,5 @@
-// A service's spec as the console edits it (rookery.services@1 ServiceSpec): a draft of plain strings that the
-// new-service flow and the Settings tab share, its checks, and the editors of its parts. The draft turns into a
-// ServiceSpec only when it is saved, so a half-typed port or path never reaches the server.
+// A service's spec as the console edits it: a draft of plain strings, its checks, and the editors of its parts. The
+// draft becomes a ServiceSpec only on save, so a half-typed port or path doesn't reach the server.
 
 import type { FieldOption, FieldSpec } from "@crow/kit"
 import { Button, Callout, Control, Field, IconButton, RowEditor, TextArea } from "@crow/kit"

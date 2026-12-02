@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-// Overlays (docs/ui.md section 3): popovers, hover cards, context menus and sheets. Base UI opens, places, traps
-// focus and dismisses them; these give them Sparrow's look. On a phone a popover becomes a bottom sheet; a context
+// Popovers, hover cards, context menus and sheets on Base UI. On a phone a popover becomes a bottom sheet; a context
 // menu stays by the finger.
 
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
@@ -172,7 +171,7 @@ function OnePointMenu(p: { at: PointAt; label: string; onClose: () => void }): R
 }
 
 /**
- * Escape in a menu closes it and stops there (docs/ui.md 5.14): the key is marked handled and goes no further than
+ * Escape in a menu closes it and stops there: the key is marked handled and goes no further than
  * the menu, so neither a shell nor a module's own handler on the page also takes it as "back". A ref for the
  * menu's content.
  */

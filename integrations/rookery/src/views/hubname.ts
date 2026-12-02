@@ -1,4 +1,4 @@
-// The hub's name in Sparrow, kept in the setting rookery.name. Sparrow shows it in place of "Sparrow" (docs/ui.md 5.4).
+// The hub's name, kept in the setting rookery.name; the shell shows it in place of "Sparrow".
 
 import { cell } from "@crow/kit"
 import type { Value } from "../api"

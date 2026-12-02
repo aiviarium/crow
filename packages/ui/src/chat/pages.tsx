@@ -1,5 +1,3 @@
-// The chat area's playground pages.
-
 import { Avatar, Button, CodeBlock } from "@crow/kit"
 import { useEffect, useState } from "react"
 import { page } from "../playground/demo"

@@ -1,8 +1,6 @@
 /// <reference lib="dom" />
-// Data (docs/ui.md section 3): the table, lists of rows, property lists, the filter and selection bars and the tree.
-// Lists and tables are one system (docs/ui.md 3.5): the same rows model, list layout, keys, selection, virtual
-// window and states, from kit/lists.ts and kit/virtual.ts. The table sorts on any column (saved per view), resizes
-// its columns, holds its head at the top, and lays itself out as the list on a phone.
+// The table, lists of rows, property lists, the filter and selection bars and the tree. Lists and tables share one
+// rows model, list layout, keys and selection (lists.ts, virtual.ts).
 
 import {
   useCallback,
@@ -280,7 +278,7 @@ interface ListLayoutProps<R> {
   draw: (row: R, key: string) => ReactNode;
 }
 
-/** The kit's one list layout: Rows draws it, and so does a table on a phone (docs/ui.md 3.5). */
+/** The kit's list layout: Rows draws it, and so does a table on a phone. */
 function ListLayout<R>(q: ListLayoutProps<R>): ReactNode {
   const range = q.eng.win.range();
   const listRef = useCallback(
@@ -510,6 +508,7 @@ export const Table = def('sparrow.table@1', (p) => {
         data-row-key={key}
         aria-rowindex={at + rowIndexBase}
         aria-selected={p.onSelect ? (selected ? 'true' : 'false') : undefined}
+        aria-current={p.current === key ? 'true' : undefined}
         tabIndex={eng.keys.tabIndex(key)}
         data-selected={selected ? '' : undefined}
         data-dim={p.dim?.(row) ? '' : undefined}
@@ -517,6 +516,7 @@ export const Table = def('sparrow.table@1', (p) => {
         className={cx({
           'sp-table__row--open': !!p.onOpen,
           'sp-table__row--selected': selected,
+          'sp-table__row--current': p.current === key,
           'sp-table__row--dragging': dragging === key,
           'sp-table__row--drop-before': dropAt?.key === key && !dropAt.after,
           'sp-table__row--drop-after': dropAt?.key === key && dropAt.after,
@@ -1311,7 +1311,7 @@ export const Tree = def('sparrow.tree@1', (p) => {
   const menuFnRef = useRef(p.menu);
   menuFnRef.current = p.menu;
 
-  // A node's actions are the tree's context menu where the node is (docs/ui.md 3.4).
+  // A node's actions are the tree's context menu where the node is.
   const nodeMenu = useCallback((target: Element): MenuItem[] => {
     const id = target.closest<HTMLElement>('[data-slot="tree-item"]')?.dataset.value;
     const node = id ? byIdRef.current.get(id) : undefined;

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The connect dialog as a component (connect-dialog.tsx): a connection string, the manual form and saved hubs.
+// The connect dialog: a connection string, the manual form and saved hubs.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { run, tick, type, until } from './react.js';
 import { openConnectDialog, type Connections, type HubContext } from '../src/hub-ui.js';

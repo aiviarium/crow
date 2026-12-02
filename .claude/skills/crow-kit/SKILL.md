@@ -5,39 +5,40 @@ description: Builds and changes Crow's UI kit (@crow/kit, packages/kit), its she
 
 # Build UI with Crow's kit
 
-Crow's kit (`@crow/kit`, taken over from Sparrow, which keeps only the protocol and the client) is a kit of named, overridable parts (`sparrow.*@1`) and a nav model. Web modules draw with the
+Crow's kit (`@crow/kit`) is a kit of named, overridable parts (`sparrow.*@1`) and a nav model. Web modules draw with the
 parts and contribute navigation nodes and panels; a shell decides how all of it looks and may replace any part. The
 behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the palette is `cmdk`, split panes are
 `react-resizable-panels`. Everything is unstyled underneath and drawn with the kit's own `sp-*` classes and tokens.
 
 ## Read first
 
-- `docs/ui.md` is the contract: section 2 for parts and layers, section 3 for the kit's parts and their props,
-  section 4 for fields, section 5 for the navigation tree. Where the code and the spec differ, the spec
-  wins and the code is the bug.
+- `CLAUDE.md` at the repo root: the design philosophy and how to treat docs and comments. This skill adds the
+  kit's specifics; where it and the code disagree, check which is right and fix the other.
+- `docs/ui.md` describes the module contract: section 2 for parts and layers, section 4 for fields, section 5 for
+  the navigation tree. Part props are in `packages/kit/src/types.ts`.
 - `packages/kit/src/`: `parts.ts` (the registry), `kit.tsx` (the default for every part), `types.ts` (their props),
   `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the stage), `nav-parts.tsx` (the navigation parts), `menus.tsx` (context menus), `root.ts` (the
   page's one root and the handles), `cell.ts`.
-- The shells: `packages/shell/src/immersive.tsx` and the console in `packages/shell/src/hub-ui.ts`, with
-  `settings.ts` and `sign-in.ts`. Their string templates are being ported to parts; don't add new ones.
+- The shells: `packages/shell/src/immersive.tsx` and `console.tsx`, with the hub screens, settings and sign-in
+  beside them.
 - The styles: `packages/kit/src/styles/` (`00-layers.css` to `08-phone.css`, concatenated in that order by the build),
   everything under `.sp-ui` with `sp-*` classes and `--sp-*` tokens.
-- `docs/plans/design-system.md` says where the kit is heading and where each part belongs (Sparrow, Rookery or Crow).
 - For Base UI, import each component from its subpath (`@base-ui/react/dialog`) and read its docs at base-ui.com only
   for the components you need. Popups that portal out need the `sp-ui` class, since the kit's CSS is scoped to it.
 
 ## Parts
 
-- **Every widget is a part.** A new one registers in `kit.tsx` with `def('sparrow.<name>@1', impl)`, gets its props
-  type in `packages/kit/src/types.ts` (added to `KitParts`), a row in `docs/ui.md` section 3, tests, and a playground page. A
+- **Widgets others reuse or restyle are parts.** A new kit part registers in `kit.tsx` with
+  `def('sparrow.<name>@1', impl)`, gets its props type in `packages/kit/src/types.ts` (added to `KitParts`), tests,
+  and a playground page. A
   module's own parts are `<namespace>.<name>@1`, registered with `ui.part(name, Default)`.
 - A module gets its handle with `uiFor(host)`, the client's own code with `shellUi()`. Everything a handle registers
   is removed when it is disposed.
 - `ui.override(name, (props, Next) => ...)` replaces a part; `Next` draws the layer below. Shell rank beats module
   rank beats the default; within a rank the latest wins. Overrides are live.
 - The props of a part are its contract. A change that breaks callers or overrides is a new major, `@2`.
-- **Use a part, don't build one.** If a part lacks something, add a prop or variant to the part, not a one-off in a
-  view or module.
+- **Prefer extending a part over a one-off.** If a part lacks something, add a prop or variant to it, so every view
+  gets it.
 
 | A view shows | Use |
 |---|---|
@@ -134,8 +135,8 @@ to move between things.
 
 ## Design rules
 
-The kit keeps its own look: a flat neutral dark, with the brand's lime as the accent, used sparingly. These rules
-hold in every part and view.
+The kit keeps its own look: a flat neutral dark, with the brand's lime as the accent, used sparingly. These are the
+defaults behind `CLAUDE.md`'s "quiet UI"; break one when a view is clearly better for it, and say why.
 
 - **Labels hold the meaning.** Text in a view is titles, labels and values. Leave out subtitles, paragraphs above
   lists and help text that repeats the label. An empty state has a title and at most one action.
@@ -224,8 +225,7 @@ The kit is React 19 with `react-dom/client`. What trips views up:
 - Kit tests live in `packages/kit/test/kit.test.ts`. Find parts by role, `data-part` and accessible name, not by class.
   Each part gets a test that renders it and exercises its main interaction.
 - Base UI controls can render hidden form inputs (`input[aria-hidden]`); leave them out when counting inputs.
-- Don't rebuild or commit `go/webclient/dist`: CI rebuilds it on main, and a pull request that changes it fails.
-  To see a change in the desktop app, `cd desktop-electron && npm run dev` (live, reloads on save).
+- To see a change in the desktop app, `cd desktop-electron && npm run dev` (live, reloads on save).
 - Browser tests: `bun run e2e` in `packages/shell/` (headless, against the
   playground). Put caret, selection, drag and sheet behaviour there, which happy-dom can't see.
 - Look at the change in a browser at desktop width and at 375x812 before calling it done.

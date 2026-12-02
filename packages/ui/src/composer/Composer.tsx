@@ -1,9 +1,4 @@
-// crow.composer@1: the AI input. An editable field with `/`, `@` and `$` trigger menus, attachments, model, mode and
-// effort pickers, dictation and send or stop. It does no network or microphone work.
-//
-// Picked commands, mentions and skills are chips inside the text: atomic (one backspace removes one, the caret never
-// enters it) and reported in `value` as chip segments between text segments. The trigger menus use Base UI's Popover
-// connected to the contenteditable through an editor adapter (adapter.ts).
+// crow.composer@1: the AI input. It does no network or microphone work.
 
 import { Popover } from "@base-ui/react/popover"
 import { Avatar, Chip, Icon, IconButton, Kbd, RadioGroup, Sheet, StatusDot, usePhone } from "@crow/kit"

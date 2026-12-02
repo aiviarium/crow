@@ -20,7 +20,7 @@ const CONFIRM_MS = 30_000;
 const LEVELS = ['view', 'use', 'manage'] as const;
 type Level = (typeof LEVELS)[number];
 
-// The admin document as the client decodes it (spec/hub-admin.md, section 3).
+// The admin document as the client decodes it.
 export type AdminLink = { variant: 'dial'; value: { url: string; pin: Uint8Array; credential: string } } | { variant: 'credential'; value: string };
 export interface AdminNode {
   link: AdminLink;
@@ -97,7 +97,7 @@ export async function commitConfig(sess: HubSession, snap: AdminSnapshot, next: 
 }
 
 // -------------------------------------------------------------------------------------------------------------
-// The editors are React components in settings-screens.tsx; these draw them into an element.
+// The editors draw into an element.
 // -------------------------------------------------------------------------------------------------------------
 
 function problemsNote(e: unknown): string {
@@ -194,7 +194,7 @@ export function renderAppSettings(el: HTMLElement, ctx: HubContext): Promise<voi
 
 export { adminReadable };
 
-/** One of this app's own settings, as a hub's settings view shows it (docs/ui.md, sparrow.app.settings). */
+/** One of this app's own settings, as a hub's settings view shows it. */
 export interface AppSetting {
   key: string;
   title: string;

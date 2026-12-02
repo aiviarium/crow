@@ -1,10 +1,8 @@
-// Small helpers of the composer's own.
-
 import { useCallback, useRef, useState } from "react"
 
 /**
  * A value that is controlled while `value` is not undefined and local otherwise. Returns the current value and a
- * setter that also calls `onChange`. The default is read once: a later change to it must not replace what the person
+ * setter that also calls `onChange`. The default is read once, so a later change to it doesn't replace what the person
  * chose.
  */
 export function useControllable<T>(options: {

@@ -1,10 +1,10 @@
-// Build plugins for the code module (src/code), so Monaco ends up in one file, as every module is:
-//   - the editor worker is built on its own and embedded as text (rk-worker:editor), started from a Blob
+// Build plugins that put the code module into one file:
+//   - the workers are built on their own and embedded as text, started from a Blob
 //   - the .css files the VS Code packages import become code that adds a <style> element
-//   - the files of the default extensions (grammars, language configurations, themes) become data: URLs: they
-//     are read from `new URL("./resources/x", import.meta.url)`, which is no place in a module that is one file
-//   - a fix to Monaco's focus tracking, which throws when the window it tracks loses focus (see codePatches)
-//   - the Oniguruma WebAssembly of the TextMate tokenizer is embedded and fetched from a Blob URL
+//   - the default extensions' files become data: URLs, since `new URL("./resources/x", import.meta.url)` has no place
+//     to point in a single-file module
+//   - a fix to Monaco's focus tracking (see codePatches)
+//   - the Oniguruma WebAssembly is embedded and fetched from a Blob URL
 
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"

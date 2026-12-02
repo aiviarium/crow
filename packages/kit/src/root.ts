@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// The page's one UI root, and the handles modules and the shell use it through (docs/ui.md sections 2.3 and 6).
+// The page's UI root, and the handles modules and the shell use it through.
 
 import { createElement, useSyncExternalStore, type ComponentType } from 'react';
 import { StoreHub, cell, once, useCell } from './cell.js';
@@ -66,7 +66,7 @@ export class UiRoot {
   readonly overlays = new Overlays();
   /** Extra namespaces by module id, granted by the shell. */
   readonly grants = new Map<string, Set<string>>();
-  /** Which renderer draws the pages now: pages may lay themselves out for it (docs/ui.md 5.4). */
+  /** Which renderer draws the pages now: pages may lay themselves out for it. */
   readonly renderer = cell<Renderer>('console');
   /** Where a page's own rail buttons go (ViewRail), while the immersive renderer shows a thing. */
   readonly railEnd = cell<HTMLElement | undefined>(undefined);
@@ -122,7 +122,7 @@ export interface HandleOptions {
   shell?: boolean;
 }
 
-/** What a module or the shell draws and registers through (docs/ui.md). Created by uiFor() or shellUi(). */
+/** What a module or the shell draws and registers through . Created by uiFor() or shellUi(). */
 export class UiHandle {
   readonly owner: string;
   readonly rank: Exclude<Rank, 'default'>;
@@ -150,7 +150,7 @@ export class UiHandle {
   }
 
   /**
-   * A part's component. With a default, adds it as the part's default layer (docs/ui.md 2.2); without, draws
+   * A part's component. With a default, adds it as the part's default layer; without, draws
    * whatever is registered under the name, and nothing while nothing is.
    */
   part<N extends keyof KitParts>(name: N): ComponentType<KitParts[N]>;
@@ -193,7 +193,7 @@ export class UiHandle {
   }
 
   /**
-   * Contributes a navigation node: a page, section, subject, collection or working set (docs/ui.md 5.2). A page `for`
+   * Contributes a navigation node: a page, section, subject, collection or working set. A page `for`
    * a kind is drawn with its thing as `target`; a page of the tree gets none.
    */
   node(n: ForPage): () => void;

@@ -1,5 +1,4 @@
-// The field's look, in the kit's tokens: it reads as the kit's text area. The style goes into the document once,
-// with the editor module, so the console's bundle carries none of it.
+// The field's look in the kit's tokens. It's injected with the editor module, so the console's bundle carries none of it.
 
 const CSS = `
 .ProseMirror { position: relative; word-wrap: break-word; white-space: pre-wrap; white-space: break-spaces; font-variant-ligatures: none; font-feature-settings: "liga" 0; }

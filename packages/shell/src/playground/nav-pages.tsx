@@ -1,5 +1,4 @@
-// Playground pages for the navigation parts (docs/ui.md 5.12): a made-up hub on a Nav of its own, with hosts whose
-// pages are in two groups, a host's jobs, an inline collection of chats with every operation, and a working set.
+// Playground pages for the navigation parts, on a made-up hub with a Nav of its own.
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { Contributions, Nav, useCollection, type CollectionEntry, type Item, type PageEntry, type Ref, type SectionEntry } from '@crow/kit/nav.js';

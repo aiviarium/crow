@@ -1,6 +1,5 @@
-// Reads the props of every part from ../kit/src/types.ts (the KitParts map) and writes them, with their doc comments,
-// to src/playground/props-data.ts for the playground's props tables. Run with npm run gen:props after changing
-// types.ts; a test fails while the file is stale.
+// Writes the props of every part in ../kit/src/types.ts (KitParts), with their doc comments, to
+// src/playground/props-data.ts. Run bun run gen:props after changing types.ts; a test fails while the file is stale.
 import ts from 'typescript';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

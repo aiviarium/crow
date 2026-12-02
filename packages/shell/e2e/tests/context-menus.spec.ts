@@ -1,6 +1,5 @@
-// Context menus (docs/ui.md 3.4) in a real browser: a right-click, Shift+F10 and a long press open an item's menu
-// (table rows, tabs, nav entries), text fields get the kit's text menu, and the browser's own menu never shows in
-// the shell.
+// Context menus in a real browser: right-click, Shift+F10 and long press open an item's menu, text fields get the
+// kit's text menu, and the browser's own menu stays hidden in the shell.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const isPhone = (name: string) => name.startsWith('mobile');

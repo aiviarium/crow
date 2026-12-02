@@ -6,7 +6,7 @@
 //
 // The forward lasts as long as the Desktop.forward call: its output is a
 // stream of events, and cancelling the call stops the forward. Every
-// connection's call carries that call's context (core 10.6), so the hub
+// connection's call carries that call's context, so the hub
 // checks the window's principal as well as the desktop node's.
 package forward
 

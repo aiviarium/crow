@@ -8,9 +8,8 @@ import type { BunPlugin } from "bun"
 export const webDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 /**
- * A Rookery checkout, for what needs Rookery's Go side: the end-to-end tests' dev hub (rookery/cmd/webdev) and the
- * test that checks the permission words against Rookery's. $ROOKERY_DIR, else the deps/rookery submodule. Undefined
- * when there is neither (the submodule not checked out).
+ * A Rookery checkout, for the e2e dev hub and the permission-words test: $ROOKERY_DIR, else the deps/rookery
+ * submodule; undefined when neither is there.
  */
 export function rookeryDir(): string | undefined {
   const isRookery = (dir: string) => existsSync(join(dir, "rookery", "cmd", "webdev"))

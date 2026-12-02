@@ -1,6 +1,4 @@
-// Choosing a host's plugin features: one picker for a profile and for a machine being made. It lists the
-// installed plugins' features for the host type, with what each does and needs, finds them by text, and draws
-// each chosen feature's config from its Config struct with SchemaForm. Nobody types an id.
+// Picking a host's plugin features, for a profile or a new machine, with each feature's config as a SchemaForm.
 
 import { Badge, Callout, Control, Empty, problemsAt, StoreHub, Switch, Table, useVersion } from "@crow/kit"
 import { useMemo, useRef, useState } from "react"

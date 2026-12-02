@@ -184,7 +184,7 @@ test('a context menu opens on a right-click at the pointer, destructive actions 
   await page.locator('[data-page="sparrow.context-menu@1"] [data-part="menu"][data-trigger="context"]').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Machine actions' });
   await expect(menu).toBeVisible();
-  // ui-sdk keeps a context menu a popover by the finger, on a phone too.
+  // A context menu stays a popover by the finger, on a phone too.
   await expect(menu).toHaveAttribute('data-presentation', 'popover');
   await expect(menu.getByRole('menuitem')).toHaveText(['Open', 'Restart', 'Copy name', 'Delete']);
   await menu.getByRole('menuitem', { name: 'Restart' }).click();

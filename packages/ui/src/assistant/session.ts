@@ -1,5 +1,4 @@
-// The assistant's logic apart from any editor: what text a request carries, which quick actions apply, how an
-// answer splits into paragraphs, and a session that streams a handler's answer into cells the panel draws.
+// The assistant's logic, independent of any editor.
 
 import { cell, StoreHub } from "@crow/kit"
 import { AI_ACTIONS, type AiAction, type AiActionSpec, type AiHandler } from "./types"

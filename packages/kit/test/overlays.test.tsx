@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The overlays (kit/overlays.tsx): what opens them, what they hold, and what closing them hands back.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';

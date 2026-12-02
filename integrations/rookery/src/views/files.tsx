@@ -1,6 +1,4 @@
-// A host's files: a browser (folders as segments of the trail, a table with icons, a path bar, drop to upload), a file
-// as a segment of its own with the editor filling the view, and a narrow panel for a quick look. Everything goes
-// through the host's file methods, as the agent or, for a manager, as another account (Files.*As).
+// A host's files: the browser, a file as a segment of its own with the editor, and a panel for a quick look.
 
 import type { Ref } from "@crow/kit"
 import { Badge, Button, Empty, Icon, IconButton, Popover, RadioGroup, Switch, Table, useNav, usePhone } from "@crow/kit"
@@ -834,7 +832,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     )
   }
 
-  /** What a panel shows: the target it is given, else the one the panel has drilled to (docs/ui.md 5.13). */
+  /** What a panel shows: the target it is given, else the one the panel has drilled to. */
   const panelTarget = (p: { target?: Ref }) => {
     const t = p.target ?? ctx.ui.nav.panelTarget()
     return t?.params?.host ? t : undefined

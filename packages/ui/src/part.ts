@@ -1,5 +1,4 @@
-// Crow's handle on the page's UI root, and the helper every part is defined with. Parts are named crow.<name>@1
-// (docs/ui.md 2.1): a shell may override any of them, as it may the kit's.
+// Crow's handle on the page's UI root, and the helper every crow.<name>@1 part is defined with.
 
 import { root, UiHandle } from "@crow/kit"
 import type { ComponentType } from "react"

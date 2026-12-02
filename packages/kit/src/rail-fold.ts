@@ -1,6 +1,5 @@
-// The immersive rail's view groups (docs/ui.md 8.1, 5.12): each group is a box of icon tiles that folds into one tile.
-// When the boxes do not all fit, the least recently used group folds, until they fit or only the groups that must
-// stay open are left. Nothing unfolds by itself when room comes back.
+// The immersive rail's view groups: each is a box of icon tiles that folds into one tile. When they don't fit, the
+// least recently used group folds first. Nothing unfolds by itself when room comes back, so the rail doesn't jump.
 
 /** A run of views on the rail: a group's (boxed, foldable) or loose ones without a group (`group` is ""). */
 export interface RailRun {
@@ -25,7 +24,7 @@ export function railLength(runs: readonly RailRun[], folded: ReadonlySet<string>
 
 /**
  * The groups folded so the rail fits in `room`: those already folded, then the open ones least recently used first
- * (`used` gives a later number to a later use), never one in `keep`. `tile` is a tile's length along the rail. Unchanged when `room` is unknown (0 or less).
+ * (`used` gives a later number to a later use), skipping those in `keep`. Unchanged when `room` is unknown (0 or less).
  */
 export function foldToFit(
   runs: readonly RailRun[],

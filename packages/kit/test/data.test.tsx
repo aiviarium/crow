@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The data parts (kit/data.tsx): the table's head, groups, row menu, long tables and phone layout; lists of rows,
-// property lists, the filter and selection bars and the tree.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType, type ReactNode } from 'react';
@@ -263,7 +261,7 @@ describe('data', () => {
     expect(tree.querySelectorAll('[role="treeitem"]').length).toBe(3);
   });
 
-  // ---------- lists and tables as one system (docs/ui.md 3.5) ----------
+  // ---------- lists and tables ----------
 
   const key = async (target: Element, k: string, more: KeyboardEventInit = {}) => {
     const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more });

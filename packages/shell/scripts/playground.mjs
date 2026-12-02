@@ -1,6 +1,5 @@
-// bun run playground: the UI playground on its own, with no hub. Serves the built packages the way the web client
-// does (the /lib tree and import map of packages/web/lib.mjs), rebuilds the shell when one of its sources changes,
-// and reloads the page after each build. Options: --port <n> (default 7944), --no-watch.
+// bun run playground: the UI playground on its own, with no hub, rebuilt and reloaded on change.
+// Options: --port <n> (default 7944), --no-watch.
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';

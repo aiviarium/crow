@@ -1,7 +1,5 @@
-// Builds dist/: crow-ui.js (the parts) and crow-playground.js (the parts and their playground pages), each one
-// minified ES module. React 19, Base UI, Sparrow's client and @crow/kit stay imports: the page that loads
-// a bundle serves one copy of each (docs/ui.md 1). ProseMirror is in neither; the assistant's plugin
-// (./editor-assistant) is used from source by whoever has an editor.
+// Builds dist/crow-ui.js and dist/crow-playground.js. React, Base UI, Sparrow's client and @crow/kit stay imports so
+// the page serves one copy of each; ProseMirror is left out.
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"

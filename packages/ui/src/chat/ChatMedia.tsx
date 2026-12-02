@@ -1,5 +1,4 @@
-// crow.chat-media@1: media in a chat message (images laid out by count, audio with a waveform, video, file cards), and
-// crow.media-viewer@1: the large view of images it opens, with arrow keys, buttons and a sideways swipe to step.
+// crow.chat-media@1 (media in a message) and crow.media-viewer@1 (the large view of its images).
 
 import { Dialog } from "@base-ui/react/dialog"
 import { Drawer } from "@base-ui/react/drawer"

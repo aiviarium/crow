@@ -1,6 +1,5 @@
-// After tsc: concatenates the stylesheets, copies tokens, marks and xterm's stylesheet next to the compiled modules
-// (they load them by URL), and bundles the shared runtime (React 19, Base UI, cmdk, resizable-panels,
-// xterm) into dist/runtime with the import map a page needs to serve it (docs/ui.md section 1).
+// After tsc: concatenates the stylesheets, copies assets the modules load by URL next to them, and bundles the shared
+// runtime into dist/runtime with the import map a page needs to serve it.
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

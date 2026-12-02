@@ -1,5 +1,4 @@
-// What a Crow playground page is drawn with: a title and a sentence, then demos, each a titled box with an optional
-// note. Pages are parts named crow.playground.<page>@1, which Sparrow's playground lists under Modules (docs/ui.md 8.2).
+// What a Crow playground page is drawn with. Pages are parts named crow.playground.<page>@1.
 
 import type { ReactNode } from "react"
 import { part } from "../part"

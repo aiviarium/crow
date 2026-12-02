@@ -1,6 +1,4 @@
-// Plugins: the sources Rookery takes them from, the installed plugins, their settings and their webhooks.
-// The screens are written against interfaces/rookery.plugins.sparrow and
-// say so when a server does not offer it yet.
+// Plugins: their sources, the installed plugins, their settings and their webhooks.
 
 import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {

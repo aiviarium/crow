@@ -1,5 +1,4 @@
-// @crow/ui: Crow's parts (crow.*@1) on Sparrow's kit. Importing it registers every part's default layer on the
-// page's UI root; a shell may override any of them (Sparrow's docs/ui.md 2).
+// @crow/ui: Crow's parts. Importing it registers every part's default on the page's UI root.
 
 export * from "./assistant"
 export * from "./board"

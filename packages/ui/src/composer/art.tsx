@@ -1,6 +1,4 @@
-// The kit's icon and avatar as plain DOM, for chips inside the composer's contenteditable, which is drawn by hand
-// rather than by React. Each icon is drawn once with the kit's `icon` helper and cloned from then on; the avatar is the
-// kit's markup and colour (sp-avatar, hueOf, initialsOf).
+// The kit's icon and avatar as plain DOM, for chips in the composer's hand-drawn contenteditable.
 
 import { hueOf, initialsOf, icon as kitIcon } from "@crow/kit"
 import type { ChipArt } from "./editor"

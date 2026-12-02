@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// The rows of a long list that are in view, for a list that draws only those (docs/ui.md 3.5): tables, the list
-// layout, trees, logs and the immersive rows. The maths is pure (`offsetsOf`, `windowAt`, `revealDelta`); `windowed`
-// ties it to a scrolling element, and `useWindowed` subscribes a React component to it.
+// Windowing for long lists: pure maths (`offsetsOf`, `windowAt`, `revealDelta`), `windowed` to tie it to a scrolling
+// element, and `useWindowed` for React.
 
 import { useRef, useSyncExternalStore } from 'react';
 import { StoreHub } from './cell.js';

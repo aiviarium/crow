@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// The fallback: a default for every sparrow.*@1 part (docs/ui.md section 3), on the sp-* stylesheet.
+// The default implementation of every sparrow.*@1 part, on the sp-* stylesheet.
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ComponentType, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -62,7 +62,7 @@ export const Button = def('sparrow.button@1', (p) => (
   </button>
 ));
 
-// The label is the button's name and its tooltip, so an icon is never left unexplained to a mouse.
+// The label is both the button's name and its tooltip, so mouse users see what the icon means.
 export const IconButton = def('sparrow.icon-button@1', (p) => (
   <Tooltip content={p.label} type="label" shortcut={p.shortcut}>
     {(t) => (
@@ -175,7 +175,7 @@ export const Menu = def('sparrow.menu@1', (p) => {
 
 /**
  * Which of a record's or page's actions show as buttons and which go in its overflow menu: the ones marked
- * `primary` (else the first that is not `danger`), up to `max`; danger actions always go in the menu. A menu that
+ * `primary` (else the first that is not `danger`), up to `max`; danger actions go in the menu. A menu that
  * would hold a single action that is not dangerous shows it as a button instead.
  */
 export function splitActions<T extends { primary?: boolean; danger?: boolean }>(items: readonly T[], max = 2): { buttons: T[]; menu: T[] } {

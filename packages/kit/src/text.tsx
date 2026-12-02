@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-// Text and code (docs/ui.md section 3): code blocks with colours, a log viewer for streams, a JSON tree and a
-// block of text to copy.
+// Code blocks, a log viewer, a JSON tree and a block of text to copy.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Toggle } from '@base-ui/react/toggle';

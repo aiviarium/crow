@@ -1,6 +1,4 @@
-// crow.dictation@1: the dictation strip (recording with timer, waveform and live text, transcribing, microphone
-// blocked, the last error), and the transcriber the app supplies through TranscriberProvider. Crow does no network
-// or microphone work: the transcriber records and transcribes, a test or the playground supplies a pretend one.
+// crow.dictation@1 and the transcriber the app supplies through TranscriberProvider.
 
 import { Button, StatusDot } from "@crow/kit"
 import {

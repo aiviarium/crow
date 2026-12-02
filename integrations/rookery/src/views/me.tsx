@@ -1,5 +1,4 @@
-// You: what Rookery knows about the person signed in, and what they choose themselves: their picture, the handle
-// @mentions use and their pronouns. Name and email come from the identity provider.
+// You: the signed-in person's picture, handle and pronouns. Name and email come from the identity provider.
 
 import { Badge, Button, Form, type MenuItem, Props } from "@crow/kit"
 import { useRef } from "react"

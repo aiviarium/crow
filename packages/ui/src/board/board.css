@@ -1,6 +1,6 @@
 @layer components {
-  /* The board (board/Board.tsx): lanes side by side that scroll sideways inside the board, never squeezed. Narrower
-     than 560px of its own width it stacks its lanes as grouped lists. */
+  /* Lanes scroll sideways rather than shrink. Below 560px of its own width (BOARD_STACK_WIDTH) the board stacks its
+     lanes as grouped lists. */
   .cr-board { --cr-board-lane: 272px; position: relative; container: cr-board / inline-size; min-width: 0; }
   .cr-board[data-dragging] { cursor: grabbing; user-select: none; }
   .cr-board__scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }

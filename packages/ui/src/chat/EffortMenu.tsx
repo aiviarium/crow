@@ -1,5 +1,4 @@
-// crow.effort-menu@1: the composer's effort picker, a four-step meter and the level's name that opens a menu of the
-// levels. crow.composer-choice@1 is the same for any other choice of the composer's bottom row (model, mode).
+// crow.effort-menu@1 and crow.composer-choice@1: pickers for the composer's bottom row.
 
 import { cx, Icon } from "@crow/kit"
 import type { ReactNode } from "react"

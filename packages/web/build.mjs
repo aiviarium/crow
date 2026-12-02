@@ -1,7 +1,4 @@
-// Builds the web client into dist/: the page (page/, its import map filled in), the integrations list, /lib from
-// the packages (lib.mjs) without source maps and type declarations, and the kit's playground at /playground. Build
-// the packages first (bun run build at the repository root). The desktop apps embed dist/, and a hub can serve it
-// as a static directory.
+// Builds the web client into dist/. Build the packages first (bun run build at the repository root).
 //
 //   node build.mjs              into dist/
 //   node build.mjs --out <dir>  into <dir> instead

@@ -1,5 +1,4 @@
-// The blocks feature's behaviour: to-dos with a checkbox (a click, a tap, or Mod-Enter ticks one), tables you move
-// through with Tab, which scroll sideways when they are wider than the field, and the commands that make each block.
+// To-dos, tables, images and the commands that insert blocks.
 
 import { setBlockType, wrapIn } from "prosemirror-commands"
 import { keymap } from "prosemirror-keymap"

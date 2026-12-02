@@ -1,6 +1,4 @@
-// Tables in the blocks feature: cells you move through with Tab (past the last one makes a row), columns you
-// resize by their edge, a whole table selected and deleted like any other block, and the row and column commands
-// the field's menu offers.
+// Tables in the blocks feature: Tab through cells, resizable columns, whole-table delete, and the menu's commands.
 
 import { keymap } from "prosemirror-keymap"
 import { type Command, type EditorState, Plugin } from "prosemirror-state"
@@ -45,7 +43,7 @@ function wholeTable(state: EditorState): boolean {
 const deleteWholeTable: Command = (state, dispatch) => (wholeTable(state) ? deleteTable(state, dispatch) : false)
 
 /**
- * A paragraph after a table that ends the document, so there is always a line below it to click into, type in, or
+ * A paragraph after a table that ends the document, so there is a line below it to click into, type in, or
  * Backspace from to delete the table.
  */
 const lineAfter = new Plugin({

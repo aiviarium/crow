@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The hub's own screens as components (hub-screens.tsx), through the mountScreen entry points older callers use.
+// The hub's own screens, through the mountScreen entry points.
 import { describe, expect, it, vi } from 'vitest';
 import { run, settled, type, until } from './react.js';
 import { renderOverview, renderSecrets, type HubContext, type HubSession } from '../src/hub-ui.js';

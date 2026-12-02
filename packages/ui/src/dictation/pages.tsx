@@ -1,5 +1,3 @@
-// The dictation playground page: crow.playground.dictation@1.
-
 import { useEffect, useState } from "react"
 import { Composer } from "../composer/Composer"
 import { page } from "../playground/demo"

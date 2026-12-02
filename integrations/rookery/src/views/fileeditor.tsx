@@ -1,7 +1,5 @@
-// A text file on a host in the code editor: opened through the host's file methods, saved with the SHA-256 it was
-// read at (Files.write's ifMatch), so a file that changed on the host since is a conflict the person decides, not an
-// overwrite. The file is watched with Files.stat while it is open: a clean editor follows a change on disk, a dirty
-// one says so. A file bigger than one read opens read-only (labelled), never cut.
+// A host's text file in the code editor. Saves carry the SHA-256 it was read at, so a change on the host is a
+// conflict rather than an overwrite. A file bigger than one read opens read-only rather than cut.
 
 import { Badge, Button, Callout, IconButton } from "@crow/kit"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
@@ -22,7 +20,7 @@ export interface FileStore {
   write(data: Uint8Array, ifMatch?: Uint8Array): Promise<FileInfo>
 }
 
-/** Whether a write was refused because the file changed since it was read (status Aborted, core section 8). */
+/** Whether a write was refused because the file changed since it was read (status Aborted). */
 export const isConflict = (e: unknown) => (e as { code?: number } | undefined)?.code === Code.aborted
 
 export async function sha256(data: Uint8Array): Promise<Uint8Array | undefined> {
@@ -76,8 +74,8 @@ export function FileEditor(p: FileEditorProps): ReactNode {
   dirtyRef.current = dirty
   const goneRef = useRef(false)
   const releaseLspRef = useRef<(() => void) | undefined>(undefined)
-  // The store and onInfo as the async reads and the watch see them: a caller may pass new ones on every draw, and
-  // that must not read the file again (which would drop unsaved changes). Another file is another FileEditor (key).
+  // The store and onInfo as the async reads and the watch see them: a caller may pass new ones on every draw, which
+  // shouldn't read the file again (that would drop unsaved changes). Another file is another FileEditor (key).
   const storeRef = useRef(p.store)
   storeRef.current = p.store
   const onInfoRef = useRef(p.onInfo)

@@ -1,4 +1,4 @@
-// The console's flows (sparrow.flow@1) against the fake: adding a host over SSH and with an invite, invites.
+// The console's flows against the fake: adding a host over SSH and with an invite, and invites.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
 import { accessPlace } from "../src/views/access"
@@ -253,7 +253,7 @@ group("invites", () => {
     await until(() => !!flow() && text(flow()).includes("Who it is for"), "the machine's invite")
     expect((flow().querySelector("#mesh-invite-who") as HTMLInputElement).value).toBe("Mo Example's machine")
     button(flow(), "Cancel").click()
-    // Closing reloads the accounts; Solid holds the frame until they are in.
+    // Closing reloads the accounts before the flow goes.
     await until(() => !document.body.querySelector(".sp-flow"), "the flow closed")
     await until(() => text(d.el).includes("mo@example.com"), "the new account listed")
   })

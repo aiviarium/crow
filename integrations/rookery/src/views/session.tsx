@@ -1,5 +1,4 @@
-// A host's sessions: its terminals, listed live, a terminal joined through Sessions.attach and drawn with
-// sparrow.terminal@1, coding agents started with a task, and a process's output.
+// A host's sessions: terminals, coding agents started with a task, and a process's output.
 
 import type { ActionItem, MenuItem, Ref, TerminalStream, Tone } from "@crow/kit"
 import { Callout, Dialog, Form, Terminal as KitTerminal, LogViewer, State, StoreHub, useVersion } from "@crow/kit"

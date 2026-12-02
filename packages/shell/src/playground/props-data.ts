@@ -952,7 +952,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "items",
         "type": "ActionItem[]",
         "optional": false,
-        "doc": "In order. Danger actions always go in the overflow menu, last, behind a line."
+        "doc": "In order. Danger actions go in the overflow menu, last, behind a line."
       },
       {
         "name": "label",
@@ -1030,7 +1030,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "folded",
         "type": "boolean",
         "optional": true,
-        "doc": "Its entries are hidden. A section holding the current entry never folds."
+        "doc": "Its entries are hidden. A section holding the current entry stays open."
       },
       {
         "name": "onFold",
@@ -1181,6 +1181,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "boolean",
         "optional": true,
         "doc": "False leaves out its search and filters, for a shell that draws them elsewhere with CollectionQuery."
+      },
+      {
+        "name": "openAs",
+        "type": "'side'",
+        "optional": true,
+        "doc": "\"side\" opens an item beside the collection, which stays in view, instead of in its place."
       }
     ]
   },
@@ -3334,7 +3340,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "stacked",
         "type": "boolean",
         "optional": true,
-        "doc": "Labels above values, at any width. A phone always stacks them."
+        "doc": "Labels above values, at any width. A phone stacks them either way."
       }
     ]
   },
@@ -3451,6 +3457,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "doc": ""
       },
       {
+        "name": "current",
+        "type": "string",
+        "optional": true,
+        "doc": "The key of the row that is open elsewhere, such as beside the table: it takes the selection fill."
+      },
+      {
         "name": "sort",
         "type": "Sort",
         "optional": true,
@@ -3472,7 +3484,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "persist",
         "type": "string",
         "optional": true,
-        "doc": "Remembers the sort and the column widths across reloads under this id, through the nav store (docs/ui.md 3.5): one id per view, such as \"rookery.machines\"."
+        "doc": "Remembers the sort and column widths across reloads under this id, one per view, such as \"rookery.machines\"."
       },
       {
         "name": "resizable",

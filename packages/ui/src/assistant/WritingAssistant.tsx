@@ -1,7 +1,4 @@
-// The writing assistant's parts. crow.writing-assistant@1 is the overlay an editor opens over the text it is about: a
-// popover below the text, a bottom sheet on a phone. Inside it, crow.writing-assistant-panel@1 asks what to do (a
-// prompt and the quick actions), then shows crow.writing-suggestion@1: the answer as it streams in, with Accept, Try
-// again and Discard. The parts are controlled: the editor's plugin (assist-plugin.tsx) owns the session and the text.
+// The writing assistant's parts. They are controlled: the plugin (assist-plugin.tsx) owns the session and the text.
 
 import { Drawer } from "@base-ui/react/drawer"
 import { Popover } from "@base-ui/react/popover"
@@ -216,7 +213,7 @@ export const WritingAssistant = part<WritingAssistantProps>("crow.writing-assist
 
   const handleOpenChange = (open: boolean, details: { reason: string; cancel: () => void }) => {
     if (open) return
-    // Focus or the window leaving never closes it; a press outside does only before anything was asked.
+    // Focus or the window leaving doesn't close it; a press outside does only before anything was asked.
     if (
       details.reason === "focus-out" ||
       details.reason === "window-blur" ||

@@ -1,5 +1,4 @@
-// What a plugin is allowed and what it contributes, in plain words: the manifest's permissions and the stored
-// (or reviewed) definition. The plugin view and the install and accept review draw the same.
+// What a plugin is allowed and contributes, for the plugin view and the install review.
 
 import { Badge, Props } from "@crow/kit"
 import { Fragment } from "react"

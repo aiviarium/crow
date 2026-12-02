@@ -1,7 +1,5 @@
-// Access: the people, the groups, and the grants on resources. Rookery compiles grants on hosts into the hub's
-// policy, so a grant here is what the hub checks. When Rookery set the identity provider up (Zitadel), People
-// lists its accounts, with adding, deactivating, removing and password resets; with another OIDC provider it lists
-// those who signed in, and people are managed at the provider.
+// People, groups and grants. People lists the identity provider's accounts when Rookery set it up (Zitadel), else
+// those who signed in.
 
 import type { Cell, Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import { Badge, Button, CopyBlock, cell, Dialog, Empty, Form, Table, useCell, useVersion } from "@crow/kit"

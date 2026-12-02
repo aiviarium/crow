@@ -1,7 +1,5 @@
-// npm run dev: the Electron app on a live web client. The kit and the shell compile in watch mode, the page is
-// assembled into build/web, Electron's main process serves that directory and reloads the window when it changes.
-// The integrations are built once at the start when they have no build (bun run build in one rebuilds it, and the
-// window reloads). Main-process or Go sidecar changes still need a restart.
+// npm run dev: the Electron app on a live web client that reloads when the kit, the shell or the page change.
+// Main-process or Go sidecar changes need a restart.
 //
 //   npm run dev [-- --recovery | --hub=<url> | sparrow://...]
 import { spawn, execFileSync } from 'node:child_process';

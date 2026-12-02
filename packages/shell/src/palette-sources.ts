@@ -1,8 +1,5 @@
 /// <reference lib="dom" />
-// What the command palette lists, for both renderers, all from the navigation tree (docs/ui.md 5): every
-// destination as a result, the items of the collections once something is typed, and as actions the modules'
-// commands, the actions of what is shown, the panels and the client's own. `:` lists the pages of the level. Hubs are
-// switched and added in Settings, which the palette opens.
+// What the command palette lists, for both renderers, all from the navigation tree.
 
 import { appearance } from '@crow/kit/appearance.js';
 import { flatten } from '@crow/kit/collection.js';

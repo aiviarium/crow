@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
-// Navigation (docs/ui.md section 5): the typed tree of nodes modules contribute (pages, sections, subjects,
-// collections, working sets), the location in it with its history, the levels and the trail a shell draws, and each
-// collection's state. Panels, commands, status items and widgets are contributed here too.
+// The navigation tree modules contribute, the location in it with its history, and what a shell draws from it.
 
 import { useSyncExternalStore, type ComponentType } from 'react';
 import { StoreHub, cell, once, type Cell } from './cell.js';
@@ -46,7 +44,7 @@ export interface Ref {
 }
 
 /**
- * One step of a location (docs/ui.md 5.1): a top-level node, a subject in it, or a thing opened from the collection
+ * One step of a location: a top-level node, a subject in it, or a thing opened from the collection
  * (or node) `node`. `page` is the child shown of a subject or thing, `q` the query of the collection shown.
  */
 export interface Segment {
@@ -85,7 +83,7 @@ interface NodeBase {
 
 export interface PageNode extends NodeBase {
   kind: 'page';
-  /** A page `for` a kind is always drawn with its thing as `target`. */
+  /** A page `for` a kind is drawn with its thing as `target`. */
   render: ComponentType<{ target?: Ref }> | ComponentType<{ target: Ref }>;
   /** One big surface (a desktop, a terminal) that takes the whole stage. */
   fill?: boolean;
@@ -185,7 +183,7 @@ export interface Panel {
   label: string;
   icon?: string;
   side?: 'right' | 'bottom';
-  /** `target` is the ref the panel has drilled to, if any (docs/ui.md 5.9). */
+  /** `target` is the ref the panel has drilled to, if any. */
   render: ComponentType<{ target?: Ref }>;
 }
 
@@ -223,7 +221,7 @@ export interface OpenOptions {
   as?: 'push' | 'replace' | 'side';
 }
 
-/** What a list or table remembers per view (docs/ui.md 3.5): its sort and the widths the person dragged its columns to. */
+/** What a list or table remembers per view: its sort and the widths the person dragged its columns to. */
 export interface ListPrefs {
   sort?: { key: string; dir: 'asc' | 'desc' } | null;
   widths?: Record<string, number>;
@@ -335,7 +333,7 @@ export interface SetEntry {
 
 export type Entry = PageEntry | SectionEntry | CollectionEntry | SetEntry;
 
-/** What the navigation shows: the root, or the deepest subject on the stack (docs/ui.md 5.6). */
+/** What the navigation shows: the root, or the deepest subject on the stack. */
 export interface Level {
   /** Changes with the level: what folds and scroll are kept by. */
   key: string;
@@ -348,7 +346,7 @@ export interface Level {
   entries: Entry[];
 }
 
-/** One step of the trail (docs/ui.md 5.7). */
+/** One step of the trail. */
 export interface Crumb {
   depth: number;
   label: string;
@@ -381,7 +379,7 @@ export type Shown =
   | { kind: 'collection'; node: CollectionNode; state: CollectionState; target?: Ref; key: string }
   | { kind: 'empty'; key: string };
 
-/** A collection's live state (docs/ui.md 5.3), read by the navigation parts and a collection's page. */
+/** A collection's live state, read by the navigation parts and a collection's page. */
 export interface CollectionState {
   readonly id: string;
   readonly key: string;
@@ -402,9 +400,10 @@ export interface CollectionState {
   select(ids: readonly string[]): void;
   /** Redraws what draws it: a module calls it when the stores its `items`, `loading` or `error` read changed. */
   refresh(): void;
-  /** The item shown, if any. */
+  /** The item shown, if any: in the side, or on the stack under the collection. */
   current(): string | undefined;
-  open(item: Item): void;
+  /** `as: 'side'` shows the item beside the collection instead of in its place. */
+  open(item: Item, opts?: { as?: 'side' }): void;
   itemMenu(item: Item): MenuItem[];
   actions(): MenuItem[];
   bulk(): MenuItem[];
@@ -448,7 +447,7 @@ const samePath = (a: readonly Segment[], b: readonly Segment[]): boolean => a.le
 const sameShow = (a: Segment, b: Segment) => a.page === b.page && JSON.stringify(a.q ?? {}) === JSON.stringify(b.q ?? {});
 const isDestination = (n: NavNode): n is Destination => n.kind === 'page' || n.kind === 'subject' || n.kind === 'collection';
 
-/** Navigation state, shared by every module and the shell (docs/ui.md 5.5). */
+/** Navigation state, shared by every module and the shell. */
 export class Nav {
   private readonly hub = new StoreHub();
   private readonly history = cell<{ entries: readonly Location[]; index: number }>({ entries: [], index: -1 }, this.hub.notify);
@@ -484,7 +483,7 @@ export class Nav {
     this.ask = ask;
   }
 
-  // ---------- the tree (5.2) ----------
+  // ---------- the tree ----------
 
   node(id: string): NavNode | undefined {
     return this.c.nodes.get(id);
@@ -582,7 +581,7 @@ export class Nav {
     return out;
   }
 
-  // ---------- reading the location (5.5) ----------
+  // ---------- reading the location ----------
 
   location(): Location {
     const h = this.history.get();
@@ -676,7 +675,7 @@ export class Nav {
     return [];
   }
 
-  // ---------- moves (5.5) ----------
+  // ---------- moves ----------
 
   /** Starts a new location at a node of the tree: its subjects, then itself. */
   go(id: string): void {
@@ -691,7 +690,7 @@ export class Nav {
 
   /**
    * Opens a thing. It goes under what it was opened from (default: what is shown); a ref of a kind already on the
-   * stack takes that segment's spot (a sibling). `replace` swaps the current segment, `push` always goes under it.
+   * stack takes that segment's spot (a sibling). `replace` swaps the current segment, `push` goes under it.
    */
   open(ref: Ref, opts: OpenOptions = {}): void {
     const stack = this.peekLocation().stack;
@@ -783,7 +782,35 @@ export class Nav {
     this.sideSeg.set(undefined);
   }
 
-  /** Opens a panel, about `target` when given (docs/ui.md 5.9). */
+  /** The pages of the thing in the side, for a switch between them; empty with one or none. */
+  sidePages(): { id: string; label: string; icon?: string }[] {
+    const seg = this.sideSeg.get();
+    if (!seg) return [];
+    const dest = this.destinations(this.segChildren(seg));
+    return dest.length > 1 ? dest.map((d) => ({ id: d.id, label: d.label, ...(d.icon ? { icon: d.icon } : {}) })) : [];
+  }
+
+  /** The page the side shows. */
+  sidePage(): string | undefined {
+    const seg = this.sideSeg.get();
+    return seg ? this.selectedOf(seg)?.id : undefined;
+  }
+
+  setSidePage(id: string): void {
+    const seg = this.sideSeg.peek();
+    if (seg) this.sideSeg.set({ ...seg, page: id });
+  }
+
+  /** Moves the thing in the side to the main view, on the page it shows. */
+  expandSide(): void {
+    const seg = this.sideSeg.peek();
+    if (!seg?.ref) return;
+    const page = this.sidePage();
+    this.sideSeg.set(undefined);
+    this.open(seg.ref, { from: seg.node, ...(page ? { page } : {}) });
+  }
+
+  /** Opens a panel, about `target` when given. */
   openPanel(id: string, target?: Ref): void {
     this.panelId.set(id);
     this.panelRefs.set(target ? [target] : []);
@@ -823,7 +850,7 @@ export class Nav {
     return this.c.panels.list().filter((p) => !covered.includes(p.id));
   }
 
-  // ---------- history stops (5.8) ----------
+  // ---------- history stops ----------
 
   stops(limit = 10): { behind: Stop[]; ahead: Stop[] } {
     const h = this.history.get();
@@ -874,7 +901,7 @@ export class Nav {
     this.move(loc);
   }
 
-  // ---------- the trail and the title (5.7) ----------
+  // ---------- the trail and the title ----------
 
   trail(): Crumb[] {
     const stack = this.location().stack;
@@ -936,7 +963,7 @@ export class Nav {
     return this.itemAt(stack, i)?.icon ?? this.c.nodes.get(seg.node)?.icon;
   }
 
-  // ---------- levels (5.6) ----------
+  // ---------- levels ----------
 
   level(): Level {
     const stack = this.location().stack;
@@ -1089,7 +1116,7 @@ export class Nav {
     return true;
   }
 
-  // ---------- collections (5.3) ----------
+  // ---------- collections ----------
 
   /** A collection's state, for a thing of its kind when it is `for` one. */
   collection(id: string, target?: Ref): CollectionState | undefined {
@@ -1165,6 +1192,8 @@ export class Nav {
       select: (ids) => selected.set([...ids]),
       refresh: () => hub.notify(),
       current() {
+        const side = nav.side();
+        if (side && side.node === id && side.ref) return flatten(all()).find((it) => sameRef(it.ref, side.ref))?.id ?? side.ref.id;
         const stack = nav.location().stack;
         for (let j = stack.length - 1; j >= 0; j--) {
           const seg = stack[j]!;
@@ -1172,9 +1201,9 @@ export class Nav {
         }
         return undefined;
       },
-      open(item) {
+      open(item, opts) {
         if (item.ref) {
-          nav.openFrom(id, item.ref, target);
+          nav.openFrom(id, item.ref, target, opts?.as);
           return;
         }
         item.open?.();
@@ -1229,10 +1258,10 @@ export class Nav {
   }
 
   /** Opens an item of a collection: under the collection, wherever it is listed. */
-  private openFrom(id: string, ref: Ref, target: Ref | undefined): void {
+  private openFrom(id: string, ref: Ref, target: Ref | undefined, as?: 'side'): void {
     const stack = this.peekLocation().stack;
     if (target && !stack.some((s) => sameRef(s.ref, target))) return;
-    this.open(ref, { from: id });
+    this.open(ref, { from: id, ...(as ? { as } : {}) });
   }
 
   private async removeItems(n: CollectionNode | undefined, items: Item[]): Promise<void> {
@@ -1345,6 +1374,9 @@ export class Nav {
   /** Every change of location goes through here. */
   private setHistory(h: { entries: readonly Location[]; index: number }): void {
     this.history.set(h);
+    // The side belongs to the collection it was opened from; going elsewhere closes it.
+    const side = this.sideSeg.peek();
+    if (side && this.shownId(this.peekLocation().stack) !== side.node) this.sideSeg.set(undefined);
   }
 }
 
@@ -1420,7 +1452,7 @@ function parseStack(v: unknown): Segment[] | undefined {
 const NOT_TEXT = /^(checkbox|radio|range|color|file|button|submit|reset|image|hidden)$/;
 
 /**
- * Whether a key event's target is a text field, a select or an editable (docs/ui.md 5.10). There a shell takes only
+ * Whether a key event's target is a text field, a select or an editable. There a shell takes only
  * the keys a field does not use, and leaves the rest (Ctrl+K, Ctrl+B, Ctrl+1, Ctrl+[ and the like) to the field.
  */
 export function typingIn(t: EventTarget | null): boolean {
@@ -1439,7 +1471,7 @@ const LAYER = '[role="menu"], [role="dialog"], [role="alertdialog"], [aria-modal
 const OPEN_LAYER = '[aria-modal="true"], [role="menu"][data-open], [role="dialog"][data-open], [role="alertdialog"][data-open]';
 
 /**
- * Whether a key event is someone else's, so a shell takes no action on it (docs/ui.md 5.10): a handler took it
+ * Whether a key event is someone else's, so a shell takes no action on it: a handler took it
  * (`defaultPrevented`), it is part of a composition, it started inside a menu or dialog, or a menu, sheet or modal
  * dialog is open. A shell checks this before any key of its own, Escape included.
  */
@@ -1451,9 +1483,8 @@ export function keyTaken(e: KeyboardEvent): boolean {
 }
 
 /**
- * Binds the history and page keys (docs/ui.md 5.8, 5.6) on a window or element: ⌘[ and ⌘] (Ctrl elsewhere),
- * Alt+← and Alt+→, the mouse's back and forward buttons, and ⌘1 to ⌘9 for the level's pages. It listens in the bubble phase and leaves alone a key that something else took (`keyTaken`: handled, or in
- * or under an open menu or dialog) and any key typed into a text field or editable (docs/ui.md 5.10). Returns the disposer.
+ * Binds ⌘[ and ⌘] (Ctrl elsewhere), Alt+← and Alt+→, the mouse's back and forward buttons, and ⌘1 to ⌘9 on a window
+ * or element. Listens in the bubble phase and skips keys `keyTaken` claims or typed into a field. Returns the disposer.
  */
 export function bindNavKeys(nav: Nav, target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window): () => void {
   const key = (ev: Event) => {

@@ -1,15 +1,12 @@
 #!/usr/bin/env node
 // Fails when a .css, .ts or .tsx file has a hard-coded colour, radius or font size instead of a --sp-* token, or when
-// a grey in tokens.css is tinted (red, green and blue not equal). Ported from Nocturne's lint-tokens.
+// a grey in tokens.css is tinted (red, green and blue not equal).
 //
 //   node scripts/lint-tokens.mjs [path ...] [--exclude name,name]
 //
 // Paths may be files or folders (default: src). A hub module can run it on its own folders. tokens.css is where
 // the literals live and is skipped by name, as are tests and .d.ts files. A line opts out with
 // `lint-tokens-ignore`, or the next line with `lint-tokens-ignore-next-line`.
-//
-// Nocturne also fails on backgrounds filled with the accent's tint. Sparrow's look uses a soft accent fill in a few
-// places (the current lens, a finished step), so that rule is not carried over.
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

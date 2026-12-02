@@ -1,4 +1,4 @@
-// The token lint (scripts/lint-tokens.mjs, ported from Nocturne's) and the token sets in src/tokens.css.
+// The token lint (scripts/lint-tokens.mjs) and the token sets in src/tokens.css.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

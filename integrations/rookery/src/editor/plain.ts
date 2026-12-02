@@ -1,5 +1,4 @@
-// Plain text in and out of a document: a line is a paragraph, so empty lines survive the trip, and a line break
-// inside a paragraph comes out as a newline too.
+// Plain text in and out of a document: one paragraph per line, so empty lines survive the trip.
 
 import { Fragment, type Node, type Schema } from "prosemirror-model"
 

@@ -1,5 +1,4 @@
-// The console's start page: hosts with problems first, jobs running and failed, from rookery.console. Naming the hub
-// is the page's action, which the shell draws.
+// The console's start page: hosts with problems first, then running and failed jobs.
 
 import { Badge, Empty, Rows, Stat, State } from "@crow/kit"
 import { useEffect, useSyncExternalStore } from "react"

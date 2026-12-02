@@ -1,6 +1,4 @@
-// A menu of options, one of them chosen, behind a trigger of the caller's: the composer's model, mode and effort
-// pickers are drawn with it. Built on Base UI's Menu with the kit's sp-menu classes, so on a phone it presents as a
-// sheet like every kit menu.
+// A menu with one option chosen, behind the caller's trigger. Uses the kit's sp-menu classes, so it is a sheet on a phone.
 
 import { Menu as MenuBase } from "@base-ui/react/menu"
 import { Icon, positionerStyle, usePhone } from "@crow/kit"

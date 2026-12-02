@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// The controls (kit/controls.tsx) and the field kinds built from them: names, values and the changes they hand back.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';

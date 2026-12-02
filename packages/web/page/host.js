@@ -1,9 +1,5 @@
-// The page's host in a plain browser: window.sparrowHost. The Electron desktop app
-// serves its own host.js, which calls the main process through Electron IPC.
-// Served by a hub at /, there is no desktop host: this module stands in for it, with the hub that
-// served the page as the only hub, a static token or OIDC sign-in kept in
-// localStorage, and OIDC through the browser (authorization code with PKCE,
-// redirecting back to this page).
+// The page's host in a plain browser (window.sparrowHost): the hub that served the page is the only hub, and OIDC
+// runs in the browser with PKCE. The desktop app serves its own host.js.
 import { createOidcClient, discoverHubAuth, formatConnectURI, parseConnectURI } from '@aiviarium/sparrow-client';
 
 // A page that already has a host (a development server's stub, say) keeps it.

@@ -1,6 +1,4 @@
-// The writing assistant's playground page: the plugin on a real ProseMirror editor with a made-up streaming answer,
-// and the panel's states drawn on their own. ProseMirror is loaded when the page draws (it stays out of Crow's
-// bundle), so the page needs prosemirror-model, -state and -view in the import map.
+// Playground page. ProseMirror loads when the page draws, so prosemirror-model, -state and -view must be in the import map.
 
 import { Button, Callout, Kbd } from "@crow/kit"
 import type { EditorView } from "prosemirror-view"

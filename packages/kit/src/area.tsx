@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
-// The stage (docs/ui.md 5): what the location shows (a page with its target, or a collection's page), the layers of
-// everything on the path, the side segment and an open panel next to it, and status items under it. The shell around
-// it draws the navigation, the trail and the history.
+// The stage: what the location shows, the layers on its path, the side segment, an open panel and status items.
 
 import { Component, createElement, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -10,6 +8,7 @@ import { cx } from './common.js';
 import { Callout, Empty, Icon, IconButton, Outlet } from './kit.js';
 import { refKey, type Ref, type Segment, type Shown } from './nav.js';
 import { Collection } from './nav-parts.js';
+import { Tabs } from './tabs.js';
 import { root, useContributions, useNav, useRailEnd } from './root.js';
 
 const nav = root.nav;
@@ -62,9 +61,9 @@ export function Guarded<P extends Record<string, any>>(props: { component: Compo
 
 /**
  * Draws what a location shows. The content and its target change together: it is drawn anew for a new key instead of
- * seeing its target change, so a page never runs against another thing while the stage switches.
+ * seeing its target change, so a page doesn't run against another thing while the stage switches.
  */
-export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board'; collectionQuery?: boolean }): ReactNode {
+export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board'; collectionQuery?: boolean; collectionOpen?: 'side' }): ReactNode {
   const s = props.shown;
   if (s.kind === 'page') {
     return <Guarded key={s.key} component={s.node.render as ComponentType<{ target?: Ref }>} props={{ target: s.target }} what={s.node.label} />;
@@ -73,10 +72,35 @@ export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'til
     return s.node.page ? (
       <Guarded key={s.key} component={s.node.page} props={{ collection: s.state, target: s.target }} what={s.node.label} />
     ) : (
-      <Collection key={s.key} state={s.state} form={s.node.layout ?? props.collectionForm ?? 'list'} label={s.node.label} query={props.collectionQuery} />
+      <Collection
+        key={s.key}
+        state={s.state}
+        form={s.node.layout ?? props.collectionForm ?? 'list'}
+        label={s.node.label}
+        query={props.collectionQuery}
+        {...(props.collectionOpen ? { openAs: props.collectionOpen } : {})}
+      />
     );
   }
   return <Empty key={s.key} icon="file" title="Nothing can show this" />;
+}
+
+/** The thing beside the collection it was opened from: its pages as tabs, a way to open it whole, and Close. */
+function SideView(props: { side: Segment }): ReactNode {
+  const side = props.side;
+  const pages = nav.sidePages();
+  const label = labelOf(side);
+  return (
+    <aside className={cx('sp-area__side', { 'sp-area__side--thing': !!side.ref })} aria-label={label}>
+      <div className="sp-area__side-head">
+        <span className="sp-area__side-title">{label}</span>
+        {side.ref && <IconButton icon="expand" label="Open whole" size="sm" onClick={() => nav.expandSide()} />}
+        <IconButton icon="x" label="Close" size="sm" shortcut="escape" onClick={() => nav.closeSide()} />
+      </div>
+      {pages.length > 0 && <Tabs tabs={pages} label={`${label} pages`} value={nav.sidePage()} onChange={(id) => nav.setSidePage(id)} />}
+      <ShownView shown={nav.shownAt([side], 0)} />
+    </aside>
+  );
 }
 
 /** The layers of what is on the path: the dialogs their actions and menus open. */
@@ -87,10 +111,10 @@ export function Layers(): ReactNode {
 
 /**
  * The current location's content, the side segment, an open panel and the status items. `collectionForm` is how a
- * collection shown is laid out, when the collection does not say: the console's tables, the immersive tiles.
+ * collection lays out when it doesn't say; `collectionOpen: "side"` opens its items beside it. `home` is drawn while
+ * nothing is open.
  */
-/** The shown node with its panels. `home` is drawn while nothing is open (default: an empty state). */
-export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board'; home?: () => ReactNode }): ReactNode {
+export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board'; collectionOpen?: 'side'; home?: () => ReactNode }): ReactNode {
   useNav();
   useContributions();
   const panelId = nav.panel();
@@ -105,18 +129,16 @@ export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'bo
     <div className="sp-area">
       <div className="sp-area__row">
         <div className="sp-area__main">
-          {stack.length > 0 ? <ShownView shown={nav.shown()} collectionForm={props.collectionForm} /> : props.home ? props.home() : <Empty title="Nothing is open" />}
+          {stack.length > 0 ? (
+            <ShownView shown={nav.shown()} collectionForm={props.collectionForm} {...(props.collectionOpen ? { collectionOpen: props.collectionOpen } : {})} />
+          ) : props.home ? (
+            props.home()
+          ) : (
+            <Empty title="Nothing is open" />
+          )}
           <Layers />
         </div>
-        {side && (
-          <aside className="sp-area__side" aria-label={labelOf(side)}>
-            <div className="sp-area__side-head">
-              <span className="sp-area__side-title">{labelOf(side)}</span>
-              <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closeSide()} />
-            </div>
-            <ShownView shown={nav.shownAt([side], 0)} />
-          </aside>
-        )}
+        {side && <SideView side={side} />}
         {panel && panel.side !== 'bottom' && (
           <aside className="sp-area__side" aria-label={panel.label}>
             <div className="sp-area__side-head">

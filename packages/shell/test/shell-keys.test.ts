@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The shells' keys next to text fields and editors (docs/ui.md 5.14): a field keeps the keys it uses, a handler that
+// The shells' keys next to text fields and editors: a field keeps the keys it uses, a handler that
 // took a key keeps it, and Ctrl+Shift+P opens the palette from anywhere.
 import { afterEach, describe, expect, it } from 'vitest';
 import { run, tick } from './react.js';

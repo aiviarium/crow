@@ -1,6 +1,4 @@
-// A widget board: the one system behind every place that shows widgets the person arranges, a dashboard's grid as
-// much as the bars and columns around a conversation. `createWidgetBoard` keeps the layout and its edits,
-// crow.widget-board@1 hosts them, and each crow.widget-zone@1 draws the widgets of one zone where the view puts it.
+// The widget board behind every place that shows widgets the person arranges.
 
 import { Drawer } from "@base-ui/react/drawer"
 import { Menu as MenuBase } from "@base-ui/react/menu"

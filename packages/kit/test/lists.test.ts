@@ -1,5 +1,4 @@
-// The list model as pure functions (kit/lists.ts, kit/virtual.ts): sorting, selection, keys, typeahead, column
-// widths, the list layout's slots and the virtual window's maths; and where a list's prefs are kept (Nav).
+// Also covers virtual.ts's window maths and where Nav keeps a list's prefs.
 import { describe, expect, it } from 'vitest';
 import {
   allState,

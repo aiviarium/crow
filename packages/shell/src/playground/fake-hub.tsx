@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-// An in-memory hub for the playground: a context the shells accept, and sample navigation nodes (collections with
-// their things' pages, subjects, an inline collection of chats), so both shells run with no hub. Nothing leaves the page; calls to the hub's own facets fail the way an empty hub's do.
+// An in-memory hub for the playground, with sample navigation nodes, so both shells run with no hub.
 
 import type { ReactNode } from 'react';
 import { Actions, Button, Callout, Empty, Props, RailButton, Rows, State, ViewRail, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
@@ -155,7 +154,7 @@ const HOSTS = [
 const HOST_TONE: Record<string, Tone> = { online: 'ok', offline: 'danger' };
 
 /**
- * Hosts, after Rookery's: a collection whose hosts have pages in three groups, a record head with four actions, a
+ * Hosts: a collection whose hosts have pages in three groups, a record head with four actions, a
  * remote desktop that fills the stage and puts its own tools on the page rail, and an inline collection of sessions.
  */
 function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => () => void): void {
@@ -266,7 +265,7 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
   ui.node({ kind: 'page', id: 'host.settings', for: 'host', label: 'Settings', icon: 'sliders', group: 'Set up', order: 4, render: (p) => <Props items={[{ label: 'Name', value: p.target.label ?? p.target.id ?? '' }]} /> });
 }
 
-/** A record's head: its title, one action as a button and the rest in the menu beside it (sparrow.actions@1). */
+/** A record's head: its title, one action as a button and the rest in the menu beside it. */
 function HostHead(p: { name: string; actions: ActionItem[]; children: ReactNode }): ReactNode {
   return (
     <section className="sp-section">

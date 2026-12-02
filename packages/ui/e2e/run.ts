@@ -1,7 +1,4 @@
-// Browser tests: Crow's playground in headless Chromium, at desktop and phone size, for what happy-dom can't see
-// (carets, selections, drags, sheets). Each file in e2e/specs exports `specs`; each spec opens its page itself.
-//
-// bun run e2e [filter]   (from packages/ui). CHROMIUM=path picks the browser.
+// Browser tests in headless Chromium at desktop and phone size: bun run e2e [filter]. CHROMIUM=path picks the browser.
 
 import { mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"

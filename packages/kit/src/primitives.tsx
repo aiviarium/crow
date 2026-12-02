@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-// Primitives (docs/ui.md section 3): tooltips, avatars, identicons, counts, chips, dots, keys, truncation and
-// loading marks. Behaviour that Base UI ships (tooltip, avatar, progress) comes from it; these draw Sparrow's look.
+// Tooltips, avatars, identicons, counts, chips, dots, keys, truncation and loading marks.
 
 import { useId, useState, type CSSProperties, type ReactElement } from 'react';
 import { Avatar as AvatarBase } from '@base-ui/react/avatar';

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The navigation parts over a demo Nav (playground/nav-pages.tsx): the trail, a thing's level in the sidebar with its
+// The navigation parts over a demo Nav: the trail, a thing's level in the sidebar with its
 // pages by group, the root with an inline collection, and the history arrows.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';

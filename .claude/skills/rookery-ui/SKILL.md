@@ -5,7 +5,7 @@ description: "Use when building or changing Crow's Rookery integration (integrat
 
 # Rookery's UI
 
-The Rookery console is Crow's Rookery integration, `@crow/rookery` in `integrations/rookery`. Rookery itself has no UI: the page mounts the integration with `hull.mountLocal` for every `rookery.console` facet the hub offers (`packages/web/page/integrations.js`). It draws everything with the kit and adds the platform's pages and collections to the navigation tree: hosts, machines, mesh, services, projects, people, plugins and settings. It also holds the mid-level parts that sit between the kit and Crow's feature packages (`docs/plans/design-system.md`, "Where each part goes").
+The Rookery console is Crow's Rookery integration, `@crow/rookery` in `integrations/rookery`. Rookery itself has no UI: the page mounts the integration with `hull.mountLocal` for every `rookery.console` facet the hub offers (`packages/web/page/integrations.js`). It draws everything with the kit and adds the platform's pages and collections to the navigation tree: hosts, machines, mesh, services, projects, people, plugins and settings. It also holds the mid-level parts that sit between the kit and Crow's feature packages.
 
 Three levels:
 
@@ -100,7 +100,7 @@ Monaco through `@codingame/monaco-vscode-api`: VS Code's own services (models, l
 
 Rules:
 
-- Keys (spec/ui.md 5.14): the shell listens on the window in the bubble phase. Monaco claims the keys it handles (it prevents the default and stops the event), so a key the shell owns must be one Monaco doesn't handle. `keys.ts` removes Ctrl/Cmd+Shift+P and F1 (Monaco's palette) and Ctrl/Cmd+K (its chord prefix) from Monaco's table. Everything else Monaco binds is the editor's.
+- Keys (docs/ui.md 5.10): the shell listens on the window in the bubble phase. Monaco claims the keys it handles (it prevents the default and stops the event), so a key the shell owns must be one Monaco doesn't handle. `keys.ts` removes Ctrl/Cmd+Shift+P and F1 (Monaco's palette) and Ctrl/Cmd+K (its chord prefix) from Monaco's table. Everything else Monaco binds is the editor's.
 - Context menu: Monaco's own is off (`contextmenu: false`); the kit's `ContextMenu` opens on right-click, long-press and the menu key, with items from `editor.menu()` made as it opens.
 - The look comes from tokens only: add a Monaco colour to `workbenchColors` from a `--sp-*` token, never a literal.
 - A diff is `createDiffEditor` / `CodeDiff`: both models live under made-up `rookery-diff:` addresses (so never meet an open file or its language server), the language is looked up by file name, and `view`/`maxHeight` work as for an editor. For Crow's DiffView and similar.

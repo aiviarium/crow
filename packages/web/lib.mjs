@@ -61,7 +61,7 @@ export function importMap() {
     '@crow/kit': '/lib/crow/kit/index.js',
     '@crow/kit/': '/lib/crow/kit/',
     '@crow/shell': '/lib/crow/shell/hub-ui.js',
-    // What hub modules built for Sparrow's old client import: the shell's entry, which carries the whole kit.
+    // Hub modules that import the client's UI subpath get the shell's entry, which carries the whole kit.
     '@aiviarium/sparrow-client/ui': '/lib/crow/shell/hub-ui.js',
   };
   for (const [spec, rel] of Object.entries(runtime)) imports[spec] = `/lib/crow/runtime/${rel.replace(/^\.\//, '')}`;

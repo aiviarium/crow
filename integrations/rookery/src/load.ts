@@ -1,6 +1,5 @@
-// Loading data into a view, backed by @crow/kit's StoreHub and cells: Loading subscribes to a Loaded and draws the
-// loading state, the failure with a retry, or the content. value() reads it without waiting, for counts and records
-// outside the views.
+// Loading data into a view on @crow/kit's StoreHub: Loading draws the loading state, the failure with a retry, or
+// the content.
 
 import { cell, StoreHub, useVersion } from "@crow/kit"
 import { useEffect, useRef } from "react"

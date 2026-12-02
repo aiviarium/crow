@@ -1,7 +1,7 @@
 // The icons the kit carries, each a Lucide icon (ISC licence, lucide.dev), by its Lucide name.
 // `node scripts/gen-icons.mjs` writes src/icon-data.ts from this list and the `lucide` package.
 
-/** Lucide names. Modules name icons this way (docs/ui.md section 3, sparrow.icon@1). */
+/** Lucide names, as modules pass them to sparrow.icon@1. */
 export const NAMES = [
   'activity', 'archive', 'arrow-down', 'arrow-down-up', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-up-right', 'at-sign',
   'ban', 'bell', 'bookmark', 'bot', 'box', 'calendar', 'chart-column', 'check', 'chevron-down', 'chevron-left',

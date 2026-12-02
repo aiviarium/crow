@@ -67,7 +67,7 @@
   :where(.sp-ui) :where(.sp-table .sp-table__check) { width: 32px; padding-right: 0; }
   :where(.sp-ui) :where(.sp-table .sp-table__end) { text-align: right; }
   :where(.sp-ui) :where(.sp-table__row--open) { cursor: pointer; }
-  :where(.sp-ui) :where(.sp-table__row--selected td) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-table__row--selected td, .sp-table__row--current td) { background: var(--sp-active); }
   :where(.sp-ui) :where(.sp-table .sp-table__drag) { width: 24px; padding: 0 0 0 6px; }
   :where(.sp-ui) :where(.sp-table__grip) { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 24px; padding: 0; border: 0; border-radius: var(--sp-radius-xs); background: none; color: var(--sp-text-4); cursor: grab; outline: none; }
   :where(.sp-ui) :where(.sp-table__grip:hover) { color: var(--sp-text-2, var(--sp-text)); background: var(--sp-hover); }
@@ -92,7 +92,7 @@
   :where(.sp-ui) :where(.sp-table-scroll) { overflow: auto; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); overscroll-behavior: contain; }
   :where(.sp-ui) :where(.sp-table[data-virtual] td) { white-space: nowrap; overflow-wrap: normal; }
 
-  /* Lists and tables as one system (docs/ui.md 3.5). */
+  /* Lists and tables share these. */
   :where(.sp-ui) :where(.sp-table thead th) { position: sticky; top: 0; z-index: 1; border-bottom: 0; background-color: var(--sp-surface); background-image: linear-gradient(var(--sp-fill-faint), var(--sp-fill-faint)); box-shadow: inset 0 -1px 0 var(--sp-line); }
   :where(.sp-ui) :where(.sp-table[data-fixed]) { table-layout: fixed; }
   :where(.sp-ui) :where(.sp-table[data-fixed] th, .sp-table[data-fixed] td) { overflow: hidden; text-overflow: ellipsis; }

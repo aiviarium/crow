@@ -1,6 +1,4 @@
-// crow.code-editor@1: a small code editor. A plain textarea takes the typing, the caret, selection and the browser's
-// undo; under it nothing shows, over it the kit's code block draws the same text highlighted, with line numbers and
-// the caret's line marked. Tab and Shift+Tab indent, Enter keeps the indentation, Escape then Tab leaves the editor.
+// crow.code-editor@1: a textarea takes the typing, caret and undo; the kit's code block draws the same text highlighted over it.
 
 import { CodeBlock } from "@crow/kit"
 import {

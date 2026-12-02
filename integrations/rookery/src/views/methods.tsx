@@ -1,6 +1,5 @@
-// The methods of a facet, from its schema as the hub offers it: each one's label, and a dialog that draws its input
-// struct with SchemaForm, calls it and shows its output as it streams. A feature's actions are the methods of its
-// facet host.<id>.f.<plugin>.<feature>, so the host's actions page lists them with this.
+// A facet's methods from its schema, each with a dialog that draws its input with SchemaForm and streams its output.
+// A host's actions page uses it for its features' facets.
 
 import { schema } from "@aiviarium/sparrow"
 import { Button, Callout, CodeBlock, Dialog, Empty, Rows } from "@crow/kit"

@@ -1,4 +1,4 @@
-// Named parts with layered defaults and overrides (docs/ui.md section 2).
+// Named parts with layered defaults and overrides.
 
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import { StoreHub, cell, once, useCell, type Cell } from './cell.js';
@@ -17,7 +17,7 @@ export interface LayerInfo {
   owner: string;
 }
 
-/** `<namespace>.<local>@<major>`, both in the facet name grammar (docs/ui.md 2.1). */
+/** `<namespace>.<local>@<major>`, both in the facet name grammar. */
 export const PART_NAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+@[1-9][0-9]*$/;
 
 const RANK: Record<Rank, number> = { default: 0, module: 1, shell: 2 };

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The shell parts (kit/shell.tsx), the Esc stack (kit/layers.ts) and the appearance (kit/appearance.ts).
+// The shell parts, the Esc stack (layers.ts) and the appearance store (appearance.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';

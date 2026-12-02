@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// The hub's own screens as React components: overview, nodes and linked hubs, and secrets. Each loads what it
-// shows from the HubContext when it mounts and again when `version` changes, keeping what it showed meanwhile, so
-// a refresh does not empty the screen or lose its scroll position.
+// The hub's own screens: overview, nodes and linked hubs, and secrets. Each keeps what it showed while it loads
+// again, so a refresh does not empty the screen or lose its scroll position.
 
 import { cbor } from '@aiviarium/sparrow';
 import { Fragment, useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';

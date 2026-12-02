@@ -1,5 +1,3 @@
-// The code area's playground pages: diffs and the code editor.
-
 import { useState } from "react"
 import { page } from "../playground/demo"
 import { CodeEditor } from "./CodeEditor"

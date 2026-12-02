@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// sparrow.tabs@1 (kit/tabs.tsx): panels and the strip alone, controlled and uncontrolled, the keys, closable tabs,
-// and the pure decisions behind overflow. Scrolling and the overflow menu are in e2e/ui/tests/tabs.spec.ts.
+// Scrolling and the overflow menu need real layout: packages/shell/e2e/tests/tabs.spec.ts covers them.
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';

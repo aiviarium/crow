@@ -1,6 +1,3 @@
-// The board's playground page: the issue board (drag, keys, the card's menu), the card's states, and the same board
-// in a narrow frame, where its lanes stack as grouped lists.
-
 import { Avatar, Badge } from "@crow/kit"
 import { useState } from "react"
 import { page } from "../playground/demo"

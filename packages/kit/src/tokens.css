@@ -1,14 +1,6 @@
-/* The kit's tokens (docs/ui.md section 8): the colours of each theme, the accent, and the scales every part is
-   drawn with. sparrow-ui.css imports this file into the `tokens` layer.
-
-   Themes are token sets, chosen with data-theme on any element: dark is the default, light is the other set. The
-   base values live on :root and on [data-theme], so they inherit and the nearest data-theme wins. The values made
-   from them (the accent's family, the focus ring, the soft tones) are worked out again on every .sp-ui element, so
-   an override of --sp-accent or a tone on any element around a part reaches everything made from it.
-
-   A hub, shell or app restyles the kit by setting these properties: surfaces, text, lines and tones; the accent;
-   radius, density (row and control heights) and type. lint-tokens (client/scripts) keeps literal colours, radii and
-   font sizes out of everything else. */
+/* The kit's tokens, imported into the `tokens` layer. Themes are set with data-theme on any element; base values sit
+   on :root and [data-theme] so the nearest one wins. Derived values (accent family, focus ring, soft tones) are
+   recomputed on every .sp-ui element, so overriding --sp-accent or a tone around a part reaches what's made from it. */
 
 /* ---------- Dark (the default) ---------- */
 :root, [data-theme="dark"] {
@@ -124,8 +116,7 @@
 
 /* ---------- The accent and the scales (the same in every theme) ---------- */
 :root {
-  /* Crow's brand colour (aiviarium/.github brand/README.md), used sparingly: the primary action, focus, the
-     live dot and checked controls. Set --sp-accent anywhere to change it below that element. */
+  /* Crow's brand colour, used sparingly: the primary action, focus, the live dot and checked controls. */
   --sp-accent: #8f8ffa;
 
   /* Radius */
@@ -187,9 +178,7 @@
 }
 
 /* ---------- The phone scale ----------
-   The same numbers are PHONE_SCALE in kit/phone.ts; change both together. kit/phone.ts sets data-phone on the
-   document element while the window is a phone, and the density and type tokens take the phone's values: a phone is
-   read at arm's length and tapped, so rows are taller and body text is 15px. Safe areas come from here only, so a
+   The same numbers are PHONE_SCALE in phone.ts; change both together. Safe areas are read only from here, so a
    preview can set them to a device's values. */
 :root {
   --sp-phone-bar: 44px;

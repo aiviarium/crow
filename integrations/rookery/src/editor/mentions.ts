@@ -1,5 +1,4 @@
-// @mentions: "@" at the start of a word opens a picker of people (or other entities) from the field's source, and
-// picking one puts a mention node in the text, followed by a space. Backspace after a mention removes it whole.
+// @mentions: a picker of people from the field's source; Backspace after a mention removes it whole.
 
 import type { Schema } from "prosemirror-model"
 import { type Plugin, TextSelection } from "prosemirror-state"

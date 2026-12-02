@@ -1,4 +1,4 @@
-// Navigation in the shells (docs/ui.md 5): the shells draw the trail, the levels and the history from the navigation
+// Navigation in the shells: the shells draw the trail, the levels and the history from the navigation
 // tree; a module's page draws none of it. The fake hub's People, Groups and Grants are in one section, its Hosts
 // collection opens hosts, whose pages sit in three groups, and its Chats are an inline collection.
 import { expect, test, type Page } from '@playwright/test';
@@ -47,7 +47,7 @@ test('the console head holds the history, the trail and Search and Immersive; de
   await side.locator('.sp-side__label', { hasText: 'Groups' }).click();
   await expect(trail.locator('.sp-trail__here .sp-trail__label')).toHaveText('Groups');
 
-  // A group drills in; back and forward walk the history, and Alt+Down is no longer a key.
+  // A group drills in; back and forward walk the history, and Alt+Down is not a key.
   await shell.locator('.sp-area').getByText('Operations').click();
   await expect(trail.locator('.sp-trail__here .sp-trail__label')).toHaveText('Operations');
   await page.keyboard.press('Alt+ArrowDown');

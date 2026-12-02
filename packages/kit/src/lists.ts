@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-// Lists and tables as one system (docs/ui.md 3.5): sorting, selection, keyboard movement and column widths as pure
-// functions, and `rowKeys`, the controller every list layout and table shares, so they move, select and open alike.
+// Sorting, selection, keys and column widths for lists and tables, and `rowKeys`, the controller they share.
 
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -231,7 +230,7 @@ export interface RowKeys {
   toggleAll: () => void;
   /** A row's checkbox. */
   toggle: (key: string) => void;
-  /** A click on a row: true when the list took it (a selection gesture), so the row must not open. */
+  /** A click on a row: true when the list took it (a selection gesture), so the row doesn't open. */
   press: (key: string, e: MouseEvent | ReactMouseEvent) => boolean;
   /** Focuses a row, revealing it first. */
   focus: (key: string) => void;
@@ -246,7 +245,7 @@ export interface RowKeys {
 const rowOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? t.closest<HTMLElement>('[data-row-key]') : null);
 
 /**
- * Focus, keys and selection of a list or table (docs/ui.md 3.5). Rows are one tab stop; the arrows, Home, End, Page
+ * Focus, keys and selection of a list or table. Rows are one tab stop; the arrows, Home, End, Page
  * Up and Down move; typing jumps to a row by its text; Enter opens. With selection: Space toggles, Shift and an arrow
  * extends, Cmd or Ctrl+A takes all, Escape clears; Cmd or Ctrl and a click toggles, Shift and a click selects the
  * range. Rows carry `data-row-key`.

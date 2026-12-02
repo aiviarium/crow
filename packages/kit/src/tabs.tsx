@@ -1,7 +1,6 @@
 /// <reference lib="dom" />
-// Tabs (docs/ui.md 3): a strip of tabs on Base UI's Tabs, with the chosen tab's panel under it, or the strip alone
-// for a caller that draws what the tab shows itself. When the tabs don't fit, the strip scrolls sideways with the
-// chosen tab kept in view, and a menu at its end lists the tabs that are out of sight.
+// A tab strip on Base UI's Tabs. When the tabs don't fit, the strip scrolls sideways and a menu at its end lists the
+// tabs out of sight.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { DirectionProvider } from '@base-ui/react/direction-provider';
