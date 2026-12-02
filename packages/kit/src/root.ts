@@ -68,6 +68,8 @@ export class UiRoot {
   readonly grants = new Map<string, Set<string>>();
   /** Which renderer draws the pages now: pages may lay themselves out for it. */
   readonly renderer = cell<Renderer>('console');
+  /** The shell's layouts and the one in use, for Appearance settings to offer. Unset outside a shell with layouts. */
+  readonly layout = cell<LayoutChoice | undefined>(undefined);
   /** Where a page's own rail buttons go (ViewRail), while the immersive renderer shows a thing. */
   readonly railEnd = cell<HTMLElement | undefined>(undefined);
 
@@ -81,6 +83,13 @@ export class UiRoot {
 
 /** The built-in renderers: the immersive full-screen one, or the dense console. */
 export type Renderer = 'immersive' | 'console';
+
+/** The layouts a shell offers, the one shown and how to pick another. */
+export interface LayoutChoice {
+  current: string;
+  choices: readonly { id: string; label: string; icon?: string }[];
+  choose: (id: string) => void;
+}
 
 /** The page's root. The client package is loaded once per page (through the import map), so this is shared. */
 export const root = new UiRoot();

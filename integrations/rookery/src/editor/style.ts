@@ -9,7 +9,7 @@ const CSS = `
 .ProseMirror [draggable][contenteditable=false] { user-select: text; }
 .ProseMirror-selectednode { outline: 2px solid var(--sp-accent); }
 .rk-editor { box-sizing: border-box; width: 100%; min-height: 76px; padding: 8px 10px; border: 1px solid var(--sp-line);
-  border-radius: var(--sp-radius); background: var(--sp-field); color: var(--sp-text); font: inherit;
+  border-radius: var(--sp-radius); background: var(--sp-layer-field); color: var(--sp-text); font: inherit;
   font-size: var(--sp-fs-body); line-height: 18px; outline: none; overflow-wrap: anywhere; cursor: text; -webkit-tap-highlight-color: transparent; }
 .rk-editor:hover { border-color: var(--sp-line-strong); }
 .rk-editor:focus { border-color: var(--sp-accent); box-shadow: var(--sp-focus); }
@@ -25,9 +25,9 @@ const CSS = `
 .rk-editor ul, .rk-editor ol { margin: 0; padding-left: 22px; }
 .rk-editor li + li { margin-top: 2px; }
 .rk-editor blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--sp-line-strong); color: var(--sp-text-2); }
-.rk-editor pre { margin: 0; padding: 8px 10px; border-radius: var(--sp-radius); background: var(--sp-raised); font-family: var(--sp-mono); font-size: var(--sp-fs-label); }
+.rk-editor pre { margin: 0; padding: 8px 10px; border-radius: var(--sp-radius); background: var(--sp-layer-2); font-family: var(--sp-mono); font-size: var(--sp-fs-label); }
 .rk-editor code { font-family: var(--sp-mono); font-size: var(--sp-fs-label); }
-.rk-editor :not(pre) > code { padding: 1px 4px; border-radius: var(--sp-radius-xs); background: var(--sp-raised); }
+.rk-editor :not(pre) > code { padding: 1px 4px; border-radius: var(--sp-radius-xs); background: var(--sp-layer-2); }
 .rk-editor a { color: var(--sp-accent); text-decoration: underline; text-underline-offset: 2px; }
 .rk-editor hr { margin: 10px 0; border: 0; border-top: 1px solid var(--sp-line-strong); }
 .rk-editor .rk-editor__empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--sp-text-4); pointer-events: none; }
@@ -80,13 +80,13 @@ const CSS = `
 .ProseMirror-yjs-selection { background: var(--sp-selection); }
 .rk-mention { padding: 0 3px; border-radius: var(--sp-radius-xs); background: var(--sp-accent-soft); color: var(--sp-accent); white-space: nowrap; }
 .rk-suggest { position: fixed; z-index: 2147483002; box-sizing: border-box; width: 280px; max-height: 280px; overflow-y: auto; padding: 4px;
-  border-radius: var(--sp-radius-lg); background: var(--sp-raised); box-shadow: var(--sp-shadow);
+  border-radius: var(--sp-radius-lg); background: var(--sp-layer-3); box-shadow: var(--sp-shadow);
   color: var(--sp-text); font-family: var(--sp-font); font-size: var(--sp-fs-body); line-height: 18px; overscroll-behavior: contain; }
 .rk-suggest[hidden] { display: none; }
 .rk-suggest__item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border-radius: var(--sp-radius); cursor: pointer; }
 .rk-suggest__item[aria-selected=true] { background: var(--sp-active); }
 .rk-suggest__picture, .rk-suggest__glyph { flex: none; display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: var(--sp-radius-full);
-  background: var(--sp-field); color: var(--sp-text-2); font-size: var(--sp-fs-micro); font-weight: 600; }
+  background: var(--sp-layer-field); color: var(--sp-text-2); font-size: var(--sp-fs-micro); font-weight: 600; }
 .rk-suggest__glyph { border-radius: var(--sp-radius); font-family: var(--sp-mono); }
 .rk-suggest__picture img { width: 100%; height: 100%; object-fit: cover; }
 .rk-suggest__text { display: flex; flex-direction: column; min-width: 0; }

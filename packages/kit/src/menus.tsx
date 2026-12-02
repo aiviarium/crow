@@ -82,7 +82,7 @@ function MenuHost(): ReactElement {
         opened.set(next);
       }}
     >
-      <MenuBase.Portal>
+      <MenuBase.Portal container={hostEl}>
         <MenuBase.Positioner anchor={anchor} side="bottom" align="start" collisionPadding={8}>
           <MenuBase.Popup
             className="sp-ui sp-menu"
@@ -109,6 +109,8 @@ function MenuHost(): ReactElement {
 }
 
 function ensureHost(): void {
+  // A page that replaced the body took the host with it; React listens on the host, so it goes back.
+  if (hostEl && !hostEl.isConnected && typeof document !== 'undefined') document.body.appendChild(hostEl);
   if (hostRoot || typeof document === 'undefined') return;
   hostEl = document.createElement('div');
   hostEl.dataset.sparrowMenu = '';
@@ -186,17 +188,42 @@ export function itemMenu(
   };
 }
 
-/** The innermost item at or above `from`, with its element and its actions now. */
+const extras = new Set<(target: Element) => { el: HTMLElement; items: readonly MenuItem[] } | undefined>();
+
+/**
+ * Adds entries to the context menus a shell opens: `fn` gets what was pressed and returns the element it is about and
+ * the entries, or nothing. They go after the item's own, as a group of their own, and open a menu by themselves where
+ * no item answers. The workbench adds "Open in new tab" this way to whatever opens a place. Returns the removal.
+ */
+export function menuExtras(fn: (target: Element) => { el: HTMLElement; items: readonly MenuItem[] } | undefined): () => void {
+  extras.add(fn);
+  return () => extras.delete(fn);
+}
+
+function extrasAt(from: Element): { el: HTMLElement; items: MenuItem[] } | undefined {
+  let el: HTMLElement | undefined;
+  const items: MenuItem[] = [];
+  for (const fn of extras) {
+    const x = fn(from);
+    if (!x?.items.length) continue;
+    el ??= x.el;
+    items.push(...x.items.map((m) => ({ ...m, group: m.group ?? 'sp-extra' })));
+  }
+  return el ? { el, items } : undefined;
+}
+
+/** The innermost item at or above `from`, with its element and its actions now, and the shell's extra entries. */
 function itemAt(from: Element | null): { el: HTMLElement; items: readonly MenuItem[]; label?: string } | undefined {
+  const more = from ? extrasAt(from) : undefined;
   for (let el = from; el; el = el.parentElement) {
     const e = entries.get(el);
     if (!e) continue;
     const items = e.items(from!);
     const label = typeof e.label === 'function' ? e.label() : e.label;
-    if (items.length) return { el: el as HTMLElement, items, ...(label ? { label } : {}) };
+    if (items.length) return { el: el as HTMLElement, items: more ? [...items, ...more.items] : items, ...(label ? { label } : {}) };
     // An item with nothing to offer now lets one around it answer.
   }
-  return undefined;
+  return more;
 }
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';

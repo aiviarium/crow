@@ -6,7 +6,8 @@ import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { cx } from './common.js';
 import { Callout, Empty, Icon, IconButton, Outlet } from './kit.js';
-import { refKey, type Ref, type Segment, type Shown } from './nav.js';
+import { refKey, type Panel, type Ref, type Segment, type Shown } from './nav.js';
+import { formFor, type CollectionForm, type CollectionPlace } from './collection.js';
 import { Collection } from './nav-parts.js';
 import { Tabs } from './tabs.js';
 import { root, useContributions, useNav, useRailEnd } from './root.js';
@@ -63,7 +64,16 @@ export function Guarded<P extends Record<string, any>>(props: { component: Compo
  * Draws what a location shows. The content and its target change together: it is drawn anew for a new key instead of
  * seeing its target change, so a page doesn't run against another thing while the stage switches.
  */
-export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'tiles' | 'list' | 'board'; collectionQuery?: boolean; collectionOpen?: 'side' }): ReactNode {
+export function ShownView(props: {
+  shown: Shown;
+  /** The shell's layout, which picks how a collection lays out (formFor). */
+  layout?: string;
+  place?: CollectionPlace;
+  /** Forces a form, over the layout's choice; a collection's own layout still wins. */
+  collectionForm?: CollectionForm;
+  collectionQuery?: boolean;
+  collectionOpen?: 'side';
+}): ReactNode {
   const s = props.shown;
   if (s.kind === 'page') {
     return <Guarded key={s.key} component={s.node.render as ComponentType<{ target?: Ref }>} props={{ target: s.target }} what={s.node.label} />;
@@ -75,7 +85,7 @@ export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'til
       <Collection
         key={s.key}
         state={s.state}
-        form={s.node.layout ?? props.collectionForm ?? 'list'}
+        form={s.node.layout ?? props.collectionForm ?? formFor(s.node, { layout: props.layout, place: props.place ?? 'stage' })}
         label={s.node.label}
         query={props.collectionQuery}
         {...(props.collectionOpen ? { openAs: props.collectionOpen } : {})}
@@ -86,7 +96,7 @@ export function ShownView(props: { shown: Shown; collectionForm?: 'table' | 'til
 }
 
 /** The thing beside the collection it was opened from: its pages as tabs, a way to open it whole, and Close. */
-function SideView(props: { side: Segment }): ReactNode {
+export function SideView(props: { side: Segment }): ReactNode {
   const side = props.side;
   const pages = nav.sidePages();
   const label = labelOf(side);
@@ -98,8 +108,35 @@ function SideView(props: { side: Segment }): ReactNode {
         <IconButton icon="x" label="Close" size="sm" shortcut="escape" onClick={() => nav.closeSide()} />
       </div>
       {pages.length > 0 && <Tabs tabs={pages} label={`${label} pages`} value={nav.sidePage()} onChange={(id) => nav.setSidePage(id)} />}
-      <ShownView shown={nav.shownAt([side], 0)} />
+      <ShownView shown={nav.shownAt([side], 0)} place="side" />
     </aside>
+  );
+}
+
+/**
+ * An open panel: its name, a way back when it was moved on to a linked thing, Close, and the panel. A shell places it:
+ * the stage beside or under the content, the workbench in a region of its own.
+ */
+export function PanelView(props: {
+  panel: Panel;
+  className?: string;
+  /** Draws its name, Back and Close. Default true; a shell that names it in tabs of its own sets false. */
+  head?: boolean;
+}): ReactNode {
+  useNav();
+  const p = props.panel;
+  const back = nav.panelTrail().length > 1;
+  return (
+    <section className={cx('sp-panel', props.className)} aria-label={p.label} data-panel={p.id}>
+      {props.head !== false && <div className="sp-area__side-head">
+        {back && <IconButton icon="arrow-left" label="Back" size="sm" onClick={() => nav.panelBack()} />}
+        <span className="sp-area__side-title">{p.label}</span>
+        <IconButton icon="x" label="Close" size="sm" shortcut="escape" onClick={() => nav.closePanel()} />
+      </div>}
+      <div className="sp-panel__body">
+        <Guarded component={p.render} props={{ target: nav.panelTarget() }} what={p.label} />
+      </div>
+    </section>
   );
 }
 
@@ -114,13 +151,24 @@ export function Layers(): ReactNode {
  * collection lays out when it doesn't say; `collectionOpen: "side"` opens its items beside it. `home` is drawn while
  * nothing is open.
  */
-export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'board'; collectionOpen?: 'side'; home?: () => ReactNode }): ReactNode {
+export function Stage(props: {
+  layout?: string;
+  collectionForm?: CollectionForm;
+  collectionOpen?: 'side';
+  home?: () => ReactNode;
+  /** Draws the status items under the stage. Default true; a shell with a status bar of its own sets false. */
+  status?: boolean;
+  /** Draws an open panel beside or under the stage. Default true; a shell with panel regions of its own sets false. */
+  panels?: boolean;
+  /** Draws the thing opened beside a collection. Default true; a shell that places it itself sets false. */
+  side?: boolean;
+}): ReactNode {
   useNav();
   useContributions();
   const panelId = nav.panel();
-  const panel = panelId ? c.panels.get(panelId) : undefined;
-  const status = c.status.list();
-  const side = nav.side();
+  const panel = panelId && props.panels !== false ? c.panels.get(panelId) : undefined;
+  const status = props.status === false ? [] : c.status.list();
+  const side = props.side === false ? undefined : nav.side();
   const stack = nav.location().stack;
   const leftStatus = status.filter((s) => s.align !== 'end');
   const rightStatus = status.filter((s) => s.align === 'end');
@@ -130,7 +178,7 @@ export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'bo
       <div className="sp-area__row">
         <div className="sp-area__main">
           {stack.length > 0 ? (
-            <ShownView shown={nav.shown()} collectionForm={props.collectionForm} {...(props.collectionOpen ? { collectionOpen: props.collectionOpen } : {})} />
+            <ShownView shown={nav.shown()} layout={props.layout} collectionForm={props.collectionForm} {...(props.collectionOpen ? { collectionOpen: props.collectionOpen } : {})} />
           ) : props.home ? (
             props.home()
           ) : (
@@ -139,25 +187,9 @@ export function Stage(props: { collectionForm?: 'table' | 'tiles' | 'list' | 'bo
           <Layers />
         </div>
         {side && <SideView side={side} />}
-        {panel && panel.side !== 'bottom' && (
-          <aside className="sp-area__side" aria-label={panel.label}>
-            <div className="sp-area__side-head">
-              <span className="sp-area__side-title">{panel.label}</span>
-              <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closePanel()} />
-            </div>
-            <Guarded component={panel.render} props={{ target: nav.panelTarget() }} what={panel.label} />
-          </aside>
-        )}
+        {panel && panel.side !== 'bottom' && <PanelView panel={panel} className="sp-area__side" />}
       </div>
-      {panel && panel.side === 'bottom' && (
-        <section className="sp-area__bottom" aria-label={panel.label}>
-          <div className="sp-area__side-head">
-            <span className="sp-area__side-title">{panel.label}</span>
-            <IconButton icon="x" label="Close" size="sm" onClick={() => nav.closePanel()} />
-          </div>
-          <Guarded component={panel.render} props={{ target: nav.panelTarget() }} what={panel.label} />
-        </section>
-      )}
+      {panel && panel.side === 'bottom' && <PanelView panel={panel} className="sp-area__bottom" />}
       {status.length > 0 && (
         <footer className="sp-area__status">
           {leftStatus.map((s) => {

@@ -613,7 +613,7 @@ export function machinesPlace(ctx: Ctx) {
       return {
         id: r.id,
         label: r.name,
-        icon: "overview",
+        icon: "server",
         meta: [r.state, provName(r.provisioner), r.problem?.message].filter(Boolean).join(" · "),
         ...(tone === "danger" || tone === "warn" ? { status: { tone, label: r.state } } : {}),
         // A machine opens as its host; one with no host yet has nothing to open.

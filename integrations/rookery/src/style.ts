@@ -64,7 +64,7 @@ const css = `
   .rk-files__root .rk-files__target { margin-inline-start: auto; }
   .rk-files__acts { margin-top: 6px; padding: 8px 8px 2px; border-top: 1px solid var(--sp-line); }
   .rk-files__drop { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 8px; border: 2px dashed var(--sp-accent); border-radius: var(--sp-radius-lg); background: color-mix(in srgb, var(--sp-bg) 80%, transparent); color: var(--sp-accent-text); pointer-events: none; }
-  .rk-path { flex: 1; min-width: 0; height: var(--sp-control); display: flex; align-items: center; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-field); }
+  .rk-path { flex: 1; min-width: 0; height: var(--sp-control); display: flex; align-items: center; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-layer-field); }
   .rk-path[data-editing] { border-color: var(--sp-accent); box-shadow: var(--sp-focus); }
   .rk-path[data-bad] { border-color: var(--sp-danger); }
   .rk-path__segs { flex: 1; min-width: 0; height: 100%; overflow-x: auto; scrollbar-width: none; cursor: text; display: flex; align-items: center; }
@@ -82,7 +82,7 @@ const css = `
   .rk-filepanel__body { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); overflow: hidden; }
   .rk-file { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; height: 100%; }
   .rk-file__bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: none; }
-  .rk-file__body { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); overflow: hidden; background: var(--sp-surface); }
+  .rk-file__body { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); overflow: hidden; background: var(--sp-layer-1); }
   .rk-code[data-bare] { min-height: 0; flex: 1; }
   .rk-code[data-bare] .rk-code__mount { border: 0; border-radius: 0; min-height: 0; }
   .rk-code[data-fit] { flex: none; min-height: 0; }

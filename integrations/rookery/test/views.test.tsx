@@ -78,7 +78,7 @@ group("registration", () => {
     for (const n of nodes) if (n.for) expect(n.for.startsWith(`${NS}.`)).toBe(true)
     // Its overview, hosts and settings join the hub's own screens.
     const at = (id: string) => nodes.find((n) => n.id === `${NS}.${id}`)!
-    expect(at("overview").in).toBe("overview")
+    expect(at("overview").in).toBe("settings")
     expect(at("hosts").in).toBe("nodes")
     expect(at("settings").in).toBe("settings")
     h.dispose()

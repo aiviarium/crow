@@ -12,7 +12,7 @@ export const NAMES = [
   'house', 'image', 'inbox', 'info', 'key-round', 'keyboard', 'layers', 'layout-dashboard', 'layout-grid', 'link',
   'list', 'list-filter', 'loader', 'lock', 'lock-open', 'log-in', 'log-out', 'mail', 'map-pin', 'maximize-2',
   'menu', 'message-square', 'mic', 'minimize-2', 'minus', 'monitor', 'moon', 'network', 'package', 'panel-bottom',
-  'panel-left', 'panel-right', 'paperclip', 'pause', 'pencil', 'pin', 'play', 'plug', 'plus', 'power', 'puzzle',
+  'panel-left', 'panel-left-close', 'panel-right', 'panel-right-close', 'panel-right-open', 'columns-2', 'paperclip', 'pause', 'pencil', 'pin', 'play', 'plug', 'plus', 'power', 'puzzle',
   'refresh-cw', 'rocket', 'rotate-ccw', 'save', 'scan', 'search', 'send', 'server', 'settings', 'share-2',
   'shield', 'shield-check', 'sliders-horizontal', 'sparkles', 'square', 'square-terminal', 'star', 'sun', 'tag',
   'terminal', 'trash-2', 'trending-up', 'triangle-alert', 'unplug', 'upload', 'user', 'user-plus', 'users', 'video',

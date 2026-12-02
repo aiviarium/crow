@@ -39,7 +39,7 @@
 
   :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__head) { display: none; }
   :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__list) { gap: 10px; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__row) { position: relative; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__row) { position: relative; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-1); }
   :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__card-head) { display: flex; align-items: center; min-height: var(--sp-control); padding-right: 40px; font-size: var(--sp-fs-small); font-weight: 600; }
   :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__cell .sp-field__label) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__remove) { position: absolute; top: 12px; right: 8px; height: var(--sp-control); }
@@ -56,7 +56,7 @@
   :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="popover"] { min-width: 220px; }
   :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="popover"] :where(.sp-menu__item) { height: var(--sp-phone-control); padding: 0 12px; font-size: var(--sp-phone-fs-body); }
 
-  :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"] { --sheet-backdrop: var(--sp-scrim); width: auto; min-width: 0; max-width: none; max-height: calc(var(--visual-viewport-height, 100dvh) - var(--sp-safe-top) - 24px); margin: 0; padding: 0 0 var(--sp-safe-bottom); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; background: var(--sp-raised); box-shadow: var(--sp-shadow); }
+  :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"] { --sheet-backdrop: var(--sp-scrim); width: auto; min-width: 0; max-width: none; max-height: calc(var(--visual-viewport-height, 100dvh) - var(--sp-safe-top) - 24px); margin: 0; padding: 0 0 var(--sp-safe-bottom); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; background: var(--sp-layer-3); box-shadow: var(--sp-shadow); }
   /* A sheet sits on the bottom edge, full width, whatever the overlay it presents would do; a swipe moves it down. */
   :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"] { position: fixed; inset: auto 0 0 0; z-index: 2147483000; display: flex; flex-direction: column; box-sizing: border-box; transform: translateY(var(--drawer-swipe-movement-y, 0px)); transition: opacity 150ms ease-out, transform 280ms cubic-bezier(0.32, 0.72, 0, 1); }
   :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"]:is([data-starting-style], [data-ending-style]) { opacity: 1; transform: translateY(100%); }
@@ -65,7 +65,7 @@
   :where(.sp-ui.sp-menu)[data-presentation="sheet"] { padding: 0 8px calc(8px + var(--sp-safe-bottom)); overflow: auto; }
   :where(.sp-ui.sp-calendar)[data-presentation="sheet"] { padding: 0 12px calc(12px + var(--sp-safe-bottom)); }
   :where(.sp-ui.sp-calendar)[data-presentation="sheet"] :where(.sp-calendar__grid) { margin: 0 auto; }
-  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]) { box-sizing: border-box; width: 100%; height: var(--sp-phone-control); margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-field); color: var(--sp-text); font: inherit; font-size: var(--sp-phone-fs-input); outline: none; }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]) { box-sizing: border-box; width: 100%; height: var(--sp-phone-control); margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-field); color: var(--sp-text); font: inherit; font-size: var(--sp-phone-fs-input); outline: none; }
   :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]:focus) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
   :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(.sp-menu__item) { height: var(--sp-phone-row); padding: 0 12px; border-radius: var(--sp-radius-md); font-size: var(--sp-phone-fs-body); }
   :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot) { padding-bottom: 16px; }

@@ -177,6 +177,56 @@
   --sp-selection-text: var(--sp-text);
 }
 
+/* ---------- Layers ----------
+   What sits on the backdrop. The solid names above stay the base colours; the layers are those colours let through by
+   --sp-veil (100% is opaque, the default, so nothing changes until the person turns transparency on). Higher layers
+   keep more of their colour, so a menu over a panel over a wallpaper still reads. --sp-blur is what a translucent
+   layer blurs behind it; 0px when blur is off. kit/appearance.ts sets --sp-veil, --sp-blur and the backdrop. */
+:root, :where(.sp-ui), [data-theme] {
+  --sp-ground: var(--sp-backdrop-color, var(--sp-bg));
+  --sp-layer-0: color-mix(in srgb, var(--sp-ground) var(--sp-veil, 100%), transparent);
+  --sp-layer-1: color-mix(in srgb, var(--sp-surface) var(--sp-veil, 100%), transparent);
+  --sp-layer-2: color-mix(in srgb, var(--sp-raised) calc(var(--sp-veil, 100%) + (100% - var(--sp-veil, 100%)) * 0.35), transparent);
+  --sp-layer-2-hover: color-mix(in srgb, var(--sp-raised-hover) calc(var(--sp-veil, 100%) + (100% - var(--sp-veil, 100%)) * 0.35), transparent);
+  --sp-layer-3: color-mix(in srgb, var(--sp-raised) calc(var(--sp-veil, 100%) + (100% - var(--sp-veil, 100%)) * 0.8), transparent);
+  --sp-layer-field: color-mix(in srgb, var(--sp-field) calc(var(--sp-veil, 100%) + (100% - var(--sp-veil, 100%)) * 0.5), transparent);
+  --sp-layer-blur: blur(var(--sp-blur, 0px));
+  /* Laid over a wallpaper so text drawn on the ground (titles, tile names) still reads. Built-in backdrops are quiet
+     enough to need none. */
+  /* The backdrop with none chosen: a faint glow of the accent from the top. */
+  --sp-backdrop-default: radial-gradient(70% 55% at 50% -12%, color-mix(in srgb, var(--sp-accent) 8%, transparent), transparent 70%);
+  --sp-backdrop-dim: color-mix(in srgb, var(--sp-ground) var(--sp-dim, 0%), transparent);
+}
+:root[data-backdrop="image"] {
+  --sp-dim: 70%;
+  /* A halo under text drawn straight on a wallpaper, like names under desktop icons. */
+  --sp-ground-halo: 0 0 1px var(--sp-ground), 0 0 4px var(--sp-ground), 0 0 14px var(--sp-ground);
+}
+
+/* ---------- Backdrops ----------
+   The picture behind the shell. Unset, each shell draws its own default (the immersive glow, the console's flat
+   ground). The person's choice sets data-backdrop on the root; a custom image arrives as --sp-backdrop-image. */
+:root[data-backdrop="none"] { --sp-backdrop-image: none; }
+:root[data-backdrop="glow"] { --sp-backdrop-image: radial-gradient(120% 70% at 50% -15%, color-mix(in srgb, var(--sp-accent) 14%, transparent), transparent 70%); }
+:root[data-backdrop="dusk"] {
+  --sp-backdrop-image:
+    radial-gradient(90% 60% at 15% 0%, color-mix(in srgb, var(--sp-hue-orchid) 22%, transparent), transparent 70%),
+    radial-gradient(80% 60% at 90% 100%, color-mix(in srgb, var(--sp-hue-ember) 16%, transparent), transparent 70%);
+}
+:root[data-backdrop="tide"] {
+  --sp-backdrop-image:
+    radial-gradient(100% 70% at 80% 0%, color-mix(in srgb, var(--sp-hue-teal) 20%, transparent), transparent 70%),
+    radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--sp-hue-sky) 18%, transparent), transparent 70%);
+}
+:root[data-backdrop="moss"] {
+  --sp-backdrop-image:
+    radial-gradient(100% 70% at 20% 10%, color-mix(in srgb, var(--sp-hue-mint) 16%, transparent), transparent 70%),
+    radial-gradient(80% 60% at 100% 90%, color-mix(in srgb, var(--sp-hue-amber) 12%, transparent), transparent 70%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --sp-veil: 100% !important; --sp-blur: 0px !important; }
+}
+
 /* ---------- The phone scale ----------
    The same numbers are PHONE_SCALE in phone.ts; change both together. Safe areas are read only from here, so a
    preview can set them to a device's values. */

@@ -275,13 +275,28 @@ describe('things', () => {
     expect(nav.side()).toBeUndefined();
   });
 
-  it('opens a collection item beside it, marks it, switches its pages and opens it whole', () => {
+  it('drills into a collection item with pages of its own, and opens a one-page item beside the list', () => {
     const { nav } = setup();
     nav.go('acme.hosts');
     const hosts = nav.collection('acme.hosts')!;
+    expect(nav.hasPages(host('b'))).toBe(true);
     hosts.open({ id: 'b', label: 'host-b', ref: host('b') }, { as: 'side' });
+    expect(nav.side()).toBeUndefined();
+    expect(ids(nav)).toEqual(['acme.hosts', 'b']);
+    nav.go('acme.keys');
+    const chats = nav.collection('acme.chats')!;
+    expect(nav.hasPages(chat('2'))).toBe(false);
+    chats.open(chats.items()[1]!, { as: 'side' });
+    expect(nav.side()?.ref?.id).toBe('2');
+    expect(chats.current()).toBe('2');
+  });
+
+  it('shows a thing opened beside the list with its pages, and opens it whole', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    nav.open(host('b'), { from: 'acme.hosts', as: 'side' });
     expect(ids(nav)).toEqual(['acme.hosts']);
-    expect(hosts.current()).toBe('b');
+    expect(nav.collection('acme.hosts')!.current()).toBe('b');
     expect(nav.sidePages().map((p) => p.id)).toEqual(['acme.host.overview', 'acme.host.jobs', 'acme.host.files', 'acme.host.notes']);
     expect(nav.sidePage()).toBe('acme.host.overview');
     nav.setSidePage('acme.host.files');
@@ -296,7 +311,7 @@ describe('things', () => {
   it('closes the side when the location moves elsewhere', () => {
     const { nav } = setup();
     nav.go('acme.hosts');
-    nav.collection('acme.hosts')!.open({ id: 'a', label: 'host-a', ref: host('a') }, { as: 'side' });
+    nav.open(host('a'), { from: 'acme.hosts', as: 'side' });
     nav.go('acme.keys');
     expect(nav.side()).toBeUndefined();
   });
@@ -599,5 +614,75 @@ describe('page keys in a field', () => {
     expect(shownId(nav)).toBe('acme.host.jobs');
     off();
     document.body.innerHTML = '';
+  });
+});
+
+describe('collections whose items open beside', () => {
+  it('opens an item in the panel it names, marks it while the panel shows it, and says which items go somewhere', () => {
+    const { c, nav } = setup();
+    c.nodes.add({
+      kind: 'collection',
+      id: 'acme.host.units',
+      label: 'Units',
+      for: 'acme.host',
+      noun: 'unit',
+      show: 'own',
+      beside: 'acme.details',
+      items: (_q, t) => ['x', 'y'].map((u) => ({ id: u, label: u, ref: { kind: 'acme.unit', id: `${t!.id}/${u}`, label: u } })),
+    });
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    const before = nav.location();
+    const units = nav.collection('acme.host.units', host('a'))!;
+    const y = units.items()[1]!;
+    // A unit has no page of its own, yet it goes somewhere: its collection's panel.
+    expect(units.leads(y)).toBe(true);
+    expect(nav.collection('acme.host.jobs', host('a'))!.leads({ id: 'n', label: 'n', ref: { kind: 'acme.none', id: 'n' } })).toBe(false);
+    units.open(y);
+    expect(nav.panel()).toBe('acme.details');
+    expect(nav.panelTarget()?.id).toBe('a/y');
+    expect(nav.location()).toEqual(before);
+    expect(units.current()).toBe('y');
+    nav.closePanel();
+    expect(units.current()).toBeUndefined();
+  });
+});
+
+describe('purposes and the workspace', () => {
+  it('passes a node purpose to its entry, and makes a thing with something to browse a workspace', () => {
+    const { c, nav } = setup();
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    // No node of a host is there to browse yet: no workspace.
+    expect(nav.workspace()).toBeUndefined();
+    c.nodes.add(page('acme.host.shell', 'Shell', { for: 'acme.host', purpose: 'browse', order: 5 }));
+    expect(entry(nav, 'acme.host.shell')).toMatchObject({ purpose: 'browse' });
+    expect(entry(nav, 'acme.host.notes')).not.toHaveProperty('purpose');
+    expect(nav.workspace()).toMatchObject({ key: 'acme.hosts/acme.host:a', depth: 1, title: 'host-a', icon: 'server', ref: { kind: 'acme.host', id: 'a' } });
+    // The root is never a workspace.
+    nav.home();
+    expect(nav.workspace()).toBeUndefined();
+  });
+
+  it('keeps the workspace while the location goes into a thing of it with pages of its own', () => {
+    const { c, nav } = setup();
+    c.nodes.add(page('acme.host.shell', 'Shell', { for: 'acme.host', purpose: 'browse' }));
+    c.nodes.add(page('acme.job.log', 'Log', { for: 'acme.job' }));
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    nav.setPage('acme.host.jobs');
+    nav.open(job('a1'));
+    expect(nav.level()).toMatchObject({ depth: 2, title: 'Job a1' });
+    const s = nav.workspace()!;
+    expect([s.depth, s.title]).toEqual([1, 'host-a']);
+    expect(flat(s.level.entries).some((e) => e.id === 'acme.host.shell')).toBe(true);
+  });
+
+  it('leaves out a browse node that is not listed', () => {
+    const { c, nav } = setup();
+    c.nodes.add(page('acme.host.shell', 'Shell', { for: 'acme.host', purpose: 'browse', when: () => false }));
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    expect(nav.workspace()).toBeUndefined();
   });
 });

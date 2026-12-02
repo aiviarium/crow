@@ -23,7 +23,7 @@ async function shell(mode: 'console' | 'immersive'): Promise<HTMLElement> {
   run(() => root.nav.home());
   const el = document.createElement('div');
   document.body.append(el);
-  const s = mountShell(el, FAKE_CONTEXT, { mode });
+  const s = mountShell(el, FAKE_CONTEXT, { layout: mode });
   cleanups.push(() => s.dispose());
   await tick();
   return el;
@@ -96,7 +96,7 @@ describe('console keys', () => {
 
   it('opens the palette from its Search button and from Ctrl+K outside fields', async () => {
     const el = await shell('console');
-    run(() => el.querySelector<HTMLButtonElement>('.sp-main__end [aria-label="Search"]')!.click());
+    run(() => el.querySelector<HTMLButtonElement>('.sp-bench__activity [aria-label="Search"]')!.click());
     await tick();
     expect(palette()).not.toBeNull();
     run(() => (palette() as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
@@ -188,7 +188,7 @@ describe('immersive keys', () => {
     const rail = el.querySelector('nav.sp-imm-rail--start[aria-label="Pages"]')!;
     expect(rail).not.toBeNull();
     const tabs = () => Array.from(rail.querySelectorAll<HTMLElement>('.sp-imm-tab'));
-    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Settings']);
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Units', 'Settings']);
     expect(tabs()[0]!.getAttribute('aria-current')).toBe('true');
     expect(Array.from(rail.querySelectorAll('[role="group"]')).map((x) => x.getAttribute('aria-label'))).toEqual(['Use', 'Run', 'Set up']);
     // A group folds into one tile and opens again from it.
@@ -197,7 +197,7 @@ describe('immersive keys', () => {
     expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Run', 'Settings']);
     run(() => (rail.querySelector('.sp-imm-tab--folder[aria-label="Run"]') as HTMLElement).click());
     await tick();
-    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Settings']);
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Units', 'Settings']);
     // The title names the page and opens nothing; the thing, with its switcher, is the trail's last step.
     const title = () => el.querySelector('.sp-imm__title')!;
     expect(title().querySelector('button')).toBeNull();
@@ -221,7 +221,7 @@ describe('immersive keys', () => {
     const rail = () => el.querySelector('nav.sp-imm-rail--start[aria-label="Pages"]')!;
     const tiles = () => Array.from(rail().querySelectorAll<HTMLElement>('.sp-imm-tab'));
     const tile = (label: string) => tiles().find((t) => t.getAttribute('aria-label') === label)!;
-    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['This app', 'Storage']);
+    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['This app', 'Storage', 'About']);
     expect(tile('This app').getAttribute('aria-current')).toBe('true');
     expect(el.querySelector('.sp-imm [role="tablist"]')).toBeNull();
     run(() => tile('Storage').click());

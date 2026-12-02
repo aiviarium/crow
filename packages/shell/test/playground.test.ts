@@ -37,7 +37,8 @@ describe('playground', () => {
   it('reads routes from the hash', () => {
     expect(parseRoute('')).toEqual({ kind: 'index' });
     expect(parseRoute('#/part/sparrow.button%401')).toEqual({ kind: 'part', name: 'sparrow.button@1' });
-    expect(parseRoute('#/shell/console')).toEqual({ kind: 'shell', mode: 'console' });
+    expect(parseRoute('#/shell/console')).toEqual({ kind: 'shell', layout: 'workbench' });
+    expect(parseRoute('#/shell/workbench')).toEqual({ kind: 'shell', layout: 'workbench' });
   });
 
   it('applies the theme and an accent override to the document', () => {
@@ -79,10 +80,10 @@ describe('playground', () => {
     }
   });
 
-  it('shows a console window as the immersive shell while it is phone-sized', async () => {
+  it('shows a workbench window as the immersive layout while it is phone-sized', async () => {
     const el = document.createElement('div');
     document.body.append(el);
-    const shell = run(() => mountShell(el, FAKE_CONTEXT, { mode: 'console' }));
+    const shell = run(() => mountShell(el, FAKE_CONTEXT, { layout: 'workbench' }));
     cleanups.push(() => {
       shell.dispose();
       forcePhone(null);
@@ -90,13 +91,13 @@ describe('playground', () => {
     const settle = tick;
     run(() => forcePhone(false));
     await settle();
-    expect(shell.mode()).toBe('console');
+    expect(shell.layout()).toBe('workbench');
     run(() => forcePhone(true));
     await settle();
-    expect(shell.mode()).toBe('immersive');
+    expect(shell.layout()).toBe('immersive');
     expect(el.querySelector('.sp-imm')).not.toBeNull();
     run(() => forcePhone(false));
     await settle();
-    expect(shell.mode()).toBe('console');
+    expect(shell.layout()).toBe('workbench');
   });
 });

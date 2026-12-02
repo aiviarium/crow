@@ -118,9 +118,9 @@ test('the theme and the accent change the parts', async ({ page }, info) => {
 });
 
 test('both shells run on the fake hub, and a phone gets the immersive one', async ({ page }, info) => {
-  await open(page, '#/shell/console');
+  await open(page, '#/shell/workbench');
   if (isPhone(info.project.name)) await expect(page.locator('.pg-shell .sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
-  else await expect(page.locator('.pg-shell .sp-side__label', { hasText: 'Machines' }).first()).toBeAttached();
+  else await expect(page.locator('.pg-shell .sp-side__label', { hasText: 'Nodes & peers' }).first()).toBeAttached();
   await open(page, '#/shell/immersive');
   // Both shells show the same location; home is a step back from it.
   await home(page);

@@ -19,7 +19,7 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 - `packages/kit/src/`: `parts.ts` (the registry), `kit.tsx` (the default for every part), `types.ts` (their props),
   `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the stage), `nav-parts.tsx` (the navigation parts), `menus.tsx` (context menus), `root.ts` (the
   page's one root and the handles), `cell.ts`.
-- The shells: `packages/shell/src/immersive.tsx` and `console.tsx`, with the hub screens, settings and sign-in
+- The shell: `packages/shell/src/frame.tsx` (the frame, palette and layout switch) with the layouts `immersive.tsx` and `workbench.tsx` (its editor groups: the pure model `editors.ts`, drawn by `editor-area.tsx`; panel regions sized with `grip.tsx`), with the hub screens, settings and sign-in
   beside them.
 - The styles: `packages/kit/src/styles/` (`00-layers.css` to `08-phone.css`, concatenated in that order by the build),
   everything under `.sp-ui` with `sp-*` classes and `--sp-*` tokens.
@@ -96,9 +96,17 @@ to move between things.
 
 - Every node: `id`, `label`, `icon?`, `order?`, `in?` (a node id, or the root slots `"apps"` (default) and
   `"manage"`), or `for?` (a ref kind: a child of every thing of that kind, drawn with the thing as `target`), `group?`
-  (a heading among siblings), `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words
-  for something unusual).
-- **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (console
+  (a heading among siblings), `purpose?` (what it is to its scope: `home`, `browse`, `operate`, `configure`),
+  `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words for something unusual).
+- **Purposes and workspaces.** Give the children of a thing that people work inside (a host, a project) a `purpose`:
+  its overview `home`, the lists and pages used there `browse`, running and watching it `operate`, setting it up
+  `configure`. A thing with a `browse` child is a workspace (`nav.workspace()`): in the workbench what it has to browse is
+  the local navigation in the middle of the activity bar (Home above it and Search and Settings below stay global) and
+  only changes the side bar, a page drawn there; its home, then what operates it, show in the right side bar from the
+  right rail's top; `fill` pages and `configure` open in the editors from its foot, and it keeps tabs of
+  its own; things gone into inside it get a page strip over the editor. Keep `group` too: the immersive renderer draws
+  groups and ignores purposes. Leave the hub's own places and plain lists without purposes: they stay SaaS-like.
+- **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (workbench
   head, end of the immersive bar, palette); `layer` holds the dialogs they open. On a node `for` a kind,
   `actions(target)`, `ops.create(target)` and the `layer`'s `target` prop carry the thing, so a thing's page or
   collection declares its actions too; a page never draws a heading with its own label or a button row of its own.
@@ -111,7 +119,7 @@ to move between things.
   `groupActions`, `ops` (create, rename, pin, archive, remove with `restore` for Undo, reorder), `limit`, `layout`, and
   `page` to draw something other than the default body. `inline` lists the items in the navigation (chats, a host's
   sessions) and as a shelf at home; `own` is one entry that opens a page with the collection drawn by the shell
-  (a table in the console, tiles in immersive). Items are `{ id, label, icon?, avatar?, meta?, status?, unread?,
+  (the layout picks it with `formFor`: a table in the workbench, tiles in immersive; leave `layout` unset). Items are `{ id, label, icon?, avatar?, meta?, status?, unread?,
   pinned?, archived?, dirty?, ref?, open?, menu?, fields?, children? }`; one with a `ref` opens that thing.
 - **set**: the working set (open files, terminals), drawn as tabs or rows by the shell.
 - A **thing** (a ref opened from a collection) whose kind has more than one child is a level of its own; with one
@@ -124,11 +132,17 @@ to move between things.
 - The shell draws the history arrows, the trail, the title, the level and the panels, and lists destinations,
   collection items and commands in its palette. A page never draws its own back button, title, trail, page switch
   or commands menu.
-- Both renderers draw one structure through `NavLevel`: the console's sidebar (`form="sidebar"`, `"drawer"` in a
-  sheet on a phone) lists the level's sections, rows and inline collections; immersive home (`"home"`) shows a shelf
+- Both layouts draw one structure through `NavLevel`: the workbench's side bar (`form="sidebar"`, `"drawer"` in a
+  sheet on a phone) lists the level's sections, rows and inline collections, one view per root group on its activity
+  bar (and one per top-level collection in no group, whose side bar is its list; don't group Machines-like
+  collections under the module that adds them), collections with a page of their own folding out under their rows (no drilling into a list); a collection
+  whose items open in a panel names it with `beside` and gives its items a `ref`, and is then a tool of its scope in
+  the right side bar, not a row on the left (don't open panels from an item's `open` for that); immersive home (`"home"`) shows a shelf
   per section and per inline collection; inside a subject or thing the level is a rail of icon tiles at the start edge
   (`"rail"`), each section a box that folds. A page's own tools in immersive go on its end rail through `ViewRail`
   and `RailButton`, and nothing else does.
+- Settings is only on the workbench's gear and in the immersive menu, never a row of a view. Don't add overview or
+  dashboard screens: the hub's details are Settings > About, and a module's word about itself is a page `in: "settings"`.
 - Hubs are listed, switched, added and removed only in Settings > Hubs. Don't add hub switchers or keys elsewhere;
   link to Settings (`open('settings')` in a screen, the palette's Hubs command).
 - Ids and part names are in the module's namespace: its facet name without a hub's peer prefix.
@@ -171,6 +185,9 @@ defaults behind `CLAUDE.md`'s "quiet UI"; break one when a view is clearly bette
 - Text in the accent colour is `--sp-accent-text`; `--sp-accent` is for fills. Soft tints are
   `--sp-accent-soft` and `--sp-<tone>-soft`.
 - Themes are `data-theme="dark"` (default) and `data-theme="light"`. Check both.
+- Backgrounds use the layers, not the solid names: `--sp-layer-0` (ground) to `--sp-layer-3` (anything floating:
+  menus, dialogs, tooltips) and `--sp-layer-field`. They are opaque by default and let the backdrop through when the
+  person turns transparency on; check a new surface over the playground's Wallpaper backdrop at full transparency.
 - Layers: `base-ui, reset, tokens, components, app, theme, user`. Kit CSS goes in `components`; shells and apps
   restyle from `app` or later instead of fighting specificity.
 - `bun run lint:tokens` in `packages/kit/` and `packages/shell/` fails on literal colours, radii, font sizes and greys. CI runs it.

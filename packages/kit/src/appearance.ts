@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-// The person's appearance: theme, accent, corner radius, density and icon labels. Applied to the document element (so overlays
+// The person's appearance: theme, accent, corner radius, density, icon labels, and what the shell sits on (backdrop,
+// transparency, blur). Applied to the document element (so overlays
 // take it too) as data-theme and token overrides scaled from the stylesheet's own values, and kept on the device.
 // The playground's controls and the client's Appearance settings both go through here.
 
@@ -8,6 +9,18 @@ import { cell } from './cell.js';
 import type { NavStore } from './nav.js';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
+
+/** The built-in backdrops, drawn from tokens (tokens.css, data-backdrop). */
+export const BACKDROPS = ['glow', 'dusk', 'tide', 'moss'] as const;
+
+/**
+ * What the shell sits on. Unset: each shell's own default. `none` is a flat ground, in the theme's colour or `color`;
+ * `image` is a wallpaper inside the app (a URL or data URL). The window itself is never see-through.
+ */
+export type Backdrop =
+  | { kind: 'none'; color?: string }
+  | { kind: 'builtin'; id: (typeof BACKDROPS)[number] }
+  | { kind: 'image'; url: string };
 
 export interface AppearanceChoice {
   /** Unset: the document keeps the theme it has (the host page's, or the default dark). */
@@ -20,13 +33,40 @@ export interface AppearanceChoice {
   density: number;
   /** Names under the icons of the immersive rail, like desktop icons. Unset: left as the document has it. */
   labels?: boolean;
+  backdrop?: Backdrop;
+  /** How much of the backdrop shows through panels: 0 opaque, 1 the most the layers allow. */
+  transparency?: number;
+  /** Translucent panels blur what is behind them. */
+  blur?: boolean;
 }
 
-export const APPEARANCE_DEFAULTS: AppearanceChoice = { accent: '', radius: 1, density: 1, labels: false };
+export const APPEARANCE_DEFAULTS: AppearanceChoice = { accent: '', radius: 1, density: 1, labels: false, transparency: 0, blur: true };
+
+/** The opacity a panel keeps at full transparency. Lower than this and text over a busy wallpaper stops reading. */
+const MIN_VEIL = 0.55;
+const BLUR_PX = 24;
 
 const RADIUS = ['--sp-radius-2xs', '--sp-radius-xs', '--sp-radius-sm', '--sp-radius', '--sp-radius-md', '--sp-radius-lg', '--sp-radius-xl', '--sp-radius-2xl'];
 const DENSITY = ['--sp-control-sm', '--sp-control', '--sp-control-lg', '--sp-input', '--sp-input-lg', '--sp-row-sm', '--sp-row', '--sp-row-lg'];
+const SURFACE = ['--sp-veil', '--sp-blur', '--sp-backdrop-image', '--sp-backdrop-color'];
 const KEY = 'sparrow.ui.appearance';
+
+const cssUrl = (url: string): string => `url("${url.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c))}")`;
+
+/** The backdrop, transparency and blur: data-backdrop and the surface tokens. */
+function applySurface(s: AppearanceChoice, el: HTMLElement): void {
+  const b = s.backdrop;
+  if (!b) delete el.dataset.backdrop;
+  else el.dataset.backdrop = b.kind === 'builtin' ? b.id : b.kind;
+  if (b?.kind === 'none' && b.color) el.style.setProperty('--sp-backdrop-color', b.color);
+  if (b?.kind === 'image' && b.url) el.style.setProperty('--sp-backdrop-image', cssUrl(b.url));
+  const t = Math.min(1, Math.max(0, s.transparency ?? 0));
+  el.toggleAttribute('data-translucent', t > 0);
+  if (t > 0) {
+    el.style.setProperty('--sp-veil', `${Math.round((1 - t * (1 - MIN_VEIL)) * 100)}%`);
+    if (s.blur !== false) el.style.setProperty('--sp-blur', `${BLUR_PX}px`);
+  }
+}
 
 const systemLight = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches;
 
@@ -42,8 +82,9 @@ export function applyAppearance(s: AppearanceChoice, doc: Document = document): 
   const el = doc.documentElement;
   if (s.theme) el.dataset.theme = resolveTheme(s.theme, doc);
   if (s.labels !== undefined) el.toggleAttribute('data-icon-labels', s.labels);
-  for (const t of ['--sp-accent', ...RADIUS, ...DENSITY]) el.style.removeProperty(t);
+  for (const t of ['--sp-accent', ...RADIUS, ...DENSITY, ...SURFACE]) el.style.removeProperty(t);
   if (s.accent) el.style.setProperty('--sp-accent', s.accent);
+  applySurface(s, el);
   const css = doc.defaultView?.getComputedStyle(el);
   const scale = (tokens: string[], k: number) => {
     if (k === 1 || !css) return;

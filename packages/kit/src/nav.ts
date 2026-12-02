@@ -61,6 +61,18 @@ export interface Location {
 /** A count above zero, or a state that marks something unusual. */
 export type Badge = number | { tone: Tone; label: string };
 
+/**
+ * What a node is to the scope it is in, so each layout places it without guessing from its kind or its group:
+ * - `home`: the scope's landing page, what opening the scope shows first (an overview).
+ * - `browse`: the scope's content, the lists and pages the person works in and moves through (sessions, files,
+ *   agents, changes). A scope with any is a **workspace** (`nav.workspace()`).
+ * - `operate`: running and watching what is in the scope (services, units, logs, jobs).
+ * - `configure`: setting the scope up (its profile, access, settings).
+ * Unset, a node in a workspace counts as `operate`. The `group` stays the heading it is listed under; the purpose is
+ * what it is for, and both renderers keep drawing groups as they always did.
+ */
+export type Purpose = 'home' | 'browse' | 'operate' | 'configure';
+
 /** The root slots: what the hub offers, and its own screens and what manages it. */
 export type RootSlot = 'apps' | 'manage';
 const ROOT_SLOTS = new Set<string>(['apps', 'manage']);
@@ -75,6 +87,8 @@ interface NodeBase {
   for?: string;
   /** A heading among its siblings: shorthand for a section of that label. */
   group?: string;
+  /** What it is to its scope (see `Purpose`). */
+  purpose?: Purpose;
   order?: number;
   /** Listed only while true. */
   when?: () => boolean;
@@ -141,6 +155,12 @@ export interface CollectionNode extends NodeBase, QueryShape {
   ops?: CollectionOps;
   /** Inline: how many items show before "Show N more". Default 8. */
   limit?: number;
+  /**
+   * The panel its items open in, beside the place, with the item's `ref` as the panel's target: a host's units open in
+   * the unit panel. Such a collection is a tool of its scope rather than a place in it: the workbench lists it in the
+   * right side bar of the scope, where its items open.
+   */
+  beside?: string;
   /** Drawn as the collection's page in place of the default body. */
   page?: ComponentType<{ collection: CollectionState; target?: Ref }>;
   /** Drawn while the collection is shown, with its thing when it is `for` a kind: loading, polling, its dialogs. */
@@ -296,10 +316,15 @@ interface EntryBase {
   key?: number;
   open: () => void;
   menu?: MenuItem[];
+  purpose?: Purpose;
 }
 
 export interface PageEntry extends EntryBase {
   kind: 'page' | 'subject';
+  /** Opening it goes into a level of its own (a subject with several pages): the side bar marks it with a chevron. */
+  drills?: boolean;
+  /** A page that is one big surface (a desktop, a terminal). */
+  fill?: boolean;
 }
 
 export interface SectionEntry {
@@ -329,6 +354,7 @@ export interface SetEntry {
   open: (item: Item) => void;
   close?: (item: Item) => void;
   reorder?: (ids: string[]) => void;
+  purpose?: Purpose;
 }
 
 export type Entry = PageEntry | SectionEntry | CollectionEntry | SetEntry;
@@ -344,6 +370,21 @@ export interface Level {
   up?: { label: string; go: () => void };
   switcher?: { noun: string; collection: CollectionState };
   entries: Entry[];
+}
+
+/**
+ * The workspace the location is in: the innermost subject or thing on the stack with a child whose purpose is
+ * `browse`. Its level stays what the scope's own navigation lists while the location goes deeper into it (a service
+ * of a host), and `key` names it, for what a layout keeps per scope (its tabs).
+ */
+export interface Workspace {
+  key: string;
+  depth: number;
+  title: string;
+  icon?: string;
+  /** The thing the workspace is, which its pages and collections get as `target`; unset for a subject. */
+  ref?: Ref;
+  level: Level;
 }
 
 /** One step of the trail. */
@@ -404,6 +445,8 @@ export interface CollectionState {
   current(): string | undefined;
   /** `as: 'side'` shows the item beside the collection instead of in its place. */
   open(item: Item, opts?: { as?: 'side' }): void;
+  /** Whether opening the item goes somewhere: a thing with a page, or an `open` of its own. */
+  leads(item: Item): boolean;
   itemMenu(item: Item): MenuItem[];
   actions(): MenuItem[];
   bulk(): MenuItem[];
@@ -969,6 +1012,27 @@ export class Nav {
     const stack = this.location().stack;
     const e = this.levelIndex(stack);
     if (e < 0) return this.rootLevel(stack);
+    return this.levelAt(stack, e);
+  }
+
+  /** The workspace the location is in, if any (see `Workspace`). */
+  workspace(stack: readonly Segment[] = this.location().stack): Workspace | undefined {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const seg = stack[i]!;
+      if (!this.isLevel(seg) || !this.browses(this.segChildren(seg))) continue;
+      const level = this.levelAt(stack, i);
+      return { key: level.key, depth: i, title: level.title ?? this.labelAt(stack, i), ...(level.icon ? { icon: level.icon } : {}), ...(seg.ref ? { ref: seg.ref } : {}), level };
+    }
+    return undefined;
+  }
+
+  /** Whether any of some children, through their sections, is there to browse. */
+  private browses(children: readonly NavNode[]): boolean {
+    return children.some((n) => (n.kind === 'section' ? this.browses(this.childrenOf(n.id)) : n.purpose === 'browse' && (!n.when || n.when())));
+  }
+
+  /** The level of the subject or thing at segment `e`. */
+  private levelAt(stack: readonly Segment[], e: number): Level {
     const seg = stack[e]!;
     const entries = this.entriesOf(this.segChildren(seg), stack, e, seg.ref);
     number(entries);
@@ -1049,6 +1113,7 @@ export class Nav {
         open: n.open,
         ...(n.ops?.close ? { close: n.ops.close } : {}),
         ...(n.ops?.reorder ? { reorder: n.ops.reorder } : {}),
+        ...(n.purpose ? { purpose: n.purpose } : {}),
       };
     }
     const sel = depth < 0 ? stack[0]?.node : stack[depth] ? this.selectedOf(stack[depth]!)?.id : undefined;
@@ -1064,6 +1129,7 @@ export class Nav {
       current: on && last,
       within: on && !last,
       open: () => this.openEntry(n, depth),
+      ...(n.purpose ? { purpose: n.purpose } : {}),
     };
     if (n.kind === 'collection') {
       const state = this.collection(n.id, target)!;
@@ -1073,7 +1139,9 @@ export class Nav {
       return { ...base, kind: 'collection', show: n.show, state, ...(menu ? { menu } : {}) };
     }
     const acts = n.actions?.(target);
-    return { ...base, kind: n.kind, ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
+    const drills = n.kind === 'subject' && !n.for && this.isLevel({ node: n.id });
+    const fill = n.kind === 'page' && !!n.fill;
+    return { ...base, kind: n.kind, ...(drills ? { drills } : {}), ...(fill ? { fill } : {}), ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
   }
 
   private openEntry(n: Destination, depth: number): void {
@@ -1192,6 +1260,11 @@ export class Nav {
       select: (ids) => selected.set([...ids]),
       refresh: () => hub.notify(),
       current() {
+        const beside = node()?.beside;
+        if (beside) {
+          const t = nav.panel() === beside ? nav.panelTrail()[0] : undefined;
+          return t ? (flatten(all()).find((it) => sameRef(it.ref, t))?.id ?? t.id) : undefined;
+        }
         const side = nav.side();
         if (side && side.node === id && side.ref) return flatten(all()).find((it) => sameRef(it.ref, side.ref))?.id ?? side.ref.id;
         const stack = nav.location().stack;
@@ -1201,7 +1274,13 @@ export class Nav {
         }
         return undefined;
       },
+      leads: (item) => !!item.open || (!!item.ref && (!!node()?.beside || nav.opens(item.ref))),
       open(item, opts) {
+        const beside = node()?.beside;
+        if (beside && item.ref) {
+          nav.openPanel(beside, item.ref);
+          return;
+        }
         if (item.ref) {
           nav.openFrom(id, item.ref, target, opts?.as);
           return;
@@ -1261,7 +1340,20 @@ export class Nav {
   private openFrom(id: string, ref: Ref, target: Ref | undefined, as?: 'side'): void {
     const stack = this.peekLocation().stack;
     if (target && !stack.some((s) => sameRef(s.ref, target))) return;
-    this.open(ref, { from: id, ...(as ? { as } : {}) });
+    // Beside the list is for a thing that is one page. A thing with pages of its own (a project, a host) is a place:
+    // it is drilled into, so its pages get the level and the trail.
+    const side = as === 'side' && !this.hasPages(ref);
+    this.open(ref, { from: id, ...(side ? { as: 'side' as const } : {}) });
+  }
+
+  /** Whether a thing has a page to show, so opening it goes somewhere. */
+  opens(ref: Ref): boolean {
+    return this.destinations(this.kindChildren(ref.kind)).length > 0;
+  }
+
+  /** Whether a thing has several pages of its own, and so a level when it is open. */
+  hasPages(ref: Ref): boolean {
+    return this.destinations(this.kindChildren(ref.kind)).length > 1;
   }
 
   private async removeItems(n: CollectionNode | undefined, items: Item[]): Promise<void> {

@@ -1,13 +1,13 @@
 /// <reference lib="dom" />
-// The immersive renderer: one full-screen stage that shows one thing at a time, under a single bar. It draws the
-// same navigation tree as the console; Ctrl+B swaps between the two.
+// The immersive layout: one stage that shows one thing at a time, under a single bar. The default layout and the
+// phone's; it draws the same navigation tree as the workbench, and the frame (frame.tsx) switches between them.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type RefObject } from 'react';
 import { Command } from 'cmdk';
 import { BRAND, ICONS, cx } from '@crow/kit/common.js';
-import { useCell, type Cell } from '@crow/kit/cell.js';
+import { useCell } from '@crow/kit/cell.js';
 import { Guarded, Layers, ShownView } from '@crow/kit/area.js';
-import { bindNavKeys, keyTaken, keyTarget, type Level, type Segment, type Tone } from '@crow/kit/nav.js';
+import { keyTaken, keyTarget, type Level, type Tone } from '@crow/kit/nav.js';
 import { CollectionQuery, NavLevel, SwitchMenu } from '@crow/kit/nav-parts.js';
 import { flatten, folderOf, type QueryShape } from '@crow/kit/collection.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
@@ -17,42 +17,17 @@ import { Dialog, Icon, IconButton, Menu } from '@crow/kit/kit.js';
 import { Sheet } from '@crow/kit/overlays.js';
 import { appearance } from '@crow/kit/appearance.js';
 import type { CollectionState, MenuItem } from '@crow/kit/nav.js';
-import { bindContextMenus } from '@crow/kit/menus.js';
-import { CommandPalette } from '@crow/kit/shell.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
-import { paletteActions, paletteSearch, paletteViews, type PaletteHooks } from './palette-sources.js';
 import type { HubContext } from './hub-ui.js';
+import type { LayoutProps } from './frame.js';
+import { openRecent, useRecent, type Recent } from './recent.js';
+import { SlashTrail } from './slash-trail.js';
 
 export type { HubScreen } from './hub-nodes.js';
 
 const nav = root.nav;
 const c = root.contributions;
 
-export interface ImmersiveOptions {
-  ctx: HubContext;
-  /** Ctrl+B and the Console button. */
-  onConsole: () => void;
-  /** Set when the immersive layer is shown over an app (tab-out): a way back to it. */
-  app?: { name: string; back: () => void };
-}
-
-/** A location visited, for the Recent shelf at home. */
-interface Recent {
-  key: string;
-  label: string;
-  icon?: string;
-  stack: Segment[];
-}
-
-const RECENT_KEY = 'sparrow.ui.recent.v2';
-const loadRecent = (): Recent[] => {
-  try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-    return Array.isArray(v) ? v.filter((r) => r && typeof r.key === 'string' && Array.isArray(r.stack)).slice(0, 8) : [];
-  } catch {
-    return [];
-  }
-};
 
 function Ic(props: { name?: string; lg?: boolean }): ReactElement {
   return (
@@ -113,7 +88,7 @@ interface Result {
   run: () => void;
 }
 
-export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): ReactElement {
+export function Immersive(props: LayoutProps): ReactElement {
   useCell(props.tick);
   useNav(nav);
   useContributions(c);
@@ -121,7 +96,7 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
   const ctx = props.ctx;
 
   const [query, setQuery] = useState('');
-  const [recent, setRecent] = useState<Recent[]>(loadRecent);
+  const recent = useRecent();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const omniRef = useRef<HTMLInputElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
@@ -131,31 +106,6 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
   const level = nav.level();
   /** Inside a subject or a thing with several pages: its pages are a rail at the start edge. */
   const railed = level.depth >= 0;
-
-  // Every location reached goes on the Recent shelf, by its path (not its page or query).
-  const stackKey = stack.length ? stack.map((x) => `${x.node}|${x.ref ? `${x.ref.kind}:${x.ref.id}` : ''}`).join('/') : '';
-  useEffect(() => {
-    if (!stackKey) return;
-    const st = nav.location().stack;
-    if (!st.length) return;
-    const i = st.length - 1;
-    const r: Recent = { key: stackKey, label: nav.labelAt(st, i), icon: nav.iconAt(st, i), stack: st.map(({ q: _q, ...x }) => x) };
-    setRecent((prev) => {
-      const next = [r, ...prev.filter((x) => x.key !== stackKey)].slice(0, 8);
-      try {
-        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  }, [stackKey]);
-
-  const openRecent = (r: Recent) => {
-    if (!nav.node(r.stack[0]?.node ?? '')) {
-      root.overlays.toast({ title: `${r.label} is not available on this hub` });
-      return;
-    }
-    nav.restore({ stack: r.stack });
-  };
 
   /** One step up the depth: the search first, then the location, then the app the layer is over. */
   const up = useCallback((): boolean => {
@@ -177,22 +127,16 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
   // ---------- keys ----------
 
   const [keysShown, setKeysShown] = useState(false);
-  const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
 
   const focusOmni = useCallback(() => {
     // A phone searches in a screen of its own; the omnibar is for a keyboard.
     if (phone() || nav.location().stack.length > 0) {
-      setPalette(true);
+      props.openPalette();
       return;
     }
     queueMicrotask(() => omniRef.current?.focus());
   }, []);
-
-  // Items' actions open where they were right-clicked or long-pressed, or with the menu key or Shift F10 on them.
-  useEffect(() => bindContextMenus(), []);
-  // History and pages, as in the console.
-  useEffect(() => bindNavKeys(nav), []);
 
   const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   onKeyRef.current = (e: KeyboardEvent) => {
@@ -207,16 +151,6 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
     const mod = e.ctrlKey || e.metaKey;
     const inText = typing(keyTarget(e));
     const k = e.key.toLowerCase();
-    if (mod && e.shiftKey && !e.altKey && k === 'p') {
-      e.preventDefault();
-      setPalette(true);
-      return;
-    }
-    if (mod && !e.shiftKey && !inText && k === 'b') {
-      e.preventDefault();
-      props.onConsole();
-      return;
-    }
     if (mod && !e.shiftKey && !inText && k === 'k') {
       e.preventDefault();
       focusOmni();
@@ -323,7 +257,8 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
     ...(onPhone ? [{ label: 'Browse', icon: 'menu', run: () => setDrawer(true) }] : []),
     ...(nav.node('settings') ? [{ label: 'Settings', icon: 'settings', run: () => nav.go('settings') }] : []),
     { label: 'Switch theme', icon: 'sun', run: () => appearance().toggleTheme() },
-    ...(onPhone ? [] : [{ label: 'Console', icon: 'sidebar', run: () => props.onConsole() }, { label: 'Keys', icon: 'keyboard', run: () => setKeysShown(true) }]),
+    ...(props.next ? [{ label: `${props.next.label} layout`, icon: props.next.icon, run: props.next.run }] : []),
+    ...(onPhone ? [] : [{ label: 'Keys', icon: 'keyboard', run: () => setKeysShown(true) }]),
   ];
 
   const keyList = useMemo(() => {
@@ -335,28 +270,17 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
       ['Menu', 'Actions (or right-click)'],
     ];
     if (railed) out.push(['1–9', 'A page']);
-    out.push(['Ctrl B', 'Console']);
+    if (props.next) out.push(['Ctrl B', `${props.next.label} layout`]);
     if (props.app) out.push(['Ctrl .', `Back to ${props.app.name}`]);
     out.push(['?', 'These keys']);
     return out;
-  }, [railed, props.app]);
+  }, [railed, props.app, props.next?.label]);
 
   // A new level or, at the root, a new page is a new screen; another page of the same level changes only the content.
   const stageKey = atHome ? 'home' : railed ? `level:${level.key}` : `shown:${nav.shown().key}`;
 
   const hub = ctx.hub;
   const status = ctx.status;
-
-  const hooks: PaletteHooks = useMemo(
-    () => ({
-      ctx,
-      get swap() {
-        return phone() ? undefined : { label: 'Console', icon: 'sidebar', run: () => props.onConsole() };
-      },
-    }),
-    [ctx, props.onConsole],
-  );
-  const paletteSearchFn = useMemo(() => paletteSearch(hooks), [hooks]);
 
   // A panel opens as a sheet: from the bottom on a phone, at the end elsewhere.
   const panelId = nav.panel();
@@ -396,7 +320,6 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
 
   return (
     <div className={cx('sp-imm', { 'sp-imm--over': !!props.app, 'sp-imm--phone': onPhone })} ref={rootRef}>
-      <div className="sp-imm__glow" aria-hidden="true" />
       <header className="sp-imm__top">
         <div className="sp-imm__corner">
           {/* A phone has no trail, so back (Escape too) is its way up; a desktop goes up by the trail or Escape. */}
@@ -412,28 +335,7 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
           {!atHome && !onPhone ? (
             // The way here after the app's mark, down to the crumb above the title. Each slash cuts the path after
             // what is before it and goes there: the first one home, the last one to the crumb above the title.
-            <nav className="sp-trail sp-imm__crumbs" aria-label="Location">
-              <Slash to="Home" go={() => nav.home()} />
-              <ol className="sp-trail__list">
-                {crumbs.map((cr) => (
-                  <li key={cr.depth} className="sp-trail__crumb">
-                    {cr.go ? (
-                      <button type="button" className="sp-trail__link" onClick={() => cr.go!()} data-nav="">
-                        {cr.icon ? <Icon name={cr.icon} size="sm" /> : null}
-                        <span className="sp-trail__label">{cr.label}</span>
-                      </button>
-                    ) : (
-                      <span className="sp-trail__here">
-                        {cr.icon ? <Icon name={cr.icon} size="sm" /> : null}
-                        <span className="sp-trail__label">{cr.label}</span>
-                      </span>
-                    )}
-                    {cr.siblings ? <SwitchMenu state={cr.siblings} noun={cr.noun ?? 'item'} className="sp-trail__switch" /> : null}
-                    <Slash to={cr.label} go={cr.go ?? (cr.current ? firstPage : undefined)} />
-                  </li>
-                ))}
-              </ol>
-            </nav>
+            <SlashTrail crumbs={crumbs} home={() => nav.home()} last={firstPage} />
           ) : null}
         </div>
         {heading ? (
@@ -455,14 +357,14 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
           ) : null}
           {/* A phone has no keyboard for the palette, so its bar opens it; a desktop opens it with Ctrl K. */}
           {onPhone ? (
-            <button type="button" className="sp-imm__icon" aria-label="Search" onClick={() => setPalette(true)} data-nav="">
+            <button type="button" className="sp-imm__icon" aria-label="Search" onClick={() => props.openPalette()} data-nav="">
               <Ic name="search" lg />
             </button>
           ) : null}
-          {atHome && !onPhone ? (
-            <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => props.onConsole()} title="Console (Ctrl B)">
-              <Ic name="sidebar" />
-              Console
+          {atHome && props.next ? (
+            <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => props.next!.run()} title={`${props.next.label} (Ctrl B)`}>
+              <Ic name={props.next.icon} />
+              {props.next.label}
             </button>
           ) : null}
           {props.app ? (
@@ -508,15 +410,6 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
           </div>
         </Dialog>
       </main>
-      <CommandPalette
-        open={palette}
-        onClose={() => setPalette(false)}
-        search={paletteSearchFn}
-        actions={paletteActions(hooks)}
-        views={paletteViews()}
-        placeholder="Go to or search"
-        label="Search"
-      />
       <Sheet open={drawer} onClose={() => setDrawer(false)} side="start" title={hub?.name ?? 'Crow'}>
         <div className="sp-imm-drawer">
           <NavLevel level={level} form="drawer" label="Navigation" onPick={() => setDrawer(false)} />
@@ -583,22 +476,24 @@ function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?:
           <b>{p.title}</b>
           {p.sub ? <span>{p.sub}</span> : null}
         </h1>
-        {p.switcher}
-        {s ? (
-          <IconButton
-            icon="search"
-            size="sm"
-            label={`Search ${p.title}`}
-            variant={shown ? 'default' : 'ghost'}
-            onClick={() => {
-              if (!shown) {
-                setOpen(true);
-                focusSearch();
-              } else if (set) focusSearch();
-              else setOpen(false);
-            }}
-          />
-        ) : null}
+        <span className="sp-imm__line-end">
+          {p.switcher}
+          {s ? (
+            <IconButton
+              icon="search"
+              size="sm"
+              label={`Search ${p.title}`}
+              variant={shown ? 'default' : 'ghost'}
+              onClick={() => {
+                if (!shown) {
+                  setOpen(true);
+                  focusSearch();
+                } else if (set) focusSearch();
+                else setOpen(false);
+              }}
+            />
+          ) : null}
+        </span>
       </div>
       {s && shown ? (
         <div
@@ -634,20 +529,6 @@ function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?:
 }
 
 /** A slash in the bar's trail: it goes to what is before it. The crumb itself is the keyboard's way there. */
-function Slash(p: { to: string; go?: () => void }): ReactElement {
-  if (!p.go)
-    return (
-      <span className="sp-imm__slash" aria-hidden="true">
-        /
-      </span>
-    );
-  const go = p.go;
-  return (
-    <button type="button" className="sp-imm__slash" tabIndex={-1} aria-label={`Go to ${p.to}`} title={p.to} onClick={() => go()} data-nav="">
-      /
-    </button>
-  );
-}
 
 // ---------- screens ----------
 
@@ -800,11 +681,11 @@ function ImmersivePage(): ReactElement {
   return (
     <div className={cx('sp-imm-col', { 'sp-imm-col--wide': !tiles, 'sp-imm-col--fill': fill })}>
       {tiles ? (
-        <ShownView shown={s} collectionForm="tiles" collectionQuery={onPhone} />
+        <ShownView shown={s} layout="immersive" collectionQuery={onPhone} />
       ) : (
         <div className="sp-imm-sheet">
           <div className="sp-imm-surface">
-            <ShownView shown={s} collectionForm="tiles" collectionQuery={onPhone} />
+            <ShownView shown={s} layout="immersive" collectionQuery={onPhone} />
           </div>
         </div>
       )}
@@ -850,7 +731,7 @@ function ImmersiveLeveled(p: { level: Level; rootRef: RefObject<HTMLDivElement |
       <section className="sp-imm-view">
         <div className={cx('sp-imm-view__col', { 'sp-imm-view__col--fill': fill })}>
           <div className="sp-imm-view__body sp-imm-surface">
-            <ShownView shown={s} collectionForm="tiles" collectionQuery={onPhone} />
+            <ShownView shown={s} layout="immersive" collectionQuery={onPhone} />
           </div>
         </div>
       </section>

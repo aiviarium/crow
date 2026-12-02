@@ -67,8 +67,11 @@ describe('navigation parts', () => {
     expect(el.querySelector('.sp-side__up')?.textContent).toBe('Hosts');
     expect(el.querySelector('[aria-label="Switch host"]')).not.toBeNull();
     expect(texts(el, '.sp-side__heading')).toEqual(['Run', 'Storage']);
-    expect(texts(el, '.sp-side__open')).toEqual(['Overview', 'Jobs', 'Logs', 'Files', 'Disks']);
+    const rows = Array.from(el.querySelectorAll('.sp-side__open')).filter((b) => !b.closest('.sp-side__fold-out'));
+    expect(rows.map((b) => b.textContent?.trim())).toEqual(['Overview', 'Jobs', 'Logs', 'Files', 'Disks']);
     expect(el.querySelector('[data-within] .sp-side__label')?.textContent).toBe('Jobs');
+    // Jobs holds the job shown, so it is folded out with the job marked.
+    expect(el.querySelector('.sp-side__fold-out .sp-side__row[data-current]')).not.toBeNull();
     run(() => (el.querySelector('.sp-side__up') as HTMLButtonElement).click());
     expect(where(nav)).toEqual(['demo.hosts']);
     // Hosts has no level of its own: the root again, Hosts marked, the chats inline under Apps.

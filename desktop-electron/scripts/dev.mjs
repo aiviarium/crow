@@ -1,10 +1,11 @@
-// npm run dev: the Electron app on a live web client that reloads when the kit, the shell or the page change.
+// npm run dev: the Electron app on a live web client that reloads when the kit, the shell, the page or an
+// integration change.
 // Main-process or Go sidecar changes need a restart.
 //
 //   npm run dev [-- --recovery | --hub=<url> | sparrow://...]
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, readdirSync, watch } from 'node:fs';
+import { existsSync, readdirSync, statSync, watch } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,10 +25,60 @@ function run(cmd, args, cwd) {
   execFileSync(cmd, args, { cwd, stdio: 'inherit' });
 }
 
-// The integrations' bundles, built once if missing.
-for (const name of readdirSync(path.join(repo, 'integrations'))) {
+// The integrations' bundles: built first when missing or older than their sources, then again whenever their sources
+// change (the watch below), and the new bundle reloads the window like any other change.
+const integrations = readdirSync(path.join(repo, 'integrations')).filter((name) =>
+  existsSync(path.join(repo, 'integrations', name, 'package.json')),
+);
+const newest = (dir) => {
+  let t = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    t = Math.max(t, e.isDirectory() ? newest(p) : statSync(p).mtimeMs);
+  }
+  return t;
+};
+for (const name of integrations) {
   const dir = path.join(repo, 'integrations', name);
-  if (!existsSync(path.join(dir, 'dist', 'index.js'))) run('bun', ['run', 'build'], dir);
+  const bundle = path.join(dir, 'dist', 'index.js');
+  const src = path.join(dir, 'src');
+  if (!existsSync(bundle) || (existsSync(src) && newest(src) > statSync(bundle).mtimeMs)) {
+    console.log(`dev: building integrations/${name}`);
+    run('bun', ['run', 'build'], dir);
+  }
+}
+
+// Rebuilds an integration's bundle after its sources change, one build at a time, again if more changed meanwhile.
+function bundler(name) {
+  const dir = path.join(repo, 'integrations', name);
+  let timer = null;
+  let building = false;
+  let again = false;
+  const build = () => {
+    if (building) {
+      again = true;
+      return;
+    }
+    building = true;
+    const t = Date.now();
+    console.log(`dev: rebuilding integrations/${name}`);
+    const p = spawn('bun', ['run', 'build'], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
+    children.add(p);
+    p.on('exit', (code) => {
+      children.delete(p);
+      building = false;
+      if (code === 0) console.log(`dev: integrations/${name} built in ${Date.now() - t} ms`);
+      else console.error(`dev: building integrations/${name} failed; waiting for the next change`);
+      if (again) {
+        again = false;
+        build();
+      }
+    });
+  };
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(build, 200);
+  };
 }
 
 // The kit's and shell's steps after tsc, then the page assembled into build/web.
@@ -81,9 +132,11 @@ for (const dir of [path.join(pkgDir('kit'), 'src'), path.join(pkgDir('shell'), '
     if (f && !/\.tsx?$/.test(f)) schedule();
   });
 }
-for (const name of readdirSync(path.join(repo, 'integrations'))) {
+for (const name of integrations) {
   const dist = path.join(repo, 'integrations', name, 'dist');
   if (existsSync(dist)) watch(dist, () => schedule());
+  const src = path.join(repo, 'integrations', name, 'src');
+  if (existsSync(src)) watch(src, { recursive: true }, bundler(name));
 }
 
 function stopAll() {

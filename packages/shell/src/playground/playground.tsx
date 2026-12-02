@@ -2,14 +2,14 @@
 // The UI playground: a page per part with its states and props, token overrides, a phone frame, and both shells on
 // an in-memory hub.
 //
-// Routes are hashes: #/ (every part), #/part/<part name>, #/shell/immersive and #/shell/console. A hub module adds
+// Routes are hashes: #/ (every part), #/part/<part name>, #/shell/immersive and #/shell/workbench (#/shell/console still works). A hub module adds
 // pages of its own by registering parts named <namespace>.playground.<page>@<major>; they are listed under Modules.
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { applyAppearance } from '@crow/kit/appearance.js';
-import { bindContextMenus, ensureOutlet, forcePhone, mount, root, watchPhone, Icon, Segmented, Slider, Table } from '@crow/kit';
+import { applyAppearance, BACKDROPS, type Backdrop } from '@crow/kit/appearance.js';
+import { bindContextMenus, ensureOutlet, forcePhone, mount, root, watchPhone, Icon, Segmented, Select, Slider, Switch, Table } from '@crow/kit';
 import { cx, ensureStyles } from '@crow/kit/common.js';
-import { mountShell, type ShellMode } from '../hub-ui.js';
+import { mountShell, type LayoutId } from '../hub-ui.js';
 import { FAKE_CONTEXT, registerFakeHub } from './fake-hub.js';
 import { PAGES, type Page } from './pages.js';
 import { PART_PROPS, type PropDoc } from './props-data.js';
@@ -27,16 +27,53 @@ export interface Settings {
   radius: number;
   /** Multiplies the control, input and row heights. */
   density: number;
+  backdrop?: Backdrop;
+  /** 0 opaque to 1 the most see-through. */
+  transparency?: number;
+  blur?: boolean;
 }
 
-export const DEFAULTS: Settings = { theme: 'dark', accent: '', radius: 1, density: 1 };
+export const DEFAULTS: Settings = { theme: 'dark', accent: '', radius: 1, density: 1, transparency: 0, blur: true };
+
+const BACKDROP_CHOICES = [
+  { value: 'none', label: 'Flat' },
+  ...BACKDROPS.map((id) => ({ value: id, label: id[0].toUpperCase() + id.slice(1) })),
+  { value: 'image', label: 'Wallpaper' },
+];
+// A busy stand-in wallpaper, served beside the page: the worst case for text over a backdrop.
+const WALLPAPER = new URL('./wallpaper.svg', import.meta.url).href;
+
+const backdropValue = (b: Backdrop | undefined): string => (!b ? '' : b.kind === 'builtin' ? b.id : b.kind);
+function backdropFrom(v: string): Backdrop | undefined {
+  if (!v) return undefined;
+  if (v === 'none') return { kind: 'none' };
+  if (v === 'image') return { kind: 'image', url: WALLPAPER };
+  return { kind: 'builtin', id: v as (typeof BACKDROPS)[number] };
+}
 
 /** Applies settings to a document: its theme, and token overrides on its root. */
 export function applySettings(s: Settings, doc: Document = document): void {
   applyAppearance(s, doc);
 }
 
-type Route = { kind: 'index' } | { kind: 'part'; name: string } | { kind: 'shell'; mode: ShellMode };
+// The knobs survive a reload (the playground reloads on every rebuild), for this tab only.
+const SETTINGS_KEY = 'crow.playground.settings';
+function savedSettings(): Settings {
+  try {
+    return { ...DEFAULTS, ...(JSON.parse(sessionStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+function keepSettings(s: Settings): void {
+  try {
+    sessionStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // Not kept.
+  }
+}
+
+type Route = { kind: 'index' } | { kind: 'part'; name: string } | { kind: 'shell'; layout: LayoutId };
 
 export function parseRoute(hash: string): Route {
   const h = hash.replace(/^#\/?/, '');
@@ -47,7 +84,8 @@ export function parseRoute(hash: string): Route {
     } catch {}
     return { kind: 'part', name };
   }
-  if (h === 'shell/immersive' || h === 'shell/console') return { kind: 'shell', mode: h.slice(6) as ShellMode };
+  if (h === 'shell/immersive') return { kind: 'shell', layout: 'immersive' };
+  if (h === 'shell/workbench' || h === 'shell/console') return { kind: 'shell', layout: 'workbench' };
   return { kind: 'index' };
 }
 
@@ -185,8 +223,8 @@ function Index(p: { modulePages: string[] }): ReactNode {
           <a className="sp-btn" href="#/shell/immersive">
             Immersive shell
           </a>
-          <a className="sp-btn" href="#/shell/console">
-            Console
+          <a className="sp-btn" href="#/shell/workbench">
+            Workbench
           </a>
         </div>
       </section>
@@ -222,15 +260,15 @@ function Index(p: { modulePages: string[] }): ReactNode {
 }
 
 /** Both shells on the fake hub, filling the stage. */
-function ShellStage(p: { mode: ShellMode }): ReactNode {
+function ShellStage(p: { layout: LayoutId }): ReactNode {
   const elRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = elRef.current;
     if (!el) return;
     registerFakeHub();
-    const shell = mountShell(el, FAKE_CONTEXT, { mode: p.mode });
+    const shell = mountShell(el, FAKE_CONTEXT, { layout: p.layout });
     return () => shell.dispose();
-  }, [p.mode]);
+  }, [p.layout]);
   return (
     <div className="pg-shell">
       <div className="pg-shell__in" ref={elRef} />
@@ -240,7 +278,7 @@ function ShellStage(p: { mode: ShellMode }): ReactNode {
 
 function Playground(p: { frame: boolean }): ReactNode {
   const [hash, setHash] = useState(location.hash);
-  const [settings, setSettings] = useState<Settings>({ ...DEFAULTS });
+  const [settings, setSettings] = useState<Settings>(savedSettings);
   const [phoneFrame, setPhoneFrame] = useState(false);
   const [filter, setFilter] = useState('');
   const route = useMemo(() => parseRoute(hash), [hash]);
@@ -252,6 +290,7 @@ function Playground(p: { frame: boolean }): ReactNode {
     const next = { ...settings, ...patch };
     setSettings(next);
     applySettings(next);
+    keepSettings(next);
     frameRef.current?.contentWindow?.postMessage({ playground: next }, location.origin);
   };
 
@@ -269,7 +308,7 @@ function Playground(p: { frame: boolean }): ReactNode {
     };
     window.addEventListener('hashchange', onHash);
     window.addEventListener('message', onMessage);
-    applySettings(DEFAULTS);
+    applySettings(savedSettings());
     return () => {
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('message', onMessage);
@@ -281,7 +320,7 @@ function Playground(p: { frame: boolean }): ReactNode {
   const current = (href: string) => (hash || '#/') === href;
 
   const content = (() => {
-    if (route.kind === 'shell') return <ShellStage mode={route.mode} />;
+    if (route.kind === 'shell') return <ShellStage layout={route.layout} />;
     if (route.kind === 'part') {
       const name = resolvePart(route.name);
       return name ? <PartPage key={name} name={name} /> : <NotFound name={route.name} />;
@@ -303,8 +342,8 @@ function Playground(p: { frame: boolean }): ReactNode {
         <a className="pg-nav__item" href="#/shell/immersive" aria-current={current('#/shell/immersive') ? 'page' : undefined}>
           Immersive shell
         </a>
-        <a className="pg-nav__item" href="#/shell/console" aria-current={current('#/shell/console') ? 'page' : undefined}>
-          Console
+        <a className="pg-nav__item" href="#/shell/workbench" aria-current={current('#/shell/workbench') ? 'page' : undefined}>
+          Workbench
         </a>
         {GROUPS.map((g) => (
           <Fragment key={g}>
@@ -353,6 +392,15 @@ function Playground(p: { frame: boolean }): ReactNode {
             Density
             <Slider labelledBy="pg-density-label" showValue={false} min={0.75} max={1.5} step={0.125} value={settings.density} onChange={(v) => update({ density: v })} />
           </span>
+          <span className="pg-knob" id="pg-backdrop-label">
+            Backdrop
+            <Select labelledBy="pg-backdrop-label" options={BACKDROP_CHOICES} noneLabel="Shell default" placeholder="Shell default" value={backdropValue(settings.backdrop)} onChange={(v) => update({ backdrop: backdropFrom(v) })} />
+          </span>
+          <span className="pg-knob" id="pg-transparency-label">
+            Transparency
+            <Slider labelledBy="pg-transparency-label" showValue={false} min={0} max={1} step={0.125} value={settings.transparency ?? 0} onChange={(v) => update({ transparency: v })} />
+          </span>
+          <Switch label="Blur" checked={settings.blur !== false} onChange={(blur) => update({ blur })} />
           <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => update({ ...DEFAULTS, theme: settings.theme })}>
             Reset
           </button>
@@ -382,7 +430,7 @@ export function mountPlayground(el: HTMLElement): () => void {
   const frame = new URLSearchParams(location.search).has('frame');
   if (frame) forcePhone(true);
   watchPhone();
-  // The playground is a shell: the browser's own context menu is suppressed, as in the console.
+  // The playground is a shell: the browser's own context menu is suppressed, as in the shell.
   const unbind = bindContextMenus();
   const unmount = mount(el, () => <Playground frame={frame} />);
   return () => {

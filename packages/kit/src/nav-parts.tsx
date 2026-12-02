@@ -2,7 +2,7 @@
 // The navigation parts. Each takes the model Nav computes and a `form` that says where it is drawn, so overriding
 // them restyles all of a shell's navigation at once.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useAppearance } from './appearance.js';
 import { cell, useCell } from './cell.js';
@@ -85,7 +85,8 @@ export function SwitchMenu(p: { state: CollectionState; noun: string; className?
 // ---------- sections, entries, items ----------
 
 export const NavSection = def('sparrow.nav-section@1', (p) => {
-  const canFold = p.entry.fold !== 'never' && !p.entry.current && !!p.onFold;
+  // The section with the current page folds like any other, so headings look the same wherever the person is.
+  const canFold = p.entry.fold !== 'never' && !!p.onFold;
   return (
     <section className="sp-side__section" data-section={p.entry.id} data-folded={p.folded ? '' : undefined}>
       {p.entry.label && (
@@ -134,8 +135,23 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
       </button>
     );
   }
+  // A collection with a page of its own folds out under its row in the side bar: its items, so they open from here.
+  const folds = e.kind === 'collection' && e.show === 'own' && p.form === 'sidebar';
+  const foldKey = folds ? e.state.key : '';
+  // Only a collection whose items go somewhere folds out: a list of grants or units opens nothing, so its row only
+  // opens its page.
+  const leads = useLeads(folds ? e.state : undefined);
+  const foldMap = useCell(foldedOut);
+  const holds = e.current || !!e.within;
+  const out = leads && (foldMap[foldKey] ?? holds);
+  // Going to it or to something in it folds it out again, whatever was chosen before.
+  useEffect(() => {
+    if (!folds || !holds || foldedOut.peek()[foldKey] === undefined) return;
+    const { [foldKey]: _, ...rest } = foldedOut.peek();
+    foldedOut.set(rest);
+  }, [folds, holds, foldKey]);
   return (
-    <li className="sp-side__item">
+    <li className="sp-side__item" data-open={folds ? (out ? 'true' : 'false') : undefined}>
       <div className="sp-side__row" data-current={e.current ? '' : undefined} data-within={e.within ? '' : undefined} ref={attachMenu}>
         <button type="button" className="sp-side__open" aria-current={e.current ? 'page' : undefined} onClick={go}>
           {e.icon ? (
@@ -147,16 +163,69 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
           )}
           <span className="sp-side__label">{e.label}</span>
           <BadgeMark badge={e.badge} />
+          {e.kind !== 'collection' && e.drills ? (
+            <span className="sp-side__drill" aria-hidden="true">
+              <Icon name="chevron-right" size="sm" />
+            </span>
+          ) : null}
         </button>
         {e.menu && e.menu.length > 0 && (
           <span className="sp-side__menu">
             <Menu items={e.menu as MenuItem[]} label={`${e.label} actions`} />
           </span>
         )}
+        {leads && (
+          <button
+            type="button"
+            className="sp-side__twist"
+            aria-expanded={out ? 'true' : 'false'}
+            aria-label={out ? `Fold ${e.label}` : `Show ${e.label}`}
+            onClick={() => foldedOut.set({ ...foldedOut.peek(), [foldKey]: !out })}
+          >
+            <Icon name="chevron-down" size="sm" />
+          </button>
+        )}
       </div>
+      {out && e.kind === 'collection' && <FoldedItems state={e.state} form={p.form} onPick={p.onPick} />}
     </li>
   );
 });
+
+/** Which collections are folded out in the side bar, by key; one not here is out while it or an item of it is shown. */
+const foldedOut = cell<Readonly<Record<string, boolean>>>({});
+
+const noop = () => () => {};
+const zero = () => 0;
+/** Whether a collection has items that go somewhere, kept up to date; false without one. */
+function useLeads(state: CollectionState | undefined): boolean {
+  useSyncExternalStore(state ? state.subscribe : noop, state ? state.version : zero, state ? state.version : zero);
+  return !!state && state.items().some((it) => state.leads(it));
+}
+
+/** A collection's items folded out under its row: the ones that go somewhere, the first `limit` of them and the one shown, then "Show N more". */
+function FoldedItems(p: { state: CollectionState; form: NavForm; onPick?: () => void }): ReactNode {
+  const s = useCollection(p.state);
+  const openIds = useCell(unfoldedLists);
+  const open = openIds.includes(s.key);
+  const items = s.items().filter((it) => s.leads(it));
+  const limit = s.node().limit ?? 8;
+  const folded = foldItems(items, limit, open, s.current());
+  const toggle = () => unfoldedLists.set(open ? unfoldedLists.peek().filter((k) => k !== s.key) : [...unfoldedLists.peek(), s.key]);
+  return (
+    <ul className="sp-side__rows sp-side__fold-out" data-depth="1">
+      {folded.shown.map((it) => (
+        <NavItem key={it.id} item={it} state={p.state} form={p.form} depth={0} onPick={p.onPick} />
+      ))}
+      {(folded.more > 0 || (open && items.length > limit)) && (
+        <li>
+          <button type="button" className="sp-side__more" aria-expanded={open ? 'true' : 'false'} onClick={toggle}>
+            {open ? 'Show fewer' : `Show ${folded.more} more`}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}
 
 export const NavItem = def('sparrow.nav-item@1', (p) => {
   const s = useCollection(p.state);
@@ -276,18 +345,19 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
   const primary = acts.find((a) => a.primary);
   const rest = acts.filter((a) => a !== primary);
   const folders = (node.filters ?? []).filter((f) => f.kind === 'folder');
-  const [searching, setSearching] = useState(false);
+  const [searchOn, setSearching] = useState(false);
+  const searching = searchOn || (!!p.bare && !!node.search);
   const searchRef = useRef<HTMLInputElement>(null);
   const openIds = useCell(unfoldedLists);
-  const open = openIds.includes(s.key);
+  const open = !!p.bare || openIds.includes(s.key);
   const toggle = () => unfoldedLists.set(open ? unfoldedLists.peek().filter((k) => k !== s.key) : [...unfoldedLists.peek(), s.key]);
   const groups = s.groups();
   const limit = node.limit ?? 8;
 
   useEffect(() => {
-    if (!searching) return;
+    if (!searchOn) return;
     queueMicrotask(() => searchRef.current?.focus());
-  }, [searching]);
+  }, [searchOn]);
 
   const renderList = (items: Item[]) => {
     const folded = foldItems(items, limit, open || !!s.query().text, s.current());
@@ -296,7 +366,7 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
         {folded.shown.map((it) => (
           <NavItem key={it.id} item={it} state={s} form={p.form} depth={0} onPick={p.onPick} />
         ))}
-        {(folded.more > 0 || (open && items.length > limit)) && (
+        {!p.bare && (folded.more > 0 || (open && items.length > limit)) && (
           <li>
             <button type="button" className="sp-side__more" aria-expanded={open ? 'true' : 'false'} onClick={toggle}>
               {open ? 'Show fewer' : `Show ${folded.more} more`}
@@ -315,9 +385,29 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
   const onSearchValue = (v: string) => {
     if ((s.query().text ?? '') !== v) s.setQuery({ text: v });
   };
+  const search = (
+    <input
+      ref={searchRef}
+      className="sp-input sp-input--sm"
+      type="search"
+      placeholder={typeof node.search === 'object' ? (node.search.placeholder ?? `Find a ${node.noun}`) : `Find a ${node.noun}`}
+      aria-label={`Search ${p.entry.label}`}
+      value={s.query().text ?? ''}
+      onChange={(e) => onSearchValue(e.currentTarget.value)}
+      onInput={(e) => onSearchValue(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          s.setQuery({ text: '' });
+          setSearching(false);
+        }
+      }}
+    />
+  );
 
   return (
-    <section className="sp-side__section sp-nav-coll" data-section={p.entry.id} data-part="nav-collection">
+    <section className={cx('sp-side__section', 'sp-nav-coll', { 'sp-nav-coll--bare': p.bare })} data-section={p.entry.id} data-part="nav-collection">
+      {!p.bare && (
       <h3 className="sp-side__heading sp-nav-coll__head" data-current={p.entry.current ? '' : undefined}>
         <button
           type="button"
@@ -338,27 +428,8 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
           {primary && <IconButton icon={primary.icon ?? 'plus'} size="sm" label={primary.label} onClick={() => primary.run()} />}
         </span>
       </h3>
-      {searching && (
-        <div className="sp-nav-coll__search">
-          <input
-            ref={searchRef}
-            className="sp-input sp-input--sm"
-            type="search"
-            placeholder={typeof node.search === 'object' ? (node.search.placeholder ?? `Find a ${node.noun}`) : `Find a ${node.noun}`}
-            aria-label={`Search ${p.entry.label}`}
-            value={s.query().text ?? ''}
-            onChange={(e) => onSearchValue(e.currentTarget.value)}
-            onInput={(e) => onSearchValue(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                s.setQuery({ text: '' });
-                setSearching(false);
-              }
-            }}
-          />
-        </div>
       )}
+      {searching && <div className="sp-nav-coll__search">{search}</div>}
       {folders.length > 1 && (
         <div className="sp-nav-coll__folders" role="group" aria-label={`${p.entry.label} folders`}>
           {folders.map((f) => (
@@ -896,8 +967,8 @@ export const NavLevel = def('sparrow.nav-level@1', (p) => {
     return <RailEntries entries={lv.entries} levelKey={lv.key} label={p.label} />;
   }
   return (
-    <nav className="sp-side" data-part="nav-level" data-form={p.form} data-scope={lv.up ? '' : undefined} aria-label={p.label ?? 'Navigation'}>
-      {lv.up && (
+    <nav className="sp-side" data-part="nav-level" data-form={p.form} data-scope={lv.up && p.scope !== false ? '' : undefined} aria-label={p.label ?? 'Navigation'}>
+      {lv.up && p.scope !== false && (
         <div className="sp-side__scope">
           <button
             type="button"

@@ -31,7 +31,7 @@ async function phoneShell(): Promise<HTMLElement> {
   const shell = run(() => {
     root.nav.home();
     forcePhone(true);
-    return mountShell(el, FAKE_CONTEXT, { mode: 'console' });
+    return mountShell(el, FAKE_CONTEXT, { layout: 'workbench' });
   });
   cleanups.push(() => shell.dispose());
   await tick();

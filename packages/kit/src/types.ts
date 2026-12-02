@@ -842,6 +842,8 @@ export interface NavLevelProps {
   label?: string;
   /** Drawn between the level's header and its entries. */
   header?: ReactNode;
+  /** Draws the level's head: its way up, its title and its switcher. Default true; a shell that draws them on a line of its own sets false. */
+  scope?: boolean;
   /** Runs after an entry or item is picked: a drawer closes. */
   onPick?: () => void;
 }
@@ -868,6 +870,11 @@ export interface NavCollectionProps {
   entry: CollectionEntry;
   form: NavForm;
   onPick?: () => void;
+  /**
+   * The whole of a pane that names it and holds its actions itself, such as the workbench's right side bar: no
+   * heading, its search always there, and every item.
+   */
+  bare?: boolean;
 }
 
 export interface NavItemProps {

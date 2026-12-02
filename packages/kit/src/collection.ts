@@ -235,3 +235,22 @@ export function narrowed(shape: QueryShape, q: Query): boolean {
   const first = folderOf(shape, {});
   return !!q.text?.trim() || (!!q.folder && q.folder !== first?.id) || Object.values(q.facets ?? {}).some((v) => v.length > 0) || (q.toggles?.length ?? 0) > 0;
 }
+
+export type CollectionForm = 'list' | 'table' | 'tiles' | 'board';
+
+/** Where a collection is drawn: the stage, beside it (the side segment), or inside the navigation. */
+export type CollectionPlace = 'stage' | 'side' | 'nav';
+
+/**
+ * How a collection lays out. A collection is part of the navigation, so the shell decides from the layout and the
+ * place: tiles in the immersive stage, a table in the workbench's, a list beside the stage or in the navigation. A
+ * collection's own `layout` still wins, but first-party collections leave it unset; a board is the exception, since
+ * its lanes are what the items mean.
+ */
+export function formFor(node: { layout?: CollectionForm }, where: { layout?: string; place?: CollectionPlace } = {}): CollectionForm {
+  if (node.layout) return node.layout;
+  if (where.place === 'side' || where.place === 'nav') return 'list';
+  if (where.layout === 'immersive') return 'tiles';
+  if (where.layout === 'workbench') return 'table';
+  return 'list';
+}

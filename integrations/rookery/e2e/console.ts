@@ -56,7 +56,7 @@ const sideRow = (page: Page, label: string) =>
 
 /** The hub's own screen each place that extends one is a page of. */
 const SCREEN: Record<string, string> = {
-  Rookery: "Overview",
+  Rookery: "Settings",
   Hosts: "Nodes & peers",
   Services: "Nodes & peers",
   Provisioners: "Nodes & peers",
@@ -68,23 +68,53 @@ const SCREEN: Record<string, string> = {
   "Plugin sources": "Settings",
 }
 
-/** Opens a place: its sidebar row, or its row under the screen it extends. */
-async function place(page: Page, label: string) {
-  // Inside a thing the sidebar lists its views: go back up until the screens show.
-  const row = sideRow(page, SCREEN[label] ?? label)
-  for (let i = 0; i < 4 && !(await row.isVisible()); i++) {
-    const up = page.locator(".sp-side__up")
-    if (!(await up.isVisible())) break
-    await up.click()
+/**
+ * Shows the side bar's row for a place: Settings from the gear, anything else from the view on the activity bar that
+ * lists it, going up to the view's own entries from its name in the head when the side bar is inside a thing. For a
+ * collection with a view of its own, the head's button that opens its table.
+ */
+async function reveal(page: Page, label: string) {
+  const row = sideRow(page, label)
+  if (label === "Settings") {
+    const gear = page.locator('.sp-bench__activity [aria-label="Settings"]')
+    if ((await gear.getAttribute("aria-pressed")) !== "true") await gear.click()
+    return
   }
-  await row.click()
+  // A top-level collection is a view of its own: its icon shows its list, and its head opens its table.
+  const own = page.locator(`.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act[aria-label="${label}"]`)
+  if (await own.count()) {
+    if ((await own.getAttribute("aria-pressed")) !== "true") await own.click()
+    const top = page.locator(".sp-bench__side .sp-bench__vhead .sp-trail__link").first()
+    if (await top.isVisible()) await top.click()
+    return page.locator(".sp-bench__side").getByRole("button", { name: `Open ${label} as a tab` })
+  }
+  const acts = page.locator(".sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act")
+  const n = await acts.count()
+  for (let i = 0; i < n && !(await row.isVisible()); i++) {
+    const a = acts.nth(i)
+    const name = await a.getAttribute("aria-label")
+    if (name === "Search" || name === "Settings") continue
+    if ((await a.getAttribute("aria-pressed")) !== "true") await a.click()
+    const top = page.locator(".sp-bench__side .sp-bench__vhead .sp-trail__link").first()
+    if (!(await row.isVisible()) && (await top.isVisible())) await top.click()
+  }
+  return row
+}
+
+/** Opens a place: its row in the view that lists it, or its page in the screen it extends. */
+async function place(page: Page, label: string) {
+  const screen = SCREEN[label] ?? label
+  const row = await reveal(page, screen)
+  if (row) await row.click()
   if (SCREEN[label]) await sideRow(page, label).click()
 }
 
-/** A view of the thing entered, from the sidebar, where it sits under its group's heading. */
-async function thingView(page: Page, group: string, view: string) {
-  await page.locator(".sp-side").getByText(group, { exact: true }).first().waitFor()
-  await sideRow(page, view).click()
+/**
+ * A view of the workspace entered (a host): its home and what there is to browse on the activity bar, what runs on it
+ * and sets it up on the right rail; either opens it.
+ */
+async function thingView(page: Page, view: string) {
+  await page.locator(`.sp-bench__activity .sp-bench__act[aria-label="${view}"]`).first().click()
 }
 
 const area = "main, body"
@@ -109,17 +139,16 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "the page mounts the integration for rookery.console", async () => {
     await page.goto(info.url)
-    // The console opens on the hub's Overview, whose pages include Rookery's.
-    await sideRow(page, "Rookery").waitFor()
+    // The console opens on the hub's first screen, in the Hub view.
+    await sideRow(page, "Nodes & peers").waitFor()
     const local = await page.evaluate(() =>
       (window as any).__sparrowHull.localModules().map((m: { id: string; facet: string }) => `${m.id} ${m.facet}`),
     )
     if (!local.includes("rookery.console.web rookery.console")) throw new Error(`mounted: ${local}`)
-    await page.locator(".sp-side__up").click()
     // Projects needs rookery.spaces, which the in-memory platform doesn't offer.
-    for (const p of ["Overview", "Nodes & peers", "Settings", "Machines", "People", "Groups", "Jobs", "Audit"])
-      await sideRow(page, p).waitFor()
-    await sideRow(page, "Nodes & peers").click()
+    for (const p of ["Machines", "People", "Groups", "Jobs", "Audit"]) await (await reveal(page, p))!.waitFor()
+    await place(page, "Rookery")
+    await (await reveal(page, "Nodes & peers"))!.click()
     for (const p of ["Hosts", "Services", "Provisioners", "Mesh"]) await sideRow(page, p).waitFor()
   })
 
@@ -135,8 +164,8 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "a terminal on web-1 runs a command", async () => {
     await page.getByRole("cell", { name: "web-1" }).first().click()
-    await thingView(page, "Use", "Sessions")
-    await page.locator(".sp-main__head").getByRole("button", { name: "New terminal" }).click()
+    await thingView(page, "Sessions")
+    await page.locator(".sp-egroup[data-focused] .sp-egroup__bar").getByRole("button", { name: "New terminal" }).click()
     // The emulator's rows (headless Chromium draws with xterm's DOM renderer): the shell's prompt, whatever it is.
     const rows = "[data-terminal] .xterm-rows"
     await page.locator(rows).first().waitFor()
@@ -150,7 +179,7 @@ async function run(browser: Browser, info: Info) {
   await step(page, "web-1's head: one button, the rest in its menu, Remove last", async () => {
     await place(page, "Hosts")
     await page.getByRole("cell", { name: "web-1" }).first().click()
-    await thingView(page, "Use", "Overview")
+    await thingView(page, "Overview")
     // webdev's rookeryd has no build, so updating it is the one button.
     await page.getByRole("button", { name: "Update rookeryd" }).waitFor()
     await page.getByRole("button", { name: "web-1 actions" }).click()
@@ -164,7 +193,7 @@ async function run(browser: Browser, info: Info) {
   await step(page, "files on web-1", async () => {
     await place(page, "Hosts")
     await page.getByRole("cell", { name: "web-1" }).first().click()
-    await thingView(page, "Use", "Files")
+    await thingView(page, "Files")
     await sees(page, area, "README.txt")
     // A double-click opens a file as a segment of its own, the code editor (Monaco) filling the view; its text has
     // no-break spaces.
@@ -190,20 +219,20 @@ async function run(browser: Browser, info: Info) {
       )
       return save?.disabled === true && !document.querySelector(".rk-file")?.textContent?.includes("Unsaved changes")
     })
-    // Up the trail, back to the folder; Preview opens the narrow panel beside it.
-    await page.locator(".sp-main__head").getByText("web-1", { exact: true }).first().click()
+    // Back to the host's files from the side bar; Preview opens the file in the panel region.
+    await thingView(page, "Files")
     await page.getByRole("cell", { name: "README.txt", exact: true }).click({ button: "right" })
     await page.getByRole("menuitem", { name: "Preview" }).click()
-    await page.locator(".sp-area__side .monaco-editor .view-lines").waitFor({ timeout: 60_000 })
-    await page.locator(".sp-area__side").getByRole("button", { name: "Close" }).click()
+    await page.locator(".sp-bench__aux .monaco-editor .view-lines").waitFor({ timeout: 60_000 })
+    await page.locator(".sp-bench__aux").getByRole("button", { name: "Close" }).click()
   })
 
   await step(page, "a folder drills in as a segment of the trail", async () => {
     await page.getByRole("cell", { name: "notes", exact: true }).dblclick()
-    await sees(page, ".sp-main__head", "web-1", "notes")
+    await sees(page, ".sp-egroup[data-focused] .sp-etab[data-current]", "notes")
     await sees(page, area, "todo.txt")
-    // Up the trail, back to the host's own Files.
-    await page.locator(".sp-main__head").getByText("web-1", { exact: true }).first().click()
+    // Back to the host's own Files, from the side bar.
+    await thingView(page, "Files")
     await sees(page, area, "README.txt")
   })
 
@@ -222,12 +251,12 @@ async function run(browser: Browser, info: Info) {
       await page.locator(".monaco-editor .view-lines").waitFor({ timeout: 60_000 })
       await page.waitForFunction(() => document.body.textContent?.includes("gopls"), null, { timeout: 90_000 })
       await page.locator(".monaco-editor .squiggly-error").first().waitFor({ timeout: 90_000 })
-      await page.locator(".sp-main__head").getByText("web-1", { exact: true }).first().click()
+      await thingView(page, "Files")
     })
   }
 
   await step(page, "the profile editor: a feature's config from its stored definition, checked and saved", async () => {
-    await thingView(page, "Set up", "Profile")
+    await thingView(page, "Profile")
     // webdev stores web-1's profile (docker/engine) as revision 1.
     await sees(page, area, "Revision 1")
     await page.getByRole("radio", { name: "Workstation" }).click()
@@ -246,7 +275,7 @@ async function run(browser: Browser, info: Info) {
   })
 
   await step(page, "a grant on web-1", async () => {
-    await thingView(page, "Set up", "Access")
+    await thingView(page, "Access")
     await page.getByRole("button", { name: "Grant", exact: true }).click()
     const dlg = page.getByRole("dialog")
     await dlg.getByLabel("Who").fill("mo")
@@ -280,7 +309,7 @@ async function run(browser: Browser, info: Info) {
     await sees(page, area, "10.42.0.0/16", "Certificate authorities")
     // Invites are a collection of their own beside the mesh: inviting is its action.
     await place(page, "Mesh invites")
-    await page.locator(".sp-main__head").getByRole("button", { name: "Invite a machine" }).click()
+    await page.locator(".sp-egroup[data-focused] .sp-egroup__bar").getByRole("button", { name: "Invite a machine" }).click()
     const dlg = page.getByRole("dialog")
     await dlg.getByPlaceholder("Ada's laptop").fill("Mo's laptop")
     await dlg.getByRole("button", { name: "Make the invite" }).click()
@@ -294,7 +323,7 @@ async function run(browser: Browser, info: Info) {
     await sees(page, area, "Incus", "active")
     // The sources are a collection of their own: adding one is its action, and each has its actions in its row menu.
     await place(page, "Plugin sources")
-    await page.locator(".sp-main__head").getByRole("button", { name: "Add a source" }).click()
+    await page.locator(".sp-egroup[data-focused] .sp-egroup__bar").getByRole("button", { name: "Add a source" }).click()
     const dlg = page.getByRole("dialog")
     await dlg.getByLabel("Where").fill("/srv/rk6-plugins")
     await dlg.getByRole("button", { name: "Add", exact: true }).click()
@@ -317,7 +346,7 @@ async function run(browser: Browser, info: Info) {
     await sees(page, area, "Docker container", "Incus container", ".prov.docker.container")
     await place(page, "Machines")
     await sees(page, area, "No machines yet")
-    await page.locator(".sp-main__head").getByRole("button", { name: "Make a machine" }).click()
+    await page.locator(".sp-egroup[data-focused] .sp-egroup__bar").getByRole("button", { name: "Make a machine" }).click()
     const dlg = page.getByRole("dialog").last()
     await dlg.getByRole("button", { name: /^Docker container/ }).click()
     await dlg.getByRole("button", { name: "Next" }).click()
@@ -355,7 +384,7 @@ async function otherRoot(browser: Browser, info: Info) {
   const page = await ctx.newPage()
   await step(page, "under another root key the console is still there", async () => {
     await page.goto(info.url)
-    await sideRow(page, "Rookery").waitFor()
+    await sideRow(page, "Nodes & peers").waitFor()
     const loaded = await page.evaluate(() => (window as any).__sparrowHull.loadedModules().length)
     if (loaded !== 0) throw new Error(`${loaded} hub modules loaded under a root the page doesn't trust`)
   })

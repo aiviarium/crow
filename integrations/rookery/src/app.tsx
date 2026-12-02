@@ -1,6 +1,6 @@
 // Registers the console's pages, collections and panels in the hub's navigation tree, under its facet's namespace.
 
-import type { CollectionNode, Ui } from "@crow/kit"
+import type { CollectionNode, Purpose, Ui } from "@crow/kit"
 import type { Api } from "./api"
 import { avatarUrl } from "./avatar"
 import type { CodeModule } from "./code/api"
@@ -68,14 +68,14 @@ export function registerConsole(
   const hosts = hostsStore(ctx)
 
   const name = hubName(ctx, nameHub)
-  // Rookery's overview is a page of the hub's Overview.
+  // Rookery's overview is a page of the hub's Settings, beside its settings and the hub's details.
   ui.node({
     kind: "page",
     id: ids.overview,
     label: "Rookery",
-    icon: "home",
-    in: "overview",
-    order: 1,
+    icon: "info",
+    in: "settings",
+    order: 80,
     render: overviewPlace(ctx, ids, name),
     actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
   })
@@ -204,13 +204,14 @@ export function registerConsole(
     loading: pv.loading,
     error: pv.error,
   })
+  // Machines and Projects are top-level places of their own, not under a "Rookery" heading: much of what the hub is
+  // lives in Rookery, so its name says nothing about where a thing is. The workbench gives each an icon.
   const mp = machinesPlace(ctx)
   ui.node({
     kind: "collection",
     id: ids.machines,
     label: "Machines",
-    icon: "overview",
-    group: GROUP,
+    icon: "server",
     order: 2,
     noun: "machine",
     show: "own",
@@ -230,7 +231,6 @@ export function registerConsole(
     id: ids.projects,
     label: "Projects",
     icon: "folder",
-    group: GROUP,
     order: 3,
     noun: "project",
     show: "own",
@@ -447,7 +447,9 @@ export function registerConsole(
 
   const hv = hostViews(ctx, ids)
   // A host's twelve pages in three groups: using it, running what is on it, and setting it up. Its lists are
-  // collections of the host, the rest pages.
+  // collections of the host, the rest pages. Their purposes say where each goes in a workspace: what is used on it and
+  // what runs there (sessions, files, services, volumes) to browse, its overview its home, its units, logs and actions
+  // what operates it, and Set up what configures it. The groups stay the immersive renderer's headings.
   const host = [
     ["overview", "Overview", "activity", "Use", 0, hv.HostOverview],
     ["files", "Files", "folder", "Use", 2, hv.HostFiles],
@@ -457,16 +459,40 @@ export function registerConsole(
   ] as const
   // The desktop is one big thing; the other pages keep the immersive renderer's reading column.
   const fills = new Set(["desktop"])
+  const purposeOf = (group: string): Purpose => (group === "Use" ? "browse" : group === "Run" ? "operate" : "configure")
   for (const [id, label, icon, group, order, render] of host)
-    ui.node({ kind: "page", id: `${ns}.host.${id}`, for: k.host, label, icon, group, order, fill: fills.has(id), render })
+    ui.node({
+      kind: "page",
+      id: `${ns}.host.${id}`,
+      for: k.host,
+      label,
+      icon,
+      group,
+      purpose: id === "overview" ? "home" : purposeOf(group),
+      order,
+      fill: fills.has(id),
+      render,
+    })
   const hostList = (
     id: string,
     label: string,
     icon: string,
     group: string,
     order: number,
-    spec: Omit<CollectionNode, "kind" | "id" | "label" | "icon" | "group" | "order" | "for" | "show">,
-  ) => ui.node({ kind: "collection", id: `${ns}.host.${id}`, for: k.host, label, icon, group, order, show: "own", ...spec })
+    spec: Omit<CollectionNode, "kind" | "id" | "label" | "icon" | "group" | "purpose" | "order" | "for" | "show">,
+  ) =>
+    ui.node({
+      kind: "collection",
+      id: `${ns}.host.${id}`,
+      for: k.host,
+      label,
+      icon,
+      group,
+      purpose: purposeOf(group),
+      order,
+      show: "own",
+      ...spec,
+    })
   hostList("sessions", "Sessions", "terminal", "Use", 1, hv.HostSessions)
   hostList("units", "Units", "list", "Run", 4, { layout: "table", ...hv.HostUnits })
   ui.node({
@@ -476,6 +502,7 @@ export function registerConsole(
     label: "Logs",
     icon: "file",
     group: "Run",
+    purpose: "operate",
     order: 5,
     ...hv.HostLogs,
   })
@@ -490,6 +517,7 @@ export function registerConsole(
     label: "Services",
     icon: "box",
     group: "Run",
+    purpose: "browse",
     order: 3.5,
     noun: "service",
     show: "own",
@@ -512,6 +540,7 @@ export function registerConsole(
     label: "Volumes",
     icon: "database",
     group: "Run",
+    purpose: "browse",
     order: 3.6,
     noun: "volume",
     show: "own",

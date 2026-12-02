@@ -55,7 +55,7 @@
   .cr-assist-demo__bar { display: flex; align-items: center; gap: 8px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
   .cr-assist-demo__editor .ProseMirror {
     min-height: 160px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); color: var(--sp-text);
-    background: var(--sp-field); font-size: var(--sp-fs-body); line-height: var(--sp-lh-body); outline: none; white-space: pre-wrap;
+    background: var(--sp-layer-field); font-size: var(--sp-fs-body); line-height: var(--sp-lh-body); outline: none; white-space: pre-wrap;
   }
   .cr-assist-demo__editor .ProseMirror:focus-visible { border-color: var(--sp-focus); }
   .cr-assist-demo__editor .ProseMirror p { margin: 0 0 8px; }

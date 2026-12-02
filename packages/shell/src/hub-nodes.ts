@@ -15,6 +15,10 @@ export interface HubScreen {
   sub: string;
   /** Its own page's name among the pages modules add to it. */
   tab?: string;
+  /** Another screen it is a page of, instead of a subject of its own: the hub's details are a page of Settings. */
+  under?: string;
+  /** Where its page goes among the others. Default 0. */
+  order?: number;
   /** Draws it. It loads again when `version` changes. */
   view: ScreenComponent;
 }
@@ -62,14 +66,19 @@ export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => vo
     if (registered.has(key)) return;
     registered.add(key);
     const c = root.contributions;
-    c.nodes.add({ kind: 'subject', id: key, label: s.title, icon: s.icon, in: 'manage', order: i, when: () => offered(s.id) });
+    // A screen is listed while it, or a screen that is a page of it, is offered.
+    if (!s.under) {
+      const pages = all.filter((x) => x.under === s.id);
+      c.nodes.add({ kind: 'subject', id: key, label: s.title, icon: s.icon, in: 'manage', order: i, when: () => offered(s.id) || pages.some((x) => offered(x.id)) });
+    }
     c.nodes.add({
       kind: 'page',
       id: screenPage(s.id),
       label: s.tab ?? s.title,
       icon: s.icon,
-      in: key,
-      order: 0,
+      in: s.under ? screenKey(s.under) : key,
+      order: s.order ?? 0,
+      when: () => offered(s.id),
       render: () => createElement(HubPage, { view: s.view }),
     });
   });

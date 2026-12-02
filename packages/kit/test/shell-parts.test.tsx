@@ -149,3 +149,19 @@ describe('appearance', () => {
     root.style.removeProperty('--sp-radius');
   });
 });
+
+describe('nav section headings', () => {
+  it('draw the same fold button whether or not the section holds the current page', async () => {
+    const { NavSection } = await import('../src/nav-parts.js');
+    const heading = (current: boolean) => {
+      const el = draw(() => (
+        <NavSection entry={{ kind: 'section', id: 's', label: 'Team', fold: 'open', current, entries: [] } as never} form="sidebar" folded={false} onFold={() => {}}>
+          <div />
+        </NavSection>
+      ));
+      return el.querySelector('.sp-side__heading')!.innerHTML;
+    };
+    expect(heading(true)).toBe(heading(false));
+    expect(heading(true)).toContain('sp-side__fold');
+  });
+});

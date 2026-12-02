@@ -1003,6 +1003,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "doc": "Drawn between the level's header and its entries."
       },
       {
+        "name": "scope",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Draws the level's head: its way up, its title and its switcher. Default true; a shell that draws them on a line of its own sets false."
+      },
+      {
         "name": "onPick",
         "type": "() => void",
         "optional": true,
@@ -1091,6 +1097,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "() => void",
         "optional": true,
         "doc": ""
+      },
+      {
+        "name": "bare",
+        "type": "boolean",
+        "optional": true,
+        "doc": "The whole of a pane that names it and holds its actions itself, such as the workbench's right side bar: no heading, its search always there, and every item."
       }
     ]
   },

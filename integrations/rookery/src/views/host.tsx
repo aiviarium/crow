@@ -492,7 +492,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
         icon: "list",
         meta: `${u.active} (${u.sub})`,
         ...(u.active === "failed" ? { status: { tone: "danger" as const, label: "failed" } } : {}),
-        open: () => showUnit(host, u.name),
+        ref: unitRef(host, u.name),
         menu: [
           { label: "Details", icon: "info", run: () => showUnit(host, u.name) },
           ...(["start", "stop", "restart", "reload", "enable", "disable"] as UnitVerb[]).map((v) => ({
@@ -522,6 +522,8 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
   }
   const HostUnits = {
     noun: "unit",
+    // A unit opens in the unit panel beside the host, so the units are a tool of the host, not a place in it.
+    beside: `${ctx.ns}.unit`,
     search: { placeholder: "Find a unit" },
     items: (_q: unknown, t?: Ref): Item[] => (t ? unitItems(t.id) : []),
     columns: [

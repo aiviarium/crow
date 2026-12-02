@@ -5,8 +5,10 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Dialog as DialogBase } from '@base-ui/react/dialog';
 import { Command } from 'cmdk';
 import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
-import { appearance as shared, useAppearance, type ThemeChoice } from './appearance.js';
-import { Segmented, Slider, Switch } from './controls.js';
+import { appearance as shared, useAppearance, BACKDROPS, type Backdrop, type ThemeChoice } from './appearance.js';
+import { useCell } from './cell.js';
+import { Segmented, Select, Slider, Switch } from './controls.js';
+import { root } from './root.js';
 import { def } from './def.js';
 import { Field, Icon } from './kit.js';
 import { usePhone } from './phone.js';
@@ -232,10 +234,41 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-/** Theme, accent, corner radius and density, kept on this device (kit/appearance.ts). */
+const BACKDROP_LABELS: Record<string, string> = { none: 'Flat', glow: 'Glow', dusk: 'Dusk', tide: 'Tide', moss: 'Moss', image: 'Picture' };
+const backdropValue = (b: Backdrop | undefined): string => (!b ? '' : b.kind === 'builtin' ? b.id : b.kind);
+
+/** Picks a picture and reads it as a data URL, kept with the rest of the appearance. */
+function pickPicture(done: (url: string) => void): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' && done(reader.result);
+    reader.readAsDataURL(file);
+  };
+  input.click();
+}
+
+/**
+ * Theme, accent, corner radius, density, the shell's layout and what it sits on (backdrop, transparency, blur), kept
+ * on this device (kit/appearance.ts).
+ */
 export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
   const app = p.appearance ?? shared();
   const choice = useAppearance(app);
+  const layout = useCell(root.layout);
+  const backdrop = backdropValue(choice.backdrop);
+  const ground = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--sp-bg').trim() : '';
+  const setBackdrop = (v: string) => {
+    if (v === 'image') {
+      const url = choice.backdrop?.kind === 'image' ? choice.backdrop.url : '';
+      if (url) app.set({ backdrop: { kind: 'image', url } });
+      else pickPicture((u) => app.set({ backdrop: { kind: 'image', url: u } }));
+    } else app.set({ backdrop: !v ? undefined : v === 'none' ? { kind: 'none' } : { kind: 'builtin', id: v as (typeof BACKDROPS)[number] } });
+  };
   const accent =
     choice.accent || (typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--sp-accent').trim() : '');
   return (
@@ -261,6 +294,42 @@ export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
       </Field>
       <Field label="Icon labels" for="sp-appearance-labels">
         <Switch id="sp-appearance-labels" checked={!!choice.labels} onChange={(v) => app.set({ labels: v })} />
+      </Field>
+      {layout && layout.choices.length > 1 ? (
+        <Field label="Layout">
+          <Segmented value={layout.current} options={layout.choices.map((l) => ({ value: l.id, label: l.label }))} onChange={(v) => layout.choose(v)} label="Layout" />
+        </Field>
+      ) : null}
+      <Field label="Backdrop" for="sp-appearance-backdrop">
+        <span className="sp-appearance__accent">
+          <Select
+            id="sp-appearance-backdrop"
+            value={backdrop}
+            noneLabel="Default"
+            placeholder="Default"
+            options={[...['none', ...BACKDROPS, 'image'].map((v) => ({ value: v, label: BACKDROP_LABELS[v] ?? v }))]}
+            onChange={setBackdrop}
+          />
+          {backdrop === 'image' ? (
+            <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => pickPicture((u) => app.set({ backdrop: { kind: 'image', url: u } }))}>
+              Choose picture
+            </button>
+          ) : null}
+          {backdrop === 'none' ? (
+            <input
+              type="color"
+              aria-label="Backdrop colour"
+              value={choice.backdrop?.kind === 'none' && choice.backdrop.color ? choice.backdrop.color : ground}
+              onChange={(e) => app.set({ backdrop: { kind: 'none', color: e.currentTarget.value } })}
+            />
+          ) : null}
+        </span>
+      </Field>
+      <Field label="Transparency">
+        <Slider value={Math.round((choice.transparency ?? 0) * 100)} min={0} max={100} step={10} onChange={(v) => app.set({ transparency: v / 100 })} label="Transparency" unit="%" />
+      </Field>
+      <Field label="Blur" for="sp-appearance-blur">
+        <Switch id="sp-appearance-blur" checked={choice.blur !== false} disabled={!choice.transparency} onChange={(v) => app.set({ blur: v })} />
       </Field>
     </div>
   );

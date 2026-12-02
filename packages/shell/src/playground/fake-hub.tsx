@@ -198,6 +198,7 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     kind: 'page',
     id: 'host.overview',
     group: 'Use',
+    purpose: 'home',
     for: 'host',
     label: 'Overview',
     icon: 'activity',
@@ -223,6 +224,7 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     kind: 'page',
     id: 'host.desktop',
     group: 'Use',
+    purpose: 'browse',
     for: 'host',
     label: 'Remote desktop',
     icon: 'monitor',
@@ -246,6 +248,7 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     label: 'Sessions',
     icon: 'terminal',
     group: 'Use',
+    purpose: 'browse',
     order: 2,
     noun: 'session',
     show: 'inline',
@@ -261,8 +264,42 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     },
   });
   ui.node({ kind: 'page', id: 'session.main', for: 'session', label: 'Session', icon: 'terminal', render: (p) => <div className="pg-desktop">{p.target.label}</div> });
-  ui.node({ kind: 'page', id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', group: 'Run', order: 3, render: () => <Empty icon="file" title="No logs yet" /> });
-  ui.node({ kind: 'page', id: 'host.settings', for: 'host', label: 'Settings', icon: 'sliders', group: 'Set up', order: 4, render: (p) => <Props items={[{ label: 'Name', value: p.target.label ?? p.target.id ?? '' }]} /> });
+  ui.node({ kind: 'page', id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', group: 'Run', purpose: 'operate', order: 3, render: () => <Empty icon="file" title="No logs yet" /> });
+  // A host's units open in the unit panel beside the place: a tool of the host, in the workbench's right side bar.
+  const UNITS = [
+    ['nginx.service', 'active (running)', 'ok'],
+    ['backup.timer', 'active (waiting)', 'ok'],
+    ['cups.service', 'failed (failed)', 'danger'],
+  ] as const;
+  ui.node({
+    kind: 'collection',
+    id: 'host.units',
+    for: 'host',
+    label: 'Units',
+    icon: 'list',
+    group: 'Run',
+    order: 3.5,
+    noun: 'unit',
+    show: 'own',
+    beside: 'playground.unit',
+    search: { placeholder: 'Find a unit' },
+    items: (q, t) =>
+      UNITS.filter(([name]) => !q.text || name.includes(q.text)).map(([name, meta, tone]) => ({
+        id: name,
+        label: name,
+        icon: 'list',
+        meta,
+        ...(tone === 'danger' ? { status: { tone: 'danger' as const, label: 'failed' } } : {}),
+        ref: { kind: 'unit', id: `${t!.id}/${name}`, label: name },
+      })),
+  });
+  ui.panel({
+    id: 'playground.unit',
+    label: 'Unit',
+    icon: 'list',
+    render: (p) => <Props items={[{ label: 'Unit', value: p.target?.label ?? '' }, { label: 'Host', value: p.target?.id.split('/')[0] ?? '' }]} />,
+  });
+  ui.node({ kind: 'page', id: 'host.settings', for: 'host', label: 'Settings', icon: 'sliders', group: 'Set up', purpose: 'configure', order: 4, render: (p) => <Props items={[{ label: 'Name', value: p.target.label ?? p.target.id ?? '' }]} /> });
 }
 
 /** A record's head: its title, one action as a button and the rest in the menu beside it. */
@@ -447,7 +484,6 @@ export function registerFakeHub(): void {
     order: 2,
     noun: 'project',
     show: 'own',
-    layout: 'list',
     items: () => PROJECTS.map((p) => ({ id: p.id, label: p.name, icon: 'folder', meta: `${p.machines} machines`, ref: { kind: 'project', id: p.id, label: p.name } })),
   });
   ui.node({
