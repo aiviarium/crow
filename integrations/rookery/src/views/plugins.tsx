@@ -2,18 +2,35 @@
 // The screens are written against interfaces/rookery.plugins.sparrow and
 // say so when a server does not offer it yet.
 
-import type { Ref } from "@crow/kit"
-import { Badge, Button, Callout, Control, Dialog, Empty, Field, Flow, Form, Props, Table, useSteps } from "@crow/kit"
+import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
+import {
+  Badge,
+  Button,
+  Callout,
+  Control,
+  cell,
+  Dialog,
+  Empty,
+  Field,
+  Flow,
+  Form,
+  Props,
+  Table,
+  useCell,
+  useSteps,
+  useVersion,
+} from "@crow/kit"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import type { JobRef, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting, Webhook } from "../api"
 import { ago, jobDone, when } from "../format"
-import { useLoad } from "../load"
+import { load, useLoad } from "../load"
 import { describe } from "../rpc"
 import { decodeFacet, type FormSchema, formOf } from "../schema"
 import { fromValue, show, toValue } from "../value"
-import { type Ctx, kinds, Loading, Missing, Page, Section, useAction } from "./common"
+import { type Ctx, createAction, kinds, Loading, Page, Section, useNotifyCollection } from "./common"
 import { Definition, Permissions } from "./definition"
 import { JobProgress, useFollowJob } from "./flows"
+import { redrawHead, thingCell } from "./head"
 import { SchemaForm } from "./schemaform"
 
 const stateTone = (s: PluginInfo["state"]) =>
@@ -235,181 +252,250 @@ export function InstallFlow(p: { ctx: Ctx; target: InstallTarget; onClose: () =>
   )
 }
 
+/** Starts a job and says so, with a way to follow it. */
+function startedJob(ctx: Ctx, what: string, j: JobRef) {
+  const k = kinds(ctx.ns)
+  ctx.ui.toast({
+    title: what,
+    tone: "info",
+    action: { label: "Follow", run: () => ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind }) },
+  })
+}
+
+/** Asks first, then uninstalls a plugin; true once it started. */
+async function uninstallPlugin(ctx: Ctx, act: ReturnType<typeof createAction>, p: PluginInfo, then: () => Promise<void>) {
+  const ok = await ctx.ui.confirm({
+    title: `Uninstall ${p.label}?`,
+    body: "Its facets and provisioners go away. What it made on hosts stays. Rookery refuses while a profile lists one of its features.",
+    confirm: "Uninstall",
+    danger: true,
+  })
+  if (!ok) return false
+  let done = false
+  await act.run("Uninstalling", async () => {
+    startedJob(ctx, `Uninstalling ${p.label}`, await ctx.api.plugins.uninstall(p.id))
+    done = true
+    await then()
+  })
+  return done
+}
+
+/** Enables a disabled plugin, or disables it. */
+function setEnabled(ctx: Ctx, act: ReturnType<typeof createAction>, p: PluginInfo, then: () => Promise<void>) {
+  return act.run(p.state === "disabled" ? "Enabling" : "Disabling", async () => {
+    await ctx.api.plugins.setEnabled(p.id, p.state === "disabled")
+    await then()
+  })
+}
+
+/**
+ * The installed plugins and the sources they come from, as two navigation collections: a plugin opens as a thing of
+ * its own; installing, adding a source and checking them are the collections' actions, and their flows live in the
+ * layers.
+ */
 export function pluginsPlace(ctx: Ctx) {
   const k = kinds(ctx.ns)
-  function PluginsInner() {
-    const sources = useLoad(() => ctx.api.plugins.sources(), [])
-    const plugins = useLoad(() => ctx.api.plugins.list(), [])
-    const act = useAction(ctx)
-    const [adding, setAdding] = useState(false)
-    const [installing, setInstalling] = useState<InstallTarget | undefined>()
-    const started = (what: string, j: JobRef) =>
-      ctx.ui.toast({
-        title: what,
-        tone: "info",
-        action: { label: "Follow", run: () => ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind }) },
-      })
-    const reload = async () => {
-      await sources.reload()
-      await plugins.reload()
+  const has = () => ctx.api.has("rookery.plugins")
+  const sources = load(() => (has() ? ctx.api.plugins.sources() : Promise.resolve([] as PluginSource[])))
+  const plugins = load(() => (has() ? ctx.api.plugins.list() : Promise.resolve([] as PluginInfo[])))
+  const act = createAction(ctx)
+  const adding = cell(false)
+  const installing = cell<InstallTarget | undefined>(undefined)
+  const reload = async () => {
+    await sources.reload()
+    await plugins.reload()
+  }
+  const open = (p: PluginInfo) => ctx.ui.nav.open({ kind: k.plugin, id: p.id, label: p.label })
+
+  // Installing asks which source when more than one holds plugins.
+  const install = async () => {
+    await sources.reload()
+    const from = (sources.value() ?? []).filter((s) => s.plugins.length)
+    if (!from.length) {
+      ctx.ui.toast({ title: "No source holds plugins", tone: "warn" })
+      return
     }
-    const removeSource = async (s: PluginSource) => {
-      const ok = await ctx.ui.confirm({
-        title: `Remove the source ${s.location}?`,
-        body: "Rookery stops following it. Uninstall its plugins first.",
-        confirm: "Remove",
-        danger: true,
-      })
-      if (ok)
-        await act.run("Removing the source", async () => {
-          await ctx.api.plugins.removeSource(s.id)
-          await reload()
-        })
-    }
-    const trust = async (s: PluginSource) => {
-      const text = await ctx.ui.prompt<string>({
-        title: `Keys ${s.location} trusts`,
-        field: { key: "keys", kind: "longtext", title: "Keys", mono: true, placeholder: "ed25519:<base64>" },
-        value: (s.keys ?? []).join("\n"),
-        confirm: "Save",
-      })
-      if (text === undefined) return
-      const keys = text
-        .split(/\s+/)
-        .map((k) => k.trim())
-        .filter(Boolean)
-      await act.run(
-        "Saving the keys",
-        async () => {
-          await ctx.api.plugins.trust(s.id, keys)
-          await sources.reload()
+    const id =
+      from.length === 1
+        ? from[0]!.id
+        : await ctx.ui.prompt<string>({
+            title: "Install from which source?",
+            field: {
+              key: "source",
+              kind: "enum",
+              title: "Source",
+              required: true,
+              options: from.map((s) => ({ value: s.id, label: s.location })),
+            },
+            value: from[0]!.id,
+            confirm: "Next",
+          })
+    const source = from.find((s) => s.id === id)
+    if (source) installing.set({ source })
+  }
+  const checkAll = () =>
+    void act.run("Checking", async () => startedJob(ctx, "Checking every source", await ctx.api.plugins.check()))
+  // Installing is the plugins' action; adding and checking sources are the sources'.
+  const actions = () => (has() ? [{ label: "Install plugins", icon: "download", primary: true, run: () => void install() }] : [])
+  const sourceActions = () =>
+    has()
+      ? [
+          { label: "Add a source", icon: "plus", primary: true, run: () => adding.set(true) },
+          { label: "Check all sources", icon: "refresh", run: checkAll },
+        ]
+      : []
+
+  const pluginItems = (): Item[] =>
+    (plugins.value() ?? []).map((p) => ({
+      id: p.id,
+      label: p.label,
+      icon: "box",
+      meta: [p.version, p.state].join(" · "),
+      ...(p.state === "failed" ? { status: { tone: "danger" as const, label: p.state } } : {}),
+      ref: { kind: k.plugin, id: p.id, label: p.label },
+      menu: [
+        { label: "Settings", run: () => open(p) },
+        {
+          label: p.state === "disabled" ? "Enable" : "Disable",
+          disabled: p.state === "installing",
+          run: () => void setEnabled(ctx, act, p, plugins.reload),
         },
-        "Saved",
-      )
-    }
-    const uninstall = async (p: PluginInfo) => {
-      const ok = await ctx.ui.confirm({
-        title: `Uninstall ${p.label}?`,
-        body: "Its facets and provisioners go away. What it made on hosts stays. Rookery refuses while a profile lists one of its features.",
-        confirm: "Uninstall",
-        danger: true,
+        { label: "Uninstall", danger: true, run: () => void uninstallPlugin(ctx, act, p, plugins.reload) },
+      ],
+      fields: {
+        version: p.version,
+        state: p.state,
+        provides: provides(p.id, p.definition).join(", "),
+        updated: p.updatedAt?.getTime() ?? 0,
+        updatedAgo: ago(p.updatedAt),
+      },
+    }))
+  const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
+  const pluginColumns: Column<Item>[] = [
+    { key: "label", title: "Plugin", value: (it) => it.label },
+    { key: "version", title: "Version", value: (it) => field(it, "version") },
+    {
+      key: "state",
+      title: "State",
+      sortValue: (it) => field(it, "state"),
+      render: (it) => <Badge tone={stateTone(field(it, "state") as PluginInfo["state"])}>{field(it, "state")}</Badge>,
+    },
+    { key: "provides", title: "Provides", value: (it) => field(it, "provides") },
+    { key: "updated", title: "Updated", value: (it) => field(it, "updatedAgo"), sortValue: (it) => it.fields?.updated },
+  ]
+  const pluginFilters: Filter[] = [{ kind: "facet", id: "state", label: "State", field: "state" }]
+
+  const trust = async (s: PluginSource) => {
+    const text = await ctx.ui.prompt<string>({
+      title: `Keys ${s.location} trusts`,
+      field: { key: "keys", kind: "longtext", title: "Keys", mono: true, placeholder: "ed25519:<base64>" },
+      value: (s.keys ?? []).join("\n"),
+      confirm: "Save",
+    })
+    if (text === undefined) return
+    const keys = text
+      .split(/\s+/)
+      .map((k) => k.trim())
+      .filter(Boolean)
+    await act.run(
+      "Saving the keys",
+      async () => {
+        await ctx.api.plugins.trust(s.id, keys)
+        await sources.reload()
+      },
+      "Saved",
+    )
+  }
+  const removeSource = async (s: PluginSource) => {
+    const ok = await ctx.ui.confirm({
+      title: `Remove the source ${s.location}?`,
+      body: "Rookery stops following it. Uninstall its plugins first.",
+      confirm: "Remove",
+      danger: true,
+    })
+    if (ok)
+      await act.run("Removing the source", async () => {
+        await ctx.api.plugins.removeSource(s.id)
+        await reload()
       })
-      if (ok)
-        await act.run("Uninstalling", async () => {
-          started(`Uninstalling ${p.label}`, await ctx.api.plugins.uninstall(p.id))
-          await plugins.reload()
-        })
-    }
+  }
+  const newer = (s: PluginSource) => !!s.latest && s.latest !== s.commit
+  const sourceItems = (): Item[] =>
+    (sources.value() ?? []).map((s) => ({
+      id: s.id,
+      label: s.location,
+      icon: s.kind === "git" ? "download" : "folder",
+      meta: [s.kind, s.commit ? s.commit.slice(0, 12) : ""].filter(Boolean).join(" · "),
+      ...(s.problem
+        ? { status: { tone: "danger" as const, label: s.problem.message } }
+        : newer(s)
+          ? { status: { tone: "info" as const, label: "newer commit" } }
+          : {}),
+      menu: [
+        { label: "Install plugins", disabled: !s.plugins.length, run: () => installing.set({ source: s }) },
+        {
+          label: "Check for changes",
+          run: () =>
+            void act.run("Checking", async () => startedJob(ctx, `Checking ${s.location}`, await ctx.api.plugins.check(s.id))),
+        },
+        {
+          label: "Accept the newer commit",
+          disabled: !newer(s),
+          run: () =>
+            installing.set({
+              source: s,
+              commit: s.latest,
+              plugins: (plugins.value() ?? []).filter((p) => p.source === s.id).map((p) => p.id),
+            }),
+        },
+        { label: "Trusted keys", disabled: s.kind === "builtin", run: () => void trust(s) },
+        { label: "Remove", danger: true, disabled: s.kind === "builtin", run: () => void removeSource(s) },
+      ],
+      fields: {
+        kind: s.kind,
+        commit: s.commit ? s.commit.slice(0, 12) : "",
+        latest: newer(s) ? (s.latest ?? "").slice(0, 12) : "",
+        plugins: s.plugins.join(", "),
+        problem: s.problem?.message ?? "",
+      },
+    }))
+  const sourceColumns: Column<Item>[] = [
+    {
+      key: "location",
+      title: "Source",
+      sortValue: (it) => it.label,
+      render: (it) => <span className="sp-mono">{it.label}</span>,
+    },
+    { key: "kind", title: "Kind", value: (it) => field(it, "kind") },
+    { key: "commit", title: "At", value: (it) => field(it, "commit") },
+    {
+      key: "latest",
+      title: "Newer",
+      sortValue: (it) => field(it, "latest"),
+      render: (it) => (it.fields?.latest ? <Badge tone="info">{field(it, "latest")}</Badge> : <span />),
+    },
+    { key: "plugins", title: "Plugins", value: (it) => field(it, "plugins") },
+    {
+      key: "problem",
+      title: "",
+      sortable: false,
+      render: (it) => (it.fields?.problem ? <Badge tone="danger">{field(it, "problem")}</Badge> : <span />),
+    },
+  ]
+  const sourceFilters: Filter[] = [{ kind: "facet", id: "kind", label: "Kind", field: "kind" }]
+
+  const errorOf = (data: typeof plugins | typeof sources, what: string) => () => {
+    const e = data.error()
+    return e ? { title: `Could not load ${what}`, detail: e, retry: () => void data.reload() } : undefined
+  }
+
+  /** The dialogs both collections' actions open. */
+  function Dialogs() {
+    const isAdding = useCell(adding)
+    const target = useCell(installing)
     return (
-      <Page label="Plugins">
-        <Section
-          title="Sources"
-          end={
-            <>
-              <Button
-                size="sm"
-                icon="refresh"
-                busy={act.busy()}
-                onClick={() =>
-                  void act.run("Checking", async () => started("Checking every source", await ctx.api.plugins.check()))
-                }
-              >
-                Check all
-              </Button>
-              <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
-                Add a source
-              </Button>
-            </>
-          }
-        >
-          <Loading data={sources} what="the sources">
-            {(list) => (
-              <Table
-                rows={list}
-                rowKey={(s: PluginSource) => s.id}
-                columns={[
-                  {
-                    key: "location",
-                    title: "Source",
-                    render: (s: PluginSource) => <span className="sp-mono">{s.location}</span>,
-                  },
-                  { key: "kind", title: "Kind" },
-                  { key: "commit", title: "At", value: (s: PluginSource) => (s.commit ? s.commit.slice(0, 12) : "") },
-                  {
-                    key: "latest",
-                    title: "Newer",
-                    render: (s: PluginSource) =>
-                      s.latest && s.latest !== s.commit ? <Badge tone="info">{s.latest.slice(0, 12)}</Badge> : <span />,
-                  },
-                  { key: "plugins", title: "Plugins", value: (s: PluginSource) => s.plugins.join(", ") },
-                  {
-                    key: "problem",
-                    title: "",
-                    render: (s: PluginSource) => (s.problem ? <Badge tone="danger">{s.problem.message}</Badge> : <span />),
-                  },
-                ]}
-                menu={(s: PluginSource) => [
-                  { label: "Install plugins", disabled: !s.plugins.length, run: () => setInstalling({ source: s }) },
-                  {
-                    label: "Check for changes",
-                    run: () =>
-                      void act.run("Checking", async () => started(`Checking ${s.location}`, await ctx.api.plugins.check(s.id))),
-                  },
-                  {
-                    label: "Accept the newer commit",
-                    disabled: !s.latest || s.latest === s.commit,
-                    run: () =>
-                      setInstalling({
-                        source: s,
-                        commit: s.latest,
-                        plugins: (plugins.value() ?? []).filter((p) => p.source === s.id).map((p) => p.id),
-                      }),
-                  },
-                  { label: "Trusted keys", disabled: s.kind === "builtin", run: () => void trust(s) },
-                  { label: "Remove", danger: true, disabled: s.kind === "builtin", run: () => void removeSource(s) },
-                ]}
-                empty={<Empty title="No sources" />}
-              />
-            )}
-          </Loading>
-        </Section>
-        <Section title="Installed">
-          <Loading data={plugins} what="the plugins">
-            {(list) => (
-              <Table
-                rows={list}
-                rowKey={(p: PluginInfo) => p.id}
-                onOpen={(p: PluginInfo) => ctx.ui.nav.open({ kind: k.plugin, id: p.id, label: p.label })}
-                columns={[
-                  { key: "label", title: "Plugin", sortable: true },
-                  { key: "version", title: "Version" },
-                  { key: "state", title: "State", render: (p: PluginInfo) => <Badge tone={stateTone(p.state)}>{p.state}</Badge> },
-                  {
-                    key: "provides",
-                    title: "Provides",
-                    value: (p: PluginInfo) => provides(p.id, p.definition).join(", "),
-                  },
-                  { key: "updatedAt", title: "Updated", value: (p: PluginInfo) => ago(p.updatedAt) },
-                ]}
-                menu={(p: PluginInfo) => [
-                  { label: "Settings", run: () => ctx.ui.nav.open({ kind: k.plugin, id: p.id, label: p.label }) },
-                  {
-                    label: p.state === "disabled" ? "Enable" : "Disable",
-                    disabled: p.state === "installing",
-                    run: () =>
-                      void act.run(p.state === "disabled" ? "Enabling" : "Disabling", async () => {
-                        await ctx.api.plugins.setEnabled(p.id, p.state === "disabled")
-                        await plugins.reload()
-                      }),
-                  },
-                  { label: "Uninstall", danger: true, run: () => void uninstall(p) },
-                ]}
-                empty={<Empty title="No plugins installed" />}
-              />
-            )}
-          </Loading>
-        </Section>
-        <Dialog open={adding} onClose={() => setAdding(false)} title="Add a source">
+      <>
+        <Dialog open={isAdding} onClose={() => adding.set(false)} title="Add a source">
           <Form
             fields={[
               {
@@ -441,33 +527,99 @@ export function pluginsPlace(ctx: Ctx) {
                 String(v.location).trim(),
                 v.ref ? String(v.ref).trim() : undefined,
               )
-              setAdding(false)
-              started("Reading the source", r.job)
+              adding.set(false)
+              startedJob(ctx, "Reading the source", r.job)
               await sources.reload()
             }}
           />
         </Dialog>
-        {installing ? (
+        {target ? (
           <InstallFlow
-            key={`${installing.source.id}:${installing.commit ?? ""}`}
+            key={`${target.source.id}:${target.commit ?? ""}`}
             ctx={ctx}
-            target={installing}
-            onClose={() => setInstalling(undefined)}
+            target={target}
+            onClose={() => installing.set(undefined)}
             onDone={() => void reload()}
           />
         ) : null}
-      </Page>
+      </>
     )
   }
-  return function Plugins() {
-    if (!ctx.api.has("rookery.plugins")) return <Missing facet="rookery.plugins" what="Plugins" />
-    return <PluginsInner />
+  function PluginsLayer() {
+    const ver = useVersion(plugins)
+    useEffect(() => void reload(), [])
+    useNotifyCollection(ctx, PluginsLayer, [ver])
+    return <Dialogs />
+  }
+  function SourcesLayer() {
+    const ver = useVersion(sources)
+    const pluginsVer = useVersion(plugins)
+    useEffect(() => void reload(), [])
+    useNotifyCollection(ctx, SourcesLayer, [ver, pluginsVer])
+    return <Dialogs />
+  }
+  return {
+    has,
+    items: pluginItems,
+    columns: pluginColumns,
+    filters: pluginFilters,
+    actions,
+    layer: PluginsLayer,
+    loading: plugins.loading,
+    error: errorOf(plugins, "the plugins"),
+    sources: {
+      has,
+      items: sourceItems,
+      columns: sourceColumns,
+      filters: sourceFilters,
+      actions: sourceActions,
+      layer: SourcesLayer,
+      loading: sources.loading,
+      error: errorOf(sources, "the sources"),
+    },
   }
 }
 
-/** A plugin: what it is, its settings from rookery.settings under its namespace, and its webhooks. */
+/**
+ * A plugin: what it is, its settings from rookery.settings under its namespace, and its webhooks. Enabling,
+ * disabling and uninstalling it are the page's actions, which the shell draws.
+ */
 export function pluginView(ctx: Ctx) {
-  return function PluginView(p: { target: Ref }) {
+  const shown = thingCell<PluginInfo>()
+  const act = createAction(ctx)
+  const put = (id: string, p: PluginInfo | undefined) => {
+    shown.set(id, p)
+    redrawHead(ctx)
+  }
+  const refresh = (id: string) => async () =>
+    put(
+      id,
+      (await ctx.api.plugins.list()).find((x) => x.id === id),
+    )
+  const actions = (target?: Ref): MenuItem[] => {
+    const p = target && shown.get(target.id)
+    if (!p) return []
+    return [
+      {
+        label: p.state === "disabled" ? "Enable" : "Disable",
+        icon: "power",
+        disabled: p.state === "installing",
+        run: () => void setEnabled(ctx, act, p, refresh(p.id)),
+      },
+      {
+        label: "Uninstall",
+        icon: "trash",
+        danger: true,
+        run: () =>
+          void uninstallPlugin(ctx, act, p, async () => {
+            put(p.id, undefined)
+          }).then((done) => {
+            if (done) ctx.ui.nav.up()
+          }),
+      },
+    ]
+  }
+  function PluginView(p: { target: Ref }) {
     const id = p.target.id
     const info = useLoad(async () => (await ctx.api.plugins.list()).find((x) => x.id === id), [id])
     const settings = useLoad(
@@ -475,26 +627,34 @@ export function pluginView(ctx: Ctx) {
       [id],
     )
     const hooks = useLoad(async () => (await ctx.api.plugins.webhooks()).filter((w) => w.plugin === id), [id])
-    const act = useAction(ctx)
     const [secretFor, setSecretFor] = useState<Webhook | undefined>()
+    const kept = shown.use(id)
+    const piVal = info.value()
+    // What the page loads is what its actions read; their answers come back the other way.
+    useEffect(() => {
+      if (piVal) put(id, piVal)
+    }, [id, piVal])
+    useEffect(() => {
+      if (kept && piVal && kept !== piVal) info.set(kept)
+    }, [kept, piVal, info])
     const current = (list: Setting[]) => {
       const out: Record<string, unknown> = {}
       // A plugin's setting is <plugin>.<field> of its definition's settings struct.
       for (const s of list) if (s.value) out[s.key.startsWith(`${id}.`) ? s.key.slice(id.length + 1) : s.key] = fromValue(s.value)
       return out
     }
-    const piVal = info.value()
     const form = piVal ? settingsForm(piVal.definition) : undefined
     return (
       <Page label="Plugin">
         <Loading data={info} what="the plugin">
           {(x) =>
             x ? (
-              <Section title={x.label} sub={<Badge tone={stateTone(x.state)}>{x.state}</Badge>}>
+              <>
                 {x.problem ? <Callout tone="danger">{x.problem.message}</Callout> : null}
                 {x.description ? <p>{x.description}</p> : null}
                 <Props
                   items={[
+                    { label: "State", value: <Badge tone={stateTone(x.state)}>{x.state}</Badge> },
                     { label: "Id", value: x.id, mono: true },
                     { label: "Version", value: x.version },
                     { label: "Commit", value: x.commit.slice(0, 12), mono: true },
@@ -502,11 +662,13 @@ export function pluginView(ctx: Ctx) {
                     { label: "Installed", value: when(x.installedAt) },
                   ]}
                 />
-                <div className="sp-section__title">What it may do</div>
-                <Permissions permissions={x.permissions} />
-                <div className="sp-section__title">What it brings</div>
-                <Definition plugin={x.id} definition={x.definition} />
-              </Section>
+                <Section title="What it may do">
+                  <Permissions permissions={x.permissions} />
+                </Section>
+                <Section title="What it brings">
+                  <Definition plugin={x.id} definition={x.definition} />
+                </Section>
+              </>
             ) : (
               <Empty title="Not installed" />
             )
@@ -594,4 +756,5 @@ export function pluginView(ctx: Ctx) {
       </Page>
     )
   }
+  return { render: PluginView, actions }
 }

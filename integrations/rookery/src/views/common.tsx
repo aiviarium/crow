@@ -1,6 +1,6 @@
 // What every screen of the console shares: the context it runs in, sections, and loaded data with its states.
 
-import { Callout, type Cell, cell, cx, Empty, IconButton, type Ui, useCell, useRenderer, useVersion } from "@crow/kit"
+import { Callout, type Cell, cell, cx, Empty, IconButton, type Ref, type Ui, useCell, useRenderer, useVersion } from "@crow/kit"
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react"
 import type { Api, JobRef } from "../api"
 import type { CodeModule } from "../code/api"
@@ -190,21 +190,37 @@ export function useAction(ctx: Ctx) {
   return { busy: () => busy, run }
 }
 
-/** Notifies any collection registered with `layer` that its external store changed. */
-export function useNotifyCollection(ctx: Ctx, layer: ComponentType, versions: readonly unknown[]): void {
-  const seen = useRef<readonly unknown[] | undefined>(undefined)
-  // Runs after every render and notifies when a version moved (or on the first render), as useEffect with
-  // `versions` as its dependencies would.
+/** Tells the collections drawn with `layer` (for `target`, when they are `for` a kind) that what they list changed. */
+export function refreshCollections(ctx: Ctx, layer: ComponentType<{ target?: Ref }>, target?: Ref): void {
+  for (const n of ctx.ui.registry.nodes.list()) {
+    if (n.kind === "collection" && n.layer === layer) ctx.ui.nav.collection(n.id, target)?.refresh()
+  }
+}
+
+/**
+ * Drawn in a collection's layer: tells the collections it is the layer of (for `target`, when they are `for` a kind)
+ * that the stores they read changed, since a collection does not watch a module's stores itself. With `versions`, it
+ * tells them when one of those moved (and on the first draw); without, after every draw of the layer.
+ */
+export function useNotifyCollection(
+  ctx: Ctx,
+  layer: ComponentType<{ target?: Ref }>,
+  versions?: readonly unknown[],
+  target?: Ref,
+): void {
+  const seen = useRef<{ versions?: readonly unknown[]; target?: Ref } | undefined>(undefined)
   useEffect(() => {
     const prev = seen.current
-    if (prev && prev.length === versions.length && versions.every((v, i) => Object.is(v, prev[i]))) return
-    seen.current = versions
-    for (const n of ctx.ui.registry.nodes.list()) {
-      if (n.kind === "collection" && n.layer === layer) {
-        const s = ctx.ui.nav.collection(n.id)
-        if (s) s.select([...s.selected()])
-      }
-    }
+    const same =
+      prev &&
+      versions &&
+      prev.versions &&
+      prev.target === target &&
+      prev.versions.length === versions.length &&
+      versions.every((v, i) => Object.is(v, prev.versions![i]))
+    if (same) return
+    seen.current = { versions, target }
+    refreshCollections(ctx, layer, target)
   })
 }
 

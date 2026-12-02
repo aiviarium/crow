@@ -3,12 +3,12 @@
 // set their own. Personal spaces are everyone's own and are not listed here.
 
 import type { Column, Filter, Item, Ref } from "@crow/kit"
-import { Actions, Badge, Button, cell, Dialog, Empty, Form, Props, Rows, useCell, useVersion } from "@crow/kit"
+import { Actions, Badge, Button, cell, Dialog, Empty, Form, type MenuItem, Props, Rows, useCell, useVersion } from "@crow/kit"
 import { type CSSProperties, useEffect, useState } from "react"
 import type { Space, SpaceKind } from "../api"
 import { ago, atLeast } from "../format"
 import { load, useLoad } from "../load"
-import { GrantsEditor } from "./access"
+import { grantsPlace } from "./access"
 import { type Ctx, kinds, Loading, Page, Section, useAction, useNotifyCollection, usePeople } from "./common"
 import { imageSource } from "./images"
 import { peopleSource } from "./people"
@@ -217,8 +217,6 @@ export function projectsPlace(ctx: Ctx) {
     const act = useAction(ctx)
     const people = usePeople(ctx)
     const [editing, setEditing] = useState(false)
-    // The place's layer is not drawn on a space's own page, so the page has its own dialog for a space in it.
-    const [makingHere, setMakingHere] = useState<{ kind: string; parent?: string }>()
     const reload = async () => {
       await store.spaces.reload()
       await space.reload()
@@ -302,16 +300,7 @@ export function projectsPlace(ctx: Ctx) {
               </Section>
               <About key={s.id} space={s} editable={manage() && !s.archived} />
               {!s.personal ? (
-                <Section
-                  title="Inside"
-                  end={
-                    manage() && !s.archived ? (
-                      <Button size="sm" icon="plus" onClick={() => setMakingHere({ kind: "project", parent: s.id })}>
-                        New project in it
-                      </Button>
-                    ) : null
-                  }
-                >
+                <Section title="Inside">
                   <Rows
                     label="Inside"
                     items={inside().map((x) => ({ id: x.id, label: x.name, sub: x.kind, onOpen: () => open(x) }))}
@@ -319,16 +308,6 @@ export function projectsPlace(ctx: Ctx) {
                   />
                 </Section>
               ) : null}
-              <NewSpace
-                ctx={ctx}
-                store={store}
-                open={makingHere}
-                onClose={() => setMakingHere(undefined)}
-                onMade={(made) => {
-                  setMakingHere(undefined)
-                  open(made)
-                }}
-              />
               <Dialog open={editing} onClose={() => setEditing(false)} title={`Edit ${s.name}`}>
                 <Form
                   fields={[{ key: "name", kind: "text", title: "Name", required: true }]}
@@ -404,14 +383,45 @@ export function projectsPlace(ctx: Ctx) {
     )
   }
 
-  function SpaceMembers(p: { target: Ref }) {
-    useEnterSpace(p.target.id)
+  /**
+   * What can be done on a space's overview: making a project in it, unless the caller can't. A space not in the list
+   * yet offers it, and the hub says no if it must.
+   */
+  const makingIn = cell<{ kind: string; parent?: string } | undefined>(undefined)
+  const overviewActions = (target?: Ref): MenuItem[] => {
+    if (!target || !store.has()) return []
+    const s = store.spaces.value()?.find((x) => x.id === target.id)
+    if (s && (s.personal || s.archived || !atLeast(s.level, "manage"))) return []
+    return [
+      {
+        label: "New project in it",
+        icon: "plus",
+        primary: true,
+        run: () => makingIn.set({ kind: "project", parent: target.id }),
+      },
+    ]
+  }
+  // The place's layer is not drawn on a space's own page, so the overview has its own dialog for a space in it.
+  function OverviewLayer() {
+    const at = useCell(makingIn)
     return (
-      <Page label="Members">
-        <GrantsEditor ctx={ctx} resource={spaceResource(p.target.id)} title="Members" />
-      </Page>
+      <NewSpace
+        ctx={ctx}
+        store={store}
+        open={at}
+        onClose={() => makingIn.set(undefined)}
+        onMade={(made) => {
+          makingIn.set(undefined)
+          open(made)
+        }}
+      />
     )
   }
+
+  /** A space's members: the grants on it, and those it inherits. */
+  const members = grantsPlace(ctx, (target) => (target ? spaceResource(target.id) : undefined), {
+    onShow: (target) => (target ? ctx.api.enterSpace(target.id) : undefined),
+  })
 
   function SpaceSettings(p: { target: Ref }) {
     useEnterSpace(p.target.id)
@@ -429,6 +439,8 @@ export function projectsPlace(ctx: Ctx) {
     error,
     reload: store.reload,
     stop: store.stop,
-    views: { SpaceOverview, SpaceMembers, SpaceSettings },
+    views: { SpaceOverview, SpaceSettings },
+    overview: { actions: overviewActions, layer: OverviewLayer },
+    members,
   }
 }

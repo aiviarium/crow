@@ -4,7 +4,7 @@
 // workstation/remote-desktop for native clients (`rookery desktop`), and the ports the host's features declare.
 
 import type { FieldSpec, Ref } from "@crow/kit"
-import { Button, Callout, Control, CopyBlock, copyText, Empty, Flow, Props, RailButton, State, Table, ViewRail } from "@crow/kit"
+import { Button, Callout, Control, CopyBlock, copyText, Empty, Flow, Props, RailButton, State, ViewRail } from "@crow/kit"
 import { useEffect, useRef, useState } from "react"
 import type { ForwardPort } from "../api"
 import { useLoad } from "../load"
@@ -371,9 +371,7 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
                   inImmersive ? (
                     <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} compact />
                   ) : (
-                    <Section title="Shared desktop">
-                      <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} />
-                    </Section>
+                    <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} />
                   )
                 ) : (
                   <Empty icon="overview" title="No shared desktop">
@@ -402,21 +400,15 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
                 {list.length > 0 && !inImmersive ? (
                   <details>
                     <summary className="sp-muted rk-summary">Ports</summary>
-                    <Section title="Ports">
-                      <Table
-                        rows={list}
-                        rowKey={(x) => String(x.port)}
-                        columns={[
-                          { key: "port", title: "Port", value: (x) => String(x.port) },
-                          { key: "label", title: "What" },
-                          { key: "protocol", title: "Speaks" },
-                          { key: "feature", title: "Feature" },
-                        ]}
-                      />
-                      {list.slice(0, 1).map((x) => (
-                        <CopyBlock key={x.port} text={`rookery forward ${name} ${x.name}`} label="Command" />
-                      ))}
-                    </Section>
+                    <Props
+                      items={list.map((x) => ({
+                        label: String(x.port),
+                        value: `${x.label} (${x.protocol}${x.feature ? `, ${x.feature}` : ""})`,
+                      }))}
+                    />
+                    {list.slice(0, 1).map((x) => (
+                      <CopyBlock key={x.port} text={`rookery forward ${name} ${x.name}`} label="Command" />
+                    ))}
                   </details>
                 ) : null}
               </>

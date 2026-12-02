@@ -1,53 +1,23 @@
 // The mesh: its certificate authority, the machines that hold certificates, invites for people's machines, and
-// revocation.
+// revocation. The mesh itself is a page; its members and its invites are collections of their own.
 
-import { Badge, Button, Empty, Stat, Table } from "@crow/kit"
-import { useState } from "react"
+import type { Column, Filter, Item } from "@crow/kit"
+import { Badge, cell, Stat, Table, useCell, useVersion } from "@crow/kit"
+import { useEffect } from "react"
 import type { CertificateInfo, InviteInfo } from "../api"
 import { ago, shortHex, when } from "../format"
-import { useLoad } from "../load"
-import { type Ctx, Loading, Missing, Page, Section, useAction, usePeople } from "./common"
+import { load, useLoad } from "../load"
+import { type Ctx, createAction, Loading, Missing, Page, peopleOf, Section, useNotifyCollection, usePeople } from "./common"
 import { MeshInviteFlow } from "./invites"
 
+const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
+
+/** The mesh as a whole: its network, how many machines are on it, and its certificate authorities. */
 export function meshPlace(ctx: Ctx) {
   function MeshInner() {
     const status = useLoad(() => ctx.api.mesh.status(), [])
     const certs = useLoad(async () => (await ctx.api.mesh.certificates()).certificates, [])
-    const invites = useLoad(() => ctx.api.mesh.invites(), [])
-    const act = useAction(ctx)
-    const people = usePeople(ctx)
-    const [inviting, setInviting] = useState(false)
-    const [showRevoked, setShowRevoked] = useState(false)
-    const allCerts = certs.value() ?? []
-    const current = allCerts.filter((c) => !c.revoked)
-    const revoked = allCerts.filter((c) => c.revoked)
-    const who = (c: CertificateInfo) => (c.principal ? people(c.principal) : c.host ? `host ${c.host}` : "")
-    const revokeCert = async (c: CertificateInfo) => {
-      const reason = await ctx.ui.prompt<string>({
-        title: `Revoke ${c.address}?`,
-        body: "The machine drops off the mesh at once, until it is enrolled again.",
-        field: { key: "reason", kind: "text", title: "Why (for the record)" },
-        confirm: "Revoke",
-      })
-      if (reason === undefined) return
-      await act.run(
-        "Revoking",
-        async () => {
-          await ctx.api.mesh.revoke({ variant: "certificate", value: c.fingerprint }, reason)
-          await certs.reload()
-          await status.reload()
-        },
-        "Revoked",
-      )
-    }
-    const revokeInvite = async (i: InviteInfo) => {
-      const ok = await ctx.ui.confirm({ title: `Withdraw the invite for ${i.label}?`, confirm: "Withdraw", danger: true })
-      if (ok)
-        await act.run("Withdrawing", async () => {
-          await ctx.api.mesh.revokeInvite(i.id)
-          await invites.reload()
-        })
-    }
+    const current = (certs.value() ?? []).filter((c) => !c.revoked)
     return (
       <Page label="Mesh">
         <Loading data={status} what="the mesh">
@@ -78,78 +48,6 @@ export function meshPlace(ctx: Ctx) {
             </>
           )}
         </Loading>
-        <Section title="Members">
-          <Loading data={certs} what="the certificates">
-            {() => (
-              <Table
-                rows={current}
-                rowKey={(c: CertificateInfo) => shortHex(c.fingerprint, 32)}
-                columns={[
-                  { key: "address", title: "Address", sortable: true },
-                  { key: "who", title: "Whose", value: who },
-                  { key: "groups", title: "Groups", value: (c: CertificateInfo) => c.groups.join(", ") },
-                  { key: "notAfter", title: "Expires", value: (c: CertificateInfo) => when(c.notAfter) },
-                ]}
-                menu={(c: CertificateInfo) => [{ label: "Revoke", danger: true, run: () => void revokeCert(c) }]}
-                empty={<Empty title="No machines yet" />}
-              />
-            )}
-          </Loading>
-        </Section>
-        {revoked.length > 0 ? (
-          <Section
-            title={`Revoked (${revoked.length})`}
-            end={
-              <Button size="sm" onClick={() => setShowRevoked(!showRevoked)}>
-                {showRevoked ? "Hide" : "Show"}
-              </Button>
-            }
-          >
-            {showRevoked ? (
-              <Table
-                rows={revoked}
-                rowKey={(c: CertificateInfo) => shortHex(c.fingerprint, 32)}
-                columns={[
-                  { key: "address", title: "Address", sortable: true },
-                  { key: "who", title: "Whose", value: who },
-                  { key: "groups", title: "Groups", value: (c: CertificateInfo) => c.groups.join(", ") },
-                  { key: "notAfter", title: "Blocked until", value: (c: CertificateInfo) => when(c.notAfter) },
-                ]}
-              />
-            ) : null}
-          </Section>
-        ) : null}
-        <Section
-          title="Invites"
-          end={
-            <Button size="sm" variant="primary" icon="plus" onClick={() => setInviting(true)}>
-              Invite a machine
-            </Button>
-          }
-        >
-          <Loading data={invites} what="the invites">
-            {(list) => (
-              <Table
-                rows={list}
-                rowKey={(i: InviteInfo) => i.id}
-                columns={[
-                  { key: "label", title: "For" },
-                  { key: "kind", title: "Kind" },
-                  { key: "uses", title: "Uses left", align: "end" },
-                  { key: "expiresAt", title: "Expires", value: (i: InviteInfo) => when(i.expiresAt) },
-                  {
-                    key: "createdBy",
-                    title: "Made by",
-                    value: (i: InviteInfo) => `${people(i.createdBy)}, ${ago(i.createdAt)}`,
-                  },
-                ]}
-                menu={(i: InviteInfo) => [{ label: "Withdraw", danger: true, run: () => void revokeInvite(i) }]}
-                empty={<Empty title="No open invites" />}
-              />
-            )}
-          </Loading>
-        </Section>
-        <MeshInviteFlow ctx={ctx} open={inviting} onClose={() => setInviting(false)} onMade={() => void invites.reload()} />
       </Page>
     )
   }
@@ -157,4 +55,139 @@ export function meshPlace(ctx: Ctx) {
     if (!ctx.api.has("rookery.mesh")) return <Missing facet="rookery.mesh" what="The mesh" />
     return <MeshInner />
   }
+}
+
+/** The machines that hold a certificate, as a navigation collection; the revoked ones behind a toggle. */
+export function meshMembersPlace(ctx: Ctx) {
+  const has = () => ctx.api.has("rookery.mesh")
+  const certs = load(async () => (has() ? (await ctx.api.mesh.certificates()).certificates : []))
+  const act = createAction(ctx)
+  const key = (c: CertificateInfo) => shortHex(c.fingerprint, 32)
+  const revoke = async (c: CertificateInfo) => {
+    const reason = await ctx.ui.prompt<string>({
+      title: `Revoke ${c.address}?`,
+      body: "The machine drops off the mesh at once, until it is enrolled again.",
+      field: { key: "reason", kind: "text", title: "Why (for the record)" },
+      confirm: "Revoke",
+    })
+    if (reason === undefined) return
+    await act.run(
+      "Revoking",
+      async () => {
+        await ctx.api.mesh.revoke({ variant: "certificate", value: c.fingerprint }, reason)
+        await certs.reload()
+      },
+      "Revoked",
+    )
+  }
+  const items = (): Item[] => {
+    const people = peopleOf(ctx)
+    const who = (c: CertificateInfo) => (c.principal ? people(c.principal) : c.host ? `host ${c.host}` : "")
+    return (certs.value() ?? []).map((c) => ({
+      id: key(c),
+      label: c.address,
+      icon: "nodes",
+      meta: [who(c), c.groups.join(", ")].filter(Boolean).join(" · "),
+      ...(c.revoked ? { status: { tone: "warn" as const, label: "revoked" } } : {}),
+      menu: c.revoked ? [] : [{ label: "Revoke", danger: true, run: () => void revoke(c) }],
+      fields: {
+        who: who(c),
+        groups: c.groups.join(", "),
+        expires: c.notAfter?.getTime() ?? 0,
+        expiresAt: when(c.notAfter),
+        revoked: c.revoked,
+      },
+    }))
+  }
+  const columns: Column<Item>[] = [
+    { key: "address", title: "Address", value: (it) => it.label },
+    { key: "who", title: "Whose", value: (it) => field(it, "who") },
+    { key: "groups", title: "Groups", value: (it) => field(it, "groups") },
+    {
+      key: "expires",
+      title: "Expires",
+      sortValue: (it) => it.fields?.expires,
+      render: (it) =>
+        it.fields?.revoked ? (
+          <span>
+            {field(it, "expiresAt")} <Badge tone="warn">revoked</Badge>
+          </span>
+        ) : (
+          field(it, "expiresAt")
+        ),
+    },
+  ]
+  const filters: Filter[] = [{ kind: "toggle", id: "revoked", label: "Revoked", reveals: (it) => !!it.fields?.revoked }]
+  const error = () => {
+    const e = certs.error()
+    return e ? { title: "Could not load the certificates", detail: e, retry: () => void certs.reload() } : undefined
+  }
+  function Layer() {
+    const ver = useVersion(certs)
+    const people = usePeople(ctx)
+    useEffect(() => {
+      void certs.reload()
+    }, [])
+    const names = (certs.value() ?? []).map((c) => (c.principal ? people(c.principal) : "")).join()
+    useNotifyCollection(ctx, Layer, [ver, names])
+    return null
+  }
+  return { has, items, columns, filters, layer: Layer, loading: certs.loading, error }
+}
+
+/** The open invites for people's machines, as a navigation collection, and making one. */
+export function meshInvitesPlace(ctx: Ctx) {
+  const has = () => ctx.api.has("rookery.mesh")
+  const invites = load(async () => (has() ? ctx.api.mesh.invites() : ([] as InviteInfo[])))
+  const act = createAction(ctx)
+  const inviting = cell(false)
+  const withdraw = async (i: InviteInfo) => {
+    const ok = await ctx.ui.confirm({ title: `Withdraw the invite for ${i.label}?`, confirm: "Withdraw", danger: true })
+    if (ok)
+      await act.run("Withdrawing", async () => {
+        await ctx.api.mesh.revokeInvite(i.id)
+        await invites.reload()
+      })
+  }
+  const items = (): Item[] => {
+    const people = peopleOf(ctx)
+    return (invites.value() ?? []).map((i) => ({
+      id: i.id,
+      label: i.label,
+      icon: "key",
+      meta: [i.kind, `${i.uses} left`].join(" · "),
+      menu: [{ label: "Withdraw", danger: true, run: () => void withdraw(i) }],
+      fields: {
+        kind: i.kind,
+        uses: i.uses,
+        expires: i.expiresAt?.getTime() ?? 0,
+        expiresAt: when(i.expiresAt),
+        by: `${people(i.createdBy)}, ${ago(i.createdAt)}`,
+      },
+    }))
+  }
+  const columns: Column<Item>[] = [
+    { key: "label", title: "For", value: (it) => it.label },
+    { key: "kind", title: "Kind", value: (it) => field(it, "kind") },
+    { key: "uses", title: "Uses left", align: "end", value: (it) => field(it, "uses"), sortValue: (it) => it.fields?.uses },
+    { key: "expires", title: "Expires", value: (it) => field(it, "expiresAt"), sortValue: (it) => it.fields?.expires },
+    { key: "by", title: "Made by", value: (it) => field(it, "by") },
+  ]
+  const filters: Filter[] = [{ kind: "facet", id: "kind", label: "Kind", field: "kind" }]
+  const error = () => {
+    const e = invites.error()
+    return e ? { title: "Could not load the invites", detail: e, retry: () => void invites.reload() } : undefined
+  }
+  const actions = () => (has() ? [{ label: "Invite a machine", icon: "plus", primary: true, run: () => inviting.set(true) }] : [])
+  function Layer() {
+    const ver = useVersion(invites)
+    const open = useCell(inviting)
+    const people = usePeople(ctx)
+    useEffect(() => {
+      void invites.reload()
+    }, [])
+    useNotifyCollection(ctx, Layer, [ver, (invites.value() ?? []).map((i) => people(i.createdBy)).join()])
+    return <MeshInviteFlow ctx={ctx} open={open} onClose={() => inviting.set(false)} onMade={() => void invites.reload()} />
+  }
+  return { has, items, columns, filters, actions, layer: Layer, loading: invites.loading, error }
 }

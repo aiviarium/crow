@@ -71,7 +71,7 @@ async function collect(ctx: Ctx, facet: string, m: MethodInfo): Promise<string[]
 }
 
 /** One run of a method: its input form, then its output as it comes. */
-function RunMethod(p: { ctx: Ctx; facet: string; method: MethodInfo; all: MethodInfo[]; onClose: () => void }) {
+export function RunMethod(p: { ctx: Ctx; facet: string; method: MethodInfo; all: MethodInfo[]; onClose: () => void }) {
   const [form, setForm] = useState<FormSchema | undefined>(() => p.method.form)
   const [out, setOut] = useState<string | undefined>()
   const [error, setError] = useState<string | undefined>()

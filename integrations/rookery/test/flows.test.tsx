@@ -3,7 +3,7 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
 import { accessPlace } from "../src/views/access"
 import { hostsPlace, hostsStore } from "../src/views/hosts"
-import { meshPlace } from "../src/views/mesh"
+import { meshInvitesPlace } from "../src/views/mesh"
 import { InstallFlow } from "../src/views/plugins"
 import { FakeRpc } from "./fake"
 import { button, collected, type Drawn, draw, fill as fillNow, flush, isOn, namedSwitch, text, until } from "./render"
@@ -205,8 +205,7 @@ group("add a host, defaults", () => {
 group("invites", () => {
   test("a person's machine: the command, then waiting until it joins", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => meshPlace(c), {}, fake))
-    await until(() => text(d.el).includes("10.42.0.2"), "the mesh")
+    const d = keep(draw((c) => collected(c, meshInvitesPlace(c)), {}, fake))
     button(d.el, "Invite a machine").click()
     await until(() => !!flow() && text(flow()).includes("Who it is for"), "the flow")
     fill(flow(), "Who it is for", "Mo's laptop")
@@ -227,7 +226,7 @@ group("invites", () => {
 
   test("a person: who, their groups, then the link and their machine's invite", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => accessPlace(c), {}, fake))
+    const d = keep(draw((c) => collected(c, accessPlace(c).people), {}, fake))
     await until(() => text(d.el).includes("eve@example.com"), "the accounts")
     button(d.el, "Add person").click()
     await until(() => !!flow() && text(flow()).includes("Who are they?"), "the flow")

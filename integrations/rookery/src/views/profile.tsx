@@ -113,8 +113,7 @@ function Editor(p: { ctx: Ctx; host: string; profile: Profile; catalogue: Catalo
   return (
     <>
       <Section
-        title="Profile"
-        sub={`Revision ${base}`}
+        title={`Revision ${base}`}
         end={
           <>
             {dirty ? <span className="sp-muted">Unsaved changes</span> : null}

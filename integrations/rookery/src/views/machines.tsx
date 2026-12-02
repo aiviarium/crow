@@ -19,7 +19,6 @@ import {
   type Item,
   Props,
   State,
-  Table,
   useCell,
   useSteps,
   useVersion,
@@ -45,19 +44,7 @@ import { newHostName } from "../names"
 import { describe } from "../rpc"
 import { createForm, parseSize, startValues, structValue } from "../schema"
 import { show } from "../value"
-import {
-  type Ctx,
-  createAction,
-  kinds,
-  Lines,
-  Loading,
-  Missing,
-  Page,
-  Section,
-  jobStarted as started,
-  useAction,
-  useNotifyCollection,
-} from "./common"
+import { type Ctx, createAction, kinds, Lines, Loading, jobStarted as started, useNotifyCollection } from "./common"
 import { type FeatureDraft, FeaturePicker, featureDraft } from "./features"
 import { Choice, JobProgress, useFollowJob, useWaitOnline } from "./flows"
 import { HOST_TYPE_LABEL, NESTING_PROVISIONERS } from "./hosttypes"
@@ -711,40 +698,56 @@ export function machinesPlace(ctx: Ctx) {
   return { items, columns, filters, actions, layer: Layer, has, loading: machines.loading, error }
 }
 
+/**
+ * The provisioners nodes offer, as a navigation collection: each with its type, how many machines it holds and its
+ * facet, and a check of its health from its menu.
+ */
 export function provisionersPlace(ctx: Ctx) {
-  function ProvisionersInner() {
-    const provs = useLoad(() => ctx.api.provisioners.list())
-    const act = useAction(ctx)
-    const check = (x: ProvisionerInfo) =>
-      void act.run("Checking", async () => {
-        const h = await ctx.api.provisioners.check(x.facet)
-        ctx.ui.toast({ title: `${x.label}: ${h.state}`, description: h.message, tone: healthTone(h.state) })
-      })
-    return (
-      <Page label="Provisioners">
-        <Section title="Provisioners">
-          <Loading data={provs} what="the provisioners">
-            {(list) => (
-              <Table
-                rows={list}
-                rowKey={(x: ProvisionerInfo) => x.facet}
-                columns={[
-                  { key: "label", title: "Provisioner", sortable: true },
-                  { key: "type", title: "Type" },
-                  { key: "machines", title: "Machines", value: (x: ProvisionerInfo) => String(x.machines) },
-                  { key: "facet", title: "Facet", render: (x: ProvisionerInfo) => <span className="sp-mono">{x.facet}</span> },
-                ]}
-                menu={(x: ProvisionerInfo) => [{ label: "Check", run: () => check(x) }]}
-                empty={<Empty title="No provisioners" />}
-              />
-            )}
-          </Loading>
-        </Section>
-      </Page>
-    )
+  const has = () => ctx.api.has("rookery.provisioners")
+  const provs = load(() => (has() ? ctx.api.provisioners.list() : Promise.resolve([] as ProvisionerInfo[])))
+  const act = createAction(ctx)
+  const check = (x: ProvisionerInfo) =>
+    void act.run("Checking", async () => {
+      const h = await ctx.api.provisioners.check(x.facet)
+      ctx.ui.toast({ title: `${x.label}: ${h.state}`, description: h.message, tone: healthTone(h.state) })
+    })
+  const items = (): Item[] =>
+    (provs.value() ?? []).map((x) => ({
+      id: x.facet,
+      label: x.label,
+      icon: "server",
+      meta: [x.type, `${x.machines} machine${x.machines === 1 ? "" : "s"}`].join(" · "),
+      menu: [{ label: "Check", icon: "activity", run: () => check(x) }],
+      fields: { type: x.type, machines: x.machines, facet: x.facet },
+    }))
+  const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
+  const columns: Column<Item>[] = [
+    { key: "label", title: "Provisioner", value: (it) => it.label },
+    { key: "type", title: "Type", value: (it) => field(it, "type") },
+    {
+      key: "machines",
+      title: "Machines",
+      value: (it) => field(it, "machines"),
+      sortValue: (it) => Number(it.fields?.machines ?? 0),
+    },
+    {
+      key: "facet",
+      title: "Facet",
+      sortValue: (it) => field(it, "facet"),
+      render: (it) => <span className="sp-mono">{field(it, "facet")}</span>,
+    },
+  ]
+  const filters: Filter[] = [{ kind: "facet", id: "type", label: "Type", field: "type" }]
+  const error = () => {
+    const e = provs.error()
+    return e ? { title: "Could not load the provisioners", detail: e, retry: () => void provs.reload() } : undefined
   }
-  return function Provisioners() {
-    if (!ctx.api.has("rookery.provisioners")) return <Missing facet="rookery.provisioners" what="Provisioners" />
-    return <ProvisionersInner />
+  function Layer() {
+    const ver = useVersion(provs)
+    // Read again each time the provisioners are shown: the collection is made before the hub has said what it offers.
+    useEffect(() => void provs.reload(), [])
+    useNotifyCollection(ctx, Layer, [ver])
+    return null
   }
+  return { items, columns, filters, layer: Layer, has, loading: provs.loading, error }
 }

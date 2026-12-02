@@ -2,21 +2,24 @@ import { afterEach, expect, describe as group, test } from "bun:test"
 import { root } from "@crow/kit"
 import { Api } from "../src/api"
 import { registerConsole } from "../src/app"
+import { principalLabel } from "../src/format"
 import { accessPlace, GrantsEditor } from "../src/views/access"
 import { Definition, Permissions } from "../src/views/definition"
 import { hostViews } from "../src/views/host"
 import { hostsPlace, hostsStore } from "../src/views/hosts"
-import { auditPlace, jobsPlace } from "../src/views/jobs"
+import { auditPlace, jobsPlace, jobView } from "../src/views/jobs"
 import { machinesPlace, provisionersPlace } from "../src/views/machines"
-import { meshPlace } from "../src/views/mesh"
+import { meshInvitesPlace, meshMembersPlace, meshPlace } from "../src/views/mesh"
 import { FacetMethods } from "../src/views/methods"
 import { overviewPlace } from "../src/views/overview"
 import { pluginsPlace, pluginView } from "../src/views/plugins"
 import { profileView } from "../src/views/profile"
-import { HostTerminals, ProcessOutput } from "../src/views/session"
+import { projectsPlace, spaceResource } from "../src/views/projects"
+import { ProcessOutput, sessionPage } from "../src/views/session"
 import { FakeRpc, HOST_HEX, HOST_ID, hostFilesAsSchema, PROV_FACET } from "./fake"
 import {
   button,
+  choose,
   collected,
   type Drawn,
   draw,
@@ -154,14 +157,16 @@ group("hosts", () => {
 
 group("access", () => {
   test("people and groups", async () => {
-    const d = keep(draw((c) => accessPlace(c)))
-    await until(() => text(d.el).includes("Ada") && text(d.el).includes("ops"), "people and groups")
-    expect(text(d.el)).toContain("built in")
+    const d = keep(draw((c) => collected(c, accessPlace(c).people)))
+    await until(() => text(d.el).includes("Ada"), "the people")
+    const g = keep(draw((c) => collected(c, { ...accessPlace(c).groups, noun: "group" })))
+    await until(() => text(g.el).includes("ops"), "the groups")
+    expect(text(g.el)).toContain("built in")
+    expect(() => button(g.el, "New group")).not.toThrow()
   })
   test("people from the identity provider", async () => {
-    const d = keep(draw((c) => accessPlace(c)))
+    const d = keep(draw((c) => collected(c, accessPlace(c).people)))
     await until(() => text(d.el).includes("eve@example.com"), "the accounts")
-    expect(text(d.el)).toContain("Zitadel")
     expect(text(d.el)).toContain("invited")
     expect(text(d.el)).toContain("ada@example.com")
     expect(() => button(d.el, "Add person")).not.toThrow()
@@ -169,10 +174,34 @@ group("access", () => {
   test("people with another OIDC provider", async () => {
     const fake = new FakeRpc()
     fake.w.accounts = null
-    const d = keep(draw((c) => accessPlace(c), {}, fake))
+    const d = keep(draw((c) => collected(c, accessPlace(c).people), {}, fake))
     await until(() => text(d.el).includes("Ada"), "the people")
-    expect(text(d.el)).toContain("managed at your OIDC provider")
     expect(text(d.el)).not.toContain("Add person")
+  })
+  test("a group's members, and adding someone", async () => {
+    const fake = new FakeRpc()
+    const target = { kind: `${NS}.group`, id: "g-admin", label: "admin" }
+    const d = keep(draw((c) => collected(c, accessPlace(c).members, "table", target), {}, fake))
+    await until(() => text(d.el).includes("Ada"), "the members")
+    button(d.el, "Add someone").click()
+    const dlg = () => document.body.querySelector(".sp-dialog") as HTMLElement
+    await until(() => !!dlg()?.querySelector("form"), "the dialog")
+    // The label reads "Person *": the field is required.
+    await choose(dlg(), "Person *", `Mo (${principalLabel("user:mo")})`)
+    submit(dlg())
+    await until(() => fake.w.members["g-admin"]!.includes("u-mo"), "the member added")
+    await until(() => text(d.el).includes("Mo"), "the member listed")
+  })
+  test("grants on a resource chosen on Grants", async () => {
+    const fake = new FakeRpc()
+    const resource = `host://${HOST_HEX}`
+    fake.w.grants.push({ resource, principal: "user:mo", level: "use", createdBy: "user:ada", createdAt: new Date() } as never)
+    const d = keep(draw((c) => collected(c, accessPlace(c).grants), {}, fake))
+    expect(() => button(d.el, "Grant")).toThrow()
+    Object.assign(d.ctx.ui, { prompt: async () => resource })
+    button(d.el, "Show grants on…").click()
+    await until(() => text(d.el).includes("Mo") && text(d.el).includes(resource), "the grants")
+    expect(() => button(d.el, "Grant")).not.toThrow()
   })
   test("grants on a host", async () => {
     const fake = new FakeRpc()
@@ -187,25 +216,69 @@ group("access", () => {
     expect(fake.w.grants[0]).toMatchObject({ resource, principal: "user:mo", level: "use" })
     await until(() => text(d.el).includes("Mo"), "the grant listed")
   })
+  test("a space's members are the grants on it", async () => {
+    const fake = new FakeRpc()
+    const target = { kind: `${NS}.space`, id: "0000-1111", label: "Rook" }
+    const d = keep(draw((c) => collected(c, projectsPlace(c).members, "table", target), {}, fake))
+    button(d.el, "Grant").click()
+    await until(() => !!document.body.querySelector(".sp-dialog form"), "the grant dialog")
+    fill(document.body.querySelector(".sp-dialog") as Element, "Who", "mo")
+    submit(document.body.querySelector(".sp-dialog") as Element)
+    await until(() => fake.w.grants.length === 1, "the grant")
+    expect(fake.w.grants[0]).toMatchObject({ resource: spaceResource(target.id), principal: "user:mo" })
+    await until(() => text(d.el).includes("Mo"), "the member listed")
+  })
 })
 
 group("mesh", () => {
-  test("members", async () => {
+  test("the network and its certificate authorities", async () => {
     const d = keep(draw((c) => meshPlace(c)))
+    await until(() => text(d.el).includes("10.42.0.0/16"), "the network")
+    expect(text(d.el)).toContain("Certificate authorities")
+  })
+  test("members, a collection the shell draws", async () => {
+    const fake = new FakeRpc()
+    const d = keep(draw((c) => collected(c, { layout: "table", ...meshMembersPlace(c) }), {}, fake))
     await until(() => text(d.el).includes("10.42.0.2"), "the member")
-    expect(text(d.el)).toContain("10.42.0.0/16")
-    expect(() => button(d.el, "Invite a machine")).not.toThrow()
+  })
+  test("invites, made from the collection's action", async () => {
+    const d = keep(draw((c) => collected(c, meshInvitesPlace(c))))
+    button(d.el, "Invite a machine").click()
+    await until(() => !!document.body.querySelector(".sp-dialog, .sp-flow"), "the invite flow")
   })
 })
 
 group("jobs and audit", () => {
-  test("jobs with their state", async () => {
-    const d = keep(draw((c) => jobsPlace(c)))
+  test("jobs with their state, a collection whose items open the job", async () => {
+    const d = keep(draw((c) => collected(c, jobsPlace(c))))
     await until(() => text(d.el).includes("host.apply"), "the job")
     expect(text(d.el)).toContain("failed")
+    const place = jobsPlace(d.ctx)
+    await until(() => place.items().length > 0, "the items")
+    expect(place.items()[0]?.ref?.kind).toBe(`${NS}.job`)
+    // Running and Failed are folders the shell draws, not buttons on the page.
+    expect(place.filters.filter((f) => f.kind === "folder").map((f) => f.label)).toEqual(["All", "Running", "Failed"])
+  })
+  test("a job's Retry is the page's action, read from what the page loaded", async () => {
+    const fake = new FakeRpc()
+    const failed = fake.w.jobs.find((j) => j.state === "failed")!
+    const target = { kind: `${NS}.job`, id: failed.id, label: failed.kind }
+    let view: ReturnType<typeof jobView> | undefined
+    const d = keep(
+      draw(
+        (c) => {
+          view = jobView(c)
+          return view.render
+        },
+        { target },
+        fake,
+      ),
+    )
+    await until(() => text(d.el).includes("Attempt"), "the job")
+    expect(view!.actions(target).map((a) => a.label)).toEqual(["Retry"])
   })
   test("the audit record", async () => {
-    const d = keep(draw((c) => auditPlace(c)))
+    const d = keep(draw((c) => collected(c, auditPlace(c))))
     await until(() => text(d.el).includes("rookery.hosts.invite"), "the entry")
   })
 })
@@ -356,7 +429,7 @@ group("machines", () => {
   })
   test("the provisioners nodes offer", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => provisionersPlace(c), {}, fake))
+    const d = keep(draw((c) => collected(c, { noun: "provisioner", ...provisionersPlace(c) }), {}, fake))
     await until(() => text(d.el).includes(PROV_FACET) && text(d.el).includes("Incus containers"), "the provisioner")
   })
   test("without rookery.machines the collection is not shown", () => {
@@ -377,28 +450,44 @@ group("machines", () => {
 })
 
 group("plugins", () => {
-  test("sources and plugins, from the fake rookery.plugins", async () => {
+  test("plugins and their sources, two collections, from the fake rookery.plugins", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => pluginsPlace(c), {}, fake))
-    await until(
-      () => text(d.el).includes("https://git.example/plugins.git") && text(d.el).includes("Incus"),
-      "sources and plugins",
-    )
-    expect(text(d.el)).toContain("bbbbbbbbbbbb")
-    button(d.el, "Add a source").click()
+    const d = keep(draw((c) => collected(c, pluginsPlace(c)), {}, fake))
+    await until(() => text(d.el).includes("Incus"), "the plugins")
+    const s = keep(draw((c) => collected(c, pluginsPlace(c).sources), {}, fake))
+    await until(() => text(s.el).includes("https://git.example/plugins.git"), "the sources")
+    expect(text(s.el)).toContain("bbbbbbbbbbbb")
+    // Adding a source is the sources' action, not the plugins'.
+    expect(text(d.el)).not.toContain("Add a source")
+    button(s.el, "Add a source").click()
     await until(() => !!document.body.querySelector(".sp-dialog form"), "the source dialog")
     fill(document.body.querySelector(".sp-dialog") as Element, "Where", "/srv/plugins")
     submit(document.body.querySelector(".sp-dialog") as Element)
     await until(() => fake.w.sources.length === 3, "the source added")
     expect(fake.called("Sources.add")[0]?.input).toMatchObject({ kind: "git", location: "/srv/plugins" })
   })
-  test("without rookery.plugins it says so", () => {
-    const d = keep(draw((c) => pluginsPlace(c), {}, new FakeRpc(undefined, ["rookery.hosts"])))
-    expect(text(d.el)).toContain("Plugins are not available")
+  test("without rookery.plugins the collections are not listed", () => {
+    const d = keep(draw(() => () => null, {}, new FakeRpc(undefined, ["rookery.hosts"])))
+    expect(pluginsPlace(d.ctx).has()).toBe(false)
+  })
+  test("a plugin's Disable and Uninstall are the page's actions", async () => {
+    const target = { kind: `${NS}.plugin`, id: "incus", label: "Incus" }
+    let view: ReturnType<typeof pluginView> | undefined
+    const d = keep(
+      draw(
+        (c) => {
+          view = pluginView(c)
+          return view.render
+        },
+        { target },
+      ),
+    )
+    await until(() => text(d.el).includes("What it brings"), "the plugin")
+    expect(view!.actions(target).map((a) => a.label)).toEqual(["Disable", "Uninstall"])
   })
   test("a plugin's settings and webhook", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => pluginView(c), { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }, fake))
+    const d = keep(draw((c) => pluginView(c).render, { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }, fake))
     await until(() => text(d.el).includes("Storage pool") && text(d.el).includes("needs a secret"), "settings and webhooks")
     fill(d.el, "Storage pool", "fast")
     submit(d.el, "Storage pool")
@@ -489,24 +578,83 @@ group("host", () => {
     expect(document.body.querySelector("[role=radiogroup]")).toBeNull()
     expect(fake.called("Files.accounts")).toHaveLength(0)
   })
+  const hostRef = { kind: `${NS}.host`, id: HOST_ID, label: "web-1" }
+  /** One of a host's collections, as the shell draws it for the host. */
+  const hostList = (make: (v: ReturnType<typeof hostViews>) => Parameters<typeof collected>[1], fake = new FakeRpc()) =>
+    keep(draw((c) => collected(c, make(hostViews(c, places)), "table", hostRef), {}, fake))
+  /** Opens a row's menu and picks an item. */
+  async function rowMenu(el: HTMLElement, row: number, item: string) {
+    const trigger = [...el.querySelectorAll("button")].filter((x) => x.getAttribute("aria-label") === "Row actions")[row]!
+    press(trigger)
+    const find = () => [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => text(x).trim() === item)
+    await until(() => !!find(), `the menu item ${item}`)
+    find()!.click()
+    await flush(5)
+  }
   test("actions are the host's own: update runs as a session", async () => {
-    const d = keep(draw((c) => hostViews(c, places).HostActions, { target: { kind: `${NS}.host`, id: HOST_ID, label: "web-1" } }))
+    const d = hostList((v) => v.HostActions)
     await until(() => text(d.el).includes("Update the system") && text(d.el).includes("Reboot"), "the built-in actions")
-    await until(() => ![...d.el.querySelectorAll("button")].some((b) => b.disabled), "the actions enabled for a manager")
-    ;[...d.el.querySelectorAll("button")].find((b) => text(b) === "Run")?.click()
+    // A manager may run them, once the host's record says so.
+    await until(() => d.fake.called("Hosts.get").length > 0, "the host's record")
     await flush()
-    submit(document.body)
+    await rowMenu(d.el, 0, "Run")
+    await until(() => !!document.body.querySelector(".sp-dialog form"), "the run dialog")
+    submit(document.body.querySelector(".sp-dialog") as Element)
     await until(() => d.fake.called("Host.update").length === 1, "Host.update called")
   })
   test("actions list the host's features and their methods", async () => {
-    const d = keep(draw((c) => hostViews(c, places).HostActions, { target: { kind: `${NS}.host`, id: HOST_ID, label: "web-1" } }))
+    const d = hostList((v) => v.HostActions)
     await until(() => text(d.el).includes("docker/engine"), "the methods")
-    const runs = [...d.el.querySelectorAll("button")].filter((b) => text(b) === "Run")
-    runs.at(-1)?.click()
+    const rows = [...d.el.querySelectorAll("button")].filter((x) => x.getAttribute("aria-label") === "Row actions")
+    await rowMenu(d.el, rows.length - 1, "Run")
     await until(() => !!document.body.querySelector(".sp-dialog form"), "its run dialog")
     submit(document.body.querySelector(".sp-dialog") as Element)
     await until(() => text(document.body).includes("ran Actions.status"), "its output")
     expect(d.fake.calls.at(-1)).toMatchObject({ facet: `host.${HOST_HEX}.f.docker.engine`, input: null })
+  })
+  test("units list failed first, act through their menu, and open in the unit panel", async () => {
+    const fake = new FakeRpc()
+    const unit = (name: string, active: string) => ({
+      name,
+      description: name,
+      load: "loaded",
+      active,
+      sub: "x",
+      enabled: "enabled",
+    })
+    fake.onHost("Units.list", () => [unit("a.service", "active"), unit("b.service", "failed")])
+    fake.onHost("Units.act", () => null)
+    const d = hostList((v) => v.HostUnits, fake)
+    await until(() => text(d.el).includes("b.service"), "the units")
+    expect(text(d.el).indexOf("b.service")).toBeLessThan(text(d.el).indexOf("a.service"))
+    await until(() => fake.called("Hosts.get").length > 0, "the host's record")
+    await flush()
+    await rowMenu(d.el, 0, "Restart")
+    await until(() => fake.called("Units.act").length === 1, "the restart")
+    expect(fake.called("Units.act")[0]!.input).toEqual({ unit: "b.service", verb: "restart" })
+    expect(fake.called("Units.list").length).toBeGreaterThan(1)
+    const panels: unknown[] = []
+    const nav = d.ctx.ui.nav as unknown as { openPanel: (id: string, ref: unknown) => void }
+    const was = nav.openPanel
+    nav.openPanel = (id, ref) => panels.push([id, ref])
+    try {
+      await rowMenu(d.el, 1, "Details")
+    } finally {
+      nav.openPanel = was
+    }
+    expect(panels[0]).toMatchObject([`${NS}.unit`, { params: { host: HOST_ID, name: "a.service" } }])
+  })
+  test("access lists the host's grants and grants a level from its action", async () => {
+    const fake = new FakeRpc()
+    const d = hostList((v) => v.HostAccess, fake)
+    await until(() => fake.called("Access.grants").length > 0, "the grants read")
+    button(d.el, "Grant").click()
+    await until(() => !!document.body.querySelector(".sp-dialog form"), "the grant dialog")
+    fill(document.body.querySelector(".sp-dialog") as Element, "Who", "mo")
+    submit(document.body.querySelector(".sp-dialog") as Element)
+    await until(() => fake.w.grants.length === 1, "the grant")
+    expect(fake.w.grants[0]).toMatchObject({ resource: `host://${HOST_HEX}`, principal: "user:mo", level: "use" })
+    await until(() => text(d.el).includes("Mo"), "the grant listed")
   })
 })
 
@@ -528,21 +676,63 @@ group("terminals", () => {
       labels: { team: "blue" },
       agent: { state: "working" },
     })
+    const hostRef = { kind: `${NS}.host`, id: HOST_ID, label: "web-1" }
+    const d = keep(draw((c) => collected(c, hostViews(c, places).HostSessions, "table", hostRef), {}, fake))
     const opened: string[] = []
+    const nav = d.ctx.ui.nav as unknown as { open: (ref: { id: string }) => void }
+    const was = nav.open
+    nav.open = (ref) => opened.push(ref.id)
+    try {
+      await until(() => text(d.el).includes("review") && text(d.el).includes("working"), "the terminal and its state")
+      expect(text(d.el)).toContain("team=blue")
+      expect(fake.called("Sessions.watch")).toHaveLength(1)
+      expect(() => button(d.el, "New terminal")).not.toThrow()
+      await until(() => [...d.el.querySelectorAll("button")].some((b) => text(b) === "Start an agent"), "Start an agent")
+      button(d.el, "Start an agent").click()
+      await until(() => !!document.body.querySelector(".sp-dialog form"), "the agent dialog")
+      fill(document.body, "Task", "fix the test")
+      submit(document.body.querySelector(".sp-dialog") as Element)
+      await until(() => opened.length === 1, "the new terminal opened")
+      expect(fake.called("Terminals.run")[0]?.input).toMatchObject({ command: ["claude"], task: "fix the test" })
+    } finally {
+      nav.open = was
+    }
+  })
+})
+
+group("session", () => {
+  test("a session's page draws no head of its own: its actions are the node's", async () => {
+    const fake = new FakeRpc()
+    fake.w.sessions.push({
+      id: "sess-2",
+      kind: "terminal",
+      title: "build",
+      command: ["bash"],
+      account: "agent",
+      owner: "user:ada",
+      participants: ["user:ada"],
+      state: "running",
+      startedAt: new Date(),
+      outputBytes: 0,
+      lasting: true,
+      agent: { state: "blocked" },
+    })
+    const target = { kind: `${NS}.session`, id: "sess-2", label: "build", params: { host: HOST_ID } }
+    let page: ReturnType<typeof sessionPage> | undefined
     const d = keep(
-      draw((c) => () => <HostTerminals ctx={c} host={HOST_ID} manage={false} open={(s) => opened.push(s.id)} />, {}, fake),
+      draw(
+        (c) => {
+          page = sessionPage(c)
+          return page.render
+        },
+        { target },
+        fake,
+      ),
     )
-    await until(() => text(d.el).includes("review") && text(d.el).includes("working"), "the terminal and its state")
-    expect(text(d.el)).toContain("team=blue")
-    expect(fake.called("Sessions.watch")).toHaveLength(1)
-    const start = [...d.el.querySelectorAll("button")].find((b) => text(b) === "Start an agent") as HTMLElement
-    start.click()
-    await flush()
-    await until(() => !!document.body.querySelector(".sp-dialog form"), "the agent dialog")
-    fill(document.body, "Task", "fix the test")
-    submit(document.body.querySelector(".sp-dialog") as Element)
-    await until(() => opened.length === 1, "the new terminal opened")
-    expect(fake.called("Terminals.run")[0]?.input).toMatchObject({ command: ["claude"], task: "fix the test" })
+    await until(() => text(d.el).includes("blocked"), "the session's state")
+    expect(d.el.querySelector(".sp-section__title")).toBeNull()
+    expect(page!.actions(target).map((a) => a.label)).toEqual(expect.arrayContaining(["Send", "Interrupt", "Kill", "Close"]))
+    expect(page!.actions({ ...target, id: "gone" })).toEqual([])
   })
 })
 
@@ -631,7 +821,7 @@ group("profile", () => {
 
 group("plugin definition", () => {
   test("the plugin view shows its permissions in plain words and what it brings", async () => {
-    const d = keep(draw((c) => pluginView(c), { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }))
+    const d = keep(draw((c) => pluginView(c).render, { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }))
     await until(() => text(d.el).includes("What it brings"), "the definition")
     const t = text(d.el)
     expect(t).toContain("run its features as root on the hosts whose profiles list them")

@@ -1,7 +1,7 @@
 // You: what Rookery knows about the person signed in, and what they choose themselves: their picture, the handle
 // @mentions use and their pronouns. Name and email come from the identity provider.
 
-import { Badge, Button, Form, Props } from "@crow/kit"
+import { Badge, Button, Form, type MenuItem, Props } from "@crow/kit"
 import { useRef } from "react"
 import { avatarProblem, avatarUrl } from "../avatar"
 import { ago } from "../format"
@@ -63,17 +63,15 @@ function MeInner(p: { ctx: Ctx }) {
               }
             />
           </Section>
-          <Section title="Your settings">
-            <div>
-              <Button size="sm" onClick={() => ctx.ui.nav.go(`${ctx.ns}.settings`)}>
-                Open settings
-              </Button>
-            </div>
-          </Section>
         </Page>
       )}
     </Loading>
   )
+}
+
+/** What can be done on You: going to the settings. */
+export function meActions(ctx: Ctx): MenuItem[] {
+  return [{ label: "Open settings", icon: "sliders", run: () => ctx.ui.nav.go(`${ctx.ns}.settings`) }]
 }
 
 export function MeView(p: { ctx: Ctx }) {

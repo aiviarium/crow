@@ -64,8 +64,11 @@ const SCREEN: Record<string, string> = {
   Services: "Nodes & peers",
   Provisioners: "Nodes & peers",
   Mesh: "Nodes & peers",
+  "Mesh members": "Nodes & peers",
+  "Mesh invites": "Nodes & peers",
   Hub: "Settings",
   Plugins: "Settings",
+  "Plugin sources": "Settings",
 }
 
 /** Opens a place: its sidebar row, or its row under the screen it extends. */
@@ -278,7 +281,9 @@ async function run(browser: Browser, info: Info) {
   await step(page, "the mesh: a person's invite", async () => {
     await place(page, "Mesh")
     await sees(page, area, "10.42.0.0/16", "Certificate authorities")
-    await page.getByRole("button", { name: "Invite a machine" }).click()
+    // Invites are a collection of their own beside the mesh: inviting is its action.
+    await place(page, "Mesh invites")
+    await page.locator(".sp-main__head").getByRole("button", { name: "Invite a machine" }).click()
     const dlg = page.getByRole("dialog")
     await dlg.getByPlaceholder("Ada's laptop").fill("Mo's laptop")
     await dlg.getByRole("button", { name: "Make the invite" }).click()
@@ -289,12 +294,14 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "plugins: sources, install and disable", async () => {
     await place(page, "Plugins")
-    await sees(page, area, info.plugins, "Incus", "active")
-    await page.getByRole("button", { name: "Add a source" }).click()
+    await sees(page, area, "Incus", "active")
+    // The sources are a collection of their own: adding one is its action, and each has its actions in its row menu.
+    await place(page, "Plugin sources")
+    await page.locator(".sp-main__head").getByRole("button", { name: "Add a source" }).click()
     const dlg = page.getByRole("dialog")
     await dlg.getByLabel("Where").fill("/srv/rk6-plugins")
     await dlg.getByRole("button", { name: "Add", exact: true }).click()
-    await sees(page, area, "/srv/rk6-plugins")
+    await sees(page, area, info.plugins, "/srv/rk6-plugins")
     // Install caddy from its folder source, then turn Incus off.
     await rowMenu(page, info.plugins, "Install plugins")
     await page.getByRole("dialog").getByRole("button", { name: "Review", exact: true }).click()
@@ -302,6 +309,7 @@ async function run(browser: Browser, info: Info) {
     await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click()
     await sees(page, '[role="dialog"]', "Installed", "caddy 1.0.0 installed")
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click()
+    await place(page, "Plugins")
     await sees(page, area, "Caddy")
     await rowMenu(page, "Incus", "Disable")
     await sees(page, area, "disabled")

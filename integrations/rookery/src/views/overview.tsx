@@ -1,6 +1,7 @@
-// The console's start page: hosts with problems first, jobs running and failed, from rookery.console.
+// The console's start page: hosts with problems first, jobs running and failed, from rookery.console. Naming the hub
+// is the page's action, which the shell draws.
 
-import { Badge, Button, Empty, Rows, Stat, State } from "@crow/kit"
+import { Badge, Empty, Rows, Stat, State } from "@crow/kit"
 import { useEffect, useSyncExternalStore } from "react"
 import type { HostSummary, JobRef } from "../api"
 import { ago, hostTone } from "../format"
@@ -14,14 +15,7 @@ export const OVERVIEW_EVERY_MS = 10_000
 function HubNameSection(p: { hub: ReturnType<typeof hubName> }) {
   const name = useSyncExternalStore(p.hub.subscribe, p.hub.peek, p.hub.peek)
   return (
-    <Section
-      title="Name"
-      end={
-        <Button size="sm" onClick={() => void p.hub.rename()}>
-          Rename
-        </Button>
-      }
-    >
+    <Section title="Name">
       <div className={name ? undefined : "sp-muted"}>{name || "Not named"}</div>
     </Section>
   )
@@ -54,14 +48,7 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
                 <Stat label="Jobs running" value={String(o.running.length)} />
                 <Stat label="Failed today" value={String(o.failed.length)} tone={o.failed.length > 0 ? "warn" : undefined} />
               </div>
-              <Section
-                title="Hosts"
-                end={
-                  <Button size="sm" onClick={() => ctx.ui.nav.go(places.hosts)}>
-                    All hosts
-                  </Button>
-                }
-              >
+              <Section title="Hosts">
                 <Rows
                   items={o.hosts.map((h) => ({
                     id: h.id,

@@ -1,6 +1,6 @@
 // Drawing the console's screens in happy-dom against the fake, through the module's real entry.
 
-import type { CollectionNode, CollectionState, Ui } from "@crow/kit"
+import type { CollectionNode, CollectionState, Ref, Ui } from "@crow/kit"
 import { Button, Collection, root, uiFor, useCollection } from "@crow/kit"
 import { act, type ComponentType, createElement, Fragment } from "react"
 import { createRoot } from "react-dom/client"
@@ -204,23 +204,33 @@ let collections = 0
 
 /**
  * A collection as a shell draws it: its actions as buttons, its query and items (a table, as in the console), and its
- * layer. The node is registered on the drawing's ui handle and goes with it.
+ * layer. The node is registered on the drawing's ui handle and goes with it. With `target` it is a collection `for`
+ * that thing's kind, drawn for it.
  */
 export function collected(
   ctx: Ctx,
   spec: Pick<CollectionNode, "items"> & Partial<Omit<CollectionNode, "kind" | "id" | "items">>,
   form: "table" | "tiles" | "list" = "table",
+  target?: Ref,
 ): ComponentType {
   const id = `${NS}.test${++collections}`
-  ctx.ui.node({ label: "Test", noun: "item", show: "own", ...spec, kind: "collection", id })
-  const state = root.nav.collection(id)!
+  ctx.ui.node({
+    label: "Test",
+    noun: "item",
+    show: "own",
+    ...spec,
+    kind: "collection",
+    id,
+    ...(target ? { for: target.kind } : {}),
+  })
+  const state = root.nav.collection(id, target)!
   return function Collected() {
     return createElement(
       Fragment,
       null,
       createElement(Actions, { state }),
       createElement(Collection, { state, form }),
-      spec.layer ? createElement(spec.layer) : null,
+      spec.layer ? createElement(spec.layer, target ? { target } : {}) : null,
     )
   }
 }

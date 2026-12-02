@@ -2,7 +2,7 @@
 // its settings (the spec, saved as revisions), revisions, logs and a shell in its container. A service is keyed by
 // its id; its name is for display.
 
-import type { Column, Filter, Item, Ref } from "@crow/kit"
+import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {
   Actions,
   Badge,
@@ -15,6 +15,7 @@ import {
   Dialog,
   Empty,
   Flow,
+  Form,
   IconButton,
   LogViewer,
   Props,
@@ -41,7 +42,7 @@ import type {
   Volume,
 } from "../api"
 import { ago, atLeast, jobDone, when } from "../format"
-import { load, useLoad } from "../load"
+import { type Loaded, load, useLoad } from "../load"
 import { Code, describe, RpcError } from "../rpc"
 import { fromValue } from "../value"
 import {
@@ -52,6 +53,7 @@ import {
   Loading,
   Missing,
   Page,
+  peopleOf,
   Section,
   jobStarted as started,
   useAction,
@@ -59,6 +61,7 @@ import {
   usePeople,
 } from "./common"
 import { Choice, JobProgress, useFollowJob } from "./flows"
+import { redrawHead, thingCell } from "./head"
 import {
   ComposeEditor,
   type Draft,
@@ -683,100 +686,52 @@ function useDeploy(ctx: Ctx, onChanged: () => void) {
   return useMemo(() => deployState(ctx, () => onChangedRef.current()), [ctx])
 }
 
-/** Services in a table, opened by id. */
-function ServicesTable(p: {
-  ctx: Ctx
-  rows: readonly Service[]
-  hostName?: (id: string) => string
-  onChanged: () => void
-  onDeploy: (s: Service) => void
-  empty: ReactNode
-}) {
-  const k = kinds(p.ctx.ns)
-  const act = useAction(p.ctx)
-  const open = (s: Service) => p.ctx.ui.nav.open({ kind: k.service, id: s.id, label: s.name })
-  return (
-    <Table
-      rows={p.rows}
-      rowKey={(s: Service) => s.id}
-      onOpen={open}
-      columns={[
-        { key: "name", title: "Name", sortable: true },
-        ...(p.hostName ? [{ key: "host", title: "Host", sortable: true, value: (s: Service) => p.hostName!(s.host) }] : []),
-        { key: "image", title: "Image", render: (s: Service) => <span className="sp-mono">{s.image}</span> },
-        { key: "state", title: "State", render: (s: Service) => <ServiceStateCell svc={s} /> },
-        { key: "revision", title: "Revision", render: (s: Service) => <RevisionCell svc={s} /> },
-        { key: "updatedAt", title: "Changed", value: (s: Service) => ago(s.updatedAt) },
-      ]}
-      menu={(s: Service) => [
-        { label: "Open", run: () => open(s) },
-        ...serviceActions(p.ctx, s, { act, deploy: () => p.onDeploy(s), changed: p.onChanged }),
-      ]}
-      empty={p.empty}
-    />
-  )
-}
-
-/** The services the caller may view, for the Services collection: the list, whether it is loading, and why it failed. */
-export function servicesStore(ctx: Ctx) {
-  const hub = new StoreHub()
-  const list = cell<Service[] | undefined>(undefined, hub.notify)
-  const error = cell<string | undefined>(undefined, hub.notify)
-  const loading = cell(false, hub.notify)
+/**
+ * A loaded value per thing, for a collection `for` a kind: its layer loads the one shown, and the collection's items,
+ * loading and error read the value of their target.
+ */
+export function perThing<T>(fetch: (id: string) => Promise<T>) {
+  const all = new Map<string, Loaded<T>>()
+  const of = (id: string) => {
+    const known = all.get(id)
+    if (known) return known
+    const l = load(() => fetch(id))
+    all.set(id, l)
+    return l
+  }
   return {
-    list: () => list.get(),
-    error: () => error.get(),
-    loading: () => loading.get() && list.get() === undefined,
-    set: (v: Service[]) => list.set(v),
-    reload: () => {
-      loading.set(true)
-      return ctx.api.services
-        .list()
-        .then((v) => {
-          list.set(v)
-          error.set(undefined)
-        })
-        .catch((e) => error.set(describe(e)))
-        .finally(() => loading.set(false))
-    },
-    subscribe: hub.subscribe,
-    version: hub.version,
+    /** The value for a thing, once loaded; loads nothing. */
+    value: (id: string | undefined) => (id ? all.get(id)?.value() : undefined),
+    of,
+    loading: (target?: Ref) => (target ? (all.get(target.id)?.loading() ?? true) : false),
+    error: (target?: Ref) => (target ? all.get(target.id)?.error() : undefined),
   }
 }
 
-/**
- * Every service the caller may view, as a navigation collection: by host through its Host filter, each with its
- * revision and state, and making one.
- */
-export function servicesPlace(ctx: Ctx, store: ReturnType<typeof servicesStore>) {
+/** The services of a store as a collection's items and columns, opened by id, each with its menu. */
+function serviceList(ctx: Ctx, store: ReturnType<typeof servicesStore>, deploy: ReturnType<typeof deployState>, act: Act) {
   const k = kinds(ctx.ns)
-  const act = createAction(ctx)
-  const has = () => ctx.api.has("rookery.services")
-  const hosts = load(() => (ctx.api.has("rookery.hosts") ? ctx.api.hosts.list() : Promise.resolve([] as HostInfo[])))
-  const hostName = (id: string) => hosts.value()?.find((h) => h.id === id)?.name ?? id.slice(0, 8)
-  const making = cell(false)
-  const deploy = deployState(ctx, () => void store.reload())
   const byId = () => new Map((store.list() ?? []).map((v) => [v.id, v]))
   const svc = (it: Item) => byId().get(it.id)
-  const items = (): Item[] =>
-    (store.list() ?? []).map((v) => ({
+  const items = (list: readonly Service[], hostName?: (id: string) => string): Item[] =>
+    list.map((v) => ({
       id: v.id,
       label: v.name,
       icon: "box",
-      meta: [hostName(v.host), v.state].join(" · "),
+      meta: [hostName?.(v.host), v.state].filter(Boolean).join(" · "),
       ref: { kind: k.service, id: v.id, label: v.name },
       menu: serviceActions(ctx, v, { act, deploy: () => deploy.open(v), changed: () => void store.reload() }),
       fields: {
-        host: hostName(v.host),
+        ...(hostName ? { host: hostName(v.host) } : {}),
         image: v.image,
         state: v.state,
         updated: v.updatedAt?.getTime() ?? 0,
         updatedAgo: ago(v.updatedAt),
       },
     }))
-  const columns: Column<Item>[] = [
+  const columns = (withHost: boolean): Column<Item>[] => [
     { key: "name", title: "Name", value: (it) => it.label },
-    { key: "host", title: "Host", value: (it) => String(it.fields?.host ?? "") },
+    ...(withHost ? [{ key: "host", title: "Host", value: (it: Item) => String(it.fields?.host ?? "") }] : []),
     {
       key: "image",
       title: "Image",
@@ -808,27 +763,75 @@ export function servicesPlace(ctx: Ctx, store: ReturnType<typeof servicesStore>)
       sortValue: (it) => it.fields?.updated,
     },
   ]
-  const filters: Filter[] = [
-    { kind: "facet", id: "host", label: "Host", field: "host" },
-    { kind: "facet", id: "state", label: "State", field: "state" },
-  ]
   const error = () => {
     const e = store.error()
     return e ? { title: "Could not load the services", detail: e, retry: () => void store.reload() } : undefined
   }
+  return { items, columns, error }
+}
+
+/** The services the caller may view, for the Services collection: the list, whether it is loading, and why it failed. */
+export function servicesStore(ctx: Ctx) {
+  const hub = new StoreHub()
+  const list = cell<Service[] | undefined>(undefined, hub.notify)
+  const error = cell<string | undefined>(undefined, hub.notify)
+  const loading = cell(false, hub.notify)
+  return {
+    list: () => list.get(),
+    error: () => error.get(),
+    loading: () => loading.get() && list.get() === undefined,
+    set: (v: Service[]) => list.set(v),
+    reload: () => {
+      loading.set(true)
+      return ctx.api.services
+        .list()
+        .then((v) => {
+          list.set(v)
+          error.set(undefined)
+        })
+        .catch((e) => error.set(describe(e)))
+        .finally(() => loading.set(false))
+    },
+    subscribe: hub.subscribe,
+    version: hub.version,
+  }
+}
+
+/** Reads the store again every few seconds while a layer that calls it is drawn. */
+function usePoll(store: ReturnType<typeof servicesStore>) {
+  useEffect(() => {
+    void store.reload()
+    const timer = setInterval(() => void store.reload(), SERVICES_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [store])
+}
+
+/**
+ * Every service the caller may view, as a navigation collection: by host through its Host filter, each with its
+ * revision and state, and making one.
+ */
+export function servicesPlace(ctx: Ctx, store: ReturnType<typeof servicesStore>) {
+  const act = createAction(ctx)
+  const has = () => ctx.api.has("rookery.services")
+  const hosts = load(() => (ctx.api.has("rookery.hosts") ? ctx.api.hosts.list() : Promise.resolve([] as HostInfo[])))
+  const hostName = (id: string) => hosts.value()?.find((h) => h.id === id)?.name ?? id.slice(0, 8)
+  const making = cell(false)
+  const deploy = deployState(ctx, () => void store.reload())
+  const list = serviceList(ctx, store, deploy, act)
+  const items = (): Item[] => list.items(store.list() ?? [], hostName)
+  const filters: Filter[] = [
+    { kind: "facet", id: "host", label: "Host", field: "host" },
+    { kind: "facet", id: "state", label: "State", field: "state" },
+  ]
   const actions = () => (has() ? [{ label: "New service", icon: "plus", primary: true, run: () => making.set(true) }] : [])
   function Layer() {
-    const ver = useVersion(store)
-    const hostsVer = useVersion(hosts)
+    useVersion(store)
+    useVersion(hosts)
     const isMaking = useCell(making)
     // Drawn while the services are shown: they are read again every few seconds.
-    useEffect(() => {
-      void store.reload()
-      void hosts.reload()
-      const timer = setInterval(() => void store.reload(), SERVICES_EVERY_MS)
-      return () => clearInterval(timer)
-    }, [])
-    useNotifyCollection(ctx, Layer, [ver, hostsVer])
+    usePoll(store)
+    useEffect(() => void hosts.reload(), [])
+    useNotifyCollection(ctx, Layer)
     return (
       <>
         <deploy.View />
@@ -836,65 +839,69 @@ export function servicesPlace(ctx: Ctx, store: ReturnType<typeof servicesStore>)
       </>
     )
   }
-  return { items, columns, filters, actions, layer: Layer, has, loading: store.loading, error }
+  return {
+    items,
+    columns: list.columns(true),
+    filters,
+    actions,
+    layer: Layer,
+    has,
+    loading: store.loading,
+    error: list.error,
+  }
 }
 
-/** A host's Services tab: its services, and making one there. */
-export function hostServicesView(ctx: Ctx) {
-  function HostServicesInner(p: { id: string }) {
-    const id = p.id
-    const services = useLoad(() => ctx.api.services.list({ host: id }), [id])
-    useEffect(() => {
-      const timer = setInterval(() => void services.reload(), SERVICES_EVERY_MS)
-      return () => clearInterval(timer)
-    }, [services])
-    const [making, setMaking] = useState(false)
-    const deploy = useDeploy(ctx, () => void services.reload())
+/**
+ * A host's Services, as a collection `for` the host: the services of the hub-wide store on it, and making one
+ * there. A host without Docker offers no New service, and says so while it has none.
+ */
+export function hostServicesPlace(ctx: Ctx, store: ReturnType<typeof servicesStore>) {
+  const act = createAction(ctx)
+  const has = () => ctx.api.has("rookery.services")
+  const making = cell<string | undefined>(undefined)
+  const deploy = deployState(ctx, () => void store.reload())
+  const list = serviceList(ctx, store, deploy, act)
+  const on = (host: string) => (store.list() ?? []).filter((s) => s.host === host)
+  const items = (_q: unknown, target?: Ref): Item[] => (target ? list.items(on(target.id)) : [])
+  const filters: Filter[] = [{ kind: "facet", id: "state", label: "State", field: "state" }]
+  const actions = (target?: Ref) =>
+    target && has() && hasDocker(ctx, target.id)
+      ? [{ label: "New service", icon: "plus", primary: true, run: () => making.set(target.id) }]
+      : []
+  const empty = (target?: Ref) =>
+    target && store.list() && !hasDocker(ctx, target.id) ? { title: "No Docker on this host" } : undefined
+  function Layer(p: { target?: Ref }) {
+    useVersion(store)
+    const isMaking = useCell(making)
+    const host = p.target?.id
+    usePoll(store)
+    useNotifyCollection(ctx, Layer, undefined, p.target)
+    if (!host) return null
     return (
-      <Page label="Host services">
-        <Section
-          title="Services"
-          end={
-            <Button variant="primary" icon="plus" disabled={!hasDocker(ctx, id)} onClick={() => setMaking(true)}>
-              New service
-            </Button>
-          }
-        >
-          {hasDocker(ctx, id) || services.value()?.length ? (
-            <Loading data={services} what="the services">
-              {(list) => (
-                <ServicesTable
-                  ctx={ctx}
-                  rows={list.filter((s) => s.host === id)}
-                  onChanged={() => void services.reload()}
-                  onDeploy={deploy.open}
-                  empty={<Empty title="No services" />}
-                />
-              )}
-            </Loading>
-          ) : (
-            <NoDocker />
-          )}
-        </Section>
+      <>
         <deploy.View />
         <NewServiceFlow
+          key={host}
           ctx={ctx}
-          open={making}
-          host={id}
-          onClose={() => setMaking(false)}
-          onMade={() => void services.reload()}
+          open={isMaking === host}
+          host={host}
+          onClose={() => making.set(undefined)}
+          onMade={() => void store.reload()}
         />
-      </Page>
+      </>
     )
   }
-  return function HostServices(p: { target: Ref }) {
-    if (!ctx.api.has("rookery.services")) return <Missing facet="rookery.services" what="Services" />
-    return <HostServicesInner key={p.target.id} id={p.target.id} />
+  return {
+    items,
+    columns: list.columns(false),
+    filters,
+    actions,
+    layer: Layer,
+    has,
+    loading: store.loading,
+    error: list.error,
+    empty,
   }
-}
-
-export function NoDocker() {
-  return <Empty title="No Docker on this host" />
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1211,105 +1218,6 @@ export function serviceViews(ctx: Ctx, places: { services: string }) {
     )
   }
 
-  function ServiceRevisionsInner(p: { id: string }) {
-    const id = p.id
-    const people = usePeople(ctx)
-    const data = useLoad(async () => {
-      const [svc, revs] = await Promise.all([ctx.api.services.get(id), ctx.api.services.revisions(id)])
-      return { svc, revs: [...revs].sort((a, b) => b.revision - a.revision) }
-    })
-    const [deploying, setDeploying] = useState<{ svc: Service; revision: number; mode: DeployMode }>()
-    return (
-      <Page label="Service revisions">
-        <Section title="Revisions" end={<IconButton icon="refresh" label="Refresh" onClick={() => void data.reload()} />}>
-          <Loading data={data} what="the revisions">
-            {(d) => {
-              const deployed = d.svc.deployed?.ok ? d.svc.deployed.revision : undefined
-              const manage = atLeast(d.svc.level, "manage")
-              return (
-                <Table
-                  rows={d.revs}
-                  rowKey={(r: Revision) => String(r.revision)}
-                  columns={[
-                    {
-                      key: "revision",
-                      title: "Revision",
-                      render: (r: Revision) => (
-                        <span>
-                          {`r${r.revision}`}
-                          {r.revision === deployed ? (
-                            <>
-                              {" "}
-                              <Badge tone="ok">deployed</Badge>
-                            </>
-                          ) : null}
-                          {r.revision === d.svc.revision && r.revision !== deployed ? (
-                            <>
-                              {" "}
-                              <Badge tone="info">latest</Badge>
-                            </>
-                          ) : null}
-                        </span>
-                      ),
-                    },
-                    { key: "at", title: "Saved", value: (r: Revision) => ago(r.at) },
-                    { key: "by", title: "By", value: (r: Revision) => people(r.by) },
-                    {
-                      key: "changes",
-                      title: "Changes",
-                      value: (r: Revision) => {
-                        const i = d.revs.indexOf(r)
-                        const prev = d.revs[i + 1]
-                        return r.note || (prev ? specChanges(prev.spec, r.spec) : r.revision === 1 ? "first" : "")
-                      },
-                    },
-                    {
-                      key: "action",
-                      title: "",
-                      align: "end",
-                      render: (r: Revision) =>
-                        r.revision !== deployed ? (
-                          <Button
-                            size="sm"
-                            disabled={!manage}
-                            onClick={() =>
-                              setDeploying({
-                                svc: d.svc,
-                                revision: r.revision,
-                                mode: deployed !== undefined && r.revision < deployed ? "rollback" : "deploy",
-                              })
-                            }
-                          >
-                            {deployed !== undefined && r.revision < deployed ? "Roll back" : "Deploy"}
-                          </Button>
-                        ) : (
-                          <span />
-                        ),
-                    },
-                  ]}
-                  empty={<Empty title="No revisions" />}
-                />
-              )
-            }}
-          </Loading>
-        </Section>
-        {deploying ? (
-          <DeployDialog
-            key={`${deploying.revision}:${deploying.mode}`}
-            ctx={ctx}
-            service={deploying.svc}
-            revision={deploying.revision}
-            mode={deploying.mode}
-            onClose={() => {
-              setDeploying(undefined)
-              void data.reload()
-            }}
-          />
-        ) : null}
-      </Page>
-    )
-  }
-
   function ServiceLogsInner(p: { id: string }) {
     const id = p.id
     const [lines, setLines] = useState<LogItem[]>([])
@@ -1352,14 +1260,15 @@ export function serviceViews(ctx: Ctx, places: { services: string }) {
     }
     return (
       <Page label="Service logs">
-        <Section
-          title="Logs"
-          sub={
+        {error ? <Callout tone="warn">{error}</Callout> : null}
+        <LogViewer
+          title={
             <State tone={live ? (follow ? "info" : "neutral") : "neutral"}>
               {live ? (follow ? "following" : "reading") : "ended"}
             </State>
           }
-          end={
+          label="Lines"
+          actions={
             <>
               <Control
                 id="service-logs-tail"
@@ -1398,118 +1307,253 @@ export function serviceViews(ctx: Ctx, places: { services: string }) {
               <IconButton icon="refresh" label="Read again" onClick={() => setRound((n) => n + 1)} />
             </>
           }
-        >
-          {error ? <Callout tone="warn">{error}</Callout> : null}
-          <LogViewer
-            title="Lines"
-            entries={lines.map((l) => ({ id: l.seq, text: line(l), at: l.at, level: l.level }))}
-            wrap
-            height="65vh"
-            empty={live ? "Waiting for lines…" : "No lines"}
-          />
-        </Section>
+          entries={lines.map((l) => ({ id: l.seq, text: line(l), at: l.at, level: l.level }))}
+          wrap
+          height="65vh"
+          empty={live ? "Waiting for lines…" : "No lines"}
+        />
       </Page>
+    )
+  }
+
+  // A service's shell: the running containers it can open in and the open session, by service. The page draws the
+  // session and keeps the containers; its actions open and close the shell, and pick a container in its layer.
+  type Shell = { host: string; id: string; lasting: boolean }
+  const shells = thingCell<{ running: string[]; session?: Shell }>()
+  const picking = cell<string | undefined>(undefined)
+  const shellAct = createAction(ctx)
+  const putShell = (id: string, patch: { running?: string[]; session?: Shell | undefined }) => {
+    const was = shells.get(id)
+    shells.set(id, { running: [], ...was, ...patch })
+    redrawHead(ctx)
+  }
+  const endSession = (s: Shell | undefined) =>
+    s
+      ? ctx.api
+          .host(s.host)
+          .close(s.id)
+          .catch(() => undefined)
+      : Promise.resolve(undefined)
+  const closeShell = async (id: string) => {
+    const st = shells.get(id)
+    if (!st?.session) return
+    putShell(id, { session: undefined })
+    await endSession(st.session)
+  }
+  const openShell = (id: string, container?: string) =>
+    shellAct.run("Opening a shell", async () => {
+      await closeShell(id)
+      const t = await ctx.api.services.terminal(id, container || undefined)
+      const h = ctx.api.host(t.host)
+      if (!h.reachable()) throw new RpcError(Code.unavailable, "the host is not connected")
+      const s = await h.open({ kind: "terminal", command: t.command, size: { cols: 120, rows: 32 }, title: t.container })
+      const session = { host: t.host, id: s.id, lasting: !!s.lasting }
+      // The page went while the shell opened: nothing would draw or close it.
+      if (!shells.get(id)) await endSession(session)
+      else putShell(id, { session })
+    })
+  const terminalActions = (target?: Ref): MenuItem[] => {
+    const st = target && shells.get(target.id)
+    if (!target || !st) return []
+    return [
+      {
+        label: st.session ? "New shell" : "Open a shell",
+        icon: "terminal",
+        primary: true,
+        run: () => (st.running.length > 1 ? picking.set(target.id) : void openShell(target.id)),
+      },
+      ...(st.session ? [{ label: "Close", icon: "x", run: () => void closeShell(target.id) }] : []),
+    ]
+  }
+  /** The terminal page's dialog: which running container a shell opens in, when there is more than one. */
+  function ServiceTerminalLayer(p: { target?: Ref }) {
+    const id = p.target?.id
+    const at = useCell(picking)
+    const st = id ? shells.use(id) : undefined
+    if (!id || at !== id || !st) return null
+    return (
+      <Dialog open size="sm" title="Open a shell" onClose={() => picking.set(undefined)}>
+        <Form
+          fields={[
+            {
+              key: "container",
+              kind: "enum",
+              title: "Container",
+              required: true,
+              options: [{ value: "", label: "First running" }, ...st.running.map((c) => ({ value: c }))],
+            },
+          ]}
+          value={{ container: "" }}
+          submit="Open"
+          onSubmit={(v) => {
+            picking.set(undefined)
+            void openShell(id, String(v.container ?? ""))
+          }}
+        />
+      </Dialog>
     )
   }
 
   function ServiceTerminalInner(p: { id: string }) {
     const id = p.id
-    const act = useAction(ctx)
     const status = useLoad(() => ctx.api.services.status(id).catch(() => undefined as ServiceStatus | undefined))
-    const [container, setContainer] = useState("")
-    const [session, setSessionState] = useState<{ host: string; id: string; lasting: boolean }>()
-    // The open session as the async steps and the unmount see it, ahead of the next draw.
-    const sessionRef = useRef<{ host: string; id: string; lasting: boolean } | undefined>(undefined)
-    const setSession = (s: { host: string; id: string; lasting: boolean } | undefined) => {
-      sessionRef.current = s
-      setSessionState(s)
-    }
-    const running = (status.value()?.containers ?? []).filter((c) => c.state === "running")
-    const close = async () => {
-      const s = sessionRef.current
-      setSession(undefined)
-      if (s)
-        await ctx.api
-          .host(s.host)
-          .close(s.id)
-          .catch(() => undefined)
-    }
-    const open = () =>
-      act.run("Opening a shell", async () => {
-        await close()
-        const t = await ctx.api.services.terminal(id, container || undefined)
-        const h = ctx.api.host(t.host)
-        if (!h.reachable()) throw new RpcError(Code.unavailable, "the host is not connected")
-        const s = await h.open({ kind: "terminal", command: t.command, size: { cols: 120, rows: 32 }, title: t.container })
-        setSession({ host: t.host, id: s.id, lasting: !!s.lasting })
-      })
+    const st = shells.use(id)
+    const running = (status.value()?.containers ?? []).filter((c) => c.state === "running").map((c) => c.name)
+    const key = running.join("\n")
+    // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the running containers.
+    useEffect(() => putShell(id, { running }), [id, key])
+    // The shell is closed when the page goes.
     useEffect(
       () => () => {
-        const s = sessionRef.current
-        sessionRef.current = undefined
-        if (s)
-          void ctx.api
-            .host(s.host)
-            .close(s.id)
-            .catch(() => undefined)
+        const s = shells.get(id)?.session
+        shells.set(id, undefined)
+        void endSession(s)
       },
-      [],
+      [id],
     )
+    const session = st?.session
     return (
       <Page label="Service terminal">
-        <Section
-          title="Terminal"
-          end={
-            <>
-              {running.length > 1 ? (
-                <Control
-                  id="service-terminal-container"
-                  spec={{
-                    key: "container",
-                    kind: "enum",
-                    title: "Container",
-                    required: true,
-                    options: [{ value: "", label: "First running" }, ...running.map((c) => ({ value: c.name }))],
-                  }}
-                  value={container}
-                  onChange={(v) => setContainer(String(v ?? ""))}
-                />
-              ) : null}
-              {session ? (
-                <Button size="sm" onClick={() => void close()}>
-                  Close
-                </Button>
-              ) : null}
-              <Button size="sm" variant="primary" busy={act.busy()} onClick={() => void open()}>
-                {session ? "New shell" : "Open a shell"}
-              </Button>
-            </>
-          }
-        >
-          {session ? (
-            <Terminal
-              key={`${session.host}:${session.id}`}
-              ctx={ctx}
-              host={session.host}
-              session={session.id}
-              lasting={session.lasting}
-            />
-          ) : (
-            <Empty title="No shell open" />
-          )}
-        </Section>
+        {session ? (
+          <Terminal
+            key={`${session.host}:${session.id}`}
+            ctx={ctx}
+            host={session.host}
+            session={session.id}
+            lasting={session.lasting}
+          />
+        ) : (
+          <Empty title="No shell open" />
+        )}
       </Page>
     )
   }
 
   const ServiceOverview = guarded(ServiceOverviewInner)
   const ServiceSettings = guarded(ServiceSettingsInner)
-  const ServiceRevisions = guarded(ServiceRevisionsInner)
   const ServiceLogs = guarded(ServiceLogsInner)
-  const ServiceTerminal = guarded(ServiceTerminalInner)
 
-  return { ServiceOverview, ServiceSettings, ServiceRevisions, ServiceLogs, ServiceTerminal }
+  return {
+    ServiceOverview,
+    ServiceSettings,
+    ServiceLogs,
+    terminal: { render: guarded(ServiceTerminalInner), actions: terminalActions, layer: ServiceTerminalLayer },
+  }
 }
+
+/**
+ * A service's revisions, newest first, as a collection `for` the service: which is deployed and which is the latest,
+ * who saved each and what it changed; one deploys a newer revision or rolls back to an earlier one from its menu.
+ */
+export function serviceRevisionsPlace(ctx: Ctx) {
+  const has = () => ctx.api.has("rookery.services")
+  const people = peopleOf(ctx)
+  const data = perThing(async (id) => {
+    const [svc, revs] = await Promise.all([ctx.api.services.get(id), ctx.api.services.revisions(id)])
+    return { svc, revs: [...revs].sort((a, b) => b.revision - a.revision) }
+  })
+  const deploying = cell<{ svc: Service; revision: number; mode: DeployMode } | undefined>(undefined)
+  const items = (_q: unknown, target?: Ref): Item[] => {
+    const d = data.value(target?.id)
+    if (!d) return []
+    const deployed = d.svc.deployed?.ok ? d.svc.deployed.revision : undefined
+    const manage = atLeast(d.svc.level, "manage")
+    return d.revs.map((r, i) => {
+      const prev = d.revs[i + 1]
+      const back = deployed !== undefined && r.revision < deployed
+      const mode: DeployMode = back ? "rollback" : "deploy"
+      return {
+        id: String(r.revision),
+        label: `r${r.revision}`,
+        icon: "refresh",
+        meta: ago(r.at),
+        menu:
+          r.revision === deployed
+            ? []
+            : [
+                {
+                  label: back ? "Roll back" : "Deploy",
+                  icon: back ? "undo" : "refresh",
+                  disabled: !manage,
+                  run: () => deploying.set({ svc: d.svc, revision: r.revision, mode }),
+                },
+              ],
+        fields: {
+          revision: r.revision,
+          mark: r.revision === deployed ? "deployed" : r.revision === d.svc.revision ? "latest" : "",
+          at: r.at?.getTime() ?? 0,
+          atAgo: ago(r.at),
+          by: people(r.by),
+          changes: r.note || (prev ? specChanges(prev.spec, r.spec) : r.revision === 1 ? "first" : ""),
+        },
+      }
+    })
+  }
+  const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
+  const columns: Column<Item>[] = [
+    {
+      key: "revision",
+      title: "Revision",
+      sortValue: (it) => Number(it.fields?.revision ?? 0),
+      render: (it) => {
+        const mark = field(it, "mark")
+        return (
+          <span>
+            {it.label}
+            {mark ? (
+              <>
+                {" "}
+                <Badge tone={mark === "deployed" ? "ok" : "info"}>{mark}</Badge>
+              </>
+            ) : null}
+          </span>
+        )
+      },
+    },
+    { key: "at", title: "Saved", value: (it) => field(it, "atAgo"), sortValue: (it) => Number(it.fields?.at ?? 0) },
+    { key: "by", title: "By", value: (it) => field(it, "by") },
+    { key: "changes", title: "Changes", sortable: false, value: (it) => field(it, "changes") },
+  ]
+  const error = (target?: Ref) => {
+    const e = data.error(target)
+    return e && target
+      ? { title: "Could not load the revisions", detail: e, retry: () => void data.of(target.id).reload() }
+      : undefined
+  }
+  function Layer(p: { target?: Ref }) {
+    const id = p.target?.id
+    const loaded = id ? data.of(id) : undefined
+    useVersion(loaded ?? still)
+    usePeople(ctx)
+    const d = useCell(deploying)
+    useEffect(() => {
+      if (!id) return
+      const l = data.of(id)
+      void l.reload()
+      const timer = setInterval(() => void l.reload(), SERVICES_EVERY_MS)
+      return () => clearInterval(timer)
+    }, [id])
+    useNotifyCollection(ctx, Layer, undefined, p.target)
+    if (!d) return null
+    return (
+      <DeployDialog
+        key={`${d.revision}:${d.mode}`}
+        ctx={ctx}
+        service={d.svc}
+        revision={d.revision}
+        mode={d.mode}
+        onClose={() => {
+          deploying.set(undefined)
+          void data.of(d.svc.id).reload()
+        }}
+      />
+    )
+  }
+  return { items, columns, layer: Layer, has, loading: data.loading, error }
+}
+
+/** A store that never changes, for useVersion when there is nothing to subscribe to. */
+const still = { subscribe: () => () => {}, version: () => 0 }
 
 /** The container a log line names, from its fields. */
 function container(l: LogItem): string {
