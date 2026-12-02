@@ -741,15 +741,41 @@ export function servicesPlace(ctx: Ctx, store: ReturnType<typeof servicesStore>)
       meta: [hostName(v.host), v.state].join(" · "),
       ref: { kind: k.service, id: v.id, label: v.name },
       menu: serviceActions(ctx, v, { act, deploy: () => deploy.open(v), changed: () => void store.reload() }),
-      fields: { host: hostName(v.host), image: v.image, state: v.state, updated: v.updatedAt?.getTime() ?? 0, updatedAgo: ago(v.updatedAt) },
+      fields: {
+        host: hostName(v.host),
+        image: v.image,
+        state: v.state,
+        updated: v.updatedAt?.getTime() ?? 0,
+        updatedAgo: ago(v.updatedAt),
+      },
     }))
   const columns: Column<Item>[] = [
     { key: "name", title: "Name", value: (it) => it.label },
     { key: "host", title: "Host", value: (it) => String(it.fields?.host ?? "") },
-    { key: "image", title: "Image", sortValue: (it) => String(it.fields?.image ?? ""), render: (it) => <span class="sp-mono">{String(it.fields?.image ?? "")}</span> },
-    { key: "state", title: "State", sortValue: (it) => String(it.fields?.state ?? ""), render: (it) => <Show when={svc(it)}>{(v) => <ServiceStateCell svc={v()} />}</Show> },
-    { key: "revision", title: "Revision", sortable: false, render: (it) => <Show when={svc(it)}>{(v) => <RevisionCell svc={v()} />}</Show> },
-    { key: "updated", title: "Changed", value: (it) => String(it.fields?.updatedAgo ?? ""), sortValue: (it) => it.fields?.updated },
+    {
+      key: "image",
+      title: "Image",
+      sortValue: (it) => String(it.fields?.image ?? ""),
+      render: (it) => <span class="sp-mono">{String(it.fields?.image ?? "")}</span>,
+    },
+    {
+      key: "state",
+      title: "State",
+      sortValue: (it) => String(it.fields?.state ?? ""),
+      render: (it) => <Show when={svc(it)}>{(v) => <ServiceStateCell svc={v()} />}</Show>,
+    },
+    {
+      key: "revision",
+      title: "Revision",
+      sortable: false,
+      render: (it) => <Show when={svc(it)}>{(v) => <RevisionCell svc={v()} />}</Show>,
+    },
+    {
+      key: "updated",
+      title: "Changed",
+      value: (it) => String(it.fields?.updatedAgo ?? ""),
+      sortValue: (it) => it.fields?.updated,
+    },
   ]
   const filters: Filter[] = [
     { kind: "facet", id: "host", label: "Host", field: "host" },

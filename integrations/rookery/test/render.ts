@@ -194,7 +194,9 @@ export function collected(
 
 function Actions(p: { state: ReturnType<typeof root.nav.collection> & {} }): JSX.Element {
   return (() =>
-    p.state.actions().map((a) => createComponent(Button, { onClick: () => a.run(), children: a.label }))) as unknown as JSX.Element
+    p.state
+      .actions()
+      .map((a) => createComponent(Button, { onClick: () => a.run(), children: a.label }))) as unknown as JSX.Element
 }
 
 export function placed(p: { view: Component; layer?: Component }): Component {

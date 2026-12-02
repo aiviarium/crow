@@ -135,9 +135,8 @@ export function registerConsole(
     [ids.provisioners, "Provisioners", "server", "rookery.provisioners", provisionersPlace(ctx)],
     [ids.mesh, "Mesh", "nodes", "rookery.mesh", meshPlace(ctx)],
   ]
-  infra.forEach(([id, label, icon, facet, render], i) =>
-    ui.node({ kind: "page", id, label, icon, in: "nodes", group: GROUP, order: 3 + i, when: () => api.has(facet), render }),
-  )
+  for (const [i, [id, label, icon, facet, render]] of infra.entries())
+    ui.node({ kind: "page", id, label, icon, in: "nodes", group: GROUP, order: 3 + i, when: () => api.has(facet), render })
   const mp = machinesPlace(ctx)
   ui.node({
     kind: "collection",
@@ -186,13 +185,29 @@ export function registerConsole(
     [ids.grants, "Grants", "key", accessPlace(ctx, "grants"), true],
     [ids.me, "You", "user", () => MeView({ ctx }), true],
   ]
-  team.forEach(([id, label, icon, render, needsUsers], i) =>
-    ui.node({ kind: "page", id, label, icon, group: TEAM, order: 5 + i / 10, ...(needsUsers ? { when: users } : {}), render }),
-  )
+  for (const [i, [id, label, icon, render, needsUsers]] of team.entries())
+    ui.node({ kind: "page", id, label, icon, group: TEAM, order: 5 + i / 10, ...(needsUsers ? { when: users } : {}), render })
   ui.node({ kind: "page", id: ids.jobs, label: "Jobs", icon: "zap", group: ACTIVITY, order: 7, render: jobsPlace(ctx) })
-  ui.node({ kind: "page", id: ids.audit, label: "Audit", icon: "shield", group: ACTIVITY, order: 7.1, when: () => api.has("rookery.audit"), render: auditPlace(ctx) })
+  ui.node({
+    kind: "page",
+    id: ids.audit,
+    label: "Audit",
+    icon: "shield",
+    group: ACTIVITY,
+    order: 7.1,
+    when: () => api.has("rookery.audit"),
+    render: auditPlace(ctx),
+  })
   // The hub's settings and plugins come first in Settings, before the client's own page.
-  ui.node({ kind: "page", id: ids.settings, label: "Hub", icon: "sliders", in: "settings", order: -2, render: () => SettingsPage({ ctx }) })
+  ui.node({
+    kind: "page",
+    id: ids.settings,
+    label: "Hub",
+    icon: "sliders",
+    in: "settings",
+    order: -2,
+    render: () => SettingsPage({ ctx }),
+  })
   ui.node({ kind: "page", id: ids.plugins, label: "Plugins", icon: "box", in: "settings", order: -1, render: pluginsPlace(ctx) })
 
   // The client's own settings page points here, where they show as the app's level (docs/ui.md 5.5). Only the

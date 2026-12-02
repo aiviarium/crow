@@ -18,6 +18,7 @@ import { HostTerminals, ProcessOutput } from "../src/views/session"
 import { FakeRpc, HOST_HEX, HOST_ID, hostFilesAsSchema, PROV_FACET } from "./fake"
 import {
   button,
+  collected,
   type Drawn,
   draw,
   fakeHost,
@@ -26,7 +27,6 @@ import {
   menuItem,
   NS,
   namedSwitch,
-  collected,
   testUi,
   text,
   toggle,
@@ -358,11 +358,17 @@ group("machines", () => {
   })
   test("without rookery.machines the collection is not shown", () => {
     let has: (() => boolean) | undefined
-    keep(draw((c) => {
-      const place = machinesPlace(c)
-      has = place.has
-      return collected(c, place)
-    }, {}, new FakeRpc(undefined, ["rookery.hosts"])))
+    keep(
+      draw(
+        (c) => {
+          const place = machinesPlace(c)
+          has = place.has
+          return collected(c, place)
+        },
+        {},
+        new FakeRpc(undefined, ["rookery.hosts"]),
+      ),
+    )
     expect(has?.()).toBe(false)
   })
 })

@@ -1,6 +1,17 @@
 // Hosts: the list, adding one (the flow in addhost.tsx), and a host's record (rename, labels, apply, remove).
 
-import { type ActionItem, Actions, Badge, Button, Callout, type Column, type Filter, type Item, type MenuItem, Props, State } from "@crow/kit"
+import {
+  type ActionItem,
+  Actions,
+  Badge,
+  Callout,
+  type Column,
+  type Filter,
+  type Item,
+  type MenuItem,
+  Props,
+  State,
+} from "@crow/kit"
 import { createSignal, Show } from "solid-js"
 import type { HostEvent, HostInfo, Release } from "../api"
 import { ago, atLeast, byProblems, hostTone, labelsText, parseLabels, when } from "../format"
@@ -130,9 +141,23 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
       { label: "Add host", icon: "plus", primary: true, run: () => setAdding(true) },
       { label: "Roll out", icon: "refresh", run: () => setRollingOut(true) },
       ...(behind().length
-        ? [{ label: "Update rookeryd everywhere", icon: "download", run: () => void updateRookeryd(ctx, act, [], `Updating rookeryd on ${behind().length} hosts`) }]
+        ? [
+            {
+              label: "Update rookeryd everywhere",
+              icon: "download",
+              run: () => void updateRookeryd(ctx, act, [], `Updating rookeryd on ${behind().length} hosts`),
+            },
+          ]
         : []),
-      ...(r ? [{ label: r.autoUpdate ? "Stop updating as hosts link" : "Update as hosts link", icon: "zap", run: () => void toggleAuto(!r.autoUpdate) }] : []),
+      ...(r
+        ? [
+            {
+              label: r.autoUpdate ? "Stop updating as hosts link" : "Update as hosts link",
+              icon: "zap",
+              run: () => void toggleAuto(!r.autoUpdate),
+            },
+          ]
+        : []),
     ]
   }
   const items = (): Item[] =>
@@ -157,7 +182,12 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
   const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
   const columns: Column<Item>[] = [
     { key: "name", title: "Name", value: (it) => it.label },
-    { key: "state", title: "State", sortValue: (it) => field(it, "state"), render: (it) => <State tone={hostTone(field(it, "state") as HostInfo["state"])}>{field(it, "state")}</State> },
+    {
+      key: "state",
+      title: "State",
+      sortValue: (it) => field(it, "state"),
+      render: (it) => <State tone={hostTone(field(it, "state") as HostInfo["state"])}>{field(it, "state")}</State>,
+    },
     { key: "type", title: "Type", value: (it) => field(it, "type") },
     { key: "labels", title: "Labels", value: (it) => field(it, "labels") },
     {

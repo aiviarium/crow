@@ -7,7 +7,7 @@ import { hostsPlace, hostsStore } from "../src/views/hosts"
 import { meshPlace } from "../src/views/mesh"
 import { InstallFlow } from "../src/views/plugins"
 import { FakeRpc } from "./fake"
-import { button, type Drawn, draw, fill as fillNow, isOn, namedSwitch, collected, text, until } from "./render"
+import { button, collected, type Drawn, draw, fill as fillNow, isOn, namedSwitch, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {

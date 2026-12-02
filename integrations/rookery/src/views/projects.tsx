@@ -3,13 +3,13 @@
 // set their own. Personal spaces are everyone's own and are not listed here.
 
 import type { Column, Filter, Item, Ref } from "@crow/kit"
-import { Actions, Badge, Button, Checkbox, Dialog, Empty, Form, Props, Rows, Table } from "@crow/kit"
+import { Actions, Badge, Button, Dialog, Empty, Form, Props, Rows } from "@crow/kit"
 import { createSignal, onCleanup, Show } from "solid-js"
-import type { Space, SpaceKind, Tone } from "../api"
+import type { Space, SpaceKind } from "../api"
 import { ago, atLeast } from "../format"
 import { load } from "../load"
 import { GrantsEditor } from "./access"
-import { type Ctx, kinds, Loading, Missing, Page, Section, useAction, usePeople } from "./common"
+import { type Ctx, kinds, Loading, Page, Section, useAction, usePeople } from "./common"
 import { imageSource } from "./images"
 import { peopleSource } from "./people"
 import { RichText } from "./richtext"
@@ -133,7 +133,14 @@ export function projectsPlace(ctx: Ctx) {
       archived: s.archived,
       ref: { kind: k.space, id: s.id, label: s.name },
       menu: menu(s).slice(1),
-      fields: { depth, key: s.key ?? "", kind: kindLabel(s.kind), level: s.level, made: s.createdAt?.getTime() ?? 0, madeAgo: ago(s.createdAt) },
+      fields: {
+        depth,
+        key: s.key ?? "",
+        kind: kindLabel(s.kind),
+        level: s.level,
+        made: s.createdAt?.getTime() ?? 0,
+        madeAgo: ago(s.createdAt),
+      },
     }))
   const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
   const columns: Column<Item>[] = [

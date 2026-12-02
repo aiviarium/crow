@@ -8,15 +8,15 @@ import {
   bytesText,
   Callout,
   CodeBlock,
-  Control,
   type Column,
+  Control,
   createSteps,
   Dialog,
   Empty,
-  type Filter,
-  type Item,
   Field,
+  type Filter,
   Flow,
+  type Item,
   Props,
   State,
   Table,
@@ -562,7 +562,7 @@ export function machinesPlace(ctx: Ctx) {
     const p = provs.value()?.find((x) => x.facet === facet)
     return p ? `${p.label} (${p.type})` : facet
   }
-  const openHost = (r: Machine) => r.host && ctx.ui.nav.open({ kind: k.host, id: r.host, label: r.name })
+  const _openHost = (r: Machine) => r.host && ctx.ui.nav.open({ kind: k.host, id: r.host, label: r.name })
   const power = (r: Machine, state: "running" | "stopped") =>
     void act.run(state === "running" ? "Starting" : "Stopping", async () => {
       started(ctx, `${state === "running" ? "Starting" : "Stopping"} ${r.name}`, await ctx.api.machines.setPower(r.id, state))
@@ -651,7 +651,12 @@ export function machinesPlace(ctx: Ctx) {
       render: (it) => <State tone={machineTone(field(it, "state") as MachineState)}>{field(it, "state")}</State>,
     },
     { key: "provisioner", title: "Provisioner", value: (it) => field(it, "provisioner") },
-    { key: "address", title: "Address", sortValue: (it) => field(it, "address"), render: (it) => <span class="sp-mono">{field(it, "address")}</span> },
+    {
+      key: "address",
+      title: "Address",
+      sortValue: (it) => field(it, "address"),
+      render: (it) => <span class="sp-mono">{field(it, "address")}</span>,
+    },
     { key: "host", title: "Host", value: (it) => field(it, "host") },
     {
       key: "problem",
