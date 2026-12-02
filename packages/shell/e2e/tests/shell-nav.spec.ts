@@ -112,9 +112,13 @@ test('the immersive shell: the way here and the title in the bar, the pages on o
     await expect(page.locator('.sp-imm__stage [data-part="filter-bar"]')).toHaveCount(0);
     await expect(top.locator('.sp-imm__query')).toHaveCount(0);
     await expect(top.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
+    // The line is a row of its own: the trail, the title and the bar's end stay where they were.
+    const boxes = () => Promise.all(['.sp-imm__logo', '.sp-imm__crumbs', '.sp-imm__name', '.sp-imm__actions'].map((q) => top.locator(q).boundingBox()));
+    const before = await boxes();
     await top.getByRole('button', { name: 'Search Hosts' }).click();
     const find = top.locator('.sp-imm__query input[type="search"]');
     await expect(find).toBeFocused();
+    expect(await boxes()).toEqual(before);
     await find.fill('atel');
     await expect(page.locator('.sp-imm-tile', { hasText: 'basement-nas' })).toHaveCount(0);
     await find.fill('');
