@@ -51,8 +51,15 @@ export interface MenuProps {
    * Shift+F10 or the menu key on `children` opens it, by the pointer.
    */
   trigger?: 'button' | 'context';
-  /** With `trigger: "context"`, the item or area the menu belongs to. */
+  /**
+   * With `trigger: "context"`, the item or area the menu belongs to. With a button, what the button shows in place of
+   * `icon`, such as an app's mark.
+   */
   children?: ReactNode;
+  /** Classes for the trigger button, in place of the icon button's. */
+  className?: string;
+  /** Which edge of the button the menu lines up with. Default "center". */
+  align?: 'start' | 'center' | 'end';
 }
 
 /** An action of a record or a page, for `Actions`. */

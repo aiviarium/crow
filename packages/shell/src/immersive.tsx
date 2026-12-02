@@ -18,6 +18,8 @@ import { phone, usePhone } from '@crow/kit/phone.js';
 import { Avatar, Kbd } from '@crow/kit/primitives.js';
 import { Actions, Dialog, Icon, Menu } from '@crow/kit/kit.js';
 import { Sheet } from '@crow/kit/overlays.js';
+import { appearance } from '@crow/kit/appearance.js';
+import type { MenuItem } from '@crow/kit/nav.js';
 import { bindContextMenus } from '@crow/kit/menus.js';
 import { CommandPalette } from '@crow/kit/shell.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
@@ -312,6 +314,17 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
   /** The crumb the title names, if any: its siblings give the title a switcher, as in the console's trail. */
   const titled = identityInTrail ? undefined : last;
   const barActions = atHome ? [] : nav.actions();
+  /** The thing the title's page belongs to, as a place: its first page, unless that is the one shown. */
+  const first = identityInTrail ? nav.pages()[0] : undefined;
+  const firstPage = first && !first.current ? () => first.open() : undefined;
+  /** The app's menu, behind its mark at the start of the bar. */
+  const appMenu: MenuItem[] = [
+    ...(atHome ? [] : [{ label: 'Home', icon: 'home', run: () => nav.home() }]),
+    ...(onPhone ? [{ label: 'Browse', icon: 'menu', run: () => setDrawer(true) }] : []),
+    ...(nav.node('settings') ? [{ label: 'Settings', icon: 'settings', run: () => nav.go('settings') }] : []),
+    { label: 'Switch theme', icon: 'sun', run: () => appearance().toggleTheme() },
+    ...(onPhone ? [] : [{ label: 'Console', icon: 'sidebar', run: () => props.onConsole() }, { label: 'Keys', icon: 'keyboard', run: () => setKeysShown(true) }]),
+  ];
 
   const keyList = useMemo(() => {
     const out: string[][] = [
@@ -386,30 +399,22 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
       <div className="sp-imm__glow" aria-hidden="true" />
       <header className="sp-imm__top">
         <div className="sp-imm__corner">
-          {/* One way out: back (Escape too) anywhere but home; a phone has its menu at home. */}
-          {!atHome ? (
+          {/* A phone has no trail, so back (Escape too) is its way up; a desktop goes up by the trail or Escape. */}
+          {!atHome && onPhone ? (
             <button type="button" className="sp-imm__back" aria-label="Back" title="Back (Esc)" onClick={() => up()} data-nav="">
               <Ic name="chevron-left" lg />
             </button>
-          ) : onPhone ? (
-            <button type="button" className="sp-imm__icon" aria-label="Menu" aria-expanded={drawer ? 'true' : 'false'} onClick={() => setDrawer(true)} data-nav="">
-              <Ic name="menu" lg />
-            </button>
           ) : null}
-          {atHome ? (
-            <span className="sp-imm__logo">
-              <img src={BRAND.icon} alt="Crow" />
-            </span>
-          ) : null}
+          {/* The app's mark opens the app's own menu, on every screen: home, settings and the like. */}
+          <Menu items={appMenu} label="Crow menu" className="sp-imm__logo" align="start">
+            <img src={BRAND.icon} alt="" />
+          </Menu>
           {!atHome && !onPhone ? (
-            // The way here from the app's icon, which goes home, down to the crumb above the title; the closing slash leads to it.
+            // The way here after the app's mark, down to the crumb above the title. Each slash cuts the path after
+            // what is before it and goes there: the first one home, the last one to the crumb above the title.
             <nav className="sp-trail sp-imm__crumbs" aria-label="Location">
+              <Slash to="Home" go={() => nav.home()} />
               <ol className="sp-trail__list">
-                <li className="sp-trail__crumb sp-imm__root">
-                  <button type="button" className="sp-trail__link" aria-label="Home" title="Home" onClick={() => nav.home()} data-nav="">
-                    <img src={BRAND.icon} alt="" />
-                  </button>
-                </li>
                 {crumbs.map((cr) => (
                   <li key={cr.depth} className="sp-trail__crumb">
                     {cr.go ? (
@@ -424,12 +429,10 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
                       </span>
                     )}
                     {cr.siblings ? <SwitchMenu state={cr.siblings} noun={cr.noun ?? 'item'} className="sp-trail__switch" /> : null}
+                    <Slash to={cr.label} go={cr.go ?? (cr.current ? firstPage : undefined)} />
                   </li>
                 ))}
               </ol>
-              <span className="sp-imm__crumbs-end" aria-hidden="true">
-                /
-              </span>
             </nav>
           ) : null}
         </div>
@@ -531,6 +534,22 @@ export function Immersive(props: ImmersiveOptions & { tick: Cell<number> }): Rea
         {openPanel ? <Guarded key={openPanel.id} component={openPanel.render} props={{ target: nav.panelTarget() }} what={openPanel.label} /> : null}
       </Sheet>
     </div>
+  );
+}
+
+/** A slash in the bar's trail: it goes to what is before it. The crumb itself is the keyboard's way there. */
+function Slash(p: { to: string; go?: () => void }): ReactElement {
+  if (!p.go)
+    return (
+      <span className="sp-imm__slash" aria-hidden="true">
+        /
+      </span>
+    );
+  const go = p.go;
+  return (
+    <button type="button" className="sp-imm__slash" tabIndex={-1} aria-label={`Go to ${p.to}`} title={p.to} onClick={() => go()} data-nav="">
+      /
+    </button>
   );
 }
 

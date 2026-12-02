@@ -3166,7 +3166,19 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "children",
         "type": "ReactNode",
         "optional": true,
-        "doc": "With `trigger: \"context\"`, the item or area the menu belongs to."
+        "doc": "With `trigger: \"context\"`, the item or area the menu belongs to. With a button, what the button shows in place of `icon`, such as an app's mark."
+      },
+      {
+        "name": "className",
+        "type": "string",
+        "optional": true,
+        "doc": "Classes for the trigger button, in place of the icon button's."
+      },
+      {
+        "name": "align",
+        "type": "'start' | 'center' | 'end'",
+        "optional": true,
+        "doc": "Which edge of the button the menu lines up with. Default \"center\"."
       }
     ]
   },

@@ -14,6 +14,14 @@ afterEach(() => {
   });
   document.body.innerHTML = '';
 });
+/** Opens the app's menu, behind its mark, and picks an item. */
+async function appMenu(el: HTMLElement, item: string): Promise<void> {
+  run(() => el.querySelector<HTMLButtonElement>('.sp-imm__logo')!.click());
+  await tick();
+  const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((m) => m.textContent?.trim() === item)!;
+  run(() => entry.click());
+  await tick();
+}
 const byText = (sel: string, text: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.textContent?.trim() === text);
 
 async function phoneShell(): Promise<HTMLElement> {
@@ -38,10 +46,9 @@ describe('phone shell', () => {
     expect(el.querySelector('.sp-imm__top [aria-label="Search"]')).not.toBeNull();
   });
 
-  it('opens the sidebar as a drawer from the menu button, and closes it on a pick', async () => {
+  it('opens the sidebar as a drawer from the app menu, and closes it on a pick', async () => {
     const el = await phoneShell();
-    run(() => el.querySelector<HTMLButtonElement>('.sp-imm__icon[aria-label="Menu"]')!.click());
-    await tick();
+    await appMenu(el, 'Browse');
     const drawer = document.querySelector('[data-part="sheet"][data-side="start"]')!;
     expect(drawer).not.toBeNull();
     expect(drawer.textContent).toContain('Nodes & peers');
@@ -85,15 +92,14 @@ describe('phone shell', () => {
 
   it('has no way to switch or add hubs but Settings', async () => {
     const el = await phoneShell();
-    // Back leads home, where the menu is.
-    for (let i = 0; i < 4 && !el.querySelector('.sp-imm__icon[aria-label="Menu"]'); i++) {
+    // Back leads home.
+    for (let i = 0; i < 4 && el.querySelector('.sp-imm__back'); i++) {
       run(() => el.querySelector<HTMLButtonElement>('.sp-imm__back')?.click());
       await tick();
     }
     expect(el.textContent).not.toContain('Connect a hub');
     expect(el.querySelector('.sp-imm-chips')?.textContent ?? '').not.toContain('cloud');
-    run(() => el.querySelector<HTMLButtonElement>('.sp-imm__icon[aria-label="Menu"]')!.click());
-    await tick();
+    await appMenu(el, 'Browse');
     expect(document.querySelector('[data-part="sheet"][data-side="start"]')!.textContent).not.toContain('cloud');
   });
 });

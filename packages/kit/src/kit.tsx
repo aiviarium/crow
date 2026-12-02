@@ -157,13 +157,13 @@ export const Menu = def('sparrow.menu@1', (p) => {
     <MenuBase.Root>
       <MenuBase.Trigger
         render={(props) => (
-          <button {...props} type="button" className="sp-icon-btn" data-part="menu" aria-label={p.label ?? 'More actions'} title={p.label ?? 'More actions'}>
-            <Icon name={p.icon ?? 'more'} />
+          <button {...props} type="button" className={p.className ?? 'sp-icon-btn'} data-part="menu" aria-label={p.label ?? 'More actions'} title={p.label ?? 'More actions'}>
+            {p.children ?? <Icon name={p.icon ?? 'more'} />}
           </button>
         )}
       />
       <MenuBase.Portal>
-        <MenuBase.Positioner sideOffset={4} style={positionerStyle(isPhone)}>
+        <MenuBase.Positioner sideOffset={4} align={p.align ?? 'center'} style={positionerStyle(isPhone)}>
           <MenuBase.Popup className="sp-ui sp-menu" data-presentation={isPhone ? 'sheet' : 'popover'} aria-label={p.label ?? 'Actions'}>
             <MenuEntries items={items} />
           </MenuBase.Popup>

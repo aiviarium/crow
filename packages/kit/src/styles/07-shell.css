@@ -122,15 +122,16 @@
   :where(.sp-ui) :where(.sp-imm__corner--end) { grid-column: 3; justify-self: end; }
   :where(.sp-ui) :where(.sp-imm__logo) { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; cursor: pointer; }
   :where(.sp-ui) :where(.sp-imm__logo:hover) { background: var(--sp-hover); }
-  :where(.sp-ui) :where(.sp-imm__logo) > img { width: 22px; height: 22px; }
+  :where(.sp-ui) :where(.sp-imm__logo) > img { width: 20px; height: 20px; }
   /* The way here: the console's trail (.sp-trail) without the crumb the title names, closed by a slash that leads to it. */
   :where(.sp-ui) :where(.sp-imm__crumbs) { flex-wrap: nowrap; gap: 0; min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--sp-fs-body); }
   :where(.sp-ui) :where(.sp-imm__crumbs .sp-trail__list) { flex: 0 1 auto; flex-wrap: nowrap; }
   :where(.sp-ui) :where(.sp-imm__crumbs .sp-trail__crumb) { flex-shrink: 8; min-width: 40px; overflow: hidden; }
   :where(.sp-ui) :where(.sp-imm__crumbs .sp-trail__crumb:last-child) { flex-shrink: 1; }
-  :where(.sp-ui) :where(.sp-imm__crumbs .sp-imm__root) { flex: none; min-width: 0; }
-  :where(.sp-ui) :where(.sp-imm__root img) { display: block; width: 16px; height: 16px; }
-  :where(.sp-ui) :where(.sp-imm__crumbs-end) { flex: none; padding: 0 4px; color: var(--sp-text-3); opacity: 0.6; }
+  :where(.sp-ui) :where(.sp-imm__crumbs .sp-trail__crumb + .sp-trail__crumb)::before { content: none; }
+  :where(.sp-ui) :where(.sp-imm__slash) { flex: none; padding: 2px 4px; border: 0; border-radius: var(--sp-radius-xs); background: none; color: var(--sp-text-3); font: inherit; opacity: 0.6; }
+  :where(.sp-ui) :where(button.sp-imm__slash) { cursor: pointer; }
+  :where(.sp-ui) :where(button.sp-imm__slash:hover) { background: var(--sp-hover); color: var(--sp-text); opacity: 1; }
   :where(.sp-ui) :where(.sp-imm__actions) { display: flex; align-items: center; min-width: 0; }
 
   :where(.sp-ui) :where(.sp-imm-rail--start) { overflow-y: auto; scrollbar-width: none; }
