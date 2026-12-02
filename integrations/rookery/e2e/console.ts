@@ -139,7 +139,7 @@ async function run(browser: Browser, info: Info) {
   await step(page, "a terminal on web-1 runs a command", async () => {
     await page.getByRole("cell", { name: "web-1" }).first().click()
     await thingView(page, "Use", "Sessions")
-    await page.getByRole("button", { name: "New terminal" }).click()
+    await page.locator(".sp-main__head").getByRole("button", { name: "New terminal" }).click()
     // The emulator's rows (headless Chromium draws with xterm's DOM renderer): the shell's prompt, whatever it is.
     const rows = "[data-terminal] .xterm-rows"
     await page.locator(rows).first().waitFor()
