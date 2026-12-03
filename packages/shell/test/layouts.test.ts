@@ -106,6 +106,9 @@ describe('workbench', () => {
   it('shows the view picked on the activity bar, and hides the side bar when it is picked again', async () => {
     const { el } = await shell('workbench');
     const act = (label: string) => el.querySelector<HTMLButtonElement>(`.sp-bench__activity [aria-label="${label}"]`)!;
+    // Another view first: the view shown may be kept from before.
+    run(() => act('Team').click());
+    await tick();
     run(() => act('Mesh').click());
     await tick();
     expect(act('Mesh').getAttribute('aria-pressed')).toBe('true');
