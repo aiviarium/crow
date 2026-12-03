@@ -77,7 +77,8 @@ const firstIcon = (entries: readonly Entry[]): string | undefined => {
  * order. Settings is left out of them: it has a view of its own on the activity bar.
  */
 export function viewsOf(rootEntries: readonly Entry[]): View[] {
-  const entries = placesOf(without(rootEntries, SETTINGS));
+  const home = homeOf(rootEntries);
+  const entries = placesOf(without(home ? without(rootEntries, home.id) : rootEntries, SETTINGS));
   const loose = entries.filter((e) => e.kind !== 'section');
   const out: View[] = [];
   const manage = entries.find((e) => e.kind === 'section' && e.id === 'manage');
@@ -96,6 +97,11 @@ export function viewsOf(rootEntries: readonly Entry[]): View[] {
     out.push({ id: e.id, label: e.label ?? GROUP_LABELS[e.id] ?? e.id, icon: e.icon ?? GROUP_ICONS[e.id] ?? firstIcon(e.entries) ?? 'folder', entries: e.entries });
   }
   return out;
+}
+
+/** Home, the root's dashboard: the root's page whose purpose is home. It is the activity bar's first item, not a view. */
+export function homeOf(rootEntries: readonly Entry[]): PageEntry | undefined {
+  return flat(rootEntries).find((e): e is PageEntry => e.kind === 'page' && e.purpose === 'home');
 }
 
 const flat = (entries: readonly Entry[]): Entry[] => entries.flatMap((e) => (e.kind === 'section' ? flat(e.entries) : [e]));
@@ -273,11 +279,6 @@ export function Workbench(props: LayoutProps): ReactElement {
   const leftView = byId(state.view) ?? leftViews[0];
   const stack = nav.location().stack;
   const owner = ownerOf(views, stack);
-  // The name of the view a place belongs to shows the view's own entries (and the views) without moving the place,
-  // until the place changes.
-  const at = JSON.stringify(stack);
-  const [peek, setPeek] = useState<string | undefined>(undefined);
-  const peeking = peek === at;
 
   // The side bar follows the location: going somewhere shows the view it belongs to.
   useEffect(() => {
@@ -378,6 +379,9 @@ export function Workbench(props: LayoutProps): ReactElement {
     put({ ...s, rightOpen: true, rightView: panelTool?.id ?? PANEL });
   }, [rightPanel?.id, panelTool?.id]);
 
+  // A thing with pages of its own shows them as a strip over the editor: the side bar never drills into it. In a
+  // workspace that is a thing gone into deeper, or an app-wide place held there.
+  const pages = ws ? deeper || !!held : level.depth >= 0;
   const title = nav.here().title || 'Crow';
   const actions = nav.actions();
   const stops = nav.stops();
@@ -392,15 +396,13 @@ export function Workbench(props: LayoutProps): ReactElement {
     const s = stateRef.current;
     put(s.side && leftShown?.id === id ? { ...s, side: false } : { ...s, browse: id, side: true, ...(owner ? { view: owner } : {}) });
   };
-  // Home is the root: in a workspace it leaves it for the hub's own places (and their tabs), elsewhere it is the hub's
-  // view.
-  const hub = views.find((v) => v.id === 'manage');
+  // Home is the root's dashboard: it opens in the editors, from a workspace after leaving it for the hub's own places
+  // (and their tabs).
+  const home = homeOf(nav.rootLevel().entries);
   const goHome = () => {
-    if (inWs) {
-      leaveWorkspace();
-      put({ ...stateRef.current, ...(hub ? { view: hub.id } : {}), side: true });
-    } else if (hub) pick(hub.id);
-    else nav.home();
+    if (inWs) leaveWorkspace();
+    if (home) home.open();
+    else if (!inWs) nav.home();
   };
   const viewAct = (v: View) => (
     <Act
@@ -482,13 +484,9 @@ export function Workbench(props: LayoutProps): ReactElement {
       />
       <div className={cx('sp-bench__body', { 'sp-bench__body--rail': rail })}>
         <nav className="sp-bench__activity" aria-label={inWs && ws ? ws.title : 'Views'}>
-          {/* Home, the root's scope, leads; outside a workspace it is the hub's view, first of the views. */}
-          {inWs ? (
-            <>
-              <Act icon="home" label={hub?.label ?? 'Home'} onClick={goHome} />
-              <span className="sp-bench__act-gap" role="separator" />
-            </>
-          ) : null}
+          {/* Home, the root's dashboard, leads at the root only: a workspace is left through the trail. It opens in the
+              editors, so it is marked while it shows, never pressed. */}
+          {home && !inWs ? <Act icon="home" label="Home" mark={home.current} onClick={goHome} /> : null}
           {/* A workspace's local navigation only changes the side bar: a list shows there, a page draws there. */}
           {inWs && parts
             ? parts.left.map((e) =>
@@ -524,14 +522,7 @@ export function Workbench(props: LayoutProps): ReactElement {
           {leftOn ? (
             <div className="sp-bench__side" style={{ width: sideW }}>
               <aside className="sp-sidebar" aria-label={inWs && leftShown ? leftShown.label : leftView!.label}>
-                <ViewBody
-                  view={leftView!}
-                  owner={owner}
-                  peeking={peeking}
-                  onPeek={() => setPeek(at)}
-                  onPick={() => setPeek(undefined)}
-                  {...(inWs ? { list: leftShown ?? null, ...(ws?.ref ? { target: ws.ref } : {}) } : {})}
-                />
+                <ViewBody view={leftView!} {...(inWs ? { list: leftShown ?? null, ...(ws?.ref ? { target: ws.ref } : {}) } : {})} />
               </aside>
             </div>
           ) : null}
@@ -542,9 +533,9 @@ export function Workbench(props: LayoutProps): ReactElement {
                 tools={barTools}
                 actions={actions}
                 sub={
-                  set || deeper || held ? (
+                  set || pages ? (
                     <>
-                      {deeper || held ? <PageStrip level={level} /> : null}
+                      {pages ? <PageStrip level={level} /> : null}
                       {set ? <SetTabs set={set} /> : null}
                     </>
                   ) : undefined
@@ -622,46 +613,26 @@ export function Workbench(props: LayoutProps): ReactElement {
  */
 function ViewBody(p: {
   view: View;
-  owner: string | undefined;
-  peeking: boolean;
-  onPeek: () => void;
   /** An entry was picked: the side bar shows where it went, even when that is where it already was. */
   onPick?: () => void;
   /** In a workspace: what its side bar shows (null when it has nothing), and the thing it is. */
   list?: SideEntry | null;
   target?: Ref;
 }): ReactElement {
-  const level = nav.level();
-  const ws = p.list !== undefined;
-  const inside = p.owner === p.view.id && level.depth >= 0 && (ws || !p.peeking);
-  const root: Level = { key: `view:${p.view.id}`, depth: -1, entries: p.view.entries };
-  const crumbs: Crumb[] = [];
-  // In a workspace the app bar has the way here, and the side bar's head names what it lists.
-  if (inside && !ws) {
-    const trail = nav.trail();
-    // A view that is one place, such as Settings, is named once.
-    if (!ws && trail[0]?.label !== p.view.label) crumbs.push({ depth: -1, label: p.view.label, current: false, go: p.onPeek });
-    crumbs.push(...trail);
-  }
-  // A collection's view lists its items, as the right side bar lists a tool's, until a thing of it is gone into.
-  const list =
-    ws
-      ? undefined
-      : !inside && p.view.collection
-        ? (flat(level.entries).find((e): e is CollectionEntry => e.kind === 'collection' && e.id === p.view.id) ?? p.view.collection)
-        : undefined;
-  const title = crumbs.length > 1 ? <SlashTrail crumbs={crumbs} trailing={false} label="Where this is" /> : undefined;
-  // A workspace's list or page, or a collection's view: one pane, its head one line.
-  if (ws && p.list) return <SidePane key={p.list.id} entry={p.list} {...(p.target ? { target: p.target } : {})} />;
-  if (list) return <SidePane key={list.state.key} entry={list} label={p.view.label} />;
-  if (ws)
+  // A workspace's list or page, or a collection's view: one pane, its head one line. Outside a workspace the side bar
+  // never drills: it is the view's tree, its lists folding out under their rows, and what is open is marked in it.
+  if (p.list) return <SidePane key={p.list.id} entry={p.list} {...(p.target ? { target: p.target } : {})} />;
+  if (p.list === null)
     return (
       <>
-        <div className="sp-bench__vhead">{title ?? <h2 className="sp-bench__vtitle">{p.view.label}</h2>}</div>
+        <div className="sp-bench__vhead">
+          <h2 className="sp-bench__vtitle">{p.view.label}</h2>
+        </div>
         <div className="sp-sidebar__body" />
       </>
     );
-  return <LevelPane key={p.view.id} label={p.view.label} title={title} level={inside ? { ...level, entries: placesOf(level.entries) } : root} {...(p.onPick ? { onPick: p.onPick } : {})} />;
+  if (p.view.collection) return <SidePane key={p.view.collection.state.key} entry={p.view.collection} label={p.view.label} />;
+  return <LevelPane key={p.view.id} label={p.view.label} level={{ key: `view:${p.view.id}`, depth: -1, entries: p.view.entries }} {...(p.onPick ? { onPick: p.onPick } : {})} />;
 }
 
 /** The first place among entries, inside sections too: what Enter in a search opens. */

@@ -135,12 +135,14 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
       </button>
     );
   }
-  // A collection with a page of its own folds out under its row in the side bar: its items, so they open from here.
-  const folds = e.kind === 'collection' && e.show === 'own' && p.form === 'sidebar';
-  const foldKey = folds ? e.state.key : '';
+  // A collection with a page of its own folds out under its row in the side bar: its items, so they open from here. A
+  // subject with pages of its own folds out its pages, as a folder does: the side bar never drills into it.
+  const subject = p.form === 'sidebar' && e.kind !== 'collection' && !!e.inner;
+  const folds = (e.kind === 'collection' && e.show === 'own' && p.form === 'sidebar') || subject;
+  const foldKey = e.kind === 'collection' ? (folds ? e.state.key : '') : `subject:${e.id}`;
   // Only a collection whose items go somewhere folds out: a list of grants or units opens nothing, so its row only
   // opens its page.
-  const leads = useLeads(folds ? e.state : undefined);
+  const leads = useLeads(folds && e.kind === 'collection' ? e.state : undefined) || subject;
   const foldMap = useCell(foldedOut);
   const holds = e.current || !!e.within;
   const out = leads && (foldMap[foldKey] ?? holds);
@@ -163,7 +165,7 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
           )}
           <span className="sp-side__label">{e.label}</span>
           <BadgeMark badge={e.badge} />
-          {e.kind !== 'collection' && e.drills ? (
+          {e.kind !== 'collection' && e.drills && !subject ? (
             <span className="sp-side__drill" aria-hidden="true">
               <Icon name="chevron-right" size="sm" />
             </span>
@@ -187,9 +189,20 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
         )}
       </div>
       {out && e.kind === 'collection' && <FoldedItems state={e.state} form={p.form} onPick={p.onPick} />}
+      {out && e.kind !== 'collection' && e.inner && subject ? (
+        <ul className="sp-side__rows sp-side__fold-out" data-depth="1">
+          {flatPlaces(e.inner()).map((x) => (
+            <NavEntry key={entryKey(x)} entry={x} form={p.form} onPick={p.onPick} />
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 });
+
+/** The pages, subjects and collections among entries, through their sections. */
+const flatPlaces = (entries: readonly Entry[]): (PageEntry | CollectionEntry)[] =>
+  entries.flatMap((x) => (x.kind === 'section' ? flatPlaces(x.entries) : x.kind === 'set' ? [] : [x]));
 
 /** Which collections are folded out in the side bar, by key; one not here is out while it or an item of it is shown. */
 const foldedOut = cell<Readonly<Record<string, boolean>>>({});

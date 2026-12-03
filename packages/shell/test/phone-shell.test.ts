@@ -51,7 +51,7 @@ describe('phone shell', () => {
     await appMenu(el, 'Browse');
     const drawer = document.querySelector('[data-part="sheet"][data-side="start"]')!;
     expect(drawer).not.toBeNull();
-    expect(drawer.textContent).toContain('Nodes & peers');
+    expect(drawer.textContent).toContain('Peers');
     const machines = [...drawer.querySelectorAll<HTMLElement>('.sp-side__label')].find((s) => s.textContent === 'Machines')!.closest('button')!;
     run(() => machines.click());
     await tick();

@@ -24,6 +24,7 @@ import type { ActionItem } from '@crow/kit/types.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
 import type { HubContext } from './hub-ui.js';
 import type { LayoutProps } from './frame.js';
+import { HomeBoard, withoutHome } from './home.js';
 import { openRecent, useRecent, type Recent } from './recent.js';
 import { SlashTrail } from './slash-trail.js';
 
@@ -704,7 +705,9 @@ function ImmersiveHome(p: {
 
       {!p.query.trim() ? (
         <>
-          <NavLevel level={nav.rootLevel()} form="home" label="Home" />
+          {/* Home's board, then the root's places; Home's own page is this. */}
+          <HomeBoard quiet />
+          <NavLevel level={{ ...nav.rootLevel(), entries: withoutHome(nav.rootLevel().entries) }} form="home" label="Home" />
           {p.recent.length > 0 ? (
             <section className="sp-imm-shelf">
               <h2>Recent</h2>

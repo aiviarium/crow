@@ -82,8 +82,8 @@ export function registerConsole(
     render: overviewPlace(ctx, ids, name),
     actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
   })
-  // Hosts and the infrastructure they run are in Nodes & peers, beside the hub's own nodes, with no heading of the module's
-  // own: nodes are grouped by what they are, never by who adds them. Each list is a collection: the shell
+  // Machines, hosts and the infrastructure they run are in Mesh, beside the hub's own peers, with no heading of the
+  // module's own: nodes are grouped by what they are, never by who adds them. Each list is a collection: the shell
   // draws it with its search, filters and actions; the module gives the items, columns and dialogs.
   const hp = hostsPlace(ctx, hosts)
   ui.node({
@@ -135,7 +135,7 @@ export function registerConsole(
   ui.node({
     kind: "page",
     id: ids.mesh,
-    label: "Mesh",
+    label: "Network",
     icon: "waypoints",
     in: "nodes",
     order: 3,
@@ -202,15 +202,16 @@ export function registerConsole(
     loading: pv.loading,
     error: pv.error,
   })
-  // Machines and Projects are top-level places of their own, not under a "Rookery" heading: much of what the hub is
-  // lives in Rookery, so its name says nothing about where a thing is. The workbench gives each an icon.
+  // Machines lead Mesh; Projects are a top-level place of their own, first, not under a "Rookery" heading: much of
+  // what the hub is lives in Rookery, so its name says nothing about where a thing is. A project is a workspace.
   const mp = machinesPlace(ctx)
   ui.node({
     kind: "collection",
     id: ids.machines,
     label: "Machines",
     icon: "container",
-    order: 2,
+    in: "nodes",
+    order: 0.5,
     noun: "machine",
     show: "own",
     search: { placeholder: "Find a machine" },
@@ -229,7 +230,7 @@ export function registerConsole(
     id: ids.projects,
     label: "Projects",
     icon: "folder-kanban",
-    order: 3,
+    order: -1,
     noun: "project",
     show: "own",
     search: { placeholder: "Find a team or project" },
@@ -639,13 +640,15 @@ export function registerConsole(
     render: plv.render,
     actions: plv.actions,
   })
-  // A space's pages: its overview and its members (the grants on it). Its settings are in Settings, at its level.
+  // A space's pages: its overview, its home, and its members (the grants on it), what there is to browse in it, so a
+  // project is a workspace. Its settings are in Settings, at its level.
   ui.node({
     kind: "page",
     id: `${ns}.space.overview`,
     for: k.space,
     label: "Overview",
     icon: "activity",
+    purpose: "home",
     order: 0,
     render: pp.views.SpaceOverview,
     actions: pp.overview.actions,
@@ -657,6 +660,7 @@ export function registerConsole(
     for: k.space,
     label: "Members",
     icon: "users",
+    purpose: "browse",
     order: 1,
     noun: "member",
     show: "own",

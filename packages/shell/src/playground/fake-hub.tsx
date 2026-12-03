@@ -2,7 +2,7 @@
 // An in-memory hub for the playground, with sample navigation nodes, so both shells run with no hub.
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Actions, Button, Callout, Empty, PageHead, Props, RailButton, Rows, Segmented, State, ViewRail, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
+import { Actions, Button, Callout, Empty, PageHead, Props, RailButton, Rows, Segmented, State, ViewRail, WidgetCard, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
 import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
 import type { AdminConfig } from '../settings.js';
@@ -213,7 +213,8 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     id: 'hosts',
     label: 'Hosts',
     icon: 'monitor',
-    order: 4,
+    in: 'nodes',
+    order: 2,
     noun: 'host',
     show: 'own',
     search: true,
@@ -466,11 +467,27 @@ export function registerFakeHub(): void {
   const machineMenu = (name: string) => [{ label: 'Restart', icon: 'refresh', run: say(`Restarting ${name}`) }];
 
   registerChats(ui);
+  // Home's board: what is up on the mesh, at a glance.
+  ui.widget({
+    id: 'hosts.online',
+    label: 'Hosts online',
+    icon: 'monitor',
+    forms: ['card'],
+    render: () => <WidgetCard title="Hosts online" figure={HOSTS.filter((h) => h.state === 'online').length} unit={`of ${HOSTS.length}`} />,
+  });
+  ui.widget({
+    id: 'machines.running',
+    label: 'Machines',
+    icon: 'server',
+    forms: ['card'],
+    render: () => <WidgetCard title="Machines" figure={MACHINES.length} unit="running" />,
+  });
   ui.node({
     kind: 'collection',
     id: 'machines',
     label: 'Machines',
     icon: 'server',
+    in: 'nodes',
     order: 1,
     noun: 'machine',
     show: 'own',
@@ -544,9 +561,10 @@ export function registerFakeHub(): void {
     id: 'projects',
     label: 'Projects',
     icon: 'folder',
-    order: 2,
+    order: -1,
     noun: 'project',
     show: 'own',
+    search: true,
     items: () => PROJECTS.map((p) => ({ id: p.id, label: p.name, icon: 'folder', meta: `${p.machines} machines`, ref: { kind: 'project', id: p.id, label: p.name } })),
   });
   ui.node({
@@ -555,10 +573,24 @@ export function registerFakeHub(): void {
     for: 'project',
     label: 'Overview',
     icon: 'overview',
+    purpose: 'home',
     render: (p) => {
       const pr = PROJECTS.find((x) => x.id === p.target.id);
       return <Props items={[{ label: 'Name', value: pr?.name ?? p.target.id }, { label: 'Owner', value: pr?.owner ?? '' }, { label: 'Updated', value: pr?.updated ?? '' }]} />;
     },
+  });
+  // A project is a workspace: its files are there to browse.
+  ui.node({
+    kind: 'collection',
+    id: 'project-files',
+    for: 'project',
+    label: 'Files',
+    icon: 'folder',
+    purpose: 'browse',
+    order: 1,
+    noun: 'file',
+    show: 'own',
+    items: (_q, target) => ['README.md', 'package.json', 'src/index.ts'].map((f) => ({ id: `${target?.id}/${f}`, label: f, icon: 'file' })),
   });
 
   // People, Groups and Grants are in one group, which both shells list under its name. Groups is a collection whose

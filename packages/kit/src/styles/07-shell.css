@@ -123,7 +123,6 @@
   :where(.sp-ui) :where(.sp-bench__act[aria-pressed="true"]) { background: var(--sp-active); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-bench__act:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-bench__act[data-tip]:hover, .sp-bench__act[data-tip]:focus-visible)::after { content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); z-index: 10; padding: 4px 8px; border-radius: var(--sp-radius); background: var(--sp-layer-3); box-shadow: var(--sp-shadow); color: var(--sp-text); font-size: var(--sp-fs-label); white-space: pre; pointer-events: none; text-shadow: none; }
-  :where(.sp-ui) :where(.sp-bench__act-gap) { width: 20px; height: 1px; margin: 6px 0; background: var(--sp-line); }
   :where(.sp-ui) :where(.sp-bench__act-fill) { flex: 1; }
   :where(.sp-ui) :where(.sp-bench__none) { margin: 0; padding: 8px 6px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
   /* The editor's tabs: the places open, or a module's working set. */
@@ -167,6 +166,9 @@
   /* With a thing open beside the list, the list keeps its reading width and the side gets the room beyond it. */
   :where(.sp-ui) :where(.sp-main__inner:has(.sp-area__side--thing)) { max-width: calc(1040px + min(440px, 40%)); }
   :where(.sp-ui) :where(.sp-main .sp-card, .sp-main .sp-stat) { background: var(--sp-layer-0); }
+  /* Home's board: the widgets as cards in columns that fill the width, one column on a phone. */
+  :where(.sp-ui) :where(.sp-home) { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+  :where(.sp-ui) :where(.sp-home__cell) { min-width: 0; }
   /* Cards and tables in a place of Settings are drawn on the window's own background, with only their lines, so no
      surface in it is darker than another. */
   :where(.sp-ui) :where(.sp-settings-win__place) :where(.sp-card, .sp-stat, .sp-widget) { background: transparent; }

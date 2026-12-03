@@ -350,6 +350,8 @@ interface View {
   /** Only where the app's settings can be saved. */
   saves?: boolean;
   under?: string;
+  /** A section of the root it heads, rather than a subject. */
+  section?: boolean;
   order?: number;
   group?: string;
   keywords?: string[];
@@ -358,8 +360,21 @@ interface View {
 // Settings is the app's: its pages are this app's look, hubs and sign-in, then the hub's, which modules add to; the
 // hub's details are one of them. Each page names the settings it holds, so a search finds the page by them.
 const VIEWS: Record<ViewId, View> = {
-  nodes: { title: 'Nodes & peers', icon: 'network', sub: 'What is attached', tab: 'Peers', tabIcon: 'cable', view: NodesScreen },
-  secrets: { title: 'Access & secrets', icon: 'key', sub: 'Who may do what', tab: 'Hub access', tabIcon: 'shield-check', view: AccessScreen, admin: true },
+  // Mesh is a section of the root: the machines, peers and hosts and how they connect, which modules add to.
+  nodes: { title: 'Mesh', icon: 'network', sub: 'What is attached', tab: 'Peers', tabIcon: 'cable', section: true, view: NodesScreen },
+  secrets: {
+    title: 'Access & secrets',
+    icon: 'key',
+    sub: 'Who may do what',
+    tab: 'Hub access',
+    tabIcon: 'shield-check',
+    under: 'settings',
+    order: 85,
+    group: HUB_GROUP,
+    keywords: ['access', 'rules', 'secrets', 'permissions', 'roles'],
+    view: AccessScreen,
+    admin: true,
+  },
   settings: {
     title: 'Settings',
     icon: 'settings',
