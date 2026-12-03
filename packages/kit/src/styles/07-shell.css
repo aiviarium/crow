@@ -13,7 +13,7 @@
   /* Over an app (tab-out) the app shows through instead. */
   :where(.sp-ui.sp-tabout) :where(.sp-shell) { background: transparent; }
   /* Text on the ground gets the wallpaper halo; text on a layer does not need it. */
-  :where(.sp-ui) :where(.sp-imm__top, .sp-imm__stage, .sp-imm-rail, .sp-sidebar, .sp-bench__activity, .sp-bench__status) { text-shadow: var(--sp-ground-halo, none); }
+  :where(.sp-ui) :where(.sp-appbar, .sp-imm__stage, .sp-imm-rail, .sp-sidebar, .sp-bench__activity) { text-shadow: var(--sp-ground-halo, none); }
   :where(.sp-ui) :where(.sp-main, .sp-bench__frame, .sp-bench__aux, .sp-imm-omni__box, .sp-imm-omni__results, .sp-card, .sp-stat, .sp-widget, .sp-table, .sp-input, .sp-btn, .sp-dialog, .sp-pop, .sp-menu, .sp-sheet, .sp-toast, .sp-tooltip, .sp-calendar, .sp-imm-mark, .sp-seg, .sp-segmented, .sp-option, .sp-code, .sp-log, .sp-json, .cr-composer__box, .cr-approval) { text-shadow: none; }
   /* Over a wallpaper the faintest greys drop out; muted text steps up one. */
   :where(:root[data-backdrop="image"]) :where(.sp-ui) :where(.sp-shell) { --sp-text-3: var(--sp-text-2); --sp-text-4: color-mix(in srgb, var(--sp-text-2) 75%, transparent); }
@@ -23,7 +23,7 @@
 
   /* ---------- Workbench layout ---------- */
   :where(.sp-ui) :where(.sp-workspace) { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  :where(.sp-ui) :where(.sp-bench__body) { display: flex; flex: 1; min-height: 0; padding: 6px 6px 0 0; }
+  :where(.sp-ui) :where(.sp-bench__body) { display: flex; flex: 1; min-height: 0; padding: 0 6px 0 0; }
   :where(.sp-ui) :where(.sp-bench__body--rail) { padding-right: 0; }
   /* The side bar, the editors and the panel regions sit in a row, with grips between them as the gaps. */
   :where(.sp-ui) :where(.sp-bench__side) { display: flex; flex: none; min-width: 0; }
@@ -34,6 +34,21 @@
   :where(.sp-ui) :where(.sp-bench__vhead .sp-trail__link > .sp-icon, .sp-bench__vhead .sp-trail__here > .sp-icon) { display: none; }
   :where(.sp-ui) :where(.sp-bench__vhead .sp-trail__crumb) { min-width: 32px; }
   :where(.sp-ui) :where(.sp-bench__vtitle) { flex: 1; min-width: 0; margin: 0 0 0 6px; overflow: hidden; color: var(--sp-text-2); font-size: var(--sp-fs-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  /* A page's own title (PageHead) takes the name's place; its tools sit before the pane's own. */
+  :where(.sp-ui) :where(.sp-bench__vslot) { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-bench__vslot:empty) { display: none; }
+  :where(.sp-ui) :where(.sp-bench__vslot--title) { flex: 1; gap: 4px; overflow: hidden; }
+  :where(.sp-ui) :where(.sp-bench__vhead:has(> .sp-bench__vslot--title:not(:empty)) > .sp-bench__vtitle) { display: none; }
+  :where(.sp-ui) :where(.sp-bench__vsearch-btn) { display: contents; }
+  /* While searching, the search and its filters are the head's line. */
+  /* Searching, the head is the search field and its close button, with the folders and filters on lines under them. */
+  :where(.sp-ui) :where(.sp-bench__vsearch) { display: flex; flex: 1; align-items: flex-start; gap: 4px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-bench__vsearch > .sp-coll-query) { flex: 1; flex-direction: column; align-items: stretch; min-width: 0; }
+  :where(.sp-ui) :where(.sp-bench__vsearch > .sp-coll-query > [data-part="filter-bar"]) { order: -1; }
+  :where(.sp-ui) :where(.sp-bench__vsearch .sp-filter-bar__row > [data-part="search-field"]) { flex: 1 1 120px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-bench__vsearch > .sp-icon-btn) { flex: none; margin-top: 2px; }
+  :where(.sp-ui) :where(.sp-bench__vsearch > [data-part="search-field"]) { flex: 1; min-width: 0; }
+  :where(.sp-ui) :where(.sp-bench__vhead[data-searching]) { height: auto; min-height: 40px; padding-block: 4px; }
   :where(.sp-ui) :where(.sp-bench__vhead + .sp-sidebar__body) { padding-top: 4px; }
   /* The view the place shown belongs to, while another one is picked or the bar is hidden. */
   :where(.sp-ui) :where(.sp-bench__act[data-here]:not([aria-pressed="true"]))::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 2px; border-radius: var(--sp-radius-xs); background: var(--sp-text-3); }
@@ -100,7 +115,7 @@
   :where(.sp-ui) :where(.sp-egroup__drop[data-zone="down"]) { top: 50%; }
   :where(.sp-ui) :where(.sp-bench__tabs--set) { padding-top: 4px; background: var(--sp-layer-0); }
   :where(.sp-ui) :where(.sp-bench .sp-main) { border-radius: var(--sp-radius-lg); }
-  :where(.sp-ui) :where(.sp-bench__activity) { display: flex; flex-direction: column; align-items: center; flex: none; gap: 4px; width: 48px; padding: 4px 0 8px; }
+  :where(.sp-ui) :where(.sp-bench__activity) { display: flex; flex-direction: column; align-items: center; flex: none; gap: 4px; width: 48px; padding: 0 0 8px; }
   :where(.sp-ui) :where(.sp-bench__act) { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: var(--sp-text-3); cursor: pointer; }
   :where(.sp-ui) :where(.sp-bench__act:hover) { background: var(--sp-hover); color: var(--sp-text-2); }
   :where(.sp-ui) :where(.sp-bench__act[aria-pressed="true"]) { background: var(--sp-active); color: var(--sp-text); }
@@ -124,15 +139,16 @@
   :where(.sp-ui) :where(.sp-bench__sidepage) { display: block; }
   :where(.sp-ui) :where(.sp-bench__sidepage[data-fill]) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
   :where(.sp-ui) :where(.sp-bench__sidepage[data-fill] > *) { flex: 1; min-height: 0; }
+  /* A fill page in an editor group: no page margins, the surface takes the group to its edges. */
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill]) { display: flex; flex-direction: column; overflow: hidden; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] > .sp-main__inner) { display: flex; flex: 1; flex-direction: column; min-height: 0; max-width: none; padding: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] :is(.sp-area, .sp-area__row, .sp-area__main)) { display: flex; flex: 1; min-height: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area) { flex-direction: column; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main) { flex-direction: column; min-width: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main > *) { flex: 1; min-height: 0; }
   /* A thing's pages inside a workspace, over the editor. */
   :where(.sp-ui) :where(.sp-bench__tabs--pages) { padding-top: 4px; background: var(--sp-layer-0); }
   /* The window's last line. */
-  :where(.sp-ui) :where(.sp-bench__status) { display: flex; flex: none; align-items: center; gap: 14px; height: 26px; padding: 0 12px 0 14px; color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
-  :where(.sp-ui) :where(.sp-bench__status-item) { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
-  :where(.sp-ui) :where(.sp-bench__status-fill) { flex: 1; }
-  :where(.sp-ui) :where(.sp-bench__status-btn) { height: 20px; padding: 0 6px; border: 0; border-radius: var(--sp-radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-  :where(.sp-ui) :where(.sp-bench__status-btn:hover) { background: var(--sp-hover); color: var(--sp-text-2); }
-  :where(.sp-ui) :where(.sp-bench__status-btn:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-sidebar) { display: flex; flex-direction: column; flex: none; width: 240px; min-height: 0; }
   :where(.sp-ui) :where(.sp-perf) { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: -8px 16px 6px; color: var(--sp-text-3); font-weight: 400; font-size: var(--sp-fs-caption); line-height: 16px; font-family: var(--sp-mono); font-variant-numeric: tabular-nums; }
   :where(.sp-ui) :where(.sp-perf[hidden]) { display: none; }
@@ -236,9 +252,41 @@
   :where(.sp-ui) :where(.sp-area__status) { display: flex; align-items: center; gap: 12px; padding-top: 8px; border-top: 1px solid var(--sp-line); color: var(--sp-text-3); font-size: var(--sp-fs-meta); }
   :where(.sp-ui) :where(.sp-area__spacer) { flex: 1; }
 
+  /* A page's own head where the shell gives it none: its title and tools on one line over it. */
+  :where(.sp-ui) :where(.sp-page-head) { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 8px; }
+  :where(.sp-ui) :where(.sp-page-head__title) { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-page-head__tools) { display: flex; flex: none; align-items: center; gap: 2px; }
+  :where(.sp-ui) :where(.sp-head-acts) { display: flex; flex: none; align-items: center; gap: 2px; }
+
+  /* Where a shell draws a page's own head (PageHead) in its bars. */
+  :where(.sp-ui) :where(.sp-egroup__slot, .sp-imm__slot) { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-egroup__slot:empty, .sp-imm__slot:empty) { display: none; }
+
+  /* ---------- App bar ---------- */
+  /* Three columns: the middle stays on the window's centre line. The first row is fixed, so nothing shifts when a second row (a search line) opens. */
+  :where(.sp-ui) :where(.sp-appbar) { --sp-appbar-h: 56px; --sp-appbar-start: 20px; --sp-appbar-end: 20px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: var(--sp-appbar-h); align-items: center; column-gap: 16px; padding: 0 var(--sp-appbar-end) 0 var(--sp-appbar-start); flex: none; }
+  :where(.sp-ui) :where(.sp-appbar--sm) { --sp-appbar-h: 40px; --sp-appbar-start: 4px; --sp-appbar-end: 8px; column-gap: 12px; }
+  :where(.sp-ui) :where(.sp-appbar__start) { grid-column: 1; grid-row: 1; justify-self: start; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+  :where(.sp-ui) :where(.sp-appbar__center) { display: contents; }
+  :where(.sp-ui) :where(.sp-appbar__end) { grid-column: 3; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+  /* As a window's title bar: it drags the window, its controls don't, and it keeps clear of the window's own buttons. */
+  :where(.sp-ui) :where(.sp-appbar[data-window]) { -webkit-app-region: drag; app-region: drag; padding-left: max(var(--sp-appbar-start), env(titlebar-area-x, 0px)); padding-right: max(var(--sp-appbar-end), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); }
+  :where(.sp-ui) :where(.sp-appbar[data-window]) :where(button, a, input, [role="button"], [role="search"], [tabindex]) { -webkit-app-region: no-drag; app-region: no-drag; }
+  /* A dense bar's mark: as wide as the activity bar's buttons and over them, so home stays where it was. */
+  :where(.sp-ui) :where(.sp-appbar__mark) { display: grid; place-items: center; flex: none; width: 40px; height: 32px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; cursor: pointer; }
+  :where(.sp-ui) :where(.sp-appbar__mark:hover) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-appbar__mark[aria-pressed="true"]) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-appbar__mark:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-appbar__mark) > img { width: 18px; height: 18px; }
+  /* The search in the middle of a dense bar: a field-like button that opens the palette. */
+  :where(.sp-ui) :where(.sp-appbar__search) { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; width: min(42vw, 440px); height: 28px; padding: 0 6px 0 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-field); color: var(--sp-text-3); font: inherit; font-size: var(--sp-fs-label); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-appbar__search:hover) { background: var(--sp-hover); color: var(--sp-text-2); }
+  :where(.sp-ui) :where(.sp-appbar__search:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-appbar__search > span) { flex: 1; min-width: 0; overflow: hidden; text-align: start; white-space: nowrap; text-overflow: ellipsis; }
+  :where(.sp-ui) :where(.sp-appbar__status) { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--sp-text-3); font-size: var(--sp-fs-caption); white-space: nowrap; }
+
   /* ---------- Immersive shell ---------- */
   :where(.sp-ui) :where(.sp-imm) { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; isolation: isolate; }
-  :where(.sp-ui) :where(.sp-imm__top) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 56px; align-items: center; column-gap: 16px; padding: 0 20px; flex: none; }
   :where(.sp-ui) :where(.sp-imm__title) { display: contents; line-height: 1.25; }
   /* The bar's first row is a fixed 56px so the trail, title and end don't shift; the search line is a row under it. */
   :where(.sp-ui) :where(.sp-imm__line) { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 4px; max-width: min(40vw, 420px); min-width: 0; line-height: 1.25; }
@@ -253,8 +301,6 @@
   :where(.sp-ui) :where(.sp-imm__query .sp-coll-query) { flex-wrap: nowrap; }
   :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__row) { flex-wrap: nowrap; }
   :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__chips) { display: none; }
-  :where(.sp-ui) :where(.sp-imm__corner) { grid-column: 1; grid-row: 1; justify-self: start; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-  :where(.sp-ui) :where(.sp-imm__corner--end) { grid-column: 3; justify-self: end; }
   :where(.sp-ui) :where(.sp-imm__logo) { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; cursor: pointer; }
   :where(.sp-ui) :where(.sp-imm__logo:hover) { background: var(--sp-hover); }
   :where(.sp-ui) :where(.sp-imm__logo) > img { width: 20px; height: 20px; }
@@ -471,6 +517,7 @@
   :where(.sp-ui) :where(.sp-bench__frame > .sp-grip:hover, .sp-bench__frame > .sp-grip[data-dragging], .sp-bench__frame > .sp-grip:focus-visible, .sp-bench__centre > .sp-grip:hover, .sp-bench__centre > .sp-grip[data-dragging], .sp-bench__centre > .sp-grip:focus-visible)::after { background: none; }
   /* The side bars' heads line up with the editors' tab bar, and share its line. */
   :where(.sp-ui) :where(.sp-bench__frame .sp-bench__vhead) { height: 39px; border-bottom: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-bench__frame .sp-bench__vhead[data-searching]) { height: auto; min-height: 39px; }
   :where(.sp-ui) :where(.sp-bench__frame .sp-bench__vhead + .sp-sidebar__body) { padding-top: 8px; }
   :where(.sp-ui) :where(.sp-bench__side > .sp-sidebar, .sp-bench__right) { flex: 1; width: auto; min-width: 0; }
   /* The right rail mirrors the activity bar: its tips open to the left, its marks are on its right edge. */

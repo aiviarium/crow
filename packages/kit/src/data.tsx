@@ -22,7 +22,7 @@ import { cx } from './common.js';
 import { Checkbox, SearchField } from './controls.js';
 import { def } from './def.js';
 import { Button, Callout, DOT, Icon, IconButton, Menu, Value, ordered, textOf } from './kit.js';
-import { MIN_COLUMN, canSort, cellValue, listSlots, nextSort, resizeWidth, rowKeys, sortRows, type RowKeys } from './lists.js';
+import { MIN_COLUMN, canSort, tooNarrow, cellValue, listSlots, nextSort, resizeWidth, rowKeys, sortRows, type RowKeys } from './lists.js';
 import type { MenuItem } from './nav.js';
 import { itemMenu } from './menus.js';
 import { Popover } from './overlays.js';
@@ -328,6 +328,23 @@ function ListLayout<R>(q: ListLayoutProps<R>): ReactNode {
 
 // ---------- table ----------
 
+/**
+ * Whether the box a table is drawn in is too narrow for its columns, read from a probe drawn in it (the table's own
+ * element changes between the table and the list, its box does not).
+ */
+function useNarrow(columns: number): [boolean, ReactNode] {
+  const [width, setWidth] = useState(0);
+  const ref = useCallback((el: HTMLSpanElement | null) => {
+    const box = el?.parentElement;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setWidth(Math.round(box.getBoundingClientRect().width)));
+    ro.observe(box);
+    setWidth(Math.round(box.getBoundingClientRect().width));
+    return () => ro.disconnect();
+  }, []);
+  return [tooNarrow(width, columns), <span key="probe" className="sp-table__probe" hidden ref={ref} />];
+}
+
 export const Table = def('sparrow.table@1', (p) => {
   const rowKey = p.rowKey ?? ((r: any) => String(r?.id ?? ''));
   const [ownSort, setOwnSort] = useState<Sort | undefined>(() => (p.persist ? (root.nav.listPrefs(p.persist).sort ?? undefined) : undefined));
@@ -342,7 +359,9 @@ export const Table = def('sparrow.table@1', (p) => {
   const slots = useMemo(() => listSlots(p.columns), [p.columns]);
   const titleCol = p.columns[slots.indexOf('title')] ?? p.columns[0];
   const onPhone = usePhone();
-  const asList = onPhone && p.phone !== 'table';
+  // A box too narrow for the columns (a side bar, a panel, a narrow editor group) draws the list too, flush with it.
+  const [narrow, probe] = useNarrow(p.columns.length);
+  const asList = (onPhone || narrow) && p.phone !== 'table';
   const virtual = p.virtual ?? items.length > VIRTUAL_FROM;
 
   const headRef = useRef<HTMLTableSectionElement>(null);
@@ -767,13 +786,14 @@ export const Table = def('sparrow.table@1', (p) => {
       <ListLoading />
     ) : (
       <>
-        {sortItems.length > 0 && p.rows.length > 1 && (
+        {/* In a narrow box (a side bar) the sort is the pane's view options, not a line of the list's own. */}
+        {sortItems.length > 0 && p.rows.length > 1 && !(narrow && !onPhone) && (
           <div className="sp-list-sort" data-slot="sort">
             <Menu icon="arrow-down-up" label="Sort" items={sortItems} />
             <span className="sp-list-sort__label">{sortLabel}</span>
           </div>
         )}
-        <ListLayout eng={eng} part="table" label={chrome ? undefined : p.label} height={p.height} draw={listRow} />
+        <ListLayout eng={eng} part="table" label={chrome ? undefined : p.label} height={p.height} plain={narrow && !onPhone} draw={listRow} />
       </>
     )
   ) : p.height ? (
@@ -794,9 +814,17 @@ export const Table = def('sparrow.table@1', (p) => {
     p.empty
   );
 
-  if (!chrome) return body;
+  if (!chrome) {
+    return (
+      <>
+        {probe}
+        {body}
+      </>
+    );
+  }
   return (
     <section className="sp-table-box" data-part="data-table" aria-label={p.label}>
+      {probe}
       <div className="sp-table-box__head">
         {p.search && <SearchField value={p.search.value} onChange={p.search.onChange} label={p.search.placeholder ?? 'Search'} placeholder={p.search.placeholder} />}
         {p.tools && <div className="sp-table-box__tools">{p.tools}</div>}
@@ -953,11 +981,53 @@ export const FilterBar = def('sparrow.filter-bar@1', (p) => {
   };
   const labelOf = (f: (typeof p.filters)[number], v: string) => f.options.find((o) => o.value === v)?.label ?? v;
   const active = p.filters.filter((f) => chosen(f.key).length > 0);
+  const options = (f: (typeof p.filters)[number]) => (
+    <div className="sp-filter-bar__options" role="group" aria-label={f.label}>
+      {f.options.map((o) => (
+        <Checkbox key={o.value} label={o.label ?? o.value} checked={chosen(f.key).includes(o.value)} disabled={o.disabled} onChange={() => flip(f, o.value)} />
+      ))}
+    </div>
+  );
+  const on = active.reduce((n, f) => n + chosen(f.key).length, 0);
   return (
-    <div className="sp-filter-bar" data-part="filter-bar">
+    <div className={cx('sp-filter-bar', { 'sp-filter-bar--compact': !!p.compact })} data-part="filter-bar">
       <div className="sp-filter-bar__row">
         {p.search && <SearchField value={p.search.value} onChange={p.search.onChange} label={p.search.placeholder ?? 'Search'} placeholder={p.search.placeholder} />}
-        {p.filters.map((f) => (
+        {p.compact && p.filters.length > 0 && (
+          // One button for every filter: its popover has a section per filter, and the chips below say what is on.
+          <Popover
+            title="Filters"
+            trigger={(t) => (
+              <button
+                {...(t as ButtonHTMLAttributes<HTMLButtonElement>)}
+                type="button"
+                className="sp-icon-btn sp-icon-btn--sm sp-filter-bar__all"
+                data-variant={on ? 'default' : 'ghost'}
+                data-on={on ? '' : undefined}
+                aria-label={on ? `Filters, ${on} on` : 'Filters'}
+                data-tip="Filters"
+              >
+                <Icon name="list-filter" size="sm" />
+                {on > 0 && <Count value={on} />}
+              </button>
+            )}
+          >
+            <div className="sp-filter-bar__sections">
+              {p.filters.map((f) => (
+                <section key={f.key} className="sp-filter-bar__section">
+                  <div className="sp-filter-bar__heading">{f.label}</div>
+                  {options(f)}
+                </section>
+              ))}
+              {on > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => p.onChange({})}>
+                  Clear all
+                </Button>
+              )}
+            </div>
+          </Popover>
+        )}
+        {!p.compact && p.filters.map((f) => (
           <Popover
             key={f.key}
             title={f.label}
@@ -974,11 +1044,7 @@ export const FilterBar = def('sparrow.filter-bar@1', (p) => {
               </button>
             )}
           >
-            <div className="sp-filter-bar__options" role="group" aria-label={f.label}>
-              {f.options.map((o) => (
-                <Checkbox key={o.value} label={o.label ?? o.value} checked={chosen(f.key).includes(o.value)} disabled={o.disabled} onChange={() => flip(f, o.value)} />
-              ))}
-            </div>
+            {options(f)}
           </Popover>
         ))}
         {p.end && <div className="sp-filter-bar__end">{p.end}</div>}

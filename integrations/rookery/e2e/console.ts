@@ -50,6 +50,10 @@ async function step(page: Page, name: string, f: () => Promise<void>) {
   }
 }
 
+/** A row of the Files tree, by the file's name. */
+const fileRow = (page: Page, name: string) =>
+  page.locator("[role=treeitem] > .sp-tree__row", { has: page.locator(".sp-tree__label", { hasText: new RegExp(`^${name.replace(/\./g, "\\.")}$`) }) }).first()
+
 /** The console sidebar's row for a place, by its label. */
 const sideRow = (page: Page, label: string) =>
   page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: new RegExp(`^${label}$`) }) }).first()
@@ -81,19 +85,20 @@ async function reveal(page: Page, label: string) {
     return
   }
   // A top-level collection is a view of its own: its icon shows its list, and its head opens its table.
-  const own = page.locator(`.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act[aria-label="${label}"]`)
+  // The activity bar's views, and the hub's behind the app bar's mark.
+  const own = page.locator(`.sp-appbar__mark[aria-label="${label}"], .sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act[aria-label="${label}"]`)
   if (await own.count()) {
     if ((await own.getAttribute("aria-pressed")) !== "true") await own.click()
     const top = page.locator(".sp-bench__side .sp-bench__vhead .sp-trail__link").first()
     if (await top.isVisible()) await top.click()
     return page.locator(".sp-bench__side").getByRole("button", { name: `Open ${label} as a tab` })
   }
-  const acts = page.locator(".sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act")
+  const acts = page.locator(".sp-appbar__mark, .sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act")
   const n = await acts.count()
   for (let i = 0; i < n && !(await row.isVisible()); i++) {
     const a = acts.nth(i)
     const name = await a.getAttribute("aria-label")
-    if (name === "Search" || name === "Settings") continue
+    if (name === "Settings") continue
     if ((await a.getAttribute("aria-pressed")) !== "true") await a.click()
     const top = page.locator(".sp-bench__side .sp-bench__vhead .sp-trail__link").first()
     if (!(await row.isVisible()) && (await top.isVisible())) await top.click()
@@ -139,8 +144,8 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "the page mounts the integration for rookery.console", async () => {
     await page.goto(info.url)
-    // The console opens on the hub's first screen, in the Hub view.
-    await sideRow(page, "Nodes & peers").waitFor()
+    // The console opens in the Hub view: at its screens, or in Nodes & peers with Rookery's lists among its own.
+    await sideRow(page, "Nodes & peers").or(sideRow(page, "Hosts")).first().waitFor()
     const local = await page.evaluate(() =>
       (window as any).__sparrowHull.localModules().map((m: { id: string; facet: string }) => `${m.id} ${m.facet}`),
     )
@@ -195,9 +200,9 @@ async function run(browser: Browser, info: Info) {
     await page.getByRole("cell", { name: "web-1" }).first().click()
     await thingView(page, "Files")
     await sees(page, area, "README.txt")
-    // A double-click opens a file as a segment of its own, the code editor (Monaco) filling the view; its text has
-    // no-break spaces.
-    await page.getByRole("cell", { name: "README.txt", exact: true }).dblclick()
+    // A press on a file in the tree opens it as a segment of its own, the code editor (Monaco) filling its editor
+    // group; its text has no-break spaces.
+    await fileRow(page, "README.txt").click()
     await page.locator(".rk-file .monaco-editor .view-lines").waitFor({ timeout: 60_000 })
     await page.waitForFunction(() =>
       document
@@ -210,30 +215,28 @@ async function run(browser: Browser, info: Info) {
     await page.locator(".rk-file .monaco-editor .view-lines").click()
     await page.keyboard.press("Control+End")
     await page.keyboard.type(" Edited.")
-    await sees(page, ".rk-file", "Unsaved changes")
+    // Its head is the group's: Save and the unsaved mark at the end of the tab bar.
+    const head = ".sp-egroup[data-focused] .sp-egroup__bar"
+    await sees(page, head, "Unsaved changes")
     // Ctrl+S saves it through the host, and the editor is clean again.
     await page.keyboard.press("Control+S")
-    await page.waitForFunction(() => {
-      const save = [...document.querySelectorAll<HTMLButtonElement>(".rk-file button")].find(
-        (b) => b.textContent?.trim() === "Save",
-      )
-      return save?.disabled === true && !document.querySelector(".rk-file")?.textContent?.includes("Unsaved changes")
-    })
+    await page.waitForFunction((sel) => {
+      const bar = document.querySelector(sel)
+      const save = [...(bar?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.textContent?.trim() === "Save")
+      return save?.disabled === true && !bar?.textContent?.includes("Unsaved changes")
+    }, head)
     // Back to the host's files from the side bar; Preview opens the file in the panel region.
     await thingView(page, "Files")
-    await page.getByRole("cell", { name: "README.txt", exact: true }).click({ button: "right" })
+    await fileRow(page, "README.txt").click({ button: "right" })
     await page.getByRole("menuitem", { name: "Preview" }).click()
     await page.locator(".sp-bench__aux .monaco-editor .view-lines").waitFor({ timeout: 60_000 })
     await page.locator(".sp-bench__aux").getByRole("button", { name: "Close" }).click()
   })
 
-  await step(page, "a folder drills in as a segment of the trail", async () => {
-    await page.getByRole("cell", { name: "notes", exact: true }).dblclick()
-    await sees(page, ".sp-egroup[data-focused] .sp-etab[data-current]", "notes")
-    await sees(page, area, "todo.txt")
-    // Back to the host's own Files, from the side bar.
-    await thingView(page, "Files")
-    await sees(page, area, "README.txt")
+  await step(page, "a folder opens in place in the tree", async () => {
+    await fileRow(page, "notes").click()
+    await fileRow(page, "todo.txt").waitFor()
+    await sees(page, "[role=tree]", "README.txt")
   })
 
   // The host's gopls, through rookeryd and the hub: a type error in a Go file shows as a squiggle, with the server
@@ -242,12 +245,13 @@ async function run(browser: Browser, info: Info) {
   if (!gopls) log("skip a Go file's diagnostics from gopls: gopls is not installed")
   else {
     await step(page, "a Go file shows gopls's diagnostics", async () => {
-      // Ctrl+L makes the path bar a field to type a path in.
-      await page.keyboard.press("Control+L")
-      await page.getByLabel("Path").fill(`${info.root}/proj`)
-      await page.keyboard.press("Enter")
-      await sees(page, area, "go.mod", "main.go")
-      await page.getByRole("cell", { name: "main.go", exact: true }).dblclick()
+      // Go to a folder, from the Files head's menu, takes a typed path.
+      await page.getByRole("button", { name: "Files actions" }).click()
+      await page.getByRole("menuitem", { name: "Go to a folder" }).click()
+      await page.getByRole("dialog").getByRole("textbox").fill(`${info.root}/proj`)
+      await page.getByRole("dialog").getByRole("button", { name: "Go" }).click()
+      await sees(page, "[role=tree]", "go.mod", "main.go")
+      await fileRow(page, "main.go").click()
       await page.locator(".monaco-editor .view-lines").waitFor({ timeout: 60_000 })
       await page.waitForFunction(() => document.body.textContent?.includes("gopls"), null, { timeout: 90_000 })
       await page.locator(".monaco-editor .squiggly-error").first().waitFor({ timeout: 90_000 })

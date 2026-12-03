@@ -69,7 +69,8 @@ export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => vo
     // A screen is listed while it, or a screen that is a page of it, is offered.
     if (!s.under) {
       const pages = all.filter((x) => x.under === s.id);
-      c.nodes.add({ kind: 'subject', id: key, label: s.title, icon: s.icon, in: 'manage', order: i, when: () => offered(s.id) || pages.some((x) => offered(x.id)) });
+      // Settings is the app's own: opened from a workspace it is a tab there, and the workspace stays.
+      c.nodes.add({ kind: 'subject', id: key, label: s.title, icon: s.icon, in: 'manage', order: i, ...(s.id === 'settings' ? { purpose: 'configure' as const } : {}), when: () => offered(s.id) || pages.some((x) => offered(x.id)) });
     }
     c.nodes.add({
       kind: 'page',

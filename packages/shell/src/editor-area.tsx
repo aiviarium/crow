@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactElement, type Re
 import { cx } from '@crow/kit/common.js';
 import { cell, useCell } from '@crow/kit/cell.js';
 import { Layers, ShownView, SideView } from '@crow/kit/area.js';
+import { PageHeadSlots } from '@crow/kit/page-head.js';
 import { Icon, IconButton } from '@crow/kit/kit.js';
 import { itemMenu, menuExtras, openMenu } from '@crow/kit/menus.js';
 import { NavLevel } from '@crow/kit/nav-parts.js';
@@ -101,6 +102,25 @@ function saveShelf(): void {
 /** The workspace a location's tabs belong to. */
 export const workspaceOf = (stack: readonly Segment[]): string => nav.workspace(stack)?.key ?? '';
 
+/**
+ * A place of the app itself rather than of a scope: a root-level node that `configure`s (Settings). Opened from a
+ * workspace it is a tab of that workspace, and the workspace stays.
+ */
+export const appWide = (stack: readonly Segment[]): boolean => !!stack.length && nav.node(stack[0]!.node)?.purpose === 'configure';
+
+/** The workspace the tabs are of, as the location of the workspace itself, while an app-wide place is shown in it. */
+export function heldScope(): Segment[] | undefined {
+  return shelf.key && scopeRoot && workspaceOf(scopeRoot) === shelf.key && appWide(nav.location().stack) ? scopeRoot : undefined;
+}
+
+/** Runs a move so that what it opens gets a tab of its own, as a middle-click would. */
+export function openInTab(move: () => void): void {
+  const before = nav.location();
+  pendingAs = 'tab';
+  move();
+  if (nav.location() === before) pendingAs = undefined;
+}
+
 /** Leaves the workspace for the hub's own tabs, back to the place last shown there (or home). */
 export function leaveWorkspace(): void {
   toWorkspace('');
@@ -113,9 +133,9 @@ export function toWorkspace(key: string): void {
   shelf.sets[shelf.key] = editors.peek();
   shelf.order = [shelf.key, ...shelf.order.filter((k) => k !== shelf.key && k !== key)];
   for (const k of shelf.order.splice(SHELF_MAX)) delete shelf.sets[k];
-  // A set holds only places of its own scope, so tabs never travel from one to another (saved sets from before
-  // workspaces had them mixed).
-  const next = closeEverywhere(shelf.sets[key] ?? emptyEditors(), (t) => !!nav.node(t.stack[0]?.node ?? '') && workspaceOf(t.stack) !== key);
+  // A set holds only places of its own scope and the app's own, so tabs never travel from one to another (saved sets
+  // from before workspaces had them mixed).
+  const next = closeEverywhere(shelf.sets[key] ?? emptyEditors(), (t) => !!nav.node(t.stack[0]?.node ?? '') && !appWide(t.stack) && workspaceOf(t.stack) !== key);
   delete shelf.sets[key];
   shelf.key = key;
   editors.set(next);
@@ -377,7 +397,7 @@ function dropIndex(strip: HTMLElement, x: number): number {
   return i < 0 ? tabs.length : i;
 }
 
-function TabStrip(p: { g: Group; e: Editors; focusedGroup: boolean; n: number; start?: ReactNode; tools?: ReactNode }): ReactElement {
+function TabStrip(p: { g: Group; e: Editors; focusedGroup: boolean; n: number; start?: ReactNode; tools?: ReactNode; slots?: { title: (el: HTMLElement | null) => void; tools: (el: HTMLElement | null) => void } }): ReactElement {
   const { g, e } = p;
   const [over, setOver] = useState<number | undefined>(undefined);
   const counts = new Map<string, number>();
@@ -443,6 +463,13 @@ function TabStrip(p: { g: Group; e: Editors; focusedGroup: boolean; n: number; s
       {/* The bar's empty end: a double-click there opens a new tab, as in a browser. */}
       <span className="sp-egroup__fill" onDoubleClick={() => edit((s) => newTab(s, g.id))} />
       <div className="sp-egroup__actions">
+        {/* The page's own head (PageHead): its title and tools, before what can be done here. */}
+        {p.slots ? (
+          <>
+            <span className="sp-egroup__slot" ref={p.slots.title} />
+            <span className="sp-egroup__slot" ref={p.slots.tools} />
+          </>
+        ) : null}
         {p.tools}
         {g.active ? (
           <IconButton icon="columns-2" size="sm" label="Split right" shortcut="mod+\" onClick={() => edit((s) => split(s, g.id, g.active!, 'right', true))} />
@@ -483,6 +510,8 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
   useNav(nav);
   const { g, e } = p;
   const isFocus = e.focus === g.id;
+  const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
+  const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
   const n = groupOrder(e.tile).length;
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [zone, setZone] = useState<Zone | undefined>(undefined);
@@ -518,7 +547,15 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
         if (!isFocus) edit((s) => focusGroup(s, g.id));
       }}
     >
-      <TabStrip g={g} e={e} focusedGroup={isFocus} n={n} start={isFocus ? p.props.start : undefined} tools={isFocus ? p.props.tools : undefined} />
+      <TabStrip
+        g={g}
+        e={e}
+        focusedGroup={isFocus}
+        n={n}
+        start={isFocus ? p.props.start : undefined}
+        tools={isFocus ? p.props.tools : undefined}
+        {...(isFocus ? { slots: { title: setTitleEl, tools: setToolsEl } } : {})}
+      />
       {isFocus ? p.props.sub : null}
       <div
         className="sp-egroup__stage"
@@ -542,14 +579,18 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
           else edit((s) => split(s, d.group, d.key, z, false, g.id));
         }}
       >
-        <div className="sp-main__body sp-egroup__body" ref={bodyRef}>
+        {/* A page that is one big surface (an editor, a terminal) fills the group to its edges. */}
+        <div className="sp-main__body sp-egroup__body" ref={bodyRef} data-fill={shown?.kind === 'page' && shown.node.fill ? '' : undefined}>
           <div className="sp-main__inner">
             {/* The same tree focused or not, so focusing a group keeps what it shows mounted. */}
             <div className="sp-area">
               <div className="sp-area__row">
                 <div className="sp-area__main">
                   {shown ? (
-                    <ShownView shown={shown} layout="workbench" collectionOpen="side" />
+                    // Only the focused group's page has a head: the others draw what their tab shows, without its tools.
+                    <PageHeadSlots slots={isFocus ? { title: titleEl, tools: toolsEl } : null}>
+                      <ShownView shown={shown} layout="workbench" collectionOpen="side" />
+                    </PageHeadSlots>
                   ) : isFocus ? (
                     p.props.home()
                   ) : (
@@ -799,9 +840,9 @@ export function EditorArea(props: EditorAreaProps): ReactElement {
     const as = pendingAs;
     pendingAs = undefined;
     const here = nav.location().stack;
-    // A place of another workspace brings that workspace's tabs. Home (a new tab) stays in the workspace it was
-    // opened in, and a place whose module is not loaded yet changes nothing.
-    if (here.length && nav.node(here[0]!.node)) {
+    // A place of another workspace brings that workspace's tabs. Home (a new tab) and the app's own places (Settings)
+    // stay in the workspace they were opened in, and a place whose module is not loaded yet changes nothing.
+    if (here.length && nav.node(here[0]!.node) && !appWide(here)) {
       toWorkspace(workspaceOf(here));
       scopeRoot = rootOf(here) ?? scopeRoot;
     }

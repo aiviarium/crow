@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Parts a shell is built from: the command palette, a resizable split and the appearance settings.
+// Parts a shell is built from: the app bar, the command palette, a resizable split and the appearance settings.
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Dialog as DialogBase } from '@base-ui/react/dialog';
@@ -13,6 +13,7 @@ import { def } from './def.js';
 import { Field, Icon } from './kit.js';
 import { usePhone } from './phone.js';
 import { Kbd } from './primitives.js';
+import { cx } from './common.js';
 import type { CommandPaletteProps, PaletteCommand, PaletteSection, SplitSize } from './types.js';
 
 /** How well a command matches: the label's start, a word's start, anywhere in the label, then its hint or keywords. */
@@ -46,6 +47,22 @@ export function rankPalette(q: string, sections: PaletteSection[], limit: number
  * The command palette: a field over everything a shell can go to or do. Typing searches; `>` lists only actions
  * and `:` only the views of what is open. ↑/↓ move, Enter runs, Esc clears the field and then closes. On a phone it fills the screen.
  */
+/**
+ * The app bar: three columns, so the middle sits on the window's centre line whatever the start and end hold. As a
+ * window's title bar it drags the window and keeps clear of the window's controls (CSS `titlebar-area-*`).
+ */
+export const AppBar = def('sparrow.app-bar@1', (p) => (
+  <header className={cx('sp-appbar', p.size === 'sm' && 'sp-appbar--sm', p.className)} data-part="app-bar" data-window={p.window ? '' : undefined} aria-label={p.label}>
+    <div className="sp-appbar__start">
+      {p.lead}
+      {p.mark}
+      {p.trail}
+    </div>
+    {p.center ? <div className="sp-appbar__center">{p.center}</div> : null}
+    <div className="sp-appbar__end">{p.end}</div>
+  </header>
+));
+
 export const CommandPalette = def('sparrow.command-palette@1', (p) => (
   <DialogBase.Root
     open={p.open}

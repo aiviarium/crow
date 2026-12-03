@@ -96,7 +96,7 @@ describe('console keys', () => {
 
   it('opens the palette from its Search button and from Ctrl+K outside fields', async () => {
     const el = await shell('console');
-    run(() => el.querySelector<HTMLButtonElement>('.sp-bench__activity [aria-label="Search"]')!.click());
+    run(() => el.querySelector<HTMLButtonElement>('.sp-appbar__search')!.click());
     await tick();
     expect(palette()).not.toBeNull();
     run(() => (palette() as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));

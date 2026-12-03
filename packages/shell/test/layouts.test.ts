@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // One frame, two layouts: Ctrl+B and the settings switch the arrangement in place, and the workbench's own parts
-// (activity bar, open places as tabs, status bar).
+// (activity bar, open places as tabs, app bar).
 import { afterEach, describe, expect, it } from 'vitest';
 import { run, tick } from './react.js';
 import { forcePhone, mountShell, root } from '../src/hub-ui.js';
@@ -105,7 +105,7 @@ describe('workbench', () => {
 
   it('shows the view picked on the activity bar, and hides the side bar when it is picked again', async () => {
     const { el } = await shell('workbench');
-    const act = (label: string) => el.querySelector<HTMLButtonElement>(`.sp-bench__activity [aria-label="${label}"]`)!;
+    const act = (label: string) => el.querySelector<HTMLButtonElement>(`.sp-bench__activity [aria-label="${label}"], .sp-appbar__mark[aria-label="${label}"]`)!;
     expect(act('Hub').getAttribute('aria-pressed')).toBe('true');
     expect(el.querySelector('.sp-sidebar')?.getAttribute('aria-label')).toBe('Hub');
     run(() => act('Hub').click());
@@ -117,11 +117,11 @@ describe('workbench', () => {
     expect(el.querySelector('.sp-sidebar')?.getAttribute('aria-label')).toBe('Hub');
   });
 
-  it('draws the connection and the next layout in the status bar', async () => {
+  it('draws the next layout in the app bar, and the connection only while it is not up', async () => {
     const { el, s } = await shell('workbench');
-    const bar = el.querySelector('.sp-bench__status')!;
-    expect(bar.textContent).toContain(FAKE_CONTEXT.status);
-    run(() => bar.querySelector<HTMLButtonElement>('.sp-bench__status-btn')!.click());
+    const bar = el.querySelector('.sp-bench [data-part="app-bar"]')!;
+    expect(bar.textContent).not.toContain(FAKE_CONTEXT.status);
+    run(() => bar.querySelector<HTMLButtonElement>('[aria-label="Immersive layout"]')!.click());
     await tick();
     expect(s.layout()).toBe('immersive');
   });

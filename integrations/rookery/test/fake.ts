@@ -1015,7 +1015,9 @@ export class FakeRpc implements Rpc {
           ? [{ path: "/srv/README.txt", kind: "file" as const, size: 6, mode: 0o644, modifiedAt: t0 }]
           : r.path === "/etc"
             ? [{ path: "/etc/hostname", kind: "file" as const, size: 6, mode: 0o644, modifiedAt: t0 }]
-            : [],
+            : r.path === "/"
+              ? [{ path: "/etc", kind: "directory" as const, size: 0, mode: 0o755, modifiedAt: t0 }]
+              : [],
     }))
   }
 }

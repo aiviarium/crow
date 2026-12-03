@@ -44,13 +44,14 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 |---|---|
 | An action | `Button`; icon only: `IconButton` (its `label` is its name and tooltip) |
 | A record's or section's actions | `Actions`: one or two buttons and a "more" menu, destructive ones in the menu (section Record head actions) |
+| A page's own controls (a picker, refresh, view settings, a filter of what it shows) | `PageHead` with `title`, `actions` and `search` (docs/ui.md 3.7): the shell puts them in its head, primary ones as icons where there is room and the rest in the "more" menu; never a toolbar row or a path bar of the page's own |
 | A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's `menu`, a node's `actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |
 | Nothing to show | `Empty`: a title, one short line at most, and the action that starts it |
 | A figure | `Stat` |
 | Facts about one thing | `Props` |
-| A list of things | `Rows`; with columns, sorting, selection or reordering: `Table` (give it `persist: "<namespace>.<view>"` so its sort and column widths are kept). Both are the one list system of docs/ui.md 3.5: keys, selection, virtual rows past 100, and `loading`/`error`/`empty` states; never a list of your own |
+| A list of things | `Rows`; with columns, sorting, selection or reordering: `Table` (give it `persist: "<namespace>.<view>"` so its sort and column widths are kept). Both are the one list system of docs/ui.md 3.5: keys, selection, virtual rows past 100, and `loading`/`error`/`empty` states; never a list of your own. A table in a narrow box (a side bar, a panel) draws as the list by itself: give its columns a `list` slot rather than a second view |
 | One value read-only | `Value` with the field's `FieldSpec` |
 | An input | `Field` around a field kind's control, or a whole `Form` from `fieldsFor(schema)` |
 | Sections of one thing, one at a time | `Tabs` (with panels, or the strip alone); a few modes of one view: `Segmented` |
@@ -101,15 +102,16 @@ to move between things.
 - **Purposes and workspaces.** Give the children of a thing that people work inside (a host, a project) a `purpose`:
   its overview `home`, the lists and pages used there `browse`, running and watching it `operate`, setting it up
   `configure`. A thing with a `browse` child is a workspace (`nav.workspace()`): in the workbench what it has to browse is
-  the local navigation in the middle of the activity bar (Home above it and Search and Settings below stay global) and
+  the local navigation in the middle of the activity bar (home, the app bar's mark above it, the search in the app bar and Settings below stay global) and
   only changes the side bar, a page drawn there; its home, then what operates it, show in the right side bar from the
   right rail's top; `fill` pages and `configure` open in the editors from its foot, and it keeps tabs of
   its own; things gone into inside it get a page strip over the editor. Keep `group` too: the immersive renderer draws
-  groups and ignores purposes. Leave the hub's own places and plain lists without purposes: they stay SaaS-like.
+  groups and ignores purposes. Leave the hub's own places and plain lists without purposes: they stay SaaS-like. A root-level node that `configure`s is the app's own
+  (Settings): the workbench opens it as a tab inside the current workspace instead of leaving it.
 - **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (workbench
   head, end of the immersive bar, palette); `layer` holds the dialogs they open. On a node `for` a kind,
   `actions(target)`, `ops.create(target)` and the `layer`'s `target` prop carry the thing, so a thing's page or
-  collection declares its actions too; a page never draws a heading with its own label or a button row of its own.
+  collection declares its actions too; a page never draws a heading with its own label or a button row of its own. A page with state of its own puts its controls in `PageHead`. A `fill` page (an editor, a terminal) fills its editor group to the edges.
 - **section**: a heading over its children, `fold?`. Usually just `group` on the children.
 - **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's screens are subjects in
   `"manage"` (`overview`, `nodes`, `access`, `settings`); add to one with `in: 'settings'` (`order` below 0 comes
@@ -129,6 +131,9 @@ to move between things.
 - Modules move only through `nav`: `go(id)`, `open(ref, { from?, page?, as? })` (`from` is the collection or node it
   is opened from, default what is shown), `setPage(id)`, `up`, `back`, `forward`, `openPanel`. They never touch the
   page URL or history, and never choose how a move is shown.
+- Both layouts draw their top bar with `sparrow.app-bar@1` (`mark`, `trail`, `center`, `end`; `window` when it is a
+  frameless desktop window's title bar). A shell restyles both bars by overriding it; there is no status bar, and status
+  items sit at the end of the workbench's app bar.
 - The shell draws the history arrows, the trail, the title, the level and the panels, and lists destinations,
   collection items and commands in its palette. A page never draws its own back button, title, trail, page switch
   or commands menu.

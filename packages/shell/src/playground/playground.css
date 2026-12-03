@@ -76,6 +76,7 @@ html, body { height: 100%; margin: 0; background: var(--sp-bg); color-scheme: va
 .pg-sidebar { width: 260px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
 .pg-rail { height: 220px; display: flex; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
 .pg-split { height: 220px; width: 100%; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); overflow: hidden; }
+.pg-frame { width: 100%; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); overflow: hidden; background: var(--sp-layer-0); }
 .pg-pane { height: 100%; padding: 12px; color: var(--sp-text-2); }
 .pg-note { margin: 0; color: var(--sp-text-3); }
 .pg-list { margin: 0; padding-left: 18px; color: var(--sp-text-2); }

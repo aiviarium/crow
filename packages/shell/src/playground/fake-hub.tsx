@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // An in-memory hub for the playground, with sample navigation nodes, so both shells run with no hub.
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Actions, Button, Callout, Empty, Props, RailButton, Rows, State, ViewRail, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
 import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
@@ -283,12 +283,17 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     show: 'own',
     beside: 'playground.unit',
     search: { placeholder: 'Find a unit' },
+    filters: [
+      { kind: 'facet', id: 'state', label: 'State', field: 'state' },
+      { kind: 'facet', id: 'type', label: 'Type', field: 'type' },
+    ],
     items: (q, t) =>
       UNITS.filter(([name]) => !q.text || name.includes(q.text)).map(([name, meta, tone]) => ({
         id: name,
         label: name,
         icon: 'list',
         meta,
+        fields: { state: meta.split(' ')[0]!, type: name.split('.').at(-1)! },
         ...(tone === 'danger' ? { status: { tone: 'danger' as const, label: 'failed' } } : {}),
         ref: { kind: 'unit', id: `${t!.id}/${name}`, label: name },
       })),
@@ -397,6 +402,17 @@ function registerChats(ui: ReturnType<typeof shellUi>): void {
 let registered = false;
 
 /** Registers the sample nodes once per page. */
+/** The Machines list's layer: it has its collection read again after every draw, as Rookery's layers do. */
+let machinesLayerDraws = 0;
+export const machinesLayerDrawn = (): number => machinesLayerDraws;
+function MachinesLayer(): null {
+  machinesLayerDraws++;
+  useEffect(() => {
+    root.nav.collection('machines')?.refresh();
+  });
+  return null;
+}
+
 export function registerFakeHub(): void {
   if (registered) return;
   registered = true;
@@ -436,6 +452,9 @@ export function registerFakeHub(): void {
       { key: 'created', label: 'Created' },
     ],
     groupBy: [{ id: 'state', label: 'State', by: (it) => String(it.fields?.state ?? '') }],
+    // As a module's layer may: it tells its collection to read again after every draw, which a shell must not answer
+    // by drawing the layer again.
+    layer: MachinesLayer,
     columns: [
       { key: 'name', title: 'Name', value: (m) => m.label },
       { key: 'state', title: 'State', render: (m) => <State tone={m.status?.tone ?? 'neutral'}>{m.meta}</State> },

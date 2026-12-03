@@ -206,6 +206,38 @@ describe('data', () => {
     expect(el.querySelector('.sp-filter-bar__chip')).toBeNull();
   });
 
+  it('puts every filter behind one Filters button when compact, with a section per filter', async () => {
+    const value = cell<Record<string, string[]>>({});
+    function Harness() {
+      const v = useCell(value);
+      return (
+        <FilterBar
+          compact
+          filters={[
+            { key: 'state', label: 'State', options: [{ value: 'running', label: 'Running' }, { value: 'stopped' }] },
+            { key: 'boot', label: 'At boot', options: [{ value: 'enabled' }] },
+          ]}
+          value={v}
+          onChange={(next) => value.set(next)}
+        />
+      );
+    }
+    const el = mount(() => <Harness />);
+    expect(el.querySelectorAll('.sp-filter-bar__pick')).toHaveLength(0);
+    const all = el.querySelector<HTMLButtonElement>('.sp-filter-bar__all')!;
+    expect(all.getAttribute('aria-label')).toBe('Filters');
+    act(() => all.click());
+    await tick();
+    const pop = document.body.querySelector('.sp-filter-bar__sections')!;
+    expect(Array.from(pop.querySelectorAll('.sp-filter-bar__heading')).map((h) => h.textContent)).toEqual(['State', 'At boot']);
+    const running = Array.from(pop.querySelectorAll<HTMLElement>('label')).find((l) => l.textContent?.includes('Running'))!;
+    act(() => running.click());
+    await flush();
+    expect(value.peek()).toEqual({ state: ['running'] });
+    expect(el.querySelector('.sp-filter-bar__all')!.getAttribute('aria-label')).toBe('Filters, 1 on');
+    expect(el.querySelector('.sp-filter-bar__chip')!.textContent).toContain('Running');
+  });
+
   it('shows the selection bar while anything is selected', async () => {
     const count = cell(0);
     const onClear = vi.fn();

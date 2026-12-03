@@ -168,6 +168,14 @@ export function typeahead(count: number, textOf: (i: number) => string, from: nu
 // ---------- column widths ----------
 
 /** The narrowest a column can be dragged to, in pixels. */
+/** The room a table needs per column before it draws as a list instead: a side bar, a panel, a narrow editor group. */
+export const COLUMN_ROOM = 140;
+
+/** Whether a table of `columns` columns is too narrow at `width` pixels for its columns, and draws as a list. */
+export function tooNarrow(width: number, columns: number): boolean {
+  return width > 0 && width < Math.max(360, COLUMN_ROOM * columns);
+}
+
 export const MIN_COLUMN = 48;
 
 /** A column's width after dragging its edge by `dx` from `start` (right to left the edge moves the other way). */

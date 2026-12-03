@@ -3,7 +3,7 @@
 // to the next layout, the context menus and the history keys) and draws the layout chosen inside it. Switching layout
 // redraws the arrangement only: the location, the palette and the hub stay as they are.
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useCell, type Cell } from '@crow/kit/cell.js';
 import { bindNavKeys, keyTaken, keyTarget, typingIn } from '@crow/kit/nav.js';
 import { bindContextMenus } from '@crow/kit/menus.js';
@@ -29,7 +29,25 @@ export interface LayoutProps {
   onRefresh: () => void;
   /** Set when the shell is shown over an app (tab-out): a way back to it. */
   app?: { name: string; back: () => void };
+  /** The window has no frame (a desktop app): the layout's app bar is its title bar. */
+  titleBar?: boolean;
 }
+
+/** The window's own controls drawn over the page (Window Controls Overlay), while they show. */
+type Overlay = EventTarget & { visible: boolean };
+const overlay = (): Overlay | undefined => (typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { windowControlsOverlay?: Overlay }).windowControlsOverlay);
+const overlaySub = (fn: () => void) => {
+  const o = overlay();
+  o?.addEventListener('geometrychange', fn);
+  return () => o?.removeEventListener('geometrychange', fn);
+};
+/** Crow's desktop app, which draws its window without a frame (other hosts of the page may have an overlay of their own). */
+const desktopApp = (): boolean => typeof window !== 'undefined' && 'sparrowElectron' in window;
+/**
+ * True in Crow's desktop app, whose window has no frame: the app bar is the title bar. Where the window's own controls
+ * are drawn over the page (macOS's traffic lights), the bar leaves room for them.
+ */
+export const useTitleBar = (): boolean => useSyncExternalStore(overlaySub, () => desktopApp(), () => false);
 
 export interface ShellProps {
   ctx: HubContext;
@@ -45,6 +63,7 @@ export function Shell(p: ShellProps): ReactElement {
   useCell(p.tick);
   const chosen = useCell(p.layout);
   const onPhone = usePhone();
+  const titleBar = useTitleBar();
   const layout: LayoutId = onPhone ? 'immersive' : chosen;
   const [palette, setPalette] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -92,7 +111,7 @@ export function Shell(p: ShellProps): ReactElement {
   );
   const search = useMemo(() => paletteSearch(hooks), [hooks]);
 
-  const props: LayoutProps = { ctx: p.ctx, tick: p.tick, openPalette: () => setPalette(true), next, onRefresh: p.onRefresh, ...(p.app ? { app: p.app } : {}) };
+  const props: LayoutProps = { ctx: p.ctx, tick: p.tick, openPalette: () => setPalette(true), next, onRefresh: p.onRefresh, ...(p.app ? { app: p.app } : {}), ...(titleBar ? { titleBar } : {}) };
   return (
     <div className="sp-shell" data-layout={layout} ref={rootRef}>
       {layout === 'immersive' ? <Immersive {...props} /> : <Workbench {...props} />}

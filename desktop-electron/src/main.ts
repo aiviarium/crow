@@ -284,6 +284,10 @@ function run(): void {
       title: 'Crow',
       backgroundColor: '#0c0c0c',
       autoHideMenuBar: true,
+      // No frame and no window buttons: the shell's app bar is the title bar, dragged by its empty parts. macOS keeps
+      // its traffic lights, drawn over the bar's start.
+      titleBarStyle: 'hidden',
+      ...(process.platform === 'darwin' ? { titleBarOverlay: true } : {}),
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         sandbox: true,

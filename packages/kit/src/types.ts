@@ -222,7 +222,7 @@ export interface Column<R> {
   /** The narrowest it can be dragged to, in pixels. Default 48. */
   minWidth?: number;
   /**
-   * Where the list layout (a phone) shows it. Default: the first column is the title, an end-aligned last column
+   * Where the list layout (a phone, a narrow box) shows it. Default: the first column is the title, an end-aligned last column
    * the end, the rest meta.
    */
   list?: 'title' | 'meta' | 'end' | 'lead' | 'hide';
@@ -283,10 +283,13 @@ export interface TableProps<R = any> {
   virtual?: boolean;
   /**
    * A scrolling box of its own this tall, with the head held at its top; without it a long table scrolls with the
-   * page and its head sticks to the top of whatever scrolls it.
+   * page, its head with it.
    */
   height?: string;
-  /** How a phone shows it: as a list (default), in the kit's list layout, or as the table. */
+  /**
+   * How a phone, or a box too narrow for the columns (a side bar, a panel, a narrow editor group; under
+   * `COLUMN_ROOM` pixels a column), shows it: as a list (default), in the kit's list layout, or as the table.
+   */
   phone?: 'list' | 'table';
 }
 
@@ -775,6 +778,8 @@ export interface FilterBarProps {
   search?: { value: string; onChange: (value: string) => void; placeholder?: string };
   /** At the end of the bar: a sort or a view switch. */
   end?: ReactNode;
+  /** All the filters behind one Filters button, its popover a section per filter: for a narrow place (a pane's head). */
+  compact?: boolean;
 }
 
 export interface SelectionBarProps {
@@ -875,6 +880,11 @@ export interface NavCollectionProps {
    * heading, its search always there, and every item.
    */
   bare?: boolean;
+  /**
+   * Draws its search and folders (default). A pane that holds the query in its own head (a search behind an icon,
+   * the view options in a menu: `queryMenu`) sets false.
+   */
+  query?: boolean;
 }
 
 export interface NavItemProps {
@@ -909,7 +919,7 @@ export interface CollectionProps {
 
 export interface CollectionQueryProps {
   state: CollectionState;
-  /** A bar over a page, or a compact one in a narrow column. */
+  /** A bar over a page, or a compact one in a narrow column (a pane's head): its filters behind one Filters button. */
   form: 'bar' | 'compact';
 }
 
@@ -967,6 +977,32 @@ export interface TabsProps {
 }
 
 // ---------- shell parts (kit/shell.tsx) ----------
+
+/**
+ * The bar across the top of a shell: the app's mark, where the person is, and the shell's own controls. A layout
+ * fills its slots; a shell that overrides the part restyles every layout's bar at once.
+ */
+export interface AppBarProps {
+  /** The app's mark, at the start: home and the app's menu. */
+  mark?: ReactNode;
+  /** Before the mark: a phone's way back. */
+  lead?: ReactNode;
+  /** After the mark: the history arrows and the way here. */
+  trail?: ReactNode;
+  /** The middle, on the window's centre line: a title, or the search. Drawn in the bar's grid, so it may span rows. */
+  center?: ReactNode;
+  /** The end: actions, status and the shell's controls. */
+  end?: ReactNode;
+  /** `md` (default) is the immersive bar's height; `sm` is a dense layout's. */
+  size?: 'sm' | 'md';
+  /**
+   * The bar is the window's title bar (a desktop app without a frame): it drags the window, and keeps clear of the
+   * window's own controls.
+   */
+  window?: boolean;
+  label?: string;
+  className?: string;
+}
 
 export interface PaletteCommand {
   /** Unique across the palette's sections. */
@@ -1342,6 +1378,7 @@ export interface KitParts {
   'sparrow.collection-query@1': CollectionQueryProps;
   'sparrow.history-arrows@1': HistoryArrowsProps;
   'sparrow.tabs@1': TabsProps;
+  'sparrow.app-bar@1': AppBarProps;
   'sparrow.command-palette@1': CommandPaletteProps;
   'sparrow.split@1': SplitProps;
   'sparrow.appearance-settings@1': AppearanceSettingsProps;

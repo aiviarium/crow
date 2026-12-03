@@ -346,7 +346,9 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
   const rest = acts.filter((a) => a !== primary);
   const folders = (node.filters ?? []).filter((f) => f.kind === 'folder');
   const [searchOn, setSearching] = useState(false);
-  const searching = searchOn || (!!p.bare && !!node.search);
+  // A pane that draws the query in its own head (`query: false`) leaves out the search and the folders here.
+  const own = p.query !== false;
+  const searching = own && (searchOn || (!!p.bare && !!node.search));
   const searchRef = useRef<HTMLInputElement>(null);
   const openIds = useCell(unfoldedLists);
   const open = !!p.bare || openIds.includes(s.key);
@@ -430,7 +432,7 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
       </h3>
       )}
       {searching && <div className="sp-nav-coll__search">{search}</div>}
-      {folders.length > 1 && (
+      {own && folders.length > 1 && (
         <div className="sp-nav-coll__folders" role="group" aria-label={`${p.entry.label} folders`}>
           {folders.map((f) => (
             <button
@@ -996,6 +998,41 @@ export const NavLevel = def('sparrow.nav-level@1', (p) => {
 
 // ---------- a collection as a page's body ----------
 
+/**
+ * A collection's view options as menu items: its folders, what it shows (toggles), its grouping and its sort. A pane
+ * with a menu in its head lists them there, so its query needs no row of its own until the person searches.
+ */
+export function queryMenu(s: CollectionState): MenuItem[] {
+  const node = s.node();
+  const q = s.query();
+  const on = (yes: boolean) => (yes ? { icon: 'check' } : {});
+  const folders = (node.filters ?? []).filter((f) => f.kind === 'folder');
+  const toggles = (node.filters ?? []).filter((f): f is Extract<typeof f, { kind: 'toggle' }> => f.kind === 'toggle');
+  const current = folderOf(node, q)?.id;
+  const sortKeys = node.sort?.length ? [{ key: 'label', label: 'Name' }, ...node.sort] : [];
+  return [
+    ...(folders.length > 1 ? folders.map((f) => ({ label: f.label, group: 'folders', ...on(current === f.id), run: () => s.setQuery({ folder: f.id }) })) : []),
+    ...toggles.map((t) => {
+      const shown = (q.toggles ?? []).includes(t.id);
+      return { label: t.label, group: 'show', ...on(shown), run: () => s.setQuery({ toggles: shown ? (q.toggles ?? []).filter((x) => x !== t.id) : [...(q.toggles ?? []), t.id] }) };
+    }),
+    ...(node.groupBy?.length
+      ? [{ label: 'No grouping', group: 'group', ...on(!q.group), run: () => s.setQuery({ group: undefined }) }, ...node.groupBy.map((g) => ({ label: `Group by ${g.label.toLowerCase()}`, group: 'group', ...on(q.group === g.id), run: () => s.setQuery({ group: g.id }) }))]
+      : []),
+    ...(sortKeys.length
+      ? [
+          { label: 'Their own order', group: 'sort', ...on(!q.sort), run: () => s.setQuery({ sort: null }) },
+          ...sortKeys.map((k) => ({
+            label: q.sort?.key === k.key ? `Sort by ${k.label.toLowerCase()} (${q.sort.dir === 'asc' ? 'ascending' : 'descending'})` : `Sort by ${k.label.toLowerCase()}`,
+            group: 'sort',
+            ...on(q.sort?.key === k.key),
+            run: () => s.setQuery({ sort: { key: k.key, dir: q.sort?.key === k.key && q.sort.dir === 'asc' ? 'desc' : 'asc' } }),
+          })),
+        ]
+      : []),
+  ];
+}
+
 export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
   const s = useCollection(p.state);
   const node = s.node();
@@ -1046,6 +1083,7 @@ export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
         filters={defs}
         value={value}
         onChange={onChange}
+        compact={p.form === 'compact'}
         {...(node.search
           ? {
               search: {

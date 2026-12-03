@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-// The shell parts, the Esc stack (layers.ts) and the appearance store (appearance.ts).
+// The shell parts (the app bar, the palette), the Esc stack (layers.ts) and the appearance store (appearance.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CommandPalette, paletteScore, rankPalette } from '../src/shell.js';
+import { AppBar, CommandPalette, paletteScore, rankPalette } from '../src/shell.js';
 import { cell, useCell } from '../src/cell.js';
 import { escLayer, openLayers } from '../src/layers.js';
 import { applyAppearance, createAppearance } from '../src/appearance.js';
@@ -38,6 +38,36 @@ function draw(view: () => ReactNode): HTMLElement {
   return el;
 }
 const esc = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+
+describe('app bar', () => {
+  it('draws the mark, the trail and the end at the sides and the middle between them, and marks a window bar', () => {
+    const clicked = vi.fn();
+    const el = draw(() => (
+      <AppBar
+        size="sm"
+        label="Box one"
+        mark={<button type="button" aria-label="Home" onClick={clicked} />}
+        trail={<nav aria-label="Where this is">Hosts</nav>}
+        center={<button type="button">Search</button>}
+        end={<button type="button" aria-label="Immersive layout" />}
+      />
+    ));
+    const bar = el.querySelector<HTMLElement>('[data-part="app-bar"]')!;
+    expect(bar.getAttribute('aria-label')).toBe('Box one');
+    expect(bar.className).toContain('sp-appbar--sm');
+    expect(bar.hasAttribute('data-window')).toBe(false);
+    const start = bar.querySelector('.sp-appbar__start')!;
+    expect([...start.children].map((c) => c.getAttribute('aria-label'))).toEqual(['Home', 'Where this is']);
+    expect(bar.querySelector('.sp-appbar__center')?.textContent).toBe('Search');
+    expect(bar.querySelector('.sp-appbar__end [aria-label="Immersive layout"]')).not.toBeNull();
+    act(() => start.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click());
+    expect(clicked).toHaveBeenCalledOnce();
+
+    const win = draw(() => <AppBar window mark={<span />} />).querySelector('[data-part="app-bar"]')!;
+    expect(win.hasAttribute('data-window')).toBe(true);
+    expect(win.querySelector('.sp-appbar__center')).toBeNull();
+  });
+});
 
 describe('palette ranking', () => {
   it('puts a label that starts with the query first, then a word start, then anywhere, then hints', () => {

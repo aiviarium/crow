@@ -946,17 +946,18 @@ export class Nav {
 
   // ---------- the trail and the title ----------
 
-  trail(): Crumb[] {
-    const stack = this.location().stack;
+  /** The way to the location, or to another place (`stack`), every crumb of which then goes there. */
+  trail(other?: readonly Segment[]): Crumb[] {
+    const stack = other ?? this.location().stack;
     return stack.map((seg, i) => {
-      const last = i === stack.length - 1;
+      const last = !other && i === stack.length - 1;
       const coll = seg.ref ? this.collectionOfSeg(stack, i) : undefined;
       return {
         depth: i,
         label: this.labelAt(stack, i),
         icon: this.iconAt(stack, i),
         current: last,
-        ...(last ? {} : { go: () => this.upTo(i) }),
+        ...(last ? {} : { go: other ? () => this.move({ stack: stack.slice(0, i + 1) }) : () => this.upTo(i) }),
         ...(coll ? { noun: coll.node().noun, siblings: coll } : {}),
       };
     });

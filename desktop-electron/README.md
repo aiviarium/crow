@@ -73,7 +73,7 @@ page ── window.sparrowHost (/host.js served by src/web.ts)
 
 ## Platform details
 
-- **WebTransport: native.** Chromium has WebTransport, so the page connects with it directly, to the embedded hub (with the pinned certificate hash) and to remote hubs. The status bar shows `WT`.
+- **WebTransport: native.** Chromium has WebTransport, so the page connects with it directly, to the embedded hub (with the pinned certificate hash) and to remote hubs. The immersive home shows `WT` after the connection (Settings > About too).
 - **WebGPU.** `navigator.gpu` is there, and with the setting `"webgpu": true` (the default) the app forces it on for GPUs Chromium has not allowed yet, with `--enable-unsafe-webgpu` and one more feature:
   - on native Wayland (the default on a Wayland session): `ForceEnableWebGpuInterop`, as Vivaldi does with NVIDIA on Wayland.
   - on X11 (`npm start -- --ozone-platform=x11`, or an X11 session): Chromium's `Vulkan` feature.

@@ -512,30 +512,55 @@ group("host", () => {
     }, "the location popover")
     return where as unknown as HTMLElement
   }
-  /** Types a path in the path bar: a click on the bar makes it a field, Enter goes. */
-  const typePath = (el: Element, path: string) => {
-    el.querySelector<HTMLElement>(".rk-path__segs")!.click()
-    const input = el.querySelector<HTMLInputElement>("input[aria-label=Path]")!
-    setValue(input, path)
-    fire(input, new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  /** Picks an item of the Files head's menu. */
+  async function filesMenu(el: Element, item: string) {
+    press(button(el, "Files actions"))
+    const find = () => [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => text(x).trim() === item)
+    await until(() => !!find(), `the menu item ${item}`)
+    find()!.click()
+    await flush(5)
   }
-  test("files open the first root, and go to any path or root", async () => {
+  /** Goes to a typed path with the head's Go to a folder, the prompt answered with `path`. */
+  const typePath = async (d: { el: HTMLElement; ctx: { ui: object } }, path: string) => {
+    Object.assign(d.ctx.ui, { prompt: async () => path })
+    await filesMenu(d.el, "Go to a folder")
+  }
+  test("files open the first root as a tree, and go to any path or root", async () => {
     const d = keep(draw((c) => hostViews(c, places).HostFiles, { target: { kind: `${NS}.host`, id: HOST_ID, label: "web-1" } }))
     await until(() => text(d.el).includes("README.txt"), "the root's files")
-    expect(text(button(d.el, "Location"))).toContain("The agent's home")
+    // The root's name on the button is one word.
+    expect(text(button(d.el, "Location"))).toBe("srv")
     expect(() => button(d.el, "Upload")).not.toThrow()
+    expect(d.el.querySelector(".rk-path, input[aria-label=Path]")).toBeNull()
     const where = await openLocation(d.el)
     ;[...where.querySelectorAll<HTMLElement>(".rk-files__root")].find((x) => text(x).includes("The whole system"))!.click()
     await until(() => (d.fake.called("Files.list").at(-1)?.input as { path?: string })?.path === "/", "the root /")
+    expect(text(button(d.el, "Location"))).toBe("System")
     expect(document.body.querySelector("[role=radiogroup]")).toBeNull()
-    typePath(d.el, "/etc/../etc/")
-    await until(() => text(d.el).includes("hostname"), "a folder outside the first root")
+    // A folder opens in place, its files read the first time.
+    const etc = () => d.el.querySelector<HTMLElement>("[role=treeitem][aria-expanded] .sp-tree__row")
+    await until(() => !!etc(), "the folder etc")
+    press(etc()!)
+    await until(() => text(d.el).includes("hostname"), "the files of etc")
+    expect(d.fake.called("Files.list").at(-1)?.input).toMatchObject({ path: "/etc" })
+    expect(d.el.querySelector("[role=treeitem][aria-expanded=true]")).not.toBeNull()
+    // The search filters the tree by name, over the folders read so far.
+    const search = () => d.el.querySelector<HTMLInputElement>("input[type=search]")!
+    setValue(search(), "HOST")
+    await until(() => text(d.el).includes("hostname"), "the match")
+    setValue(search(), "nothing-like-it")
+    await until(() => text(d.el).includes("No files match"), "no match")
+    setValue(search(), "")
+    await until(() => text(d.el).includes("hostname"), "the tree again")
+    await typePath(d, "/etc/../etc/")
+    await until(() => text(button(d.el, "Location")) === "etc", "a folder outside the first root")
     expect(d.fake.called("Files.list").at(-1)?.input).toMatchObject({ path: "/etc" })
     // Read only there: no upload.
     expect(() => button(d.el, "Upload")).toThrow()
-    // A path that is not absolute is not gone to: the bar says so.
-    typePath(d.el, "etc")
-    expect(d.el.querySelector("[data-bad]")).not.toBeNull()
+    // A path that is not absolute is not gone to.
+    const calls = d.fake.called("Files.list").length
+    await typePath(d, "etc")
+    expect(d.fake.called("Files.list")).toHaveLength(calls)
     // A rookeryd without the methods ending in As offers no other account.
     expect(d.fake.called("Files.accounts")).toHaveLength(0)
   })
@@ -555,7 +580,7 @@ group("host", () => {
     asRoot()!.click()
     await until(() => fake.called("Files.listAs").length === 1, "a listing as root")
     expect(fake.called("Files.listAs")[0]?.input).toMatchObject({ account: "root", path: "/" })
-    await until(() => text(button(d.el, "Location")).includes("The whole system"), "the root listing")
+    await until(() => text(button(d.el, "Location")) === "System", "the root listing")
     expect(() => button(d.el, "Upload")).not.toThrow()
     d.dispose()
     drawn = drawn.filter((x) => x !== d)

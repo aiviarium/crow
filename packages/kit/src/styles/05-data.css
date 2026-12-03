@@ -88,12 +88,14 @@
   :where(.sp-ui) :where(.sp-table tr[data-dim] td) { color: var(--sp-text-3); }
   :where(.sp-ui) :where(.sp-table__spacer td) { padding: 0; border: 0; }
   :where(.sp-ui) :where(.sp-table__spacer:hover td) { background: none; }
-  /* A long table scrolls in its own box, with its head held at the top. */
+  /* A table with a height scrolls in its own box, with its head held at the top. */
   :where(.sp-ui) :where(.sp-table-scroll) { overflow: auto; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); overscroll-behavior: contain; }
   :where(.sp-ui) :where(.sp-table[data-virtual] td) { white-space: nowrap; overflow-wrap: normal; }
 
   /* Lists and tables share these. */
-  :where(.sp-ui) :where(.sp-table thead th) { position: sticky; top: 0; z-index: 1; border-bottom: 0; background-color: var(--sp-layer-1); background-image: linear-gradient(var(--sp-fill-faint), var(--sp-fill-faint)); box-shadow: inset 0 -1px 0 var(--sp-line); }
+  :where(.sp-ui) :where(.sp-table thead th) { border-bottom: 0; background-color: var(--sp-layer-1); background-image: linear-gradient(var(--sp-fill-faint), var(--sp-fill-faint)); box-shadow: inset 0 -1px 0 var(--sp-line); }
+  /* The head is held only in a table's own scroll box, flush with its top; on a page or in a side bar it scrolls away with the rows, never floating over them. */
+  :where(.sp-ui) :where(.sp-table-scroll > .sp-table > thead th) { position: sticky; top: 0; z-index: 1; }
   :where(.sp-ui) :where(.sp-table[data-fixed]) { table-layout: fixed; }
   :where(.sp-ui) :where(.sp-table[data-fixed] th, .sp-table[data-fixed] td) { overflow: hidden; text-overflow: ellipsis; }
   :where(.sp-ui) :where(.sp-table__col-drag) { width: 30px; }
@@ -161,6 +163,12 @@
   :where(.sp-ui) :where(.sp-filter-bar__options) { display: flex; flex-direction: column; gap: 8px; min-width: 160px; }
   :where(.sp-ui) :where(.sp-filter-bar__chips) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   :where(.sp-ui) :where(.sp-filter-bar__key) { color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-filter-bar__all) { position: relative; flex: none; gap: 2px; width: auto; min-width: var(--sp-control-sm); padding-inline: 4px; }
+  :where(.sp-ui) :where(.sp-filter-bar__sections) { display: flex; flex-direction: column; gap: 12px; min-width: 180px; max-height: min(420px, 60vh); overflow-y: auto; }
+  :where(.sp-ui) :where(.sp-filter-bar__section) { display: flex; flex-direction: column; gap: 6px; }
+  :where(.sp-ui) :where(.sp-filter-bar__heading) { color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+  :where(.sp-ui) :where(.sp-filter-bar--compact .sp-filter-bar__row) { flex-wrap: nowrap; }
+  :where(.sp-ui) :where(.sp-filter-bar--compact .sp-filter-bar__row > [data-part="search-field"]) { flex: 1 1 auto; min-width: 0; }
 
   :where(.sp-ui) :where(.sp-selection-bar) { position: sticky; top: 0; z-index: 2; }
   :where(.sp-ui) :where(.sp-selection-bar__inner) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: var(--sp-control-lg); padding: 4px 6px 4px 12px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-3); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }

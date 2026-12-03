@@ -1,10 +1,10 @@
 // A host's files: the browser, a file as a segment of its own with the editor, and a panel for a quick look.
 
-import type { Ref } from "@crow/kit"
-import { Badge, Button, Empty, Icon, IconButton, Popover, RadioGroup, Switch, Table, useNav, usePhone } from "@crow/kit"
-import { type DragEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import type { ActionItem, Ref, TreeNode } from "@crow/kit"
+import { Badge, Button, Empty, Icon, IconButton, PageHead, Popover, RadioGroup, Tree, useNav } from "@crow/kit"
+import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import type { FileInfo, HostInfo, LocalAccount } from "../api"
-import { atLeast, bytes, cleanPath, joinPath, looksLikeText, parentPath, pathSteps, rootOf, when } from "../format"
+import { atLeast, bytes, cleanPath, joinPath, looksLikeText, parentPath, rootOf, when } from "../format"
 import { useLoad } from "../load"
 import { describe } from "../rpc"
 import { copyText } from "./clipboard"
@@ -96,6 +96,20 @@ export interface Sorting {
   dir: "asc" | "desc"
 }
 
+/** A root's name on the Location button: one word, the folder's own name, "System" for the whole of it. */
+export function shortName(r: { path: string; label?: string }): string {
+  if (r.label && !/\s/.test(r.label)) return r.label
+  return r.path === "/" ? "System" : nameOf(r.path)
+}
+
+/** What the files can be sorted by, for the View menu (a narrow list has no column heads to click). */
+const SORTS: { value: SortKey; label: string }[] = [
+  { value: "name", label: "Name" },
+  { value: "size", label: "Size" },
+  { value: "modifiedAt", label: "Changed" },
+  { value: "mode", label: "Mode" },
+]
+
 /** Folders first, then by the column; names compare as a person reads them (file2 before file10). */
 export function sortFiles(rows: readonly FileInfo[], sort: Sorting): FileInfo[] {
   const sign = sort.dir === "asc" ? 1 : -1
@@ -178,7 +192,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
   const k = kinds(ctx.ns)
   const { useHost, WhenReachable } = deps
 
-  /** A folder of a host, as a segment under the host: the trail shows the folders drilled through. */
+  /** A folder of a host, as a segment under the host: an older link to a folder, shown as that folder's tree. */
   const folderRef = (host: string, path: string): Ref => ({
     kind: k.folder,
     id: `${host}:${path}`,
@@ -193,12 +207,12 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     params: { host, path, ...(as ? { as } : {}) },
   })
 
-  /** The host's Files view: its roots, and the first one's folder; a folder opened from it drills in. */
+  /** The host's Files view: its roots, and the first one's folder as a tree. */
   function HostFiles(p: { target: Ref }) {
     return <FilesBrowser key={p.target.id} host={p.target.id} />
   }
 
-  /** A folder drilled into from Files, or from the folder above it. */
+  /** A folder linked to as a segment of its own: its tree. */
   function FolderFiles(p: { target: Ref }) {
     const host = p.target.params?.host
     return host ? <FilesBrowser key={host} host={host} dir={p.target.params?.path ?? "/"} /> : null
@@ -209,7 +223,6 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
   function FilesBrowser(p: { host: string; dir?: string }) {
     const id = p.host
     const { h } = useHost(ctx, id)
-    const isPhone = usePhone()
     // The host's view browses here until a folder is opened; a folder segment shows its own path.
     const [local, setLocal] = useState<string>()
     const dir = p.dir ?? local
@@ -251,19 +264,16 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     const act = useAction(ctx)
     // Loaded again when the folder or the account it is read as changes.
     const listing = useLoad(async () => (dir ? h.list(dir, as) : null), [id, dir, as])
-    /** Shows a folder here, without drilling: the host's own view picking a root. */
+    /** Shows a folder here as the tree's root: the host's own view picking a root or a typed path. */
     const browse = (d: string) => {
       setLocal(d)
     }
-    /** Opens a folder: in from the one shown, or in place of it when it is not under it (a root, a typed path). */
+    /** Shows another folder as the tree's root (a root, a typed path, a link to a folder): in place, never drilled into. */
     const go = (d: string) => {
-      const here = dirRef.current
-      const under = !!here && d !== here && (here === "/" ? d.startsWith("/") : d.startsWith(`${here}/`))
-      if (!p.dir && !under && d !== here) return browse(d)
-      ctx.ui.nav.open(folderRef(id, d), { from: `${ctx.ns}.host.files`, as: under ? "push" : "replace" })
+      if (!p.dir) return browse(d)
+      if (d !== dirRef.current) ctx.ui.nav.open(folderRef(id, d), { from: `${ctx.ns}.host.files`, as: "replace" })
     }
-    /** Goes to a typed path: in place of the folder shown, as a root is, in the host's own view. */
-    const goTyped = (d: string) => (p.dir ? go(d) : browse(d))
+    const goTyped = go
     const roots = picked?.roots ?? status.value()?.roots ?? []
     const rootHere = dir ? rootOf(roots, dir) : undefined
     const writable = !!rootHere?.writable
@@ -284,7 +294,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       return cleanPath(t.startsWith("/") ? t : joinPath(parentPath(f.path), t)) ?? f.path
     }
     const openEntry = async (f: FileInfo) => {
-      if (f.kind === "directory") return go(f.path)
+      if (f.kind === "directory") return toggle(f.path)
       if (f.kind === "symlink") {
         const to = linkTarget(f)
         const target = await h.stat(to, as).catch(() => null)
@@ -296,8 +306,9 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       act.run(
         "Uploading",
         async () => {
-          for (const file of files) await h.write_(joinPath(dir!, file.name), new Uint8Array(await file.arrayBuffer()), true, as)
-          await listing.reload()
+          const into = uploadDir()
+          for (const file of files) await h.write_(joinPath(into, file.name), new Uint8Array(await file.arrayBuffer()), true, as)
+          await reloadAt(into)
         },
         files.length === 1 ? `Uploaded ${files[0]!.name}` : `Uploaded ${files.length} files`,
       )
@@ -323,7 +334,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
         // Written without overwrite: a name that is taken is an error, not a loss.
         await h.write_(joinPath(parentPath(f.path), to), data, false, as)
         await h.remove(f.path, false, as)
-        await listing.reload()
+        await reloadAt(parentPath(f.path))
       })
     }
     const copyPath = async (f: FileInfo) =>
@@ -338,7 +349,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       if (ok)
         await act.run("Deleting", async () => {
           await h.remove(f.path, f.kind === "directory", as)
-          await listing.reload()
+          await reloadAt(parentPath(f.path))
         })
     }
     const menu = (f: FileInfo) => {
@@ -353,89 +364,135 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       ]
     }
 
-    // ---- the rows
-    const rows = () => {
-      const all = listing.value()?.entries ?? []
-      const shown = prefs.hidden ? all : all.filter((f) => !nameOf(f.path).startsWith("."))
-      return sortFiles(shown, prefs.sort)
+    // ---- the tree: the folder shown, its folders opened in place and read the first time they open
+    const [kids, setKids] = useState<Record<string, FileInfo[]>>({})
+    const [expanded, setExpanded] = useState<string[]>([])
+    const [selected, setSelected] = useState<string | null>(null)
+    // A search filters the tree by name, over the folders read so far, and opens the folders that hold a match.
+    const [query, setQuery] = useState("")
+    const expandedRef = useRef(expanded)
+    expandedRef.current = expanded
+    // biome-ignore lint/correctness/useExhaustiveDependencies: what is open belongs to the folder shown and who reads it
+    useEffect(() => {
+      setKids({})
+      setExpanded([])
+      setSelected(null)
+      setQuery("")
+    }, [id, dir, as])
+    const loadDir = async (path: string) => {
+      const l = await h.list(path, as)
+      setKids((k) => ({ ...k, [path]: l.entries }))
     }
-    const byKey = (key: string) => (listing.value()?.entries ?? []).find((f) => f.path === key)
-    const columns = () => {
+    /** Reads a folder again after a change in it: the one shown, or one open in the tree. */
+    async function reloadAt(path: string) {
+      if (path === dir) await listing.reload()
+      else if (kids[path]) await loadDir(path)
+    }
+    const refresh = async () => {
+      await Promise.all([listing.reload(), ...Object.keys(kids).map((k) => loadDir(k).catch(() => undefined))])
+    }
+    function toggle(path: string) {
+      const open = expandedRef.current
+      setExpanded(open.includes(path) ? open.filter((x) => x !== path) : [...open, path])
+      if (!kids[path]) void loadDir(path).catch(() => undefined)
+    }
+    const top = listing.value()?.entries
+    const index = useMemo(() => {
+      const m = new Map<string, FileInfo>()
+      for (const f of top ?? []) m.set(f.path, f)
+      for (const list of Object.values(kids)) for (const f of list) m.set(f.path, f)
+      return m
+    }, [top, kids])
+    /** Uploads go into the folder picked in the tree, the folder of the file picked, or the folder shown. */
+    function uploadDir(): string {
+      const f = selected ? index.get(selected) : undefined
+      if (!f) return dir!
+      return f.kind === "directory" ? f.path : parentPath(f.path)
+    }
+    const shown = (list: readonly FileInfo[]) =>
+      sortFiles(prefs.hidden ? list : list.filter((f) => !nameOf(f.path).startsWith(".")), prefs.sort)
+    const detail = (f: FileInfo) => {
       const c = prefs.columns
       return [
-        {
-          key: "name",
-          title: "Name",
-          sortable: true,
-          render: (f: FileInfo) => (
-            <span className="rk-files__name">
-              <Icon name={iconFor(f)} size="sm" />
-              <span className="rk-files__label">{nameOf(f.path)}</span>
-              {f.kind === "symlink" && f.target ? <span className="rk-files__target">{f.target}</span> : null}
-            </span>
-          ),
-        },
-        ...(c.size
-          ? [
-              {
-                key: "size",
-                title: "Size",
-                align: "end" as const,
-                sortable: true,
-                width: "96px",
-                render: (f: FileInfo) => <span className="sp-muted">{f.kind === "file" ? bytes(f.size) : ""}</span>,
-              },
-            ]
-          : []),
-        ...(c.modifiedAt
-          ? [
-              {
-                key: "modifiedAt",
-                title: "Changed",
-                sortable: true,
-                width: "160px",
-                render: (f: FileInfo) => <span className="sp-muted">{when(f.modifiedAt)}</span>,
-              },
-            ]
-          : []),
-        ...(c.mode
-          ? [
-              {
-                key: "mode",
-                title: "Mode",
-                sortable: true,
-                width: "110px",
-                render: (f: FileInfo) => <span className="rk-files__mode">{perms(f.mode)}</span>,
-              },
-            ]
-          : []),
+        c.size && f.kind === "file" ? bytes(f.size) : "",
+        c.modifiedAt ? when(f.modifiedAt) : "",
+        c.mode ? perms(f.mode) : "",
       ]
+        .filter(Boolean)
+        .join("  ·  ")
     }
+    const toNode = (f: FileInfo): TreeNode => ({
+      id: f.path,
+      label: nameOf(f.path),
+      icon: iconFor(f),
+      ...(detail(f) ? { meta: detail(f) } : {}),
+      ...(f.kind === "directory" ? { children: kids[f.path] ? shown(kids[f.path]!).map(toNode) : [] } : {}),
+    })
 
-    // ---- drop to upload, the keys of a browser
+    /** The tree while searching: the matches and the folders that lead to them, those folders open. */
+    const found = (list: readonly FileInfo[], q: string, open: string[]): TreeNode[] =>
+      shown(list).flatMap((f): TreeNode[] => {
+        const mine = nameOf(f.path).toLowerCase().includes(q)
+        if (f.kind !== "directory") return mine ? [toNode(f)] : []
+        const inner = kids[f.path] ? found(kids[f.path]!, q, open) : []
+        if (inner.length) {
+          open.push(f.path)
+          return [{ ...toNode(f), children: inner }]
+        }
+        return mine ? [toNode(f)] : []
+      })
+
+    // ---- the head: refresh and upload where there is room, the rest in its menu
+    const goToFolder = async () => {
+      const to = await ctx.ui.prompt({
+        title: "Go to a folder",
+        field: { key: "path", kind: "text", required: true },
+        value: dir ?? "/",
+        confirm: "Go",
+      })
+      const path = typeof to === "string" ? cleanPath(to) : undefined
+      if (path) goTyped(path)
+    }
+    const check = (on: boolean) => (on ? { icon: "check" } : {})
+    const column = (key: keyof Prefs["columns"], label: string): ActionItem => ({
+      label,
+      group: "details",
+      ...check(prefs.columns[key]),
+      run: () => update((x) => ({ ...x, columns: { ...x.columns, [key]: !x.columns[key] } })),
+    })
+    const headActions: ActionItem[] = [
+      ...(writable
+        ? [{ label: "Upload", icon: "upload", primary: true, busy: act.busy(), run: () => picker.current?.click() }]
+        : []),
+      { label: "Refresh", icon: "refresh", primary: true, run: () => void refresh() },
+      { label: "Go to a folder", icon: "folder-open", group: "go", run: () => void goToFolder() },
+      {
+        label: "Hidden files",
+        group: "show",
+        ...check(prefs.hidden),
+        run: () => update((x) => ({ ...x, hidden: !x.hidden })),
+      },
+      column("size", "Size"),
+      column("modifiedAt", "Changed"),
+      column("mode", "Mode"),
+      ...SORTS.map((o) => {
+        const on = prefs.sort.key === o.value
+        return {
+          label: on
+            ? `Sort by ${o.label.toLowerCase()} (${prefs.sort.dir === "asc" ? "ascending" : "descending"})`
+            : `Sort by ${o.label.toLowerCase()}`,
+          group: "sort",
+          ...check(on),
+          run: () => update((x) => ({ ...x, sort: { key: o.value, dir: on && x.sort.dir === "asc" ? "desc" : "asc" } })),
+        }
+      }),
+    ]
+
+    // ---- drop to upload
     const [dropping, setDropping] = useState(false)
     const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files")
     const root = useRef<HTMLDivElement | null>(null)
     const picker = useRef<HTMLInputElement | null>(null)
-    const [editing, setEditing] = useState(false)
-    const editingRef = useRef(editing)
-    editingRef.current = editing
-    useEffect(() => {
-      const onWindowKey = (e: KeyboardEvent) => {
-        const el = root.current
-        if (!el?.isConnected || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "l" || e.shiftKey || e.altKey) return
-        const at = document.activeElement
-        if (at && at !== document.body && !el.contains(at)) return
-        e.preventDefault()
-        setEditing(true)
-      }
-      window.addEventListener("keydown", onWindowKey)
-      return () => window.removeEventListener("keydown", onWindowKey)
-    }, [])
-    const rowOf = (el: EventTarget | null) => {
-      const key = (el as HTMLElement | null)?.closest<HTMLElement>("tr[data-key]")?.dataset.key
-      return key ? byKey(key) : undefined
-    }
 
     return (
       <WhenReachable ctx={ctx} id={id}>
@@ -443,7 +500,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
           <Page label="Host files">
             <Loading data={status} what="the file roots">
               {() => (
-                // biome-ignore lint/a11y/noStaticElementInteractions: the rows are the table's; this takes their double-click, Enter and drops
+                // biome-ignore lint/a11y/noStaticElementInteractions: the drop target; the rows are the tree's
                 <div
                   className="rk-files"
                   data-dropping={dropping ? "" : undefined}
@@ -464,109 +521,68 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                     const files = [...(e.dataTransfer?.files ?? [])]
                     if (files.length) void upload(files)
                   }}
-                  onDoubleClick={(e) => {
-                    const f = rowOf(e.target)
-                    if (f) void openEntry(f)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" || editingRef.current) return
-                    const f = (e.target as HTMLElement).matches("tr[data-key]") ? rowOf(e.target) : undefined
-                    if (f) {
-                      e.preventDefault()
-                      void openEntry(f)
-                    }
-                  }}
                 >
-                  <div className="rk-files__bar">
-                    <Location
-                      roots={roots}
-                      dir={dir}
-                      accounts={accounts}
-                      account={as ?? "agent"}
-                      onRoot={go}
-                      onAccount={pickAccount}
+                  <PageHead
+                    title={
+                      <Location
+                        roots={roots}
+                        dir={dir}
+                        accounts={accounts}
+                        account={as ?? "agent"}
+                        onRoot={go}
+                        onAccount={pickAccount}
+                      />
+                    }
+                    actions={headActions}
+                    label="Files actions"
+                    search={{ value: query, onChange: setQuery, placeholder: "Find a file" }}
+                  />
+                  {writable ? (
+                    <input
+                      ref={picker}
+                      type="file"
+                      multiple
+                      hidden
+                      aria-label="Files to upload"
+                      onChange={(ev) => {
+                        const input = ev.currentTarget
+                        const files = [...(input.files ?? [])]
+                        input.value = ""
+                        if (files.length) void upload(files)
+                      }}
                     />
-                    <PathBar dir={dir} editing={editing} onEditing={setEditing} onGo={goTyped} />
-                    <Popover
-                      title="View"
-                      side="bottom"
-                      trigger={(t) => (
-                        <button
-                          {...t}
-                          type="button"
-                          className="sp-icon-btn sp-icon-btn--sm"
-                          data-variant="ghost"
-                          aria-label="View"
-                        >
-                          <Icon name="sliders-horizontal" size="sm" />
-                        </button>
-                      )}
-                    >
-                      <div className="rk-files__view">
-                        <Switch
-                          label="Hidden files"
-                          checked={prefs.hidden}
-                          onChange={(v) => update((x) => ({ ...x, hidden: v }))}
-                        />
-                        <Switch
-                          label="Size"
-                          checked={prefs.columns.size}
-                          onChange={(v) => update((x) => ({ ...x, columns: { ...x.columns, size: v } }))}
-                        />
-                        <Switch
-                          label="Changed"
-                          checked={prefs.columns.modifiedAt}
-                          onChange={(v) => update((x) => ({ ...x, columns: { ...x.columns, modifiedAt: v } }))}
-                        />
-                        <Switch
-                          label="Mode"
-                          checked={prefs.columns.mode}
-                          onChange={(v) => update((x) => ({ ...x, columns: { ...x.columns, mode: v } }))}
-                        />
-                      </div>
-                    </Popover>
-                    <IconButton icon="refresh" label="Refresh" size="sm" variant="ghost" onClick={() => void listing.reload()} />
-                    {writable ? (
-                      <>
-                        <IconButton
-                          icon="upload"
-                          label="Upload"
-                          size="sm"
-                          busy={act.busy()}
-                          onClick={() => picker.current?.click()}
-                        />
-                        <input
-                          ref={picker}
-                          type="file"
-                          multiple
-                          hidden
-                          aria-label="Files to upload"
-                          onChange={(ev) => {
-                            const input = ev.currentTarget
-                            const files = [...(input.files ?? [])]
-                            input.value = ""
-                            if (files.length) void upload(files)
-                          }}
-                        />
-                      </>
-                    ) : null}
-                  </div>
+                  ) : null}
                   {dir ? (
                     <Loading data={listing} what="the folder">
-                      {() => (
-                        <Table
-                          rows={rows()}
-                          rowKey={(f: FileInfo) => f.path}
-                          label="Files"
-                          columns={columns()}
-                          sort={prefs.sort}
-                          onSort={(s) => update((x) => ({ ...x, sort: (s as Sorting | undefined) ?? defaults().sort }))}
-                          // A touch has no double-click: on a phone a tap opens.
-                          onOpen={isPhone ? (f: FileInfo) => void openEntry(f) : undefined}
-                          menu={menu}
-                          empty={<Empty icon="folder-open" title="Empty folder" />}
-                        />
-                      )}
+                      {() => {
+                        const q = query.trim().toLowerCase()
+                        const opened: string[] = []
+                        const items = q
+                          ? found(listing.value()?.entries ?? [], q, opened)
+                          : shown(listing.value()?.entries ?? []).map(toNode)
+                        if (q && !items.length) return <Empty icon="search" title="No files match" />
+                        return items.length ? (
+                          <Tree
+                            items={items}
+                            label="Files"
+                            selected={selected}
+                            onSelect={setSelected}
+                            expanded={q ? [...new Set([...expanded, ...opened])] : expanded}
+                            onExpandedChange={setExpanded}
+                            onLoad={(path) => loadDir(path)}
+                            onOpen={(path) => {
+                              const f = index.get(path)
+                              if (f) void openEntry(f)
+                            }}
+                            menu={(n) => {
+                              const f = index.get(n.id)
+                              return f ? menu(f) : []
+                            }}
+                          />
+                        ) : (
+                          <Empty icon="folder-open" title="Empty folder" />
+                        )
+                      }}
                     </Loading>
                   ) : (
                     <Empty title="Pick a root" />
@@ -597,7 +613,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
   }) {
     const [open, setOpen] = useState(false)
     const current = p.dir ? rootOf(p.roots, p.dir) : undefined
-    const label = current ? current.label || nameOf(current.path) : "Location"
+    const label = !p.dir ? "Location" : current && p.dir === current.path ? shortName(current) : nameOf(p.dir)
     return (
       <Popover
         title="Location"
@@ -651,80 +667,6 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
           ) : null}
         </div>
       </Popover>
-    )
-  }
-
-  /** The path as segments to click; a click on the rest of the bar, or Ctrl+L, makes it a field to type in. */
-  function PathBar(p: { dir?: string; editing: boolean; onEditing: (on: boolean) => void; onGo: (path: string) => void }) {
-    const input = useRef<HTMLInputElement | null>(null)
-    const scroller = useRef<HTMLDivElement | null>(null)
-    const [bad, setBad] = useState(false)
-    useEffect(() => {
-      if (p.editing)
-        queueMicrotask(() => {
-          input.current?.focus()
-          input.current?.select()
-        })
-    }, [p.editing])
-    // The end of a long path is the part that matters: scrolled to whenever the path changes.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the effect reads the DOM the new path drew, not p.dir itself; it must run when p.dir changes.
-    useEffect(() => {
-      queueMicrotask(() => {
-        const el = scroller.current
-        if (el) el.scrollLeft = el.scrollWidth
-      })
-    }, [p.dir])
-    const commit = () => {
-      const d = cleanPath(input.current?.value ?? "")
-      if (!d) return setBad(true)
-      setBad(false)
-      p.onEditing(false)
-      if (d !== p.dir) p.onGo(d)
-    }
-    return (
-      <div className="rk-path" data-editing={p.editing ? "" : undefined} data-bad={bad ? "" : undefined}>
-        {p.editing ? (
-          <input
-            ref={input}
-            className="rk-path__input"
-            aria-label="Path"
-            spellCheck={false}
-            defaultValue={p.dir ?? ""}
-            onInput={() => setBad(false)}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === "Enter") commit()
-              else if (e.key === "Escape") p.onEditing(false)
-            }}
-            onBlur={() => p.onEditing(false)}
-          />
-        ) : (
-          // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click on the empty bar starts typing; Ctrl+L is the key for it
-          <div
-            className="rk-path__segs"
-            ref={scroller}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) p.onEditing(true)
-            }}
-          >
-            <nav className="rk-path__trail" aria-label="Path">
-              {pathSteps(p.dir ?? "/").map((s, i) => (
-                <Fragment key={s.path}>
-                  {i > 1 ? <Icon name="chevron-right" size="sm" /> : null}
-                  <button
-                    type="button"
-                    className="rk-path__seg"
-                    data-here={s.path === p.dir ? "" : undefined}
-                    onClick={() => p.onGo(s.path)}
-                  >
-                    {s.name}
-                  </button>
-                </Fragment>
-              ))}
-            </nav>
-          </div>
-        )}
-      </div>
     )
   }
 
@@ -784,15 +726,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                     stat: () => h.stat(path, account),
                     write: (data, ifMatch) => h.write_(path, data, true, account, ifMatch),
                   }}
-                  actions={
-                    <IconButton
-                      icon="download"
-                      label="Download"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void download(f.info)}
-                    />
-                  }
+                  more={[{ label: "Download", icon: "download", run: () => void download(f.info) }]}
                   // The servers run as the agent: for another account's files they would see other files.
                   lsp={
                     account || p.panel

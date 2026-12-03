@@ -207,6 +207,13 @@ describe('things', () => {
     expect(crumbs[2]!.noun).toBe('job');
     crumbs[1]!.go!();
     expect(ids(nav)).toEqual(['acme.hosts', 'a']);
+    // The trail of another place: none of it is current, and each crumb goes there.
+    const other = nav.location().stack;
+    nav.go('acme.hosts');
+    const away = nav.trail(other);
+    expect(away.map((c) => [c.label, c.current])).toEqual([['Hosts', false], ['host-a', false]]);
+    away[1]!.go!();
+    expect(ids(nav)).toEqual(['acme.hosts', 'a']);
   });
 
   it('hands a page or collection for a thing its thing: in its actions, its New and its layer', () => {

@@ -47,7 +47,6 @@ export const placeIds = (ns: string) => ({
   activity: `${ns}.jobs`,
 })
 
-export const GROUP = "Rookery"
 export const TEAM = "Team"
 export const ACTIVITY = "Activity"
 
@@ -79,7 +78,8 @@ export function registerConsole(
     render: overviewPlace(ctx, ids, name),
     actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
   })
-  // Hosts and the infrastructure they run are in Nodes & peers, under Rookery. Each list is a collection: the shell
+  // Hosts and the infrastructure they run are in Nodes & peers, beside the hub's own nodes, with no heading of the module's
+  // own: nodes are grouped by what they are, never by who adds them. Each list is a collection: the shell
   // draws it with its search, filters and actions; the module gives the items, columns and dialogs.
   const hp = hostsPlace(ctx, hosts)
   ui.node({
@@ -88,7 +88,6 @@ export function registerConsole(
     label: "Hosts",
     icon: "nodes",
     in: "nodes",
-    group: GROUP,
     order: 1,
     noun: "host",
     show: "own",
@@ -114,7 +113,6 @@ export function registerConsole(
     label: "Services",
     icon: "box",
     in: "nodes",
-    group: GROUP,
     order: 2,
     noun: "service",
     show: "own",
@@ -136,7 +134,6 @@ export function registerConsole(
     label: "Mesh",
     icon: "nodes",
     in: "nodes",
-    group: GROUP,
     order: 3,
     when: mesh,
     render: meshPlace(ctx),
@@ -148,7 +145,6 @@ export function registerConsole(
     label: "Mesh members",
     icon: "nodes",
     in: "nodes",
-    group: GROUP,
     order: 3.1,
     noun: "member",
     show: "own",
@@ -169,7 +165,6 @@ export function registerConsole(
     label: "Mesh invites",
     icon: "key",
     in: "nodes",
-    group: GROUP,
     order: 3.2,
     noun: "invite",
     show: "own",
@@ -190,7 +185,6 @@ export function registerConsole(
     label: "Provisioners",
     icon: "server",
     in: "nodes",
-    group: GROUP,
     order: 2.5,
     noun: "provisioner",
     show: "own",
@@ -555,7 +549,8 @@ export function registerConsole(
     error: hvp.error,
     empty: hvp.empty,
   })
-  // Folders drill in under a host's Files; a file is a segment of its own, and a unit opens in a panel beside the list.
+  // Folders open in place in a host's Files (a folder ref, from an older link, shows that folder's tree); a file is a
+  // segment of its own, and a unit opens in a panel beside the list.
   ui.node({ kind: "page", id: `${ns}.folder.files`, for: k.folder, label: "Files", icon: "folder", render: hv.FolderFiles })
   ui.node({ kind: "page", id: `${ns}.file.edit`, for: k.file, label: "File", icon: "file-text", fill: true, render: hv.FileView })
   ui.panel({ id: `${ns}.file`, label: "File", icon: "file-text", render: hv.FilePanel })

@@ -815,6 +815,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "ReactNode",
         "optional": true,
         "doc": "At the end of the bar: a sort or a view switch."
+      },
+      {
+        "name": "compact",
+        "type": "boolean",
+        "optional": true,
+        "doc": "All the filters behind one Filters button, its popover a section per filter: for a narrow place (a pane's head)."
       }
     ]
   },
@@ -1103,6 +1109,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "boolean",
         "optional": true,
         "doc": "The whole of a pane that names it and holds its actions itself, such as the workbench's right side bar: no heading, its search always there, and every item."
+      },
+      {
+        "name": "query",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Draws its search and folders (default). A pane that holds the query in its own head (a search behind an icon, the view options in a menu: `queryMenu`) sets false."
       }
     ]
   },
@@ -1216,7 +1228,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "form",
         "type": "'bar' | 'compact'",
         "optional": false,
-        "doc": "A bar over a page, or a compact one in a narrow column."
+        "doc": "A bar over a page, or a compact one in a narrow column (a pane's head): its filters behind one Filters button."
       }
     ]
   },
@@ -1331,6 +1343,66 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "ReactNode",
         "optional": true,
         "doc": "Content after the strip that stays in view while the tabs scroll, such as a button that adds a tab."
+      }
+    ]
+  },
+  "sparrow.app-bar@1": {
+    "type": "AppBarProps",
+    "doc": "The bar across the top of a shell: the app's mark, where the person is, and the shell's own controls. A layout fills its slots; a shell that overrides the part restyles every layout's bar at once.",
+    "props": [
+      {
+        "name": "mark",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "The app's mark, at the start: home and the app's menu."
+      },
+      {
+        "name": "lead",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "Before the mark: a phone's way back."
+      },
+      {
+        "name": "trail",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "After the mark: the history arrows and the way here."
+      },
+      {
+        "name": "center",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "The middle, on the window's centre line: a title, or the search. Drawn in the bar's grid, so it may span rows."
+      },
+      {
+        "name": "end",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "The end: actions, status and the shell's controls."
+      },
+      {
+        "name": "size",
+        "type": "'sm' | 'md'",
+        "optional": true,
+        "doc": "`md` (default) is the immersive bar's height; `sm` is a dense layout's."
+      },
+      {
+        "name": "window",
+        "type": "boolean",
+        "optional": true,
+        "doc": "The bar is the window's title bar (a desktop app without a frame): it drags the window, and keeps clear of the window's own controls."
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "className",
+        "type": "string",
+        "optional": true,
+        "doc": ""
       }
     ]
   },
@@ -3580,13 +3652,13 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "height",
         "type": "string",
         "optional": true,
-        "doc": "A scrolling box of its own this tall, with the head held at its top; without it a long table scrolls with the page and its head sticks to the top of whatever scrolls it."
+        "doc": "A scrolling box of its own this tall, with the head held at its top; without it a long table scrolls with the page, its head with it."
       },
       {
         "name": "phone",
         "type": "'list' | 'table'",
         "optional": true,
-        "doc": "How a phone shows it: as a list (default), in the kit's list layout, or as the table."
+        "doc": "How a phone, or a box too narrow for the columns (a side bar, a panel, a narrow editor group; under `COLUMN_ROOM` pixels a column), shows it: as a list (default), in the kit's list layout, or as the table."
       }
     ]
   },

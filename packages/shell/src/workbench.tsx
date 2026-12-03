@@ -1,33 +1,39 @@
 /// <reference lib="dom" />
-// The workbench layout, after editors and agent workbenches. The activity bar holds the views: one per group of the
-// root level (the hub's own screens, Apps, Team, ...) and Settings at the bottom, the only place it is. The side bar
-// shows the view picked; it follows the location, so a thing drilled into shows its own level inside the group it
-// belongs to, under one line with the history and the way here. A view can be moved to the side bar at the right,
-// which also holds the panels modules open. Between them, the editor area with its groups of tabs, a panel at the
-// bottom when one opens there, and a status bar. It sits on the same backdrop and layers as the immersive layout.
+// The workbench layout, after editors and agent workbenches. Across the top, the app bar (`sparrow.app-bar@1`): the
+// app's mark, which is home, the history and the way here, the search, and the shell's controls; in a desktop app
+// without a frame it is the title bar. The activity bar holds the views: one per group of the root level (the hub's
+// own screens, Apps, Team, ...) and Settings at the bottom, the only place it is. The side bar shows the view picked;
+// it follows the location, so a thing drilled into shows its own level inside the group it belongs to. A view can be
+// moved to the side bar at the right, which also holds the panels modules open. Between them, the editor area with
+// its groups of tabs, and a panel at the bottom when one opens there. It sits on the same backdrop and layers as the
+// immersive layout.
 //
 // Inside a workspace (`nav.workspace()`: a thing or subject with something to browse) the rails and side bars are the
 // workspace's and are cut by purpose. The activity bar's middle is its local navigation, its home and what there is to
 // browse, and only changes the side bar: a list shows its items there, a page draws there. The right rail's top is what
-// runs in it, shown in the right side bar the same way; its foot is what sets it up, which opens in the editors. Home
-// above the activity bar and Search and Settings below it stay global. A thing gone into deeper inside the workspace
-// keeps those, and its own pages are a strip over the editor.
+// runs in it, shown in the right side bar the same way; its foot is what sets it up, which opens in the editors. The
+// mark above the activity bar leaves the workspace; the search and Settings stay global. A thing gone into deeper
+// inside the workspace keeps those, and its own pages are a strip over the editor.
 
-import { createElement, useEffect, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
-import { cx } from '@crow/kit/common.js';
+import { createElement, memo, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { BRAND, cx } from '@crow/kit/common.js';
 import { useCell } from '@crow/kit/cell.js';
 import { Guarded, PanelView } from '@crow/kit/area.js';
 import { Actions, Button, Icon, IconButton, Menu } from '@crow/kit/kit.js';
+import { SearchField } from '@crow/kit/controls.js';
 import { Kbd } from '@crow/kit/primitives.js';
 import { HistoryArrows } from '@crow/kit/navigation.js';
-import { NavCollection, NavLevel, NavSet } from '@crow/kit/nav-parts.js';
+import { CollectionQuery, NavCollection, NavLevel, NavSet, queryMenu } from '@crow/kit/nav-parts.js';
+import { HeadActions, PageHeadSlots, type HeadSearch } from '@crow/kit/page-head.js';
+import type { ActionItem } from '@crow/kit/types.js';
 import { escLayer } from '@crow/kit/layers.js';
 import { itemMenu } from '@crow/kit/menus.js';
-import { keyTaken, keyTarget, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
+import { keyTaken, keyTarget, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
+import { AppBar } from '@crow/kit/shell.js';
 import { mountPerf } from './perf.js';
 import { useRecent } from './recent.js';
-import { EditorArea, leaveWorkspace } from './editor-area.js';
+import { EditorArea, appWide, heldScope, leaveWorkspace, openInTab } from './editor-area.js';
 import { Grip, usePaneSize } from './grip.js';
 import { SlashTrail } from './slash-trail.js';
 import type { LayoutProps } from './frame.js';
@@ -277,6 +283,36 @@ export function Workbench(props: LayoutProps): ReactElement {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Ctrl+F searches a pane (a side bar, an editor group), as in an IDE: it opens the pane's search, or selects it when
+  // it is open. The pane is the one with focus; with focus in none (on the page after a click on empty space, in a
+  // menu), the one under the pointer, else the one last pressed in. In a pane with nothing to search, or with no pane
+  // at all, the key is left alone.
+  useEffect(() => {
+    let point: { x: number; y: number } | undefined;
+    let pressed: Element | null = null;
+    const onMove = (e: PointerEvent) => {
+      point = { x: e.clientX, y: e.clientY };
+    };
+    const onDown = (e: PointerEvent) => {
+      onMove(e);
+      pressed = (e.target as Element | null)?.closest?.(PANES) ?? pressed;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f' || keyTaken(e)) return;
+      const under = point ? document.elementFromPoint(point.x, point.y) : null;
+      const pane = paneFor(document.activeElement, under, pressed?.isConnected ? pressed : null);
+      if (pane && searchPane(pane)) e.preventDefault();
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerdown', onDown, { capture: true, passive: true });
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', onDown, { capture: true });
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   // What opens beside the page goes on the Esc stack, so Escape closes the newest first.
   const panelId = nav.panel();
   useEffect(() => {
@@ -295,9 +331,12 @@ export function Workbench(props: LayoutProps): ReactElement {
   // The right side bar is the scope's, as the left one's level is: its tools are the level's collections whose items
   // open beside, and a panel open is there too, under the tool it opened from.
   const level = nav.level();
-  const ws = nav.workspace();
+  // An app-wide place (Settings) opened from a workspace is a tab of it: the workspace keeps the rails, and the place's
+  // pages are a strip over the editor.
+  const held = nav.workspace() ? undefined : heldScope();
+  const ws = nav.workspace() ?? (held ? nav.workspace(held) : undefined);
   // Inside a workspace its level is what the side bars hold; a thing gone into deeper adds only its tools.
-  const deeper = !!ws && level.depth > ws.depth;
+  const deeper = !!ws && !held && level.depth > ws.depth;
   const parts = ws ? workspaceParts(ws.level.entries) : undefined;
   // In a workspace the middle of the activity bar is its own: its home and its lists, the strip of a workspace standing
   // up; the side bar shows the list picked. Going into an item of a list picks that list. Home above and Search and
@@ -326,6 +365,11 @@ export function Workbench(props: LayoutProps): ReactElement {
 
   const pick = (id: string) => {
     const s = stateRef.current;
+    // In a workspace Settings, the app's own, opens as a tab of it and the side bar stays the workspace's.
+    if (id === SETTINGS && inWs) {
+      if (owner !== SETTINGS) openInTab(() => nav.go(SETTINGS));
+      return;
+    }
     if (id === SETTINGS && owner !== SETTINGS) nav.go(SETTINGS);
     put(s.side && leftView?.id === id ? { ...s, side: false } : { ...s, view: id, side: true });
   };
@@ -385,12 +429,6 @@ export function Workbench(props: LayoutProps): ReactElement {
     <>
       <h1 className="sp-sr-only">{title}</h1>
       {actions.length > 0 ? <Actions items={actions} label={`${title} actions`} /> : null}
-      {props.next ? <IconButton icon={props.next.icon} size="sm" label={props.next.label} shortcut="mod+b" onClick={() => props.next!.run()} /> : null}
-      {props.app ? (
-        <Button variant="primary" size="sm" onClick={() => props.app!.back()}>
-          Back to {props.app.name} <Kbd>Esc</Kbd>
-        </Button>
-      ) : null}
     </>
   );
   const max = (axis: 'x' | 'y', share: number) => () => (axis === 'x' ? window.innerWidth : window.innerHeight) * share;
@@ -401,17 +439,42 @@ export function Workbench(props: LayoutProps): ReactElement {
   return (
     <div className="sp-workspace sp-bench">
       <div className="sp-perf" hidden ref={perfRef} />
+      <AppBar
+        size="sm"
+        {...(props.titleBar ? { window: true } : {})}
+        label={ws ? ws.title : 'Crow'}
+        // The mark is home, over the activity bar: in a workspace it leaves it, elsewhere it shows the hub's places.
+        mark={
+          <button
+            type="button"
+            className="sp-appbar__mark"
+            aria-label={hub?.label ?? 'Home'}
+            title={hub?.label ?? 'Home'}
+            aria-pressed={!inWs && leftOn && !!hub && leftView?.id === hub.id}
+            data-here={!inWs && !!hub && owner === hub.id ? '' : undefined}
+            onClick={goHome}
+          >
+            <img src={BRAND.icon} alt="" />
+          </button>
+        }
+        trail={
+          <>
+            {history}
+            {/* In a workspace, the way to it and into it, with each thing's siblings to switch to; its own places are on the rails. */}
+            {ws ? <SlashTrail crumbs={held ? nav.trail(held) : nav.trail().slice(0, Math.max(ws.depth, level.depth) + 1)} home={goHome} trailing={false} label="Where this is" /> : null}
+          </>
+        }
+        center={
+          <button type="button" className="sp-appbar__search" onClick={() => props.openPalette()}>
+            <Icon name="search" size="sm" />
+            <span>Search</span>
+            <Kbd>Ctrl K</Kbd>
+          </button>
+        }
+        end={<BarEnd ctx={ctx} next={props.next} app={props.app} />}
+      />
       <div className={cx('sp-bench__body', { 'sp-bench__body--rail': rail })}>
         <nav className="sp-bench__activity" aria-label={inWs && ws ? ws.title : 'Views'}>
-          <Act
-            icon="home"
-            label={hub?.label ?? 'Home'}
-            pressed={!inWs && leftOn && !!hub && leftView?.id === hub.id}
-            mark={!inWs && !!hub && owner === hub.id}
-            onClick={goHome}
-            {...(leftOn ? { menu: [{ label: 'Hide the side bar', icon: 'panel-left-close', run: () => put({ ...stateRef.current, side: false }) }] } : {})}
-          />
-          <span className="sp-bench__act-gap" />
           {/* A workspace's local navigation only changes the side bar: a list shows there, a page draws there. */}
           {inWs && parts
             ? parts.left.map((e) =>
@@ -440,7 +503,6 @@ export function Workbench(props: LayoutProps): ReactElement {
               )
             : views.filter((v) => v !== hub).map(viewAct)}
           <span className="sp-bench__act-fill" />
-          <Act icon="search" label="Search" shortcut="Ctrl K" onClick={() => props.openPalette()} />
           {settingsView ? <Act icon="settings" label="Settings" pressed={leftOn && leftView?.id === SETTINGS} mark={owner === SETTINGS} onClick={() => pick(SETTINGS)} /> : null}
         </nav>
         {/* One surface: the side bars, the editors and the bottom panel share its border, with lines between them. */}
@@ -451,7 +513,6 @@ export function Workbench(props: LayoutProps): ReactElement {
                 <ViewBody
                   view={leftView!}
                   owner={owner}
-                  history={history}
                   peeking={peeking}
                   onPeek={() => setPeek(at)}
                   {...(inWs ? { list: leftShown ?? null, ...(ws?.ref ? { target: ws.ref } : {}) } : {})}
@@ -463,12 +524,11 @@ export function Workbench(props: LayoutProps): ReactElement {
           <div className="sp-bench__centre">
             <div className="sp-bench__upper">
               <EditorArea
-                {...(leftOn ? {} : { start: history })}
                 tools={barTools}
                 sub={
-                  set || deeper ? (
+                  set || deeper || held ? (
                     <>
-                      {deeper ? <PageStrip level={level} /> : null}
+                      {deeper || held ? <PageStrip level={level} /> : null}
                       {set ? <SetTabs set={set} /> : null}
                     </>
                   ) : undefined
@@ -506,13 +566,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     <PanelView key={rightPanel.id} panel={rightPanel} head={false} className="sp-bench__panel" />
                   </>
                 ) : shownRight ? (
-                  <>
-                    <div className="sp-bench__vhead">
-                      <h2 className="sp-bench__vtitle">{shownRight.label}</h2>
-                      <SideTools entry={shownRight} {...(ws?.ref ? { target: ws.ref } : {})} />
-                    </div>
-                    <SideBody entry={shownRight} {...(ws?.ref ? { target: ws.ref } : {})} />
-                  </>
+                  <SidePane key={shownRight.id} entry={shownRight} {...(ws?.ref ? { target: ws.ref } : {})} />
                 ) : null}
               </aside>
             </div>
@@ -540,21 +594,19 @@ export function Workbench(props: LayoutProps): ReactElement {
           </nav>
         ) : null}
       </div>
-      <StatusBar ctx={ctx} layout={props.next ? { label: props.next.label, run: props.next.run } : undefined} />
     </div>
   );
 }
 
 /**
- * A view in a side bar: one line with the history and the way to the place shown, starting with the view's name, or
- * just its name when the place is elsewhere; under it the place's level when it went into one (a subject with pages,
+ * A view in a side bar: one line with the way to the place shown, starting with the view's name, or
+ * just its name when the place is elsewhere (in a workspace, the name of what it lists); under it the place's level when it went into one (a subject with pages,
  * a thing), else the view's entries. The view's name shows the view's entries without moving the place, until the
  * place changes.
  */
 function ViewBody(p: {
   view: View;
   owner: string | undefined;
-  history?: ReactNode;
   peeking: boolean;
   onPeek: () => void;
   /** In a workspace: what its side bar shows (null when it has nothing), and the thing it is. */
@@ -566,7 +618,8 @@ function ViewBody(p: {
   const inside = p.owner === p.view.id && level.depth >= 0 && (ws || !p.peeking);
   const root: Level = { key: `view:${p.view.id}`, depth: -1, entries: p.view.entries };
   const crumbs: Crumb[] = [];
-  if (inside) {
+  // In a workspace the app bar has the way here, and the side bar's head names what it lists.
+  if (inside && !ws) {
     const trail = nav.trail();
     // A view that is one place, such as Settings, is named once.
     if (!ws && trail[0]?.label !== p.view.label) crumbs.push({ depth: -1, label: p.view.label, current: false, go: p.onPeek });
@@ -579,28 +632,19 @@ function ViewBody(p: {
       : !inside && p.view.collection
         ? (flat(level.entries).find((e): e is CollectionEntry => e.kind === 'collection' && e.id === p.view.id) ?? p.view.collection)
         : undefined;
-  const layer = list?.state.node().layer;
+  const title = crumbs.length > 1 ? <SlashTrail crumbs={crumbs} trailing={false} label="Where this is" /> : undefined;
+  // A workspace's list or page, or a collection's view: one pane, its head one line.
+  if (ws && p.list) return <SidePane key={p.list.id} entry={p.list} {...(p.target ? { target: p.target } : {})} />;
+  if (list) return <SidePane key={list.state.key} entry={list} label={p.view.label} />;
   return (
     <>
-      <div className="sp-bench__vhead">
-        {p.history}
-        {crumbs.length > 1 ? <SlashTrail crumbs={crumbs} trailing={false} label="Where this is" /> : <h2 className="sp-bench__vtitle">{p.view.label}</h2>}
-        {list ? <ListTools entry={list} /> : ws && p.list ? <SideTools entry={p.list} {...(p.target ? { target: p.target } : {})} /> : null}
-      </div>
+      <div className="sp-bench__vhead">{title ?? <h2 className="sp-bench__vtitle">{p.view.label}</h2>}</div>
       {ws ? (
-        p.list ? <SideBody entry={p.list} {...(p.target ? { target: p.target } : {})} /> : <div className="sp-sidebar__body" />
+        <div className="sp-sidebar__body" />
       ) : (
-      <div className="sp-sidebar__body">
-        {list ? (
-          <>
-            {/* Its layer loads what it lists while it shows here, whether or not its table is open. */}
-            {layer ? createElement(layer, { key: list.state.key, ...(list.state.target ? { target: list.state.target } : {}) }) : null}
-            <NavCollection key={list.state.key} entry={list} form="sidebar" bare />
-          </>
-        ) : (
+        <div className="sp-sidebar__body">
           <NavLevel level={inside ? { ...level, entries: placesOf(level.entries) } : root} form="sidebar" scope={false} label={p.view.label} />
-        )}
-      </div>
+        </div>
       )}
     </>
   );
@@ -629,21 +673,12 @@ function PageStrip(p: { level: Level }): ReactElement {
 }
 
 /** A list's tools in a side bar's head: its primary action as a button, the rest in a menu, and a way to its table. */
-function ListTools(p: { entry: CollectionEntry }): ReactElement {
-  const acts = p.entry.state.actions();
-  const primary = acts.find((a) => a.primary);
-  const rest = acts.filter((a) => a !== primary);
-  return (
-    <>
-      {primary ? <IconButton icon={primary.icon ?? 'plus'} size="sm" label={primary.label} onClick={() => primary.run()} /> : null}
-      {rest.length > 0 ? <Menu items={rest} label={`${p.entry.label} actions`} /> : null}
-      <IconButton icon="external" size="sm" label={`Open ${p.entry.label} as a tab`} onClick={() => p.entry.open()} />
-    </>
-  );
-}
-
-/** What a workspace's side bar shows: a list's items (its layer loading them), or a page drawn in the side bar. */
-function SideBody(p: { entry: SideEntry; target?: Ref }): ReactElement {
+/**
+ * What a workspace's side bar shows: a list's items (its layer loading them), or a page drawn in the side bar. Kept
+ * apart from the pane's head: the head redraws when its collection changes, and a layer that tells its collection it
+ * changed after each draw (Rookery's do) would redraw with it, without end.
+ */
+const SideBody = memo(function SideBody(p: { entry: SideEntry; target?: Ref }): ReactElement {
   const e = p.entry;
   if (e.kind === 'set')
     return (
@@ -656,7 +691,7 @@ function SideBody(p: { entry: SideEntry; target?: Ref }): ReactElement {
     return (
       <div className="sp-sidebar__body">
         {layer ? createElement(layer, { key: e.state.key, ...(e.state.target ? { target: e.state.target } : {}) }) : null}
-        <NavCollection key={e.state.key} entry={e} form="sidebar" bare />
+        <NavCollection key={e.state.key} entry={e} form="sidebar" bare query={false} />
       </div>
     );
   }
@@ -670,22 +705,134 @@ function SideBody(p: { entry: SideEntry; target?: Ref }): ReactElement {
       <Guarded component={n.render as ComponentType<{ target?: Ref }>} props={props} what={n.label} />
     </div>
   );
-}
+});
 
 /** A side bar's tools in its head: a list's, or a page's actions in a menu and a way to open it as a tab. */
-function SideTools(p: { entry: SideEntry; target?: Ref }): ReactElement | null {
+/**
+ * A side view as one pane: a head of one line and what it shows under it. The head holds its name (or the page's own
+ * title, from `PageHead`), its main actions as icons, its search behind an icon (Ctrl+F while focus is in the pane)
+ * and a menu of view options: the sort, filters and grouping, the other actions, Open as a tab. While searching, the
+ * search and its filters take the head's line; Escape gives it back.
+ */
+function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactElement {
   const e = p.entry;
-  if (e.kind === 'set') return null;
-  if (e.kind === 'collection') return <ListTools entry={e} />;
-  const n = nav.node(e.id);
-  const acts = n?.kind === 'page' ? (n.actions?.(p.target) ?? []) : [];
+  const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
+  const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
+  const [searching, setSearching] = useState(false);
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const coll = e.kind === 'collection' ? e : undefined;
+  const s = coll?.state;
+  useCollectionVersion(s);
+  const node = s?.node();
+  const page = e.kind === 'page' ? nav.node(e.id) : undefined;
+  const [pageActs, setPageActs] = useState<ActionItem[]>();
+  const [pageSearch, setPageSearch] = useState<HeadSearch>();
+  const acts: ActionItem[] = [...(s ? s.actions() : page?.kind === 'page' ? (page.actions?.(p.target) ?? []) : []), ...(pageActs ?? [])];
+  const label = p.label ?? e.label;
+  const menu: MenuItem[] = [
+    ...(s ? queryMenu(s) : []),
+    ...(e.kind !== 'set' ? [{ label: `Open ${label} as a tab`, icon: 'external', group: 'open', run: () => (e as Place | CollectionEntry).open() }] : []),
+  ];
+  const q = s?.query();
+  const filtered = !!(q?.text || Object.values(q?.facets ?? {}).some((v) => v.length) || pageSearch?.value);
+  const searchable = !!node?.search || !!pageSearch;
+  useEffect(() => {
+    if (searching) queueMicrotask(() => headRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
+  }, [searching]);
+  const close = () => {
+    s?.setQuery({ text: '', facets: {} });
+    pageSearch?.onChange('');
+    setSearching(false);
+  };
   return (
     <>
-      {acts.length > 0 ? <Menu items={acts} label={`${e.label} actions`} /> : null}
-      <IconButton icon="external" size="sm" label={`Open ${e.label} as a tab`} onClick={() => e.open()} />
+      <div className="sp-bench__vhead" ref={headRef} data-searching={searching ? '' : undefined}>
+        {searching && (s || pageSearch) ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: Escape from the search inside closes it
+          <div
+            className="sp-bench__vsearch"
+            onKeyDown={(ev) => {
+              if (ev.key !== 'Escape') return;
+              ev.preventDefault();
+              ev.stopPropagation();
+              close();
+            }}
+          >
+            {s ? (
+              <CollectionQuery state={s} form="compact" />
+            ) : (
+              <SearchField value={pageSearch!.value} onChange={pageSearch!.onChange} label={pageSearch!.placeholder} placeholder={pageSearch!.placeholder} />
+            )}
+            <IconButton icon="x" size="sm" label="Close the search" shortcut="escape" onClick={close} />
+          </div>
+        ) : (
+          <>
+            <h2 className="sp-bench__vtitle">{label}</h2>
+            {/* A page's own title and tools (PageHead) are drawn here; its title takes the name's place. */}
+            <span className="sp-bench__vslot sp-bench__vslot--title" ref={setTitleEl} />
+            <span className="sp-bench__vslot sp-bench__vslot--tools" ref={setToolsEl} />
+            <HeadActions items={acts} menu={menu} label={`${label} view options`} reserve={searchable ? 1 : 0}>
+              {searchable ? (
+                <span className="sp-bench__vsearch-btn" data-pane-search="">
+                  <IconButton icon="search" size="sm" label={`Search ${label}`} shortcut="mod+f" variant={filtered ? 'default' : 'ghost'} onClick={() => setSearching(true)} />
+                </span>
+              ) : null}
+            </HeadActions>
+          </>
+        )}
+      </div>
+      {/* While searching, the search has the head's line: the page keeps its actions and search, not its title and tools. */}
+      <PageHeadSlots slots={{ title: searching ? null : titleEl, tools: searching ? null : toolsEl, actions: setPageActs, search: setPageSearch }}>
+        <SideBody entry={e} {...(p.target ? { target: p.target } : {})} />
+      </PageHeadSlots>
     </>
   );
 }
+
+/** What a pane is to Ctrl+F: a side bar or an editor group. */
+const PANES = '.sp-sidebar, .sp-egroup';
+
+/**
+ * The pane a pane-wide key acts on: the one focus is in, else the one under the pointer, else the one last pressed
+ * in. Undefined when none of them is in a pane.
+ */
+export function paneFor(focused: Element | null, under: Element | null, pressed: Element | null): Element | undefined {
+  for (const at of [focused, under, pressed]) {
+    const pane = at?.closest(PANES);
+    if (pane) return pane;
+  }
+  return undefined;
+}
+
+/**
+ * Opens or selects the search of `pane`: the search field in its head when open, else its head's search button, else
+ * the first search field in it. False when the pane has nothing to search.
+ */
+export function searchPane(pane: Element): boolean {
+  const field = pane.querySelector<HTMLInputElement>('.sp-bench__vhead input[type="search"]');
+  if (field) {
+    field.focus();
+    field.select();
+    return true;
+  }
+  const button = pane.querySelector<HTMLButtonElement>('[data-pane-search] button');
+  if (button) {
+    button.click();
+    return true;
+  }
+  const any = pane.querySelector<HTMLInputElement>('input[type="search"]');
+  if (!any) return false;
+  any.focus();
+  any.select();
+  return true;
+}
+
+/** Re-renders when a collection's state changes (its query, its items), so a head drawn from it stays current. */
+function useCollectionVersion(s: CollectionEntry['state'] | undefined): void {
+  useSyncExternalStore(s?.subscribe ?? noSub, s?.version ?? noVersion, s?.version ?? noVersion);
+}
+const noSub = () => () => {};
+const noVersion = () => 0;
 
 /** A button on the activity bar: an icon, its name as a tooltip, pressed while its view shows, marked where the place shown belongs. */
 function Act(p: { icon: string; label: string; pressed?: boolean; mark?: boolean; current?: boolean; shortcut?: string; onClick: () => void; menu?: { label: string; icon?: string; run: () => void }[] }): ReactElement {
@@ -760,40 +907,36 @@ function SetTabs(p: { set: SetEntry }): ReactElement {
   );
 }
 
-/** The window's last line: the hub and its connection, the status items modules add, and the layout. */
-function StatusBar(p: { ctx: LayoutProps['ctx']; layout?: { label: string; run: () => void } }): ReactElement {
+/**
+ * The end of the app bar: what modules add to it, the connection while it is not up, the next layout and the way
+ * back to an app shown under the shell.
+ */
+function BarEnd(p: { ctx: LayoutProps['ctx']; next?: LayoutProps['next']; app?: LayoutProps['app'] }): ReactElement {
   useContributions(c);
   const items = c.status.list();
-  const draw = (align: 'start' | 'end') =>
-    items
-      .filter((s) => (s.align ?? 'start') === align)
-      .map((s) => {
+  const ordered = [...items.filter((s) => (s.align ?? 'start') === 'start'), ...items.filter((s) => s.align === 'end')];
+  return (
+    <>
+      {ordered.map((s) => {
         const C = s.render;
         return (
-          <span key={s.id} className="sp-bench__status-item">
+          <span key={s.id} className="sp-appbar__status">
             <C />
           </span>
         );
-      });
-  return (
-    <footer className="sp-bench__status">
-      <span className="sp-bench__status-item" title="Hubs are switched in Settings">
-        <span className={cx('sp-dot', dotFor(p.ctx.status))} />
-        {p.ctx.hub?.name ?? 'Crow'}
-        <span className="sp-faint">·</span>
-        {p.ctx.status}
-        <span className="sp-faint">·</span>
-        {p.ctx.transport}
-      </span>
-      {draw('start')}
-      <span className="sp-bench__status-fill" />
-      {draw('end')}
-      {p.layout ? (
-        <button type="button" className="sp-bench__status-item sp-bench__status-btn" onClick={p.layout.run} title={`${p.layout.label} layout (Ctrl B)`}>
-          <Icon name="layout-grid" size="sm" />
-          {p.layout.label}
-        </button>
+      })}
+      {p.ctx.status !== 'connected' ? (
+        <span className="sp-appbar__status" title={`${p.ctx.hub?.name ?? 'Crow'} · ${p.ctx.transport}`}>
+          <span className={cx('sp-dot', dotFor(p.ctx.status))} />
+          {p.ctx.status}
+        </span>
       ) : null}
-    </footer>
+      {p.next ? <IconButton icon={p.next.icon} size="sm" label={`${p.next.label} layout`} shortcut="mod+b" onClick={() => p.next!.run()} /> : null}
+      {p.app ? (
+        <Button variant="primary" size="sm" onClick={() => p.app!.back()}>
+          Back to {p.app.name} <Kbd>Esc</Kbd>
+        </Button>
+      ) : null}
+    </>
   );
 }

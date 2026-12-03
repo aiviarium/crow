@@ -89,7 +89,7 @@
 
   /* ---------- The phone shell (immersive.tsx on a phone) ---------- */
   :where(.sp-ui) :where(.sp-imm__back, .sp-imm__icon) { display: grid; place-items: center; width: var(--sp-phone-control); height: var(--sp-phone-control); margin-left: -6px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: var(--sp-text); cursor: pointer; }
-  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__top) { grid-template-rows: 1fr; height: calc(var(--sp-phone-bar) + var(--sp-safe-top)); padding: var(--sp-safe-top) calc(var(--sp-phone-gutter) + var(--sp-safe-right)) 0 calc(var(--sp-phone-gutter) + var(--sp-safe-left)); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-appbar) { grid-template-rows: 1fr; height: calc(var(--sp-phone-bar) + var(--sp-safe-top)); padding: var(--sp-safe-top) calc(var(--sp-phone-gutter) + var(--sp-safe-right)) 0 calc(var(--sp-phone-gutter) + var(--sp-safe-left)); }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__crumbs) { display: none; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__back + .sp-imm__logo, .sp-imm__icon + .sp-imm__logo) { display: none; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__line) { max-width: 60vw; }

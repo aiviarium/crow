@@ -15,6 +15,8 @@ import { phone, usePhone } from '@crow/kit/phone.js';
 import { Avatar, Kbd } from '@crow/kit/primitives.js';
 import { Dialog, Icon, IconButton, Menu } from '@crow/kit/kit.js';
 import { Sheet } from '@crow/kit/overlays.js';
+import { AppBar } from '@crow/kit/shell.js';
+import { PageHeadSlots } from '@crow/kit/page-head.js';
 import { appearance } from '@crow/kit/appearance.js';
 import type { CollectionState, MenuItem } from '@crow/kit/nav.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
@@ -301,6 +303,9 @@ export function Immersive(props: LayoutProps): ReactElement {
     if (el) el.scrollTop = 0;
   }, [stageKey]);
 
+  // Where a page's own head (PageHead) goes: the bar's end.
+  const [headTitle, setHeadTitle] = useState<HTMLElement | null>(null);
+  const [headTools, setHeadTools] = useState<HTMLElement | null>(null);
   const [swipe, setSwipe] = useState(0);
   const onPhoneRef = useRef(onPhone);
   onPhoneRef.current = onPhone;
@@ -320,67 +325,77 @@ export function Immersive(props: LayoutProps): ReactElement {
 
   return (
     <div className={cx('sp-imm', { 'sp-imm--over': !!props.app, 'sp-imm--phone': onPhone })} ref={rootRef}>
-      <header className="sp-imm__top">
-        <div className="sp-imm__corner">
-          {/* A phone has no trail, so back (Escape too) is its way up; a desktop goes up by the trail or Escape. */}
-          {!atHome && onPhone ? (
+      <AppBar
+        className="sp-imm__top"
+        {...(props.titleBar ? { window: true } : {})}
+        // A phone has no trail, so back (Escape too) is its way up; a desktop goes up by the trail or Escape.
+        lead={
+          !atHome && onPhone ? (
             <button type="button" className="sp-imm__back" aria-label="Back" title="Back (Esc)" onClick={() => up()} data-nav="">
               <Ic name="chevron-left" lg />
             </button>
-          ) : null}
-          {/* The app's mark opens the app's own menu, on every screen: home, settings and the like. */}
+          ) : null
+        }
+        // The app's mark opens the app's own menu, on every screen: home, settings and the like.
+        mark={
           <Menu items={appMenu} label="Crow menu" className="sp-imm__logo" align="start">
             <img src={BRAND.icon} alt="" />
           </Menu>
-          {!atHome && !onPhone ? (
-            // The way here after the app's mark, down to the crumb above the title. Each slash cuts the path after
-            // what is before it and goes there: the first one home, the last one to the crumb above the title.
-            <SlashTrail crumbs={crumbs} home={() => nav.home()} last={firstPage} />
-          ) : null}
-        </div>
-        {heading ? (
-          <BarTitle
-            key={barQuery?.key ?? 'page'}
-            title={heading.title}
-            sub={heading.sub && !identityInTrail ? heading.sub : undefined}
-            query={barQuery}
-            switcher={titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
-          />
-        ) : null}
-        <div className="sp-imm__corner sp-imm__corner--end">
-          {!onPhone ? <BarActions items={barActions} label={`${heading?.title ?? 'Page'} actions`} /> : null}
-          {/* A phone's bar has room for the title only: the actions go in a menu. */}
-          {onPhone && barActions.length > 0 ? (
-            <div className="sp-imm__actions">
-              <Menu items={barActions} label={`${heading?.title ?? 'Page'} actions`} />
-            </div>
-          ) : null}
-          {/* A phone has no keyboard for the palette, so its bar opens it; a desktop opens it with Ctrl K. */}
-          {onPhone ? (
-            <button type="button" className="sp-imm__icon" aria-label="Search" onClick={() => props.openPalette()} data-nav="">
-              <Ic name="search" lg />
-            </button>
-          ) : null}
-          {atHome && props.next ? (
-            <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => props.next!.run()} title={`${props.next.label} (Ctrl B)`}>
-              <Ic name={props.next.icon} />
-              {props.next.label}
-            </button>
-          ) : null}
-          {props.app ? (
-            <button type="button" className="sp-btn sp-btn--primary sp-btn--sm" onClick={() => props.app!.back()}>
-              Back to {props.app.name}
-              <span className="sp-kbd sp-imm-kbd--on">Esc</span>
-            </button>
-          ) : null}
-        </div>
-      </header>
+        }
+        // The way here after the app's mark, down to the crumb above the title. Each slash cuts the path after what is
+        // before it and goes there: the first one home, the last one to the crumb above the title.
+        trail={!atHome && !onPhone ? <SlashTrail crumbs={crumbs} home={() => nav.home()} last={firstPage} /> : null}
+        center={
+          heading ? (
+            <BarTitle
+              key={barQuery?.key ?? 'page'}
+              title={heading.title}
+              sub={heading.sub && !identityInTrail ? heading.sub : undefined}
+              query={barQuery}
+              switcher={titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
+            />
+          ) : null
+        }
+        end={
+          <>
+            {/* The page's own head (PageHead): its title and tools, before its actions. */}
+            <span className="sp-imm__slot" ref={setHeadTitle} />
+            <span className="sp-imm__slot" ref={setHeadTools} />
+            {!onPhone ? <BarActions items={barActions} label={`${heading?.title ?? 'Page'} actions`} /> : null}
+            {/* A phone's bar has room for the title only: the actions go in a menu. */}
+            {onPhone && barActions.length > 0 ? (
+              <div className="sp-imm__actions">
+                <Menu items={barActions} label={`${heading?.title ?? 'Page'} actions`} />
+              </div>
+            ) : null}
+            {/* A phone has no keyboard for the palette, so its bar opens it; a desktop opens it with Ctrl K. */}
+            {onPhone ? (
+              <button type="button" className="sp-imm__icon" aria-label="Search" onClick={() => props.openPalette()} data-nav="">
+                <Ic name="search" lg />
+              </button>
+            ) : null}
+            {atHome && props.next ? (
+              <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => props.next!.run()} title={`${props.next.label} (Ctrl B)`}>
+                <Ic name={props.next.icon} />
+                {props.next.label}
+              </button>
+            ) : null}
+            {props.app ? (
+              <button type="button" className="sp-btn sp-btn--primary sp-btn--sm" onClick={() => props.app!.back()}>
+                Back to {props.app.name}
+                <span className="sp-kbd sp-imm-kbd--on">Esc</span>
+              </button>
+            ) : null}
+          </>
+        }
+      />
 
       <main
         className={cx('sp-imm__stage', { 'sp-imm__stage--fill': railed, 'sp-imm__stage--swiping': swipe > 0 })}
         ref={stageRef}
         style={swipe > 0 ? ({ '--imm-swipe': `${swipe}px` } as CSSProperties) : undefined}
       >
+        <PageHeadSlots slots={{ title: headTitle, tools: headTools }}>
         <div key={stageKey} className="sp-imm__in" data-dir={direction}>
           {atHome ? (
             <ImmersiveHome
@@ -398,6 +413,7 @@ export function Immersive(props: LayoutProps): ReactElement {
             <ImmersivePage />
           )}
         </div>
+        </PageHeadSlots>
         <Layers />
         <Dialog open={keysShown} onClose={() => setKeysShown(false)} title="Keys" size="sm">
           <div className="sp-imm-keys">

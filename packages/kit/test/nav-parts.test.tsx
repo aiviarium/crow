@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Collection, Contributions, Nav, NavLevel, NavSet, foldItems, useNav, type Item, type NavForm, type Ref } from '../src/index.js';
+import { Collection, Contributions, HeadActions, Nav, NavLevel, NavSet, PageHead, PageHeadSlots, foldItems, queryMenu, useNav, type ActionItem, type HeadSearch, type HeadSlots, type Item, type NavForm, type Ref } from '../src/index.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
@@ -290,5 +290,98 @@ describe('sparrow.collection@1', () => {
     await expect(flush()).resolves.toBeUndefined();
     expect(s.node().noun).toBe('chat');
     void el;
+  });
+});
+
+describe('queryMenu', () => {
+  it('lists a collection’s folders and sort as menu items, checks the current ones, and changes the query', () => {
+    const { c, nav } = setup(3);
+    c.nodes.add({ kind: 'collection', id: 'acme.sorted', label: 'Sorted', noun: 'thing', show: 'own', items: () => [], sort: [{ key: 'size', label: 'Size' }] });
+    const s = nav.collection('acme.chats')!;
+    const items = queryMenu(s);
+    expect(items.map((i) => i.label)).toEqual(['All', 'Open']);
+    expect(items.map((i) => i.icon)).toEqual(['check', undefined]);
+    act(() => items[1]!.run());
+    expect(queryMenu(s).map((i) => i.icon)).toEqual([undefined, 'check']);
+    const sorted = nav.collection('acme.sorted')!;
+    expect(queryMenu(sorted).map((i) => i.label)).toEqual(['Their own order', 'Sort by name', 'Sort by size']);
+    act(() => queryMenu(sorted)[2]!.run());
+    expect(sorted.query().sort).toEqual({ key: 'size', dir: 'asc' });
+    expect(queryMenu(sorted)[2]!.label).toBe('Sort by size (ascending)');
+  });
+});
+
+describe('PageHead', () => {
+  it('draws in place outside a shell, in the shell’s slots inside one, and nowhere when the shell gives none', () => {
+    const head = () => (
+      <PageHead title={<span>Path</span>}>
+        <button type="button">Refresh</button>
+      </PageHead>
+    );
+    const plain = mount(head);
+    expect(plain.querySelector('[data-part="page-head"]')!.textContent).toBe('PathRefresh');
+    const title = document.createElement('div');
+    const tools = document.createElement('div');
+    document.body.append(title, tools);
+    cleanups.push(() => {
+      title.remove();
+      tools.remove();
+    });
+    const shelled = mount(() => <PageHeadSlots slots={{ title, tools }}>{head()}</PageHeadSlots>);
+    expect(shelled.querySelector('[data-part="page-head"]')).toBeNull();
+    expect(title.textContent).toBe('Path');
+    expect(tools.textContent).toBe('Refresh');
+    const none = mount(() => <PageHeadSlots slots={null}>{head()}</PageHeadSlots>);
+    expect(none.textContent).toBe('');
+  });
+});
+
+describe('HeadActions', () => {
+  it('shows the primary actions as icons and the rest in its menu, and hands a page’s actions to a shell that takes them', () => {
+    const run = vi.fn();
+    const items = [
+      { label: 'Refresh', icon: 'refresh', primary: true, run },
+      { label: 'Go to a folder', run },
+      { label: 'Delete', danger: true, primary: true, run },
+    ];
+    const el = mount(() => <HeadActions items={items} label="Files actions" />);
+    const names = Array.from(el.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
+    expect(names).toEqual(['Refresh', 'Files actions']);
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Refresh"]')!.click());
+    expect(run).toHaveBeenCalledTimes(1);
+    // A shell that takes the actions gets them, kept current, and they go when the page does.
+    const taken: (ActionItem[] | undefined)[] = [];
+    const slots: HeadSlots = { title: null, tools: null, actions: (a) => void taken.push(a) };
+    const page = mount(() => (
+      <PageHeadSlots slots={slots}>
+        <PageHead actions={items} />
+      </PageHeadSlots>
+    ));
+    expect(taken.at(-1)?.map((a) => a.label)).toEqual(['Refresh', 'Go to a folder', 'Delete']);
+    expect(page.querySelector('button')).toBeNull();
+    act(() => taken.at(-1)![0]!.run());
+    expect(run).toHaveBeenCalledTimes(2);
+    cleanups.pop()!();
+    expect(taken.at(-1)).toBeUndefined();
+  });
+});
+
+describe('PageHead search', () => {
+  it('hands its search to a shell that takes it, kept current, and draws a field of its own otherwise', () => {
+    const onChange = vi.fn();
+    const taken: (HeadSearch | undefined)[] = [];
+    const slots: HeadSlots = { title: null, tools: null, search: (x) => void taken.push(x) };
+    mount(() => (
+      <PageHeadSlots slots={slots}>
+        <PageHead search={{ value: 'ho', onChange, placeholder: 'Find a file' }} />
+      </PageHeadSlots>
+    ));
+    expect(taken.at(-1)).toMatchObject({ value: 'ho', placeholder: 'Find a file' });
+    act(() => taken.at(-1)!.onChange('host'));
+    expect(onChange).toHaveBeenCalledWith('host');
+    cleanups.pop()!();
+    expect(taken.at(-1)).toBeUndefined();
+    const plain = mount(() => <PageHead search={{ value: '', onChange, placeholder: 'Find a file' }} />);
+    expect(plain.querySelector('input[type="search"]')!.getAttribute('placeholder')).toBe('Find a file');
   });
 });

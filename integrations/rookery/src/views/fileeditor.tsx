@@ -1,7 +1,8 @@
 // A host's text file in the code editor. Saves carry the SHA-256 it was read at, so a change on the host is a
 // conflict rather than an overwrite. A file bigger than one read opens read-only rather than cut.
 
-import { Badge, Button, Callout, IconButton } from "@crow/kit"
+import type { ActionItem } from "@crow/kit"
+import { Badge, Button, Callout, PageHead } from "@crow/kit"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import type { FileInfo } from "../api"
 import { attachFor, type LspHost, type LspStatus } from "../lsp"
@@ -43,8 +44,8 @@ export interface FileEditorProps {
   watch?: number
   /** Language servers on the host: the file's own server runs in its workspace while it is open. */
   lsp?: { host: LspHost; key: string }
-  /** More buttons in the toolbar, before Save. */
-  actions?: ReactNode
+  /** More actions for the head's menu: a download. */
+  more?: ActionItem[]
   /** Called when the file has been read or saved, for the view's size and date. */
   onInfo?: (info: FileInfo) => void
 }
@@ -204,29 +205,26 @@ export function FileEditor(p: FileEditorProps): ReactNode {
       ) : null}
       {state ? (
         <>
-          <div className="rk-file__bar">
-            {dirty ? <Badge tone="warn">Unsaved changes</Badge> : <Badge>Saved</Badge>}
+          <PageHead
+            actions={[
+              { label: wrap ? "Stop wrapping lines" : "Wrap lines", icon: "wrap-text", primary: true, run: toggleWrap },
+              { label: "Copy contents", icon: "copy", run: () => void copy() },
+              ...(p.more ?? []),
+              ...(dirty ? [{ label: "Revert", icon: "rotate-ccw", group: "change", run: () => setText(state.saved) }] : []),
+            ]}
+            label={`${p.path} actions`}
+          >
+            {dirty ? <Badge tone="warn">Unsaved changes</Badge> : null}
             {!p.writable || state.partial ? <Badge>Read-only</Badge> : null}
-            {lspStatus ? (
-              <Badge tone={lspStatus.state === "ready" ? "ok" : "warn"}>
-                {lspStatus.state === "ready" ? lspStatus.server : `${lspStatus.server}: ${lspStatus.state}`}
-              </Badge>
-            ) : null}
-            <span className="rk-grow" />
-            <IconButton icon="wrap-text" label="Wrap lines" size="sm" variant={wrap ? "primary" : "ghost"} onClick={toggleWrap} />
-            <IconButton icon="copy" label="Copy contents" size="sm" variant="ghost" onClick={() => void copy()} />
-            {p.actions}
-            {dirty ? (
-              <Button size="sm" onClick={() => setText(state.saved)}>
-                Revert
-              </Button>
+            {lspStatus && lspStatus.state !== "ready" ? (
+              <Badge tone="warn">{`${lspStatus.server}: ${lspStatus.state}`}</Badge>
             ) : null}
             {p.writable && !state.partial ? (
               <Button size="sm" variant="primary" icon="check" busy={busy} disabled={!dirty} onClick={() => void save()}>
                 Save
               </Button>
             ) : null}
-          </div>
+          </PageHead>
           <div className="rk-file__body">
             <CodeEditor
               ctx={p.ctx}

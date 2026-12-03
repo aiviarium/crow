@@ -1,8 +1,10 @@
-// Playground pages for the shell parts: the command palette, a split and the appearance settings.
+// Playground pages for the shell parts: the app bar, the command palette, a split and the appearance settings.
 
 import { useState } from 'react';
-import { AppearanceSettings, CommandPalette, Split } from '@crow/kit/shell.js';
-import { Button } from '@crow/kit/kit.js';
+import { AppBar, AppearanceSettings, CommandPalette, Split } from '@crow/kit/shell.js';
+import { Button, Icon, IconButton } from '@crow/kit/kit.js';
+import { Kbd } from '@crow/kit/primitives.js';
+import { BRAND } from '@crow/kit/common.js';
 import { shellUi } from '@crow/kit';
 import type { PaletteSection } from '@crow/kit/types.js';
 import type { Page } from './pages.js';
@@ -25,7 +27,57 @@ const actions: PaletteSection[] = [
   },
 ];
 
-export const SHELL_PAGES: Record<'sparrow.command-palette@1' | 'sparrow.split@1' | 'sparrow.appearance-settings@1', Page> = {
+export const SHELL_PAGES: Record<'sparrow.app-bar@1' | 'sparrow.command-palette@1' | 'sparrow.split@1' | 'sparrow.appearance-settings@1', Page> = {
+  'sparrow.app-bar@1': {
+    group: 'Navigation',
+    about: 'The bar across the top of a shell: the mark, the way here, the middle on the centre line, and the end. In a desktop app without a frame it is the title bar.',
+    demos: [
+      {
+        title: 'Immersive',
+        render: () => (
+          <div className="pg-frame">
+            <AppBar
+              mark={
+                <button type="button" className="sp-imm__logo" aria-label="Crow menu">
+                  <img src={BRAND.icon} alt="" />
+                </button>
+              }
+              center={
+                <h1 className="sp-imm__name">
+                  <b>build-01</b>
+                  <span>Machine</span>
+                </h1>
+              }
+              end={<IconButton icon="layout-grid" size="sm" label="Workbench layout" onClick={say('Workbench')} />}
+            />
+          </div>
+        ),
+      },
+      {
+        title: 'Dense',
+        render: () => (
+          <div className="pg-frame">
+            <AppBar
+              size="sm"
+              mark={
+                <button type="button" className="sp-appbar__mark" aria-label="Home">
+                  <img src={BRAND.icon} alt="" />
+                </button>
+              }
+              center={
+                <button type="button" className="sp-appbar__search" onClick={say('Search')}>
+                  <Icon name="search" size="sm" />
+                  <span>Search</span>
+                  <Kbd>Ctrl K</Kbd>
+                </button>
+              }
+              end={<IconButton icon="expand" size="sm" label="Immersive layout" onClick={say('Immersive')} />}
+            />
+          </div>
+        ),
+      },
+    ],
+  },
   'sparrow.command-palette@1': {
     group: 'Navigation',
     about: 'One field over everything a shell can go to or do: places, records, hub screens and commands. > lists only actions.',
