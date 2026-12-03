@@ -58,6 +58,10 @@ describe('sign-in steps', () => {
     flow.signIn(signin.target, 'system');
     await settle();
     expect(conn.signIn).toHaveBeenCalledWith('https://hub.example.com:7443', 'system', expect.anything());
+    // Linking it replaces the link saved at the address asked first, so the hub is not linked twice.
+    flow.link((flow.current() as Extract<Step, { kind: 'route' }>).target);
+    await settle();
+    expect(conn.addUserLink).toHaveBeenCalledWith({ name: 'hub.example.com', url: 'https://hub.example.com:7443', token: 'tok', rootKey: '', replaces: 'https://hub.example.com' });
   });
 
   it('says what to do when the address is wrong, and asks for a key that failed again', async () => {

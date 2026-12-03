@@ -184,7 +184,8 @@ export interface Connections {
    * and switches the window to this computer's hub. Optional; without it "Through this computer" needs an invite
    * with a link credential.
    */
-  addUserLink?(hub: { name: string; url: string; token: string; rootKey: string }): Promise<void>;
+  /** `replaces` is the address the hub was linked at before its name moved on to `url`: that link is replaced, not kept beside it. */
+  addUserLink?(hub: { name: string; url: string; token: string; rootKey: string; replaces?: string }): Promise<void>;
   addPeer?(peer: PeerHub, rootKey: string): Promise<void>;
   /**
    * Trusts module publisher keys for one saved hub's apps (profileId), or for this computer's own hub when it is

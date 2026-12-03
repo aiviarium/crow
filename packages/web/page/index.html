@@ -116,7 +116,7 @@
         // These reject when the hub cannot be reached or refuses us, so the sign-in flow can say so.
         // In recovery, picking a hub leaves recovery and restarts into it.
         connectRemote: async ({ name, url, token, rootKey }) => switchTo(await App().SaveRemote(name, url, token, rootKey)),
-        addUserLink: async ({ name, url, token, rootKey }) => switchTo(await App().AddUserLink(name, url, token, rootKey)),
+        addUserLink: async ({ name, url, token, rootKey, replaces }) => switchTo(await App().AddUserLink(name, url, token, rootKey, replaces ?? '')),
         removePeer: async (id) => connectHull(await App().RemovePeer(id)),
         // Trusting a publisher reconnects, so the window loads the modules it blocked.
         trustHubKeys: App()?.TrustHubKeys ? async (profileId, keys, keyId) => connectHull(await App().TrustHubKeys(profileId, keys, keyId)) : undefined,

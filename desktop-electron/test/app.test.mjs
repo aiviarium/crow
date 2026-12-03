@@ -284,3 +284,38 @@ test('AddUserLink, userLinkStates, handleTokenRequest, and SignOut stops link', 
   assert.equal(app.UserLinkStates().length, 0);
   await assert.rejects(() => app.handleTokenRequest(linkId, false), /signed out/);
 });
+
+test('AddUserLink at the address a hub moved to replaces the old link and keeps its trust', async (t) => {
+  const { app } = makeApp(t);
+  const added = [];
+  const removed = [];
+  app.setLocalHubInfo({
+    baseUrl: 'http://127.0.0.1:1234',
+    webtransport: 'https://127.0.0.1:1235/sparrow/wt',
+    websocket: 'ws://127.0.0.1:1234/sparrow/ws',
+    certHash: '00'.repeat(32),
+    token: 'local-tok',
+    rootKeys: [],
+    principal: 'user:local',
+  });
+  app.setSidecar({
+    async init() {
+      throw new Error('unused');
+    },
+    async addUserLink(linkId, baseUrl) {
+      added.push({ linkId, baseUrl });
+    },
+    async removeUserLink(linkId) {
+      removed.push(linkId);
+    },
+    async reauthorizeUserLink() {},
+    async removePeer() {},
+  });
+  let cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'at', KEY_A);
+  const oldLink = cfg.savedProfiles[0].linkId;
+  cfg = await app.AddUserLink('Acme', 'https://hub.example.com:7443', 'at-2', '', 'https://hub.example.com');
+  assert.deepEqual(cfg.savedProfiles.map((p) => p.id), ['user:https://hub.example.com:7443']);
+  assert.deepEqual(cfg.savedProfiles[0].rootKeys, [KEY_A]);
+  assert.deepEqual(removed, [oldLink]);
+  assert.equal(added.at(-1).baseUrl, 'https://hub.example.com:7443');
+});
