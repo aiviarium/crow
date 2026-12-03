@@ -144,6 +144,8 @@ export interface ParsedConnectString {
 
 export interface AuthDiscovery {
   modes?: string[];
+  /** Where the hub is when its address redirected there; sign in and connect there instead. */
+  url?: string;
   oidc?: { issuer?: string };
   /** Who signs the hub's web modules: a name to show and the publisher's Ed25519 keys, hex. */
   modules?: { publisher?: string; keys?: string[] };

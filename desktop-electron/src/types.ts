@@ -86,6 +86,8 @@ export interface AppSettings {
 
 export interface AuthDiscovery {
   modes: string[];
+  /** Where the hub is when its address redirected there (a hub's name sent on to its port); absent when it is where asked. */
+  url?: string;
   oidc?: {
     issuer: string;
     clientId: string;

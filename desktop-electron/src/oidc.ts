@@ -92,7 +92,26 @@ export async function discoverHubAuth(
   if (!Array.isArray(disc.modes) || disc.modes.length === 0) {
     disc.modes = ['bearer'];
   }
+  const moved = res.redirected ? movedBase(trimmed, res.url) : undefined;
+  if (moved) disc.url = moved;
   return disc;
+}
+
+// movedBase is the hub's address after a redirect of its discovery, when it stayed on HTTPS and the same host (Rookery's
+// edge sends the hub's name on to the hub's own port). The page can't follow such a redirect across origins itself, so
+// it signs in and connects there; a redirect to another host is not taken.
+export function movedBase(asked: string, landed: string): string | undefined {
+  let from: URL;
+  let to: URL;
+  try {
+    from = new URL(asked);
+    to = new URL(landed);
+  } catch {
+    return undefined;
+  }
+  if (to.protocol !== 'https:' || to.hostname !== from.hostname || !to.pathname.endsWith('/sparrow/auth')) return undefined;
+  const base = `${to.origin}${to.pathname.slice(0, -'/sparrow/auth'.length)}`.replace(/\/+$/, '');
+  return base === asked ? undefined : base;
 }
 
 // discoverOIDCProvider fetches <issuer>/.well-known/openid-configuration.

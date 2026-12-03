@@ -160,6 +160,8 @@ export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: 
     let disc: AuthDiscovery | undefined;
     try {
       disc = await conn.discoverAuth(t.url);
+      // The hub's name may send it on to its real address: the rest of the sign-in goes there.
+      if (disc?.url) t = { ...t, url: disc.url };
     } catch (e) {
       // An invite with a token can go ahead without it; there is just no publisher to show.
       if (mine !== run) return;

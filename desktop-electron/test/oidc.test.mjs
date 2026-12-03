@@ -12,6 +12,8 @@ const {
   startOIDCLogin,
   refreshOIDCToken,
   loadOIDCTokens,
+  discoverHubAuth,
+  movedBase,
   ERR_SIGN_IN_CANCELLED,
 } = require('../build/app/oidc.js');
 
@@ -172,4 +174,20 @@ test('OIDC PKCE S256 system/local login, cancel, 0600 persistence, and refresh',
   const refreshed = await refreshOIDCToken(baseURL, 'crow-desktop', toks.refreshToken);
   assert.equal(refreshed.accessToken, 'access-tok-2');
   assert.equal(refreshed.refreshToken, 'refresh-tok-2');
+});
+
+test('discovery follows a hub name to its port on the same host, and no further', async () => {
+  assert.equal(movedBase('https://hub.example.com', 'https://hub.example.com:7443/sparrow/auth'), 'https://hub.example.com:7443');
+  assert.equal(movedBase('https://hub.example.com', 'https://hub.example.com/sparrow/auth'), undefined);
+  assert.equal(movedBase('https://hub.example.com', 'https://elsewhere.example.com/sparrow/auth'), undefined);
+  assert.equal(movedBase('https://hub.example.com', 'http://hub.example.com:7443/sparrow/auth'), undefined);
+  const landed = 'https://hub.example.com:7443/sparrow/auth';
+  const fetchFn = async () => {
+    const res = new Response(JSON.stringify({ modes: ['oidc'] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    Object.defineProperty(res, 'redirected', { value: true });
+    Object.defineProperty(res, 'url', { value: landed });
+    return res;
+  };
+  const disc = await discoverHubAuth('https://hub.example.com/', fetchFn);
+  assert.equal(disc.url, 'https://hub.example.com:7443');
 });
