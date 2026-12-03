@@ -126,6 +126,8 @@ function ensureHost(): void {
  * technology and a press on it is not a press outside the dialog.
  */
 function overModal(el: HTMLElement): void {
+  // Only while a modal has marked it: with none open the host stays where it is.
+  if (!el.hasAttribute('data-base-ui-inert') && el.getAttribute('aria-hidden') !== 'true') return;
   if (el.nextElementSibling) document.body.appendChild(el);
   el.removeAttribute('aria-hidden');
   el.removeAttribute('data-base-ui-inert');
