@@ -410,7 +410,7 @@ describe('workbench', () => {
     // Still in the host: its rails stay, no tab, and the editors are empty.
     expect(root.nav.workspace()?.title).toBe('atelier');
     expect(left()).toContain('Sessions');
-    expect(tabs()).toEqual(['New tab']);
+    expect(tabs()).toEqual([]);
     expect(el.querySelector('.sp-egroup[data-focused] .sp-area__main')!.textContent).toBe('');
     // A place of it opened from there gets a tab again.
     run(() => el.querySelector<HTMLButtonElement>('.sp-bench__activity--right [aria-label="Settings"]')!.click());
