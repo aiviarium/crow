@@ -126,3 +126,32 @@ describe('workbench', () => {
     expect(s.layout()).toBe('immersive');
   });
 });
+
+describe('a page’s head in immersive', () => {
+  it('puts the search and what wants width on the line under the title, and the rest at the bar’s end', async () => {
+    const { el } = await shell('immersive');
+    run(() => root.nav.go('people'));
+    await tick();
+    const line = el.querySelector<HTMLElement>('.sp-imm__query')!;
+    expect(line.querySelector('input[type="search"]')!.getAttribute('placeholder')).toBe('Find a person');
+    expect(line.querySelector('[data-tool="role"]')?.textContent).toContain('Admins');
+    const end = el.querySelector<HTMLElement>('.sp-appbar__end')!;
+    expect(end.querySelector('[data-tool="role"], input[type="search"]')).toBeNull();
+    expect(end.querySelector('[aria-label="Invite someone"]')).not.toBeNull();
+    expect(el.querySelector('.sp-imm__stage [data-part="page-head"]')).toBeNull();
+  });
+
+  it('on a phone, puts them on a row over the page and the page’s actions in the bar’s menu', async () => {
+    const { el } = await shell('immersive');
+    run(() => forcePhone(true));
+    run(() => root.nav.go('people'));
+    await tick();
+    const row = el.querySelector<HTMLElement>('.sp-imm__row')!;
+    expect(row.querySelector('input[type="search"]')).not.toBeNull();
+    expect(row.querySelector('[data-tool="role"]')).not.toBeNull();
+    expect(el.querySelector('.sp-appbar [aria-label="Invite someone"], .sp-imm__query')).toBeNull();
+    run(() => el.querySelector<HTMLButtonElement>('.sp-appbar [aria-label="People actions"]')!.click());
+    await tick();
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((m) => m.textContent?.trim())).toContain('Invite someone');
+  });
+});

@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 // The workbench layout, after editors and agent workbenches. Across the top, the app bar (`sparrow.app-bar@1`): the
-// app's mark, which is home, the history and the way here, the search, and the shell's controls; in a desktop app
-// without a frame it is the title bar. The activity bar holds the views: one per group of the root level (the hub's
-// own screens, Apps, Team, ...) and Settings at the bottom, the only place it is. The side bar shows the view picked;
+// app's mark, the history and the way here, the search, and the shell's controls; in a desktop app without a frame it
+// is the title bar. The activity bar holds the views: one per group of the root level (the hub's own screens, which
+// are Home, then Apps, Team, ...) and Settings at the bottom, the only place it is. The side bar shows the view picked;
 // it follows the location, so a thing drilled into shows its own level inside the group it belongs to. A view can be
 // moved to the side bar at the right, which also holds the panels modules open. Between them, the editor area with
 // its groups of tabs, and a panel at the bottom when one opens there. It sits on the same backdrop and layers as the
@@ -11,11 +11,11 @@
 // Inside a workspace (`nav.workspace()`: a thing or subject with something to browse) the rails and side bars are the
 // workspace's and are cut by purpose. The activity bar's middle is its local navigation, its home and what there is to
 // browse, and only changes the side bar: a list shows its items there, a page draws there. The right rail's top is what
-// runs in it, shown in the right side bar the same way; its foot is what sets it up, which opens in the editors. The
-// mark above the activity bar leaves the workspace; the search and Settings stay global. A thing gone into deeper
+// runs in it, shown in the right side bar the same way; its foot is what sets it up, which opens in the editors. Home
+// at the activity bar's top leaves the workspace; the search and Settings stay global. A thing gone into deeper
 // inside the workspace keeps those, and its own pages are a strip over the editor.
 
-import { createElement, memo, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { createElement, memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { BRAND, cx } from '@crow/kit/common.js';
 import { useCell } from '@crow/kit/cell.js';
 import { Guarded, PanelView } from '@crow/kit/area.js';
@@ -24,11 +24,11 @@ import { SearchField } from '@crow/kit/controls.js';
 import { Kbd } from '@crow/kit/primitives.js';
 import { HistoryArrows } from '@crow/kit/navigation.js';
 import { CollectionQuery, NavCollection, NavLevel, NavSet, queryMenu } from '@crow/kit/nav-parts.js';
-import { HeadActions, PageHeadSlots, type HeadSearch } from '@crow/kit/page-head.js';
+import { HeadActions, HeadRow, ICON, PageHeadSlots, TITLE_ROOM, ToolHost, anchored, useHeadLayout, type HeadSearch, type PlacedTool } from '@crow/kit/page-head.js';
 import type { ActionItem } from '@crow/kit/types.js';
 import { escLayer } from '@crow/kit/layers.js';
 import { itemMenu } from '@crow/kit/menus.js';
-import { keyTaken, keyTarget, matchEntries, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
+import { keyTaken, keyTarget, matchEntries, submenu, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { AppBar } from '@crow/kit/shell.js';
 import { mountPerf } from './perf.js';
@@ -215,6 +215,25 @@ function setOf(entries: readonly Entry[]): SetEntry | undefined {
 
 const PANEL = 'panel';
 
+/** How many of a list's items its submenu in the + menu offers. */
+const MENU_ITEMS = 30;
+
+/** An entry as what the + menu offers to open: a place, or a list whose items are a submenu under the list itself. */
+function placeItems(e: Entry): MenuItem[] {
+  if (e.kind === 'section') return [];
+  const icon = e.icon ?? (e.kind === 'collection' || e.kind === 'set' ? 'list' : 'file');
+  if (e.kind === 'set') return e.items.length ? [submenu(e.label, e.items.map((i) => ({ label: i.label, ...(i.icon ? { icon: i.icon } : {}), run: () => e.open(i) })), { icon })] : [];
+  if (e.kind !== 'collection') return [{ label: e.label, icon, run: () => e.open() }];
+  const items = e.state.items().slice(0, MENU_ITEMS);
+  const list: MenuItem = { label: e.label, icon, run: () => e.open() };
+  if (!items.length) return [list];
+  return [submenu(e.label, [list, ...items.map((i) => ({ label: i.label, ...(i.icon ? { icon: i.icon } : {}), group: 'items', run: () => e.state.open(i) }))], { icon })];
+}
+
+/** A view's entries for the + menu, each section's together. */
+const entriesMenu = (entries: readonly Entry[]): MenuItem[] =>
+  entries.flatMap((e) => (e.kind === 'section' ? e.entries.flatMap(placeItems).map((m) => ({ ...m, group: e.id })) : placeItems(e)));
+
 export function Workbench(props: LayoutProps): ReactElement {
   useCell(props.tick);
   useNav(nav);
@@ -373,8 +392,8 @@ export function Workbench(props: LayoutProps): ReactElement {
     const s = stateRef.current;
     put(s.side && leftShown?.id === id ? { ...s, side: false } : { ...s, browse: id, side: true, ...(owner ? { view: owner } : {}) });
   };
-  // Home is the root: in a workspace it leaves it for the hub's own places (and their tabs), elsewhere it is the hub's
-  // view.
+  // Home is the root, the hub's view: a workspace is left for it through the trail's leading slash, back to the hub's
+  // own places (and their tabs).
   const hub = views.find((v) => v.id === 'manage');
   const goHome = () => {
     if (inWs) {
@@ -439,19 +458,11 @@ export function Workbench(props: LayoutProps): ReactElement {
         size="sm"
         {...(props.titleBar ? { window: true } : {})}
         label={ws ? ws.title : 'Crow'}
-        // The mark is home, over the activity bar: in a workspace it leaves it, elsewhere it shows the hub's places.
+        // The app's mark only names the app; Home is the activity bar's first item.
         mark={
-          <button
-            type="button"
-            className="sp-appbar__mark"
-            aria-label={hub?.label ?? 'Home'}
-            title={hub?.label ?? 'Home'}
-            aria-pressed={!inWs && leftOn && !!hub && leftView?.id === hub.id}
-            data-here={!inWs && !!hub && owner === hub.id ? '' : undefined}
-            onClick={goHome}
-          >
+          <span className="sp-appbar__mark">
             <img src={BRAND.icon} alt="" />
-          </button>
+          </span>
         }
         trail={
           <>
@@ -497,7 +508,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                   />
                 ),
               )
-            : views.filter((v) => v !== hub).map(viewAct)}
+            : views.map(viewAct)}
           <span className="sp-bench__act-fill" />
           {hasSettings ? <Act icon="settings" label="Settings" pressed={settingsOpen} onClick={() => openSettings()} /> : null}
         </nav>
@@ -531,7 +542,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     </>
                   ) : undefined
                 }
-                home={() => <NavLevel level={nav.level()} form="home" label="Home" />}
+                newMenu={() => (parts ? [...parts.left, ...parts.right, ...parts.out].flatMap((e) => placeItems(e)) : views.flatMap((v) => (v.collection ? placeItems(v.collection) : [submenu(v.label, entriesMenu(v.entries), { icon: v.icon })])))}
               />
             </div>
             {bottom ? <Grip axis="y" size={bottomH} min={120} max={max('y', 0.75)} onSize={setBottomH} label="Resize the panel" /> : null}
@@ -797,6 +808,8 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
   const page = e.kind === 'page' ? nav.node(e.id) : undefined;
   const [pageActs, setPageActs] = useState<ActionItem[]>();
   const [pageSearch, setPageSearch] = useState<HeadSearch>();
+  const [pageTools, setPageTools] = useState<PlacedTool[]>();
+  const [headEl, setHeadEl] = useState<HTMLDivElement | null>(null);
   const acts: ActionItem[] = [...(s ? s.actions() : page?.kind === 'page' ? (page.actions?.(p.target) ?? []) : []), ...(pageActs ?? [])];
   const label = p.label ?? e.label;
   const menu: MenuItem[] = [
@@ -806,6 +819,15 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
   const q = s?.query();
   const filtered = !!(q?.text || Object.values(q?.facets ?? {}).some((v) => v.length) || pageSearch?.value);
   const searchable = !!node?.search || !!pageSearch;
+  // The head's line keeps room for the name and its own buttons (the search and the menu); what else fits is placed
+  // on it, and what doesn't goes to the row under it. While searching, the search has the line and the tools the row.
+  const head = useHeadLayout({ line: headEl, reserve: TITLE_ROOM + ICON * (1 + (searchable ? 1 : 0)), actions: acts, tools: pageTools ?? [], row: 'fit' });
+  const lineTools = searching ? [] : head.line;
+  const rowTools = searching ? [...head.line, ...head.row] : head.row;
+  const setHead = useCallback((el: HTMLDivElement | null) => {
+    headRef.current = el;
+    setHeadEl(el);
+  }, []);
   useEffect(() => {
     if (searching) queueMicrotask(() => headRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
   }, [searching]);
@@ -816,7 +838,7 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
   };
   return (
     <>
-      <div className="sp-bench__vhead" ref={headRef} data-searching={searching ? '' : undefined}>
+      <div className="sp-bench__vhead" ref={setHead} data-searching={searching ? '' : undefined}>
         {searching && (s || pageSearch) ? (
           // biome-ignore lint/a11y/noStaticElementInteractions: Escape from the search inside closes it
           <div
@@ -840,8 +862,15 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
             <h2 className="sp-bench__vtitle">{label}</h2>
             {/* A page's own title and tools (PageHead) are drawn here; its title takes the name's place. */}
             <span className="sp-bench__vslot sp-bench__vslot--title" ref={setTitleEl} />
+            {anchored(lineTools, (t) => t.place, 'start').map((t) => (
+              <ToolHost key={t.id} tool={t} />
+            ))}
+            <span className="sp-bench__vfill" />
             <span className="sp-bench__vslot sp-bench__vslot--tools" ref={setToolsEl} />
-            <HeadActions items={acts} menu={menu} label={`${label} view options`} reserve={searchable ? 1 : 0}>
+            {anchored(lineTools, (t) => t.place, 'end').map((t) => (
+              <ToolHost key={t.id} tool={t} />
+            ))}
+            <HeadActions items={acts} icons={head.icons} menu={menu} label={`${label} view options`}>
               {searchable ? (
                 <span className="sp-bench__vsearch-btn" data-pane-search="">
                   <IconButton icon="search" size="sm" label={`Search ${label}`} shortcut="mod+f" variant={filtered ? 'default' : 'ghost'} onClick={() => setSearching(true)} />
@@ -851,8 +880,10 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
           </>
         )}
       </div>
-      {/* While searching, the search has the head's line: the page keeps its actions and search, not its title and tools. */}
-      <PageHeadSlots slots={{ title: searching ? null : titleEl, tools: searching ? null : toolsEl, actions: setPageActs, search: setPageSearch }}>
+      {/* What didn't fit the line, on a row of its own under it, which stays put while the pane scrolls. */}
+      <HeadRow className="sp-bench__vrow" tools={rowTools} actions={head.rowActions} label={`${label} tools`} />
+      {/* While searching, the search has the head's line: the page keeps its actions, search and tools, not its title. */}
+      <PageHeadSlots slots={{ title: searching ? null : titleEl, tools: searching ? null : toolsEl, actions: setPageActs, search: setPageSearch, place: setPageTools }}>
         <SideBody entry={e} {...(p.target ? { target: p.target } : {})} />
       </PageHeadSlots>
     </>
@@ -875,11 +906,11 @@ export function paneFor(focused: Element | null, under: Element | null, pressed:
 }
 
 /**
- * Opens or selects the search of `pane`: the search field in its head when open, else its head's search button, else
+ * Opens or selects the search of `pane`: the search field in its head (or the row under it) when open, else its head's search button, else
  * the first search field in it. False when the pane has nothing to search.
  */
 export function searchPane(pane: Element): boolean {
-  const field = pane.querySelector<HTMLInputElement>('.sp-bench__vhead input[type="search"]');
+  const field = pane.querySelector<HTMLInputElement>('.sp-bench__vhead input[type="search"], .sp-head-row__search input[type="search"]');
   if (field) {
     field.focus();
     field.select();

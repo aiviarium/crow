@@ -4,16 +4,17 @@
 // Settings (the gear, the palette, a link in a page) comes here rather than to a tab, and the workspace under it stays
 // as it was, so a page of Settings can tell what the person was in.
 
-import { useEffect, useRef, useState, type ComponentType, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentType, type ReactElement } from 'react';
 import { cell, useCell } from '@crow/kit/cell.js';
 import { Guarded, ShownView } from '@crow/kit/area.js';
 import { Button, Dialog, Empty, IconButton, splitActions } from '@crow/kit/kit.js';
 import { SearchField } from '@crow/kit/controls.js';
 import { NavLevel } from '@crow/kit/nav-parts.js';
-import { HeadActions, PageHeadSlots } from '@crow/kit/page-head.js';
+import { HeadActions, ICON, PageHeadSlots, TITLE_ROOM, ToolHost, useElementWidth } from '@crow/kit/page-head.js';
 import type { ActionItem } from '@crow/kit/types.js';
-import { matchEntries, type Entry, type Ref, type Segment } from '@crow/kit/nav.js';
+import { matchEntries, refKey, type Entry, type Ref, type Segment } from '@crow/kit/nav.js';
 import { root, useNav } from '@crow/kit/root.js';
+import { usePaneHead } from './pane-head.js';
 import { usePhone } from '@crow/kit/phone.js';
 
 const nav = root.nav;
@@ -122,13 +123,32 @@ export function SettingsWindow(): ReactElement | null {
 }
 
 /**
+ * The layers of the place, apart from its head: the head redraws when the collection shown changes, and a layer that
+ * tells its collection it changed after each draw would redraw with it, without end. Kept while the same ones show.
+ */
+const PlaceLayers = memo(
+  function PlaceLayers(p: { layers: ReturnType<typeof nav.layers> }): ReactElement {
+    return (
+      <>
+        {p.layers.map((l) => (
+          <Guarded key={l.id} component={l.layer as ComponentType<{ target?: Ref }>} props={l.target ? { target: l.target } : {}} what="its dialogs" />
+        ))}
+      </>
+    );
+  },
+  (a, b) => a.layers.length === b.layers.length && a.layers.every((l, i) => l.layer === b.layers[i]!.layer && l.id === b.layers[i]!.id && refKey(l.target) === refKey(b.layers[i]!.target)),
+);
+
+/**
  * The place picked under its head, as an editor's tab bar has it: its name (or the page's own title), its tools, the
- * main actions of what it shows as buttons, and the rest with the page's own in one menu.
+ * main actions of what it shows as buttons, and the rest with the page's own in one menu. The page's search is a
+ * field on the head's line while there is room; what doesn't fit goes to the row under the head.
  */
 function Place(p: { at: readonly Segment[]; shown: ReturnType<typeof nav.shownAt>; deep: number; onList?: () => void }): ReactElement {
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
-  const [pageActs, setPageActs] = useState<ActionItem[] | undefined>(undefined);
+  const [headEl, setHeadEl] = useState<HTMLElement | null>(null);
+  const [ownEl, setOwnEl] = useState<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const s = p.shown;
   const key = s.key;
@@ -142,31 +162,49 @@ function Place(p: { at: readonly Segment[]; shown: ReturnType<typeof nav.shownAt
   const fill = s.kind === 'page' && !!s.node.fill;
   const acts: ActionItem[] = s.kind === 'page' ? (s.node.actions?.(s.target) ?? []) : s.kind === 'collection' ? s.state.actions() : [];
   const nodeActs = splitActions(acts, 2);
-  const menu = [...(pageActs ?? []), ...nodeActs.menu];
+  const ownW = useElementWidth(ownEl) ?? 0;
+  const ph = usePaneHead({
+    shown: s.kind === 'empty' ? undefined : s,
+    line: headEl,
+    reserve: TITLE_ROOM + ownW + ICON * (back ? 2 : 1),
+    active: true,
+    className: 'sp-settings-win__row',
+    inlineSearch: true,
+  });
+  const menu = [...ph.pageActions.filter((a) => !ph.layout.icons.includes(a) && !ph.layout.rowActions.includes(a)), ...nodeActs.menu];
   return (
     <section className="sp-settings-win__place" aria-label={label}>
-      <div className="sp-settings-win__head">
+      <div className="sp-settings-win__head" ref={setHeadEl}>
         {back ? <IconButton icon="arrow-left" size="sm" label={p.onList ? 'All settings' : 'Back'} onClick={back} /> : null}
         {/* The page's own title (PageHead) takes the place of its name. */}
         <div className="sp-settings-win__title" ref={setTitleEl} />
         <span className="sp-settings-win__name">{label}</span>
-        <div className="sp-settings-win__tools" ref={setToolsEl} />
-        {nodeActs.buttons.map((a, i) => (
-          <Button key={`${i}-${a.label}`} size="sm" variant={i === 0 && a.primary ? 'primary' : undefined} icon={a.icon} busy={a.busy} disabled={a.disabled} onClick={() => a.run()}>
-            {a.label}
-          </Button>
-        ))}
-        {menu.length ? <HeadActions items={menu} label="More actions" /> : null}
+        <div className="sp-settings-win__tools" ref={setToolsEl}>
+          {ph.layout.line.map((t) => (
+            <ToolHost key={t.id} tool={t} />
+          ))}
+        </div>
+        <span className="sp-settings-win__own" ref={setOwnEl}>
+          {nodeActs.buttons.map((a, i) => (
+            <Button key={`${i}-${a.label}`} size="sm" variant={i === 0 && a.primary ? 'primary' : undefined} icon={a.icon} busy={a.busy} disabled={a.disabled} onClick={() => a.run()}>
+              {a.label}
+            </Button>
+          ))}
+        </span>
+        {menu.length || ph.layout.icons.length || ph.search || ph.view.length ? (
+          <HeadActions items={[...ph.layout.icons, ...menu]} icons={ph.layout.icons} menu={ph.view} label="More actions">
+            {ph.search}
+          </HeadActions>
+        ) : null}
       </div>
+      {ph.row}
       <div className="sp-settings-win__body" ref={bodyRef} data-fill={fill ? '' : undefined}>
-        {layers.map((l) => (
-          <Guarded key={l.id} component={l.layer as ComponentType<{ target?: Ref }>} props={l.target ? { target: l.target } : {}} what="its dialogs" />
-        ))}
+        <PlaceLayers layers={layers} />
         {s.kind === 'empty' ? (
           <Empty title="Nothing here" />
         ) : (
-          <PageHeadSlots slots={{ title: titleEl, tools: toolsEl, actions: setPageActs }}>
-            <ShownView shown={s} layout="workbench" />
+          <PageHeadSlots slots={{ title: titleEl, tools: toolsEl, ...ph.takes }}>
+            <ShownView shown={s} layout="workbench" collectionQuery={false} />
           </PageHeadSlots>
         )}
       </div>

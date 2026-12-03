@@ -33,11 +33,13 @@
   :where(.sp-ui) :where(.sp-bench__vhead > .sp-trail) { flex: 1; min-width: 0; margin-left: 2px; font-size: var(--sp-fs-small); }
   :where(.sp-ui) :where(.sp-bench__vhead .sp-trail__link > .sp-icon, .sp-bench__vhead .sp-trail__here > .sp-icon) { display: none; }
   :where(.sp-ui) :where(.sp-bench__vhead .sp-trail__crumb) { min-width: 32px; }
-  :where(.sp-ui) :where(.sp-bench__vtitle) { flex: 1; min-width: 0; margin: 0 0 0 6px; overflow: hidden; color: var(--sp-text-2); font-size: var(--sp-fs-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-bench__vtitle) { flex: 0 1 auto; min-width: 0; margin: 0 0 0 6px; overflow: hidden; color: var(--sp-text-2); font-size: var(--sp-fs-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   /* A page's own title (PageHead) takes the name's place; its tools sit before the pane's own. */
   :where(.sp-ui) :where(.sp-bench__vslot) { display: flex; align-items: center; gap: 2px; min-width: 0; }
   :where(.sp-ui) :where(.sp-bench__vslot:empty) { display: none; }
-  :where(.sp-ui) :where(.sp-bench__vslot--title) { flex: 1; gap: 4px; overflow: hidden; }
+  :where(.sp-ui) :where(.sp-bench__vslot--title) { flex: 0 1 auto; gap: 4px; overflow: hidden; }
+  /* Between the tools that keep to the start (after the name) and those at the end. */
+  :where(.sp-ui) :where(.sp-bench__vfill) { flex: 1; min-width: 0; }
   :where(.sp-ui) :where(.sp-bench__vhead:has(> .sp-bench__vslot--title:not(:empty)) > .sp-bench__vtitle) { display: none; }
   :where(.sp-ui) :where(.sp-bench__vsearch-btn) { display: contents; }
   /* While searching, the search and its filters are the head's line. */
@@ -121,7 +123,6 @@
   :where(.sp-ui) :where(.sp-bench__act[aria-pressed="true"]) { background: var(--sp-active); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-bench__act:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-bench__act[data-tip]:hover, .sp-bench__act[data-tip]:focus-visible)::after { content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); z-index: 10; padding: 4px 8px; border-radius: var(--sp-radius); background: var(--sp-layer-3); box-shadow: var(--sp-shadow); color: var(--sp-text); font-size: var(--sp-fs-label); white-space: pre; pointer-events: none; text-shadow: none; }
-  :where(.sp-ui) :where(.sp-bench__act-gap) { width: 20px; height: 1px; margin: 6px 0; background: var(--sp-line); }
   :where(.sp-ui) :where(.sp-bench__act-fill) { flex: 1; }
   :where(.sp-ui) :where(.sp-bench__none) { margin: 0; padding: 8px 6px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
   /* The editor's tabs: the places open, or a module's working set. */
@@ -165,6 +166,10 @@
   /* With a thing open beside the list, the list keeps its reading width and the side gets the room beyond it. */
   :where(.sp-ui) :where(.sp-main__inner:has(.sp-area__side--thing)) { max-width: calc(1040px + min(440px, 40%)); }
   :where(.sp-ui) :where(.sp-main .sp-card, .sp-main .sp-stat) { background: var(--sp-layer-0); }
+  /* Cards and tables in a place of Settings are drawn on the window's own background, with only their lines, so no
+     surface in it is darker than another. */
+  :where(.sp-ui) :where(.sp-settings-win__place) :where(.sp-card, .sp-stat, .sp-widget) { background: transparent; }
+  :where(.sp-ui) :where(.sp-settings-win__place) :where(.sp-table thead th) { background-color: var(--sp-layer-3); }
 
   @media (max-width: 760px) {
     :where(.sp-ui) :where(.sp-sidebar) { display: none; }
@@ -262,6 +267,23 @@
   /* Where a shell draws a page's own head (PageHead) in its bars. */
   :where(.sp-ui) :where(.sp-egroup__slot, .sp-imm__slot) { display: flex; align-items: center; gap: 2px; min-width: 0; }
   :where(.sp-ui) :where(.sp-egroup__slot:empty, .sp-imm__slot:empty) { display: none; }
+  :where(.sp-ui) :where(.sp-egroup__own) { display: contents; }
+  /* A page's tool, at its own width wherever the shell places it. */
+  :where(.sp-ui) :where(.sp-head-tool) { display: inline-flex; flex: none; align-items: center; gap: 4px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-head-tool-host) { display: contents; }
+  /* The row a compact head attaches under its line: what didn't fit there, from the start, and a search with its filters. It stays put over what scrolls. */
+  :where(.sp-ui) :where(.sp-head-row) { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; padding: 4px 8px; border-bottom: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-head-row__end) { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  :where(.sp-ui) :where(.sp-head-row__search) { display: flex; flex: 1 1 100%; align-items: flex-start; gap: 4px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-head-row__search > .sp-coll-query) { flex: 1; min-width: 0; }
+  :where(.sp-ui) :where(.sp-head-row__search > [data-part="search-field"]) { flex: 0 1 320px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-head-row__search .sp-filter-bar__row > [data-part="search-field"]) { flex: 0 1 320px; min-width: 120px; }
+  :where(.sp-ui) :where(.sp-head-row__search > .sp-icon-btn) { flex: none; margin-top: 2px; }
+  :where(.sp-ui) :where(.sp-egroup__row) { padding-inline: 12px; }
+  /* A page's search placed as a tool: a field of a usable width on the line, the row's width on the row. */
+  :where(.sp-ui) :where(.sp-head-tool--search > [data-part="search-field"]) { width: 240px; }
+  :where(.sp-ui) :where(.sp-head-row > .sp-head-tool--search) { flex: 0 1 320px; }
+  :where(.sp-ui) :where(.sp-head-row > .sp-head-tool--search > [data-part="search-field"]) { width: 100%; }
 
   /* ---------- App bar ---------- */
   /* Three columns: the middle stays on the window's centre line. The first row is fixed, so nothing shifts when a second row (a search line) opens. */
@@ -273,11 +295,8 @@
   /* As a window's title bar: it drags the window, its controls don't, and it keeps clear of the window's own buttons. */
   :where(.sp-ui) :where(.sp-appbar[data-window]) { -webkit-app-region: drag; app-region: drag; padding-left: max(var(--sp-appbar-start), env(titlebar-area-x, 0px)); padding-right: max(var(--sp-appbar-end), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); }
   :where(.sp-ui) :where(.sp-appbar[data-window]) :where(button, a, input, [role="button"], [role="search"], [tabindex]) { -webkit-app-region: no-drag; app-region: no-drag; }
-  /* A dense bar's mark: as wide as the activity bar's buttons and over them, so home stays where it was. */
-  :where(.sp-ui) :where(.sp-appbar__mark) { display: grid; place-items: center; flex: none; width: 40px; height: 32px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; cursor: pointer; }
-  :where(.sp-ui) :where(.sp-appbar__mark:hover) { background: var(--sp-hover); }
-  :where(.sp-ui) :where(.sp-appbar__mark[aria-pressed="true"]) { background: var(--sp-active); }
-  :where(.sp-ui) :where(.sp-appbar__mark:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
+  /* A dense bar's mark: as wide as the activity bar's buttons and over them. It names the app and goes nowhere. */
+  :where(.sp-ui) :where(.sp-appbar__mark) { display: grid; place-items: center; flex: none; width: 40px; height: 32px; }
   :where(.sp-ui) :where(.sp-appbar__mark) > img { width: 18px; height: 18px; }
   /* The search in the middle of a dense bar: a field-like button that opens the palette. */
   :where(.sp-ui) :where(.sp-appbar__search) { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; width: min(42vw, 440px); height: 28px; padding: 0 6px 0 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-field); color: var(--sp-text-3); font: inherit; font-size: var(--sp-fs-label); cursor: pointer; }
@@ -302,6 +321,7 @@
   :where(.sp-ui) :where(.sp-imm__query .sp-coll-query) { flex-wrap: nowrap; }
   :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__row) { flex-wrap: nowrap; }
   :where(.sp-ui) :where(.sp-imm__query .sp-filter-bar__chips) { display: none; }
+  :where(.sp-ui) :where(.sp-imm__query > [data-part="search-field"]) { flex: 0 1 280px; min-width: 120px; }
   :where(.sp-ui) :where(.sp-imm__logo) { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; cursor: pointer; }
   :where(.sp-ui) :where(.sp-imm__logo:hover) { background: var(--sp-hover); }
   :where(.sp-ui) :where(.sp-imm__logo) > img { width: 20px; height: 20px; }

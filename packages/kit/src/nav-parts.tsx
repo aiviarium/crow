@@ -1033,6 +1033,19 @@ export function queryMenu(s: CollectionState): MenuItem[] {
   ];
 }
 
+/** Whether anything narrows or orders a collection's items: a search, a filter, a folder other than the first, a grouping or a sort. */
+export function queryNarrowed(state: CollectionState): boolean {
+  const q = state.query();
+  return (
+    !!q.text?.trim() ||
+    Object.values(q.facets ?? {}).some((v) => v.length > 0) ||
+    (q.toggles?.length ?? 0) > 0 ||
+    !!q.group ||
+    q.sort !== undefined ||
+    (q.folder !== undefined && q.folder !== folderOf(state.node(), {})?.id)
+  );
+}
+
 export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
   const s = useCollection(p.state);
   const node = s.node();

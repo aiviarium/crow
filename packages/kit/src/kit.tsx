@@ -19,7 +19,7 @@ import { PART_NAME } from './parts.js';
 import { positionerStyle, usePhone } from './phone.js';
 import { Tooltip } from './primitives.js';
 import { root, useOverlays } from './root.js';
-import type { Choice, ControlProps, FlowProps, KitParts, Toast, ToastOptions } from './types.js';
+import type { Choice, ControlProps, FlowProps, KitParts, Placement, Toast, ToastOptions } from './types.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Icons and buttons
@@ -114,20 +114,42 @@ export const runLater = (items: () => readonly MenuItem[]) => (value: string) =>
 export function MenuEntries(p: { items: readonly MenuItem[]; onSelect?: (value: string) => void }): ReactElement {
   const icons = p.items.some((m) => m.icon);
   const run = p.onSelect ?? runLater(() => p.items);
+  const isPhone = usePhone();
   return (
     <>
       {p.items.map((m, i) => (
         <Fragment key={`${i}-${m.label}`}>
           {lineBefore(p.items, i) ? <MenuBase.Separator className="sp-menu__sep" /> : null}
-          <MenuBase.Item
-            disabled={m.disabled}
-            label={m.label}
-            className={cx('sp-menu__item', { 'sp-menu__item--danger': !!m.danger })}
-            onClick={() => run(String(i))}
-          >
-            {icons ? <Icon name={m.icon ?? ''} size="sm" /> : null}
-            <span>{m.label}</span>
-          </MenuBase.Item>
+          {m.items ? (
+            // A submenu opens beside its item; on a phone, where there is no room beside, under it.
+            <MenuBase.SubmenuRoot>
+              <MenuBase.SubmenuTrigger disabled={m.disabled} label={m.label} className="sp-menu__item" data-sub="">
+                {icons ? <Icon name={m.icon ?? ''} size="sm" /> : null}
+                <span>{m.label}</span>
+                <Icon name="chevron-right" size="sm" />
+              </MenuBase.SubmenuTrigger>
+              <MenuBase.Portal>
+                <MenuBase.Positioner {...(isPhone ? { side: 'bottom' as const, align: 'start' as const } : { alignOffset: -4 })} collisionPadding={8}>
+                  <MenuBase.Popup className="sp-ui sp-menu" data-presentation="popover" aria-label={m.label}>
+                    {m.items.length ? <MenuEntries items={m.items} /> : <div className="sp-menu__empty">Nothing here</div>}
+                  </MenuBase.Popup>
+                </MenuBase.Positioner>
+              </MenuBase.Portal>
+            </MenuBase.SubmenuRoot>
+          ) : (
+            <MenuBase.Item
+              disabled={m.disabled}
+              label={m.label}
+              className={cx('sp-menu__item', { 'sp-menu__item--danger': !!m.danger })}
+              aria-checked={m.checked === undefined ? undefined : m.checked}
+              data-checked={m.checked ? '' : undefined}
+              onClick={() => run(String(i))}
+            >
+              {icons ? <Icon name={m.icon ?? ''} size="sm" /> : null}
+              <span>{m.label}</span>
+              {m.checked ? <Icon name="check" size="sm" /> : null}
+            </MenuBase.Item>
+          )}
         </Fragment>
       ))}
     </>
@@ -178,9 +200,12 @@ export const Menu = def('sparrow.menu@1', (p) => {
  * `primary` (else the first that is not `danger`), up to `max`; danger actions go in the menu. A menu that
  * would hold a single action that is not dangerous shows it as a button instead.
  */
-export function splitActions<T extends { primary?: boolean; danger?: boolean }>(items: readonly T[], max = 2): { buttons: T[]; menu: T[] } {
-  const marked = items.filter((a) => a.primary && !a.danger);
-  let buttons = (marked.length ? marked : items.filter((a) => !a.danger).slice(0, 1)).slice(0, max);
+export function splitActions<T extends { primary?: boolean; danger?: boolean; place?: Placement }>(items: readonly T[], max = 2): { buttons: T[]; menu: T[] } {
+  // The primary ones that keep a button longest are the highest `priority`, then the lowest `order`; they show in their `order`.
+  const rank = (a: T) => a.place?.priority ?? 0;
+  const order = (a: T) => a.place?.order ?? 0;
+  const marked = items.filter((a) => a.primary && !a.danger).sort((a, b) => rank(b) - rank(a) || order(a) - order(b));
+  let buttons = (marked.length ? marked : items.filter((a) => !a.danger).slice(0, 1)).slice(0, max).sort((a, b) => order(a) - order(b) || items.indexOf(a) - items.indexOf(b));
   let menu = items.filter((a) => !buttons.includes(a));
   if (menu.length === 1 && !menu[0]!.danger && buttons.length < max) {
     buttons = items.filter((a) => !a.danger);

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ListRow, LONG_PRESS_MS, NavEntry, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, textMenuEntries, type MenuItem } from '../src/index.js';
+import { ListRow, LONG_PRESS_MS, NavEntry, SettingRow, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, submenu, textMenuEntries, type MenuItem } from '../src/index.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -256,6 +256,44 @@ describe('item menus', () => {
     });
     await tick();
     expect(menu()?.getAttribute('aria-label')).toBe('Point');
+  });
+
+  it('opens a submenu from its item, runs what is picked in it, and checks the choice that holds', async () => {
+    const ran = vi.fn();
+    act(() => {
+      openMenu({ x: 10, y: 10 }, [
+        { label: 'You', checked: true, run: () => ran('You') },
+        submenu('Hosts', [
+          { label: 'box1', run: () => ran('box1') },
+          { label: 'hetzner', run: () => ran('hetzner') },
+        ]),
+      ]);
+    });
+    await tick();
+    expect(entries()[0]!.getAttribute('aria-checked')).toBe('true');
+    const hosts = entries().find((e) => e.textContent === 'Hosts')!;
+    expect(hosts.getAttribute('aria-haspopup')).toBe('menu');
+    act(() => hosts.click());
+    await tick();
+    const sub = Array.from(document.querySelectorAll<HTMLElement>('[role="menu"][aria-label="Hosts"] [role="menuitem"]'));
+    expect(sub.map((e) => e.textContent)).toEqual(['box1', 'hetzner']);
+    act(() => sub[1]!.click());
+    await tick();
+    expect(ran).toHaveBeenCalledWith('hetzner');
+  });
+
+  it('gives a setting row its menu on a right-click, and marks one set here with a dot', async () => {
+    shell();
+    const ran = vi.fn();
+    const el = mount(() => (
+      <SettingRow label="Time zone" stack modified menu={[{ label: 'Reset', run: () => ran('Reset') }]}>
+        <input />
+      </SettingRow>
+    ));
+    expect(el.querySelector('.sp-setting-row__modified')?.getAttribute('aria-label')).toBe('Modified');
+    rightClick(el.querySelector('.sp-setting-row__label')!);
+    await tick();
+    expect(labels()).toEqual(['Reset']);
   });
 });
 

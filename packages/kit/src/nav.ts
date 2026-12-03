@@ -17,7 +17,7 @@ import {
   type QueryShape,
   type SortKey,
 } from './collection.js';
-import type { Column } from './types.js';
+import type { Column, Placement } from './types.js';
 
 export type { Filter, Grouping, Item, ItemGroup, Query, SortKey } from './collection.js';
 
@@ -32,8 +32,17 @@ export interface MenuItem {
   group?: string;
   /** Among actions: one of the one or two done most, shown as a button where there is room. */
   primary?: boolean;
+  /** Among actions: where it would like to go in a head (its order, which keeps the line, its end); the shell decides. */
+  place?: Placement;
+  /** A choice that holds now (the level picked, a view option on): a menu draws a check by it. */
+  checked?: boolean;
+  /** A submenu: the item opens these rather than running. `submenu()` makes one. */
+  items?: readonly MenuItem[];
   run: () => void;
 }
+
+/** A menu item that opens `items` as a submenu. */
+export const submenu = (label: string, items: readonly MenuItem[], more: Omit<MenuItem, 'label' | 'items' | 'run'> = {}): MenuItem => ({ ...more, label, items, run: () => {} });
 
 /** Points at a thing. `label` is for display only; identity is `kind`, `id` and `params`. */
 export interface Ref {

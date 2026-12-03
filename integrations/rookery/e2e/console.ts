@@ -89,6 +89,9 @@ async function reveal(page: Page, label: string) {
     await page.locator('.sp-dialog [aria-label="Close"]').click()
     await win.waitFor({ state: "hidden" })
   }
+  // A workspace has the activity bar to itself: the trail's leading slash leaves it for the hub's own views.
+  const out = page.locator('.sp-bench [data-part="app-bar"] [aria-label="Go to Home"]')
+  if (await out.count()) await out.first().click()
   // A top-level collection is a view of its own: its icon shows its list, and its head opens its table.
   // The activity bar's views, and the hub's behind the app bar's mark.
   const own = page.locator(`.sp-appbar__mark[aria-label="${label}"], .sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act[aria-label="${label}"]`)

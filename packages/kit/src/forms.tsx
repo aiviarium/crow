@@ -1,10 +1,11 @@
 /// <reference lib="dom" />
 // A form from a struct type's annotations, an editor for a list of rows, and a settings row.
 
-import { useId, useMemo, type CSSProperties } from 'react';
+import { useId, useMemo, useRef, type CSSProperties } from 'react';
 import { def } from './def.js';
 import { fieldsFor, startValues, structValue, titleOf, withChoices, type FieldSpec } from './fields.js';
 import { Control, Field, Form, Icon, IconButton, Menu, labelIdOf, textOf } from './kit.js';
+import { itemMenu } from './menus.js';
 
 // ---------- schema form ----------
 
@@ -121,6 +122,10 @@ export const RowEditor = def('sparrow.row-editor@1', (p) => {
 // ---------- setting row ----------
 
 export const SettingRow = def('sparrow.setting-row@1', (p) => {
+  // The row's menu is also its context menu, read when it opens so it is the latest.
+  const menuRef = useRef(p.menu);
+  menuRef.current = p.menu;
+  const context = useMemo(() => itemMenu(() => menuRef.current ?? []), []);
   const label = (
     <>
       {p.category ? <span className="sp-setting-row__category">{p.category}: </span> : null}
@@ -135,9 +140,11 @@ export const SettingRow = def('sparrow.setting-row@1', (p) => {
       data-stack={p.stack ? '' : undefined}
       data-modified={p.modified ? '' : undefined}
       data-dim={p.dim ? '' : undefined}
+      ref={p.menu?.length ? context : undefined}
     >
       <div className="sp-setting-row__text">
         <div className="sp-setting-row__head">
+          {p.modified ? <span className="sp-setting-row__modified" role="img" aria-label="Modified" title="Modified" /> : null}
           {p.for ? (
             <label className="sp-setting-row__label" htmlFor={p.for} id={labelIdOf(p.for)}>
               {label}
