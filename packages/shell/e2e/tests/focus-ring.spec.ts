@@ -1,4 +1,5 @@
-// One focus ring per text field: the box around a text entry draws the ring, the input inside it draws none.
+// One focus mark per text field: the box around a text entry marks focus, the input inside it draws none. The mark is
+// a plain border in the focus line's colour (--sp-line-focus), or a ring where a box has no border of its own.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const open = async (page: Page, hash: string) => {
@@ -9,19 +10,39 @@ const open = async (page: Page, hash: string) => {
 const BOX = '.sp-input, .sp-palette__field, .sp-imm-omni__box';
 const ENTRY = `:is(${BOX}) :is(input, textarea, [contenteditable]):not([type="checkbox"], [type="radio"], [type="hidden"])`;
 
-/** The focused entry's own ring and outline, and its box's ring. */
+/** Whether an element marks focus: a ring, or its border in the focus line's colour. */
+const marksFocus = (e: Element): boolean => {
+  const cs = getComputedStyle(e);
+  if (cs.boxShadow !== 'none') return true;
+  // The token's colour as the browser resolves it, to compare with the border's. The probe goes beside the element,
+  // since an input or text area resolves no style for children.
+  const probe = document.createElement('span');
+  probe.style.color = cs.getPropertyValue('--sp-line-focus');
+  e.after(probe);
+  const focus = getComputedStyle(probe).color;
+  probe.remove();
+  return parseFloat(cs.borderTopWidth) > 0 && cs.borderTopColor === focus;
+};
+
+/** The focused entry's own ring and outline, and whether its box marks focus. */
 const rings = (el: Locator) =>
-  el.evaluate((e, box) => {
-    const own = getComputedStyle(e);
-    const wrap = e.parentElement!.closest(box)!;
-    return {
-      focused: document.activeElement === e,
-      shadow: own.boxShadow,
-      outline: own.outlineStyle === 'none' || parseFloat(own.outlineWidth) === 0 ? 'none' : `${own.outlineStyle} ${own.outlineWidth}`,
-      border: own.borderTopWidth,
-      boxShadow: getComputedStyle(wrap).boxShadow,
-    };
-  }, BOX);
+  el.evaluate(
+    (e, [box, marks]) => {
+      const own = getComputedStyle(e);
+      const wrap = e.parentElement!.closest(box)!;
+      return {
+        focused: document.activeElement === e,
+        shadow: own.boxShadow,
+        outline: own.outlineStyle === 'none' || parseFloat(own.outlineWidth) === 0 ? 'none' : `${own.outlineStyle} ${own.outlineWidth}`,
+        border: own.borderTopWidth,
+        boxMarks: (new Function(`return ${marks}`)() as (x: Element) => boolean)(wrap),
+      };
+    },
+    [BOX, marksFocus.toString()] as const,
+  );
+
+/** Whether a focused element marks its own focus. */
+const marksOwnFocus = (el: Locator) => el.evaluate((e, marks) => (new Function(`return ${marks}`)() as (x: Element) => boolean)(e), marksFocus.toString());
 
 /** Clicks an element where it is, once a sheet that holds it has stopped moving. */
 const clickIn = async (page: Page, el: Locator) => {
@@ -30,14 +51,14 @@ const clickIn = async (page: Page, el: Locator) => {
   await page.mouse.click(b.x + Math.min(8, b.width / 2), b.y + b.height / 2);
 };
 
-/** The entry draws no ring, outline or border; its box draws the ring (unless the box has none by design). */
+/** The entry draws no ring, outline or border; its box marks focus (unless it has no mark by design). */
 const expectOneRing = async (el: Locator, what: string, boxRing = true) => {
   const r = await rings(el);
   expect(r.focused, `${what} focused`).toBe(true);
   expect(r.shadow, `${what}: input ring`).toBe('none');
   expect(r.outline, `${what}: input outline`).toBe('none');
   expect(r.border, `${what}: input border`).toBe('0px');
-  if (boxRing) expect(r.boxShadow, `${what}: box ring`).not.toBe('none');
+  if (boxRing) expect(r.boxMarks, `${what}: box marks focus`).toBe(true);
 };
 
 /** Focuses every enabled text entry inside a box on the page, by keyboard and by click, and checks its rings. */
@@ -113,7 +134,7 @@ test('one focus ring: the omnibox', async ({ page }) => {
   await expectOneRing(input, 'omnibox');
 });
 
-test('a bare text box and a text area keep their one ring', async ({ page }) => {
+test('a bare text box and a text area mark their own focus', async ({ page }) => {
   for (const [part, sel] of [
     ['sparrow.field@1', 'input.sp-input'],
     ['sparrow.text-area@1', 'textarea.sp-input'],
@@ -121,18 +142,16 @@ test('a bare text box and a text area keep their one ring', async ({ page }) => 
     await open(page, `#/part/${encodeURIComponent(part)}`);
     const el = page.locator(`[data-page] ${sel}`).first();
     await clickIn(page, el);
-    const shadow = await el.evaluate((e) => getComputedStyle(e).boxShadow);
-    expect(shadow, part).not.toBe('none');
+    expect(await marksOwnFocus(el), part).toBe(true);
   }
 });
 
-test('a combobox on a phone: the input in the sheet draws its one ring', async ({ page }, info) => {
+test('a combobox on a phone: the input in the sheet marks its own focus', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('mobile'), 'phones only');
   await open(page, '#/part/sparrow.combobox%401');
   await clickIn(page, page.locator('[data-page] [data-part="combobox"] input').first());
   const input = page.locator('.sp-menu[data-presentation="sheet"] input[data-slot="combobox-input"]');
   await expect(input).toBeFocused();
-  const r = await input.evaluate((e) => ({ own: getComputedStyle(e).boxShadow, inBox: !!e.closest('.sp-input') }));
-  expect(r.inBox).toBe(false);
-  expect(r.own).not.toBe('none');
+  expect(await input.evaluate((e) => !!e.closest('.sp-input'))).toBe(false);
+  expect(await marksOwnFocus(input)).toBe(true);
 });

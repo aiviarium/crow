@@ -39,6 +39,8 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   const current = bar.locator('.sp-etab[data-current]');
   const side = shell.locator('.sp-bench__side .sp-sidebar');
   const head = shell.locator('.sp-bench__side .sp-bench__vhead');
+  // A pane's search opens on a row under its head, which keeps its name.
+  const searchRow = shell.locator('.sp-bench__side .sp-bench__vrow');
   const appBar = shell.locator('.sp-bench [data-part="app-bar"]');
 
   // Home, then a view per group and one per top-level collection in no group, Settings at the foot; the app bar's mark
@@ -57,7 +59,7 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   await expect(side.getByRole('searchbox')).toHaveCount(0);
   await side.locator('.sp-side__open', { hasText: 'Website' }).focus();
   await page.keyboard.press('ControlOrMeta+f');
-  await expect(head.getByRole('searchbox')).toBeFocused();
+  await expect(searchRow.getByRole('searchbox')).toBeFocused();
   await page.keyboard.type('mob');
   await expect(side.locator('.sp-side__label')).toHaveText(['Mobile app']);
   await page.keyboard.press('Escape');
@@ -67,7 +69,7 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await side.locator('.sp-side__label', { hasText: 'Mobile app' }).hover();
   await page.keyboard.press('ControlOrMeta+f');
-  await expect(head.getByRole('searchbox')).toBeFocused();
+  await expect(searchRow.getByRole('searchbox')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(side.getByRole('searchbox')).toHaveCount(0);
   await head.getByRole('button', { name: 'Projects view options' }).click();
@@ -159,7 +161,8 @@ test('the workbench cuts a workspace by purpose: its lists on the activity bar, 
   // opens in the editors.
   const icons = shell.locator('.sp-bench__activity--right .sp-bench__act');
   expect(await icons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Logs', 'Units', 'Remote desktop', 'Settings']);
-  await expect(right).toContainText('No logs yet');
+  // The host's journal fills the right side bar.
+  await expect(right).toContainText('session opened for user root');
   await shell.locator('.sp-bench__activity--right [aria-label="Settings"]').click();
   await expect(shell.locator('.sp-egroup__tabs [role="tab"]')).toContainText(['Settings']);
 
@@ -273,7 +276,7 @@ test('the immersive shell: the way here and the title in the bar, the pages on o
   await expect(tools.getByRole('button')).toHaveCount(2);
 
   await rail.getByRole('button', { name: 'Logs' }).click();
-  await expect(page.getByText('No logs yet')).toBeVisible();
+  await expect(page.getByText('session opened for user root').first()).toBeVisible();
 
   await up(page);
   await expect(page.getByText('basement-nas')).toBeVisible();

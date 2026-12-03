@@ -111,6 +111,7 @@
   :where(.sp-ui) :where(.sp-number .sp-input__bare) { font-variant-numeric: tabular-nums; }
   :where(.sp-ui) :where(.sp-number:has(.sp-input__btn) .sp-input__bare) { text-align: center; }
   :where(.sp-ui) :where(.sp-search) { border-color: transparent; background: var(--sp-fill-faint); }
+  :where(.sp-ui) :where(.sp-search:focus-within) { border-color: var(--sp-line-focus); }
   :where(.sp-ui) :where(.sp-search .sp-kbd) { flex: none; margin-right: 4px; }
   :where(.sp-ui) :where(textarea.sp-input--area[data-auto-resize]) { resize: none; max-height: 320px; }
 
