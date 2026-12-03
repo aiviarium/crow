@@ -136,7 +136,9 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
         timerRef.current = setTimeout(async () => {
           try {
             const disc = await p.conn.discoverAuth(got.url);
-            if (mine === seqRef.current && disc?.oidc?.issuer) setIssuer(disc.oidc.issuer);
+            if (mine !== seqRef.current) return;
+            if (disc?.url) setParsed({ ...got, url: disc.url });
+            if (disc?.oidc?.issuer) setIssuer(disc.oidc.issuer);
           } catch {
             // No auth discovery: the hub takes a bearer token or none.
           }
@@ -173,6 +175,7 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
     setStatus({ tone: 'info', text: 'Asking the hub how to sign in…' });
     try {
       const disc = await p.conn.discoverAuth(url);
+      if (disc.url) set('url')(disc.url);
       setStatus({ tone: 'info', text: `Sign-in methods: ${(disc.modes ?? []).join(', ') || 'none'}` });
       setManualIssuer(disc?.oidc?.issuer ?? '');
     } catch (e) {

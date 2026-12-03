@@ -334,8 +334,10 @@ interface EntryBase {
 
 export interface PageEntry extends EntryBase {
   kind: 'page' | 'subject';
-  /** Opening it goes into a level of its own (a subject with several pages): the side bar marks it with a chevron. */
+  /** Opening it goes into a level of its own (a subject with several pages). */
   drills?: boolean;
+  /** A subject's own entries, marked where the location is: a side bar folds them out under its row, as a tree. */
+  inner?: () => Entry[];
   /** A page that is one big surface (a desktop, a terminal). */
   fill?: boolean;
 }
@@ -1200,7 +1202,14 @@ export class Nav {
     const acts = n.actions?.(target);
     const drills = n.kind === 'subject' && !n.for && this.isLevel({ node: n.id });
     const fill = n.kind === 'page' && !!n.fill;
-    return { ...base, kind: n.kind, ...(drills ? { drills } : {}), ...(fill ? { fill } : {}), ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
+    // Its entries open from the location while it holds it, else from a stack of its own at this level.
+    const inner = drills
+      ? () => {
+          const at = stack.findIndex((x, i) => i > depth && x.node === n.id && !x.ref);
+          return at >= 0 ? this.levelAt(stack, at).entries : this.levelAt([...stack.slice(0, depth + 1), { node: n.id }], depth + 1, true).entries;
+        }
+      : undefined;
+    return { ...base, kind: n.kind, ...(drills ? { drills, inner } : {}), ...(fill ? { fill } : {}), ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
   }
 
   private openEntry(n: Destination, depth: number, from?: readonly Segment[]): void {

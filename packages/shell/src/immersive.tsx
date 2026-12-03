@@ -24,6 +24,7 @@ import type { ActionItem } from '@crow/kit/types.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
 import type { HubContext } from './hub-ui.js';
 import type { LayoutProps } from './frame.js';
+import { HomeBoard, withoutHome } from './home.js';
 import { openRecent, useRecent, type Recent } from './recent.js';
 import { SlashTrail } from './slash-trail.js';
 
@@ -620,9 +621,13 @@ function ImmersiveHome(p: {
     };
     walk('manage');
     walk('apps');
+    // Places lead, so a name typed whole goes there with Enter, ahead of things that only mention it.
+    const places = out.filter((r) => r.group === 'Go to');
+    const things = out.filter((r) => r.group !== 'Go to');
+    const cmds: Result[] = [];
     for (const cmd of c.commands.list())
-      if (cmd.when?.() !== false && has(cmd.label)) out.push({ group: 'Commands', label: cmd.label, sub: cmd.shortcut, icon: cmd.icon ?? 'command', run: () => cmd.run() });
-    return out.slice(0, 40);
+      if (cmd.when?.() !== false && has(cmd.label)) cmds.push({ group: 'Commands', label: cmd.label, sub: cmd.shortcut, icon: cmd.icon ?? 'command', run: () => cmd.run() });
+    return [...places, ...things, ...cmds].slice(0, 40);
   }, [p.query]);
 
   const resultGroups = useMemo(() => {
@@ -704,7 +709,9 @@ function ImmersiveHome(p: {
 
       {!p.query.trim() ? (
         <>
-          <NavLevel level={nav.rootLevel()} form="home" label="Home" />
+          {/* Home's board, then the root's places; Home's own page is this. */}
+          <HomeBoard quiet />
+          <NavLevel level={{ ...nav.rootLevel(), entries: withoutHome(nav.rootLevel().entries) }} form="home" label="Home" />
           {p.recent.length > 0 ? (
             <section className="sp-imm-shelf">
               <h2>Recent</h2>

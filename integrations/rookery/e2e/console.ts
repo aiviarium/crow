@@ -58,15 +58,9 @@ const fileRow = (page: Page, name: string) =>
 const sideRow = (page: Page, label: string) =>
   page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: new RegExp(`^${label}$`) }) }).first()
 
-/** The hub's own screen each place that extends one is a page of. */
+/** The hub's own screen each place that extends one is a page of. Mesh's places are rows of its view, found like any. */
 const SCREEN: Record<string, string> = {
   Rookery: "Settings",
-  Hosts: "Nodes & peers",
-  Services: "Nodes & peers",
-  Provisioners: "Nodes & peers",
-  Mesh: "Nodes & peers",
-  "Mesh members": "Nodes & peers",
-  "Mesh invites": "Nodes & peers",
   Hub: "Settings",
   Plugins: "Settings",
   "Plugin sources": "Settings",
@@ -97,6 +91,9 @@ async function reveal(page: Page, label: string) {
   const own = page.locator(`.sp-appbar__mark[aria-label="${label}"], .sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act[aria-label="${label}"]`)
   if (await own.count()) {
     if ((await own.getAttribute("aria-pressed")) !== "true") await own.click()
+    // A section's view (Mesh) is its rows; only a collection's has a table to open.
+    const options = page.locator(".sp-bench__side").getByRole("button", { name: `${label} view options` })
+    if (!(await options.count())) return row
     const top = page.locator(".sp-bench__side .sp-bench__vhead .sp-trail__link").first()
     if (await top.isVisible()) await top.click()
     // Open as a tab is in the head's view options.
@@ -163,8 +160,8 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "the page mounts the integration for rookery.console", async () => {
     await page.goto(info.url)
-    // The console opens in the Hub view: at its screens, or in Nodes & peers with Rookery's lists among its own.
-    await sideRow(page, "Nodes & peers").or(sideRow(page, "Hosts")).first().waitFor()
+    // The console opens on Home, with Mesh among the views on the activity bar.
+    await page.locator('.sp-bench__activity [aria-label="Mesh"]').waitFor()
     const local = await page.evaluate(() =>
       (window as any).__sparrowHull.localModules().map((m: { id: string; facet: string }) => `${m.id} ${m.facet}`),
     )
@@ -176,8 +173,9 @@ async function run(browser: Browser, info: Info) {
       if ((await at.getAttribute("role")) === "menuitem") await page.keyboard.press("Escape")
     }
     await place(page, "Rookery")
-    await (await reveal(page, "Nodes & peers"))!.click()
-    for (const p of ["Hosts", "Services", "Provisioners", "Mesh"]) await sideRow(page, p).waitFor()
+    // Mesh is flat: the hub's peers and Rookery's lists side by side.
+    await reveal(page, "Mesh")
+    for (const p of ["Peers", "Hosts", "Services", "Network", "Mesh members", "Mesh invites", "Provisioners", "Machines"]) await sideRow(page, p).waitFor()
   })
 
   await step(page, "the overview counts web-1 online", async () => {
@@ -337,7 +335,7 @@ async function run(browser: Browser, info: Info) {
   })
 
   await step(page, "the mesh: a person's invite", async () => {
-    await place(page, "Mesh")
+    await place(page, "Network")
     await sees(page, area, "10.42.0.0/16", "Certificate authorities")
     // Invites are a collection of their own beside the mesh: inviting is its action.
     await place(page, "Mesh invites")
@@ -416,8 +414,9 @@ async function otherRoot(browser: Browser, info: Info) {
   const page = await ctx.newPage()
   await step(page, "under another root key the console is still there", async () => {
     await page.goto(info.url)
-    // The console's own views are on the activity bar: Machines is Rookery's.
-    await page.locator('.sp-bench__activity .sp-bench__act[aria-label="Machines"]').waitFor()
+    // The console's own places are in the views: Machines, in Mesh, is Rookery's.
+    await reveal(page, "Mesh")
+    await sideRow(page, "Machines").waitFor()
     const loaded = await page.evaluate(() => (window as any).__sparrowHull.loadedModules().length)
     if (loaded !== 0) throw new Error(`${loaded} hub modules loaded under a root the page doesn't trust`)
   })

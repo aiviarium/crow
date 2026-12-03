@@ -48,6 +48,22 @@ describe('sign-in steps', () => {
     expect(flow.current()).toEqual({ kind: 'address', value: undefined });
   });
 
+  it('signs in where the hub’s address sends it on to', async () => {
+    const conn = connections({ discoverAuth: vi.fn(async () => ({ modes: ['oidc'], oidc: { issuer: 'https://id.example.com' }, url: 'https://hub.example.com:7443' })) });
+    const flow = createSignInFlow(conn, {}, { onStep: () => {}, onClose: () => {} });
+    flow.begin('hub.example.com');
+    await settle();
+    const signin = flow.current() as Extract<Step, { kind: 'signin' }>;
+    expect(signin.target).toMatchObject({ url: 'https://hub.example.com:7443', host: 'hub.example.com' });
+    flow.signIn(signin.target, 'system');
+    await settle();
+    expect(conn.signIn).toHaveBeenCalledWith('https://hub.example.com:7443', 'system', expect.anything());
+    // Linking it replaces the link saved at the address asked first, so the hub is not linked twice.
+    flow.link((flow.current() as Extract<Step, { kind: 'route' }>).target);
+    await settle();
+    expect(conn.addUserLink).toHaveBeenCalledWith({ name: 'hub.example.com', url: 'https://hub.example.com:7443', token: 'tok', rootKey: '', replaces: 'https://hub.example.com' });
+  });
+
   it('says what to do when the address is wrong, and asks for a key that failed again', async () => {
     const conn = connections({
       discoverAuth: vi.fn(async () => ({ modes: ['bearer'] })),

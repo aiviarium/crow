@@ -84,16 +84,16 @@ describe('workbench', () => {
     run(() => root.nav.go('machines'));
     await tick();
     // Opened by navigating, a place is a preview: the next one replaces it, until it is kept.
-    run(() => root.nav.go('nodes'));
+    run(() => root.nav.go('hub.nodes'));
     await tick();
     expect(names()).not.toContain('Machines');
     run(() => root.nav.go('machines'));
     await tick();
     run(() => tabs(el).find((t) => t.textContent?.trim() === 'Machines')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-    run(() => root.nav.go('nodes'));
+    run(() => root.nav.go('hub.nodes'));
     await tick();
-    expect(names()).toEqual(expect.arrayContaining(['Machines', 'Nodes & peers']));
-    expect(tabs(el).find((t) => t.getAttribute('aria-selected') === 'true')?.textContent?.trim()).toBe('Nodes & peers');
+    expect(names()).toEqual(expect.arrayContaining(['Machines', 'Peers']));
+    expect(tabs(el).find((t) => t.getAttribute('aria-selected') === 'true')?.textContent?.trim()).toBe('Peers');
     run(() => tabs(el).find((t) => t.textContent?.trim() === 'Machines')!.click());
     await tick();
     expect(root.nav.location().stack[0]?.node).toBe('machines');
@@ -105,16 +105,21 @@ describe('workbench', () => {
 
   it('shows the view picked on the activity bar, and hides the side bar when it is picked again', async () => {
     const { el } = await shell('workbench');
-    const act = (label: string) => el.querySelector<HTMLButtonElement>(`.sp-bench__activity [aria-label="${label}"], .sp-appbar__mark[aria-label="${label}"]`)!;
-    expect(act('Hub').getAttribute('aria-pressed')).toBe('true');
-    expect(el.querySelector('.sp-sidebar')?.getAttribute('aria-label')).toBe('Hub');
-    run(() => act('Hub').click());
+    const act = (label: string) => el.querySelector<HTMLButtonElement>(`.sp-bench__activity [aria-label="${label}"]`)!;
+    // Another view first: the view shown may be kept from before.
+    run(() => act('Team').click());
+    await tick();
+    run(() => act('Mesh').click());
+    await tick();
+    expect(act('Mesh').getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('.sp-sidebar')?.getAttribute('aria-label')).toBe('Mesh');
+    run(() => act('Mesh').click());
     await tick();
     expect(el.querySelector('.sp-sidebar')).toBeNull();
     expect(el.querySelector('.sp-main')).not.toBeNull();
-    run(() => act('Hub').click());
+    run(() => act('Mesh').click());
     await tick();
-    expect(el.querySelector('.sp-sidebar')?.getAttribute('aria-label')).toBe('Hub');
+    expect(el.querySelector('.sp-sidebar')?.getAttribute('aria-label')).toBe('Mesh');
   });
 
   it('draws the next layout in the app bar, and the connection only while it is not up', async () => {

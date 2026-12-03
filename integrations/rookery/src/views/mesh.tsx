@@ -19,7 +19,7 @@ export function meshPlace(ctx: Ctx) {
     const certs = useLoad(async () => (await ctx.api.mesh.certificates()).certificates, [])
     const current = (certs.value() ?? []).filter((c) => !c.revoked)
     return (
-      <Page label="Mesh">
+      <Page label="Network">
         <Loading data={status} what="the mesh">
           {(s) => (
             <>

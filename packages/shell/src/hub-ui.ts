@@ -144,6 +144,8 @@ export interface ParsedConnectString {
 
 export interface AuthDiscovery {
   modes?: string[];
+  /** Where the hub is when its address redirected there; sign in and connect there instead. */
+  url?: string;
   oidc?: { issuer?: string };
   /** Who signs the hub's web modules: a name to show and the publisher's Ed25519 keys, hex. */
   modules?: { publisher?: string; keys?: string[] };
@@ -182,7 +184,8 @@ export interface Connections {
    * and switches the window to this computer's hub. Optional; without it "Through this computer" needs an invite
    * with a link credential.
    */
-  addUserLink?(hub: { name: string; url: string; token: string; rootKey: string }): Promise<void>;
+  /** `replaces` is the address the hub was linked at before its name moved on to `url`: that link is replaced, not kept beside it. */
+  addUserLink?(hub: { name: string; url: string; token: string; rootKey: string; replaces?: string }): Promise<void>;
   addPeer?(peer: PeerHub, rootKey: string): Promise<void>;
   /**
    * Trusts module publisher keys for one saved hub's apps (profileId), or for this computer's own hub when it is
@@ -350,6 +353,8 @@ interface View {
   /** Only where the app's settings can be saved. */
   saves?: boolean;
   under?: string;
+  /** A section of the root it heads, rather than a subject. */
+  section?: boolean;
   order?: number;
   group?: string;
   keywords?: string[];
@@ -358,8 +363,21 @@ interface View {
 // Settings is the app's: its pages are this app's look, hubs and sign-in, then the hub's, which modules add to; the
 // hub's details are one of them. Each page names the settings it holds, so a search finds the page by them.
 const VIEWS: Record<ViewId, View> = {
-  nodes: { title: 'Nodes & peers', icon: 'network', sub: 'What is attached', tab: 'Peers', tabIcon: 'cable', view: NodesScreen },
-  secrets: { title: 'Access & secrets', icon: 'key', sub: 'Who may do what', tab: 'Hub access', tabIcon: 'shield-check', view: AccessScreen, admin: true },
+  // Mesh is a section of the root: the machines, peers and hosts and how they connect, which modules add to.
+  nodes: { title: 'Mesh', icon: 'network', sub: 'What is attached', tab: 'Peers', tabIcon: 'cable', section: true, view: NodesScreen },
+  secrets: {
+    title: 'Access & secrets',
+    icon: 'key',
+    sub: 'Who may do what',
+    tab: 'Hub access',
+    tabIcon: 'shield-check',
+    under: 'settings',
+    order: 85,
+    group: HUB_GROUP,
+    keywords: ['access', 'rules', 'secrets', 'permissions', 'roles'],
+    view: AccessScreen,
+    admin: true,
+  },
   settings: {
     title: 'Settings',
     icon: 'settings',

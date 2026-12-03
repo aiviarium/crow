@@ -44,6 +44,8 @@ export interface Target {
   trustDecided?: boolean;
   /** What the person typed, put back into the field when they go back. */
   typed?: string;
+  /** The address asked first, when the hub's name sent it on to `url`: a link saved there is replaced. */
+  movedFrom?: string;
 }
 
 export interface Friendly {
@@ -160,6 +162,8 @@ export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: 
     let disc: AuthDiscovery | undefined;
     try {
       disc = await conn.discoverAuth(t.url);
+      // The hub's name may send it on to its real address: the rest of the sign-in goes there.
+      if (disc?.url) t = { ...t, url: disc.url, movedFrom: t.movedFrom ?? t.url };
     } catch (e) {
       // An invite with a token can go ahead without it; there is just no publisher to show.
       if (mine !== run) return;
@@ -269,7 +273,7 @@ export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: 
     go({ kind: 'busy', title: `Linking ${t.name} to this computer…` });
     try {
       // This computer's hub connects as the signed-in user.
-      await conn.addUserLink!({ name: t.name, url: t.url, token: t.token ?? '', rootKey: t.rootKey ?? '' });
+      await conn.addUserLink!({ name: t.name, url: t.url, token: t.token ?? '', rootKey: t.rootKey ?? '', ...(t.movedFrom ? { replaces: t.movedFrom } : {}) });
       if (mine === run) finish(t.name);
     } catch (e) {
       if (mine === run) go({ kind: 'error', error: friendlyError(e), retry: () => void link(t), back: () => go({ kind: 'address', value: t.typed }) });

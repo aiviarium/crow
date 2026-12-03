@@ -52,11 +52,15 @@ function mounted() {
 }
 
 describe('workbench', () => {
-  it('starts on the first destination, and going home stays home: the root in the sidebar, nothing in the editors', async () => {
+  it('opens on Home, a dashboard of the widgets, and going home empties the editors', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    expect(root.nav.location().stack.length).toBeGreaterThan(0);
+    expect(root.nav.location().stack[0]?.node).toBe('hub.home');
+    expect(title(el)).toBe('Home');
+    const board = el.querySelector('.sp-egroup[data-focused] [data-part="home"]')!;
+    expect(Array.from(board.querySelectorAll('section')).map((s) => s.getAttribute('aria-label'))).toEqual(['Hosts online', 'Machines']);
+    expect(act(el, 'Home').hasAttribute('data-here')).toBe(true);
     run(() => root.nav.home());
     await tick();
     await tick();
@@ -64,22 +68,23 @@ describe('workbench', () => {
     // An empty group is empty: no list of apps.
     expect(el.querySelector('.sp-main [data-part="nav-level"]')).toBeNull();
     expect(el.querySelector('.sp-egroup[data-focused] .sp-area__main')!.textContent).toBe('');
-    expect(row(el.querySelector('.sp-sidebar')!, 'Nodes & peers')).toBeDefined();
   });
 
-  it('has a view per group on the activity bar, and Settings only on the gear', async () => {
+  it('has Home, then a view per group on the activity bar, and Settings only on the gear', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
     const views = Array.from(el.querySelectorAll('.sp-bench__activity .sp-bench__act')).map((b) => b.getAttribute('aria-label'));
-    // A top-level collection in no group is a view of its own: Chats, Machines, Projects and Hosts.
-    expect(views).toEqual(['Hub', 'Chats', 'Machines', 'Projects', 'Hosts', 'Team', 'Settings']);
-    // Home is the activity bar's first item; the app's mark over it goes nowhere.
+    // Projects lead; a top-level collection in no group is a view of its own; Mesh holds the machines, peers and hosts.
+    expect(views).toEqual(['Home', 'Projects', 'Chats', 'Mesh', 'Team', 'Settings']);
+    // The app's mark over the activity bar goes nowhere.
     expect(el.querySelector('.sp-appbar__mark')!.tagName).toBe('SPAN');
-    expect(row(sideBar(el), 'Nodes & peers')).toBeDefined();
-    // The hub's details are a page of Settings, not a screen of their own.
+    run(() => act(el, 'Mesh').click());
+    await tick();
+    expect(['Peers', 'Machines', 'Hosts'].map((l) => !!row(sideBar(el), l))).toEqual([true, true, true]);
+    // The hub's details and its access rules are pages of Settings, not screens of their own.
     expect(row(sideBar(el), 'Overview')).toBeUndefined();
-    for (const v of ['Hub', 'Machines', 'Team']) {
+    for (const v of ['Mesh', 'Projects', 'Team']) {
       if (act(el, v).getAttribute('aria-pressed') !== 'true') run(() => act(el, v).click());
       await tick();
       expect(row(sideBar(el), 'Settings')).toBeUndefined();
@@ -92,7 +97,7 @@ describe('workbench', () => {
     expect(act(el, 'Settings').getAttribute('aria-pressed')).toBe('true');
     const win = () => document.querySelector<HTMLElement>('.sp-settings-win');
     const labels = () => Array.from(win()!.querySelectorAll('.sp-side__label')).map((l) => l.textContent?.trim());
-    expect(labels()).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'About']);
+    expect(labels()).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'About']);
     expect(row(win()!, 'Appearance')!.getAttribute('aria-current')).toBe('page');
     expect(win()!.querySelector('.sp-settings-win__name')?.textContent).toBe('Appearance');
     // The search keeps the pages whose names or settings match.
@@ -102,7 +107,7 @@ describe('workbench', () => {
     expect(labels()).toEqual(['Appearance']);
     type(find, '');
     await tick();
-    expect(labels().length).toBe(5);
+    expect(labels().length).toBe(6);
     run(() => row(win()!, 'About')!.click());
     await tick();
     expect(win()!.querySelector('[data-screen="overview"]')).not.toBeNull();
@@ -122,57 +127,47 @@ describe('workbench', () => {
     expect(win()).toBeNull();
   });
 
-  it('lists a top-level collection’s items as its view, goes into a thing of it, and back up the trail', async () => {
+  it('lists a top-level collection’s items as its view, searches it from its head, and opens a project as a workspace', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    run(() => act(el, 'Machines').click());
-    await tick();
-    // The list is the side bar, its actions in the head and its search behind an icon; the place shown stays.
-    expect(head(el).textContent).toContain('Machines');
-    expect(head(el).querySelector('[aria-label="New machine"]')).not.toBeNull();
+    // Projects is the first view, shown from the start.
+    expect(act(el, 'Projects').getAttribute('aria-pressed')).toBe('true');
+    // The list is the side bar, its search behind an icon in the head; the place shown stays.
+    expect(head(el).textContent).toContain('Projects');
     expect(sideBar(el).querySelector('input[type="search"]')).toBeNull();
-    // Its layer has it read again after each draw; the head redraws for that, the layer doesn't.
-    expect(machinesLayerDrawn()).toBeLessThan(10);
-    expect(title(el)).toBe('Nodes & peers');
+    expect(title(el)).toBe('Home');
     // Ctrl+F in the pane opens its search in the head's line; Escape clears it and gives the line back.
-    run(() => row(sideBar(el), 'build-01')!.focus());
+    run(() => row(sideBar(el), 'Website')!.focus());
     run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true })));
     await tick();
     const find = () => head(el).querySelector<HTMLInputElement>('input[type="search"]');
     expect(find()).not.toBeNull();
-    type(find()!, 'gpu');
+    type(find()!, 'zzz');
     await tick();
-    expect(row(sideBar(el), 'build-01')).toBeUndefined();
+    expect(row(sideBar(el), 'Website')).toBeUndefined();
     run(() => find()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await tick();
     expect(find()).toBeNull();
-    expect(row(sideBar(el), 'build-01')).toBeDefined();
-    // With focus on the page, the key goes to the pane last pressed in.
-    run(() => {
-      sideBar(el).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
-      sideBar(el).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
-    });
-    run(() => (document.activeElement as HTMLElement | null)?.blur());
-    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true })));
-    await tick();
-    expect(find()).not.toBeNull();
-    run(() => find()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
-    await tick();
+    expect(row(sideBar(el), 'Website')).toBeDefined();
     // Its table opens as a tab from the view options.
-    await viewOption(head(el), 'Machines', 'Open Machines as a tab');
-    expect(title(el)).toBe('Machines');
-    // A thing with pages of its own is gone into; its name in the trail goes back to the list.
-    run(() => row(sideBar(el), 'build-01')!.click());
+    await viewOption(head(el), 'Projects', 'Open Projects as a tab');
+    expect(title(el)).toBe('Projects');
+    // A project is a workspace: the activity bar becomes its own, Home first, and the side bar what it has to browse.
+    run(() => row(sideBar(el), 'Website')!.click());
     await tick();
-    expect(head(el).textContent).toBe('Machines/build-01');
-    expect(row(sideBar(el), 'Console')).toBeDefined();
-    run(() => crumb(el, 'Machines')!.click());
+    expect(root.nav.workspace()?.title).toBe('Website');
+    // Home is the root's: a workspace has none on its activity bar.
+    expect(Array.from(el.querySelectorAll('.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act')).map((b) => b.getAttribute('aria-label'))).toEqual(['Files', 'Settings']);
+    expect(row(sideBar(el), 'README.md')).toBeDefined();
+    // The trail's leading slash leaves it for the hub's own places, at the dashboard.
+    run(() => appBar(el).querySelector<HTMLButtonElement>('[aria-label="Go to Home"]')!.click());
     await tick();
-    expect(row(sideBar(el), 'db-primary')).toBeDefined();
+    expect(root.nav.workspace()).toBeUndefined();
+    expect(root.nav.location().stack[0]?.node).toBe('hub.home');
   });
 
-  it('folds a collection’s items out under its row, opens the place without drilling, and goes up the trail without closing it', async () => {
+  it('folds a collection’s items out under its row, and opens a thing with pages under a strip of them, never drilling', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
@@ -185,7 +180,7 @@ describe('workbench', () => {
     run(() => fold('Groups').click());
     await tick();
     expect(row(sideBar(el), 'Operations')).toBeDefined();
-    expect(title(el)).toBe('Nodes & peers');
+    expect(title(el)).toBe('Home');
     run(() => fold('Groups').click());
     await tick();
     expect(row(sideBar(el), 'Operations')).toBeUndefined();
@@ -196,17 +191,16 @@ describe('workbench', () => {
     expect(head(el).textContent).toBe('Team');
     expect(row(sideBar(el), 'People')).toBeDefined();
     expect(fold('Groups').getAttribute('aria-expanded')).toBe('true');
-    // A thing with pages of its own is gone into; the view's name shows the view again, leaving the place open.
+    // A thing with pages of its own opens with them as a strip over the editor; the side bar stays the view's tree.
     run(() => row(sideBar(el), 'Operations')!.click());
-    await tick();
-    expect(head(el).textContent).toBe('Team/Groups/Operations');
-    run(() => crumb(el, 'Team')!.click());
     await tick();
     expect(head(el).textContent).toBe('Team');
     expect(row(sideBar(el), 'Operations')!.closest('.sp-side__row')!.hasAttribute('data-current')).toBe(true);
+    const strip = () => Array.from(el.querySelectorAll('.sp-bench__tabs--pages [role="tab"]')).map((t) => t.textContent?.trim());
+    expect(strip()).toEqual(['Members', 'Settings']);
   });
 
-  it('folds out a collection a subject holds beside its other entries, only when its items go somewhere', async () => {
+  it('folds a subject’s pages out under its row as a tree, and a collection in it only when its items go somewhere', async () => {
     registerFakeHub();
     const c = root.contributions;
     const undo = [
@@ -228,26 +222,29 @@ describe('workbench', () => {
     await tick();
     run(() => act(el, 'Apps').click());
     await tick();
-    run(() => row(sideBar(el), 'Rook')!.click());
+    const twist = (label: string) => row(sideBar(el), label)!.closest('.sp-side__row')!.querySelector<HTMLButtonElement>('.sp-side__twist');
+    // Folded until it is opened or folded out; then its pages are rows under it, and the side bar stays the view's.
+    expect(row(sideBar(el), 'About')).toBeUndefined();
+    run(() => twist('Rook')!.click());
     await tick();
-    expect(head(el).textContent).toBe('Apps/Rook');
     expect(row(sideBar(el), 'About')).toBeDefined();
+    run(() => row(sideBar(el), 'About')!.click());
+    await tick();
+    expect(head(el).textContent).toBe('Apps');
+    expect(title(el)).toBe('About');
     run(() => row(sideBar(el), 'Boxes')!.click());
     await tick();
     // A box has no page, so its items go nowhere: the row opens the list, and nothing folds out.
-    expect(head(el).textContent).toBe('Apps/Rook');
+    expect(head(el).textContent).toBe('Apps');
     expect(row(sideBar(el), 'Boxes')!.getAttribute('aria-current')).toBe('page');
-    expect(row(sideBar(el), 'Boxes')!.closest('.sp-side__row')!.querySelector('.sp-side__twist')).toBeNull();
+    expect(twist('Boxes')).toBeNull();
     expect(row(sideBar(el), 'Box one')).toBeUndefined();
-    // With a page, they go somewhere: the subject's level stays, with the collection folded out in it.
+    // With a page, they go somewhere: the collection folds out in the tree.
     undo.push(c.nodes.add({ kind: 'page', id: 't.box.about', for: 't.box', label: 'Box', render: () => 'box' }));
-    run(() => root.nav.go('nodes'));
-    await tick();
-    run(() => root.nav.go('t.rook'));
-    run(() => row(sideBar(el), 'Boxes')!.click());
+    run(() => root.nav.go('t.rook.boxes'));
     await tick();
     expect(row(sideBar(el), 'About')).toBeDefined();
-    expect(row(sideBar(el), 'Boxes')!.closest('.sp-side__row')!.querySelector('.sp-side__twist')).not.toBeNull();
+    expect(twist('Boxes')).not.toBeNull();
     expect(row(sideBar(el), 'Box one')).toBeDefined();
     expect(row(sideBar(el), 'Box two')).toBeDefined();
   });
@@ -386,13 +383,13 @@ describe('workbench', () => {
     run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
     await tick();
     expect(left()).toContain('Sessions');
-    expect(left()).not.toContain('Hub');
-    run(() => el.querySelector<HTMLButtonElement>('.sp-bench [data-part="app-bar"] [aria-label="Go to Home"]')!.click());
+    expect(left()).not.toContain('Home');
+    run(() => appBar(el).querySelector<HTMLButtonElement>('[aria-label="Go to Home"]')!.click());
     await tick();
     expect(root.nav.workspace()).toBeUndefined();
     expect(left()).toContain('Team');
     expect(left()).not.toContain('Sessions');
-    expect(act(el, 'Hub').getAttribute('aria-pressed')).toBe('true');
+    expect(act(el, 'Home').hasAttribute('data-here')).toBe(true);
   });
 
   it('keeps a workspace whose last tab closes, showing nothing, and leaves its tabs behind when it is left', async () => {
@@ -413,7 +410,7 @@ describe('workbench', () => {
     // Still in the host: its rails stay, no tab, and the editors are empty.
     expect(root.nav.workspace()?.title).toBe('atelier');
     expect(left()).toContain('Sessions');
-    expect(tabs()).toEqual(['New tab']);
+    expect(tabs()).toEqual([]);
     expect(el.querySelector('.sp-egroup[data-focused] .sp-area__main')!.textContent).toBe('');
     // A place of it opened from there gets a tab again.
     run(() => el.querySelector<HTMLButtonElement>('.sp-bench__activity--right [aria-label="Settings"]')!.click());
@@ -535,11 +532,11 @@ describe('workbench', () => {
     await tick();
     const input = document.querySelector<HTMLInputElement>('.sp-palette__input')!;
     expect(input).not.toBeNull();
-    type(input, 'nodes');
+    type(input, 'peers');
     await tick();
     run(() => (document.querySelector('.sp-palette__item') as HTMLElement).click());
     await tick();
-    expect(title(el)).toBe('Nodes & peers');
+    expect(title(el)).toBe('Peers');
     expect(document.querySelector('.sp-palette__input')).toBeNull();
   });
 
@@ -566,7 +563,7 @@ describe('workbench', () => {
     expect(el.querySelector('.sp-bench__region .sp-bench__aux')?.textContent).toContain('About build-01');
     expect(el.querySelector('.sp-bench__activity--right [aria-pressed="true"]')?.getAttribute('aria-label')).toBe('Notes');
     run(() => root.nav.closePanel());
-    run(() => root.nav.go('nodes'));
+    run(() => root.nav.go('hub.nodes'));
     await tick();
   });
 
@@ -603,7 +600,7 @@ describe('workbench editor groups', () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    for (const id of ['machines', 'nodes']) {
+    for (const id of ['machines', 'hub.nodes']) {
       run(() => root.nav.go(id));
       await tick();
       run(() => strip(el).find((t) => t.getAttribute('aria-selected') === 'true')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
@@ -666,7 +663,7 @@ describe('workbench editor groups', () => {
 
   it('pins a tab to the front and spares it from Close others', async () => {
     const el = await twoKept();
-    rightClick(tab(el, 'Nodes & peers')!);
+    rightClick(tab(el, 'Peers')!);
     await tick();
     run(() => menuItem('Pin')!.click());
     await tick();
@@ -679,7 +676,7 @@ describe('workbench editor groups', () => {
   });
   it('opens a tab’s menu on a right-click, and splits it off to the right', async () => {
     const el = await twoKept();
-    rightClick(tab(el, 'Nodes & peers')!);
+    rightClick(tab(el, 'Peers')!);
     await tick();
     expect(menuItem('Close others')).toBeDefined();
     expect(menuItem('Pin')).toBeDefined();
@@ -687,7 +684,7 @@ describe('workbench editor groups', () => {
     await tick();
     expect(groups(el).length).toBe(2);
     // The new group has the copy, focused; the old one still has both.
-    expect(strip(groups(el)[1]!).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
+    expect(strip(groups(el)[1]!).map((t) => t.textContent?.trim())).toEqual(['Peers']);
     expect(strip(groups(el)[0]!).length).toBe(2);
     expect(groups(el)[1]!.hasAttribute('data-focused')).toBe(true);
     expect(el.querySelectorAll('.sp-editors__line').length).toBe(1);
@@ -700,15 +697,15 @@ describe('workbench editor groups', () => {
     key({ key: '\\', ctrlKey: true });
     await tick();
     expect(groups(el).length).toBe(2);
-    run(() => tab(groups(el)[0]!, 'Nodes & peers')!.click());
+    run(() => tab(groups(el)[0]!, 'Peers')!.click());
     await tick();
-    expect(root.nav.location().stack[0]?.node).toBe('nodes');
+    expect(root.nav.location().stack[0]?.node).toBe('hub.nodes');
     run(() => groups(el)[1]!.querySelector('.sp-egroup__stage')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
     await tick();
     expect(root.nav.location().stack[0]?.node).toBe('machines');
     expect(groups(el)[1]!.hasAttribute('data-focused')).toBe(true);
     // The group not focused still shows what its tab is on.
-    expect(groups(el)[0]!.querySelector('.sp-etab[data-current]')?.textContent).toContain('Nodes & peers');
+    expect(groups(el)[0]!.querySelector('.sp-etab[data-current]')?.textContent).toContain('Peers');
     expect(groups(el)[0]!.querySelector('.sp-area')?.textContent).toContain('Linked hubs');
   });
 
@@ -719,14 +716,14 @@ describe('workbench editor groups', () => {
     expect(root.nav.location().stack[0]?.node).toBe('machines');
     key({ key: 'w', code: 'KeyW', altKey: true });
     await tick();
-    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
-    expect(root.nav.location().stack[0]?.node).toBe('nodes');
+    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Peers']);
+    expect(root.nav.location().stack[0]?.node).toBe('hub.nodes');
     key({ key: '\\', ctrlKey: true });
     await tick();
     expect(groups(el).length).toBe(2);
     await viewOption(groups(el)[1]!.querySelector('.sp-egroup__bar')!, 'More', 'Join with the neighbouring group');
     expect(groups(el).length).toBe(1);
-    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
+    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Peers']);
   });
 
 
@@ -736,9 +733,9 @@ describe('workbench editor groups', () => {
     const { el } = mounted();
     await tick();
     const names = () => strip(el).map((t) => t.textContent?.trim());
+    // Machines is a list in Mesh: its items fold out under its row once it is shown.
     const toList = async () => {
-      const c = crumb(el, 'Machines');
-      if (c) run(() => c.click());
+      if (!row(sideBar(el), 'db-primary')) run(() => row(sideBar(el), 'Machines')!.click());
       await tick();
     };
     run(() => root.nav.go('machines'));
@@ -756,37 +753,37 @@ describe('workbench editor groups', () => {
       }
       await tick();
     };
-    await plus('Hub', 'Nodes & peers');
-    expect(names()).toEqual(['Machines', 'Nodes & peers']);
-    run(() => el.querySelector<HTMLButtonElement>('.sp-etab__btn[aria-label="Close Nodes & peers"]')!.click());
+    await plus('Mesh', 'Peers');
+    expect(names()).toEqual(['Machines', 'Peers']);
+    run(() => el.querySelector<HTMLButtonElement>('.sp-etab__btn[aria-label="Close Peers"]')!.click());
     await tick();
     // An empty tab: what is opened from it gets its own tab; the preview stays.
     await plus('New tab');
     expect(names()).toEqual(['Machines', 'New tab']);
     expect(root.nav.location().stack).toEqual([]);
-    run(() => act(el, 'Projects').click());
+    run(() => act(el, 'Team').click());
     await tick();
-    run(() => row(sideBar(el), 'Website')!.click());
+    run(() => row(sideBar(el), 'Groups')!.click());
     await tick();
-    expect(names()).toEqual(['Machines', 'Website']);
+    expect(names()).toEqual(['Machines', 'Groups']);
     // Closing a new tab goes back to the tab it was opened from.
     key({ key: 't', code: 'KeyT', altKey: true });
     await tick();
     expect(names()).toContain('New tab');
     run(() => el.querySelector<HTMLButtonElement>('[aria-label="Close the new tab"]')!.click());
     await tick();
-    expect(names()).toEqual(['Machines', 'Website']);
-    expect(root.nav.location().stack[0]?.node).toBe('projects');
+    expect(names()).toEqual(['Machines', 'Groups']);
+    expect(root.nav.location().stack[0]?.node).toBe('groups');
 
     // A middle-click on a row opens it in a new tab, keeping the others.
     const keepAll = () => strip(el).filter((t) => t.closest('.sp-etab')!.hasAttribute('data-preview')).forEach((t) => t.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     run(keepAll);
-    run(() => act(el, 'Machines').click());
+    run(() => act(el, 'Mesh').click());
     await tick();
     await toList();
     run(() => row(sideBar(el), 'db-primary')!.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })));
     await tick();
-    expect(names()).toEqual(expect.arrayContaining(['Machines', 'Website', 'db-primary']));
+    expect(names()).toEqual(expect.arrayContaining(['Machines', 'Groups', 'db-primary']));
     // So does a Ctrl+click in the side bar.
     await toList();
     run(() => row(sideBar(el), 'staging-web')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
@@ -803,17 +800,13 @@ describe('workbench editor groups', () => {
     expect(strip(groups(el)[1]!).map((t) => t.textContent?.trim())).toEqual(['gpu-lab']);
   });
 
-  it('marks the side bar’s entries that drill into a level of their own, and folds collections out', async () => {
+  it('never drills from the side bar: subjects and collections fold out with a toggle of their own', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    run(() => root.nav.home());
-    await tick();
-    expect(row(sideBar(el), 'Nodes & peers')!.querySelector('.sp-side__drill')).toBeNull();
     run(() => act(el, 'Team').click());
     await tick();
-    // A collection folds out instead, with a toggle of its own.
-    expect(row(sideBar(el), 'Groups')!.querySelector('.sp-side__drill')).toBeNull();
+    expect(sideBar(el).querySelector('.sp-side__drill')).toBeNull();
     expect(row(sideBar(el), 'Groups')!.closest('.sp-side__row')!.querySelector('.sp-side__twist')).not.toBeNull();
   });
 });

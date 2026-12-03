@@ -470,17 +470,16 @@ function TabStrip(p: {
             {...(over === i ? { drop: 'before' as const } : over === g.tabs.length && i === g.tabs.length - 1 ? { drop: 'after' as const } : {})}
           />
         ))}
-        {g.blank || !g.tabs.length ? (
+        {/* A new tab opened beside others; an empty group has no tab at all. */}
+        {g.blank && g.tabs.length ? (
           <span className="sp-etab sp-etab--new" data-current="">
             <button type="button" role="tab" aria-selected="true" tabIndex={0} className="sp-etab__open" title="What you open here gets a tab of its own">
               <Icon name="file" size="sm" />
               <span className="sp-etab__label">New tab</span>
             </button>
-            {g.tabs.length ? (
-              <button type="button" className="sp-etab__btn" tabIndex={-1} aria-label="Close the new tab" onClick={() => edit((s) => closeBlank(s, g.id))}>
-                <Icon name="x" size="sm" />
-              </button>
-            ) : null}
+            <button type="button" className="sp-etab__btn" tabIndex={-1} aria-label="Close the new tab" onClick={() => edit((s) => closeBlank(s, g.id))}>
+              <Icon name="x" size="sm" />
+            </button>
           </span>
         ) : null}
       </div>

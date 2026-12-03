@@ -89,13 +89,13 @@ test('a right-click on a tab opens its actions with Close and Close others', asy
 test('a right-click on a collection’s icon in the workbench opens its actions', async ({ page }, info) => {
   test.skip(isPhone(info.project.name), 'a phone gets the immersive shell');
   await open(page, '#/shell/workbench');
-  await page.locator('.pg-shell .sp-bench__activity [aria-label="Machines"]').click({ button: 'right' });
+  await page.locator('.pg-shell .sp-bench__activity [aria-label="Projects"]').click({ button: 'right' });
   const m = menu(page);
-  await expect(m).toHaveAttribute('aria-label', 'Machines view');
+  await expect(m).toHaveAttribute('aria-label', 'Projects view');
   // Its own actions, then the way to its table and to hide the side bar.
-  await expect(m.getByRole('menuitem')).toHaveText(['New machine', 'Open Machines as a tab', 'Hide the side bar']);
-  await m.getByRole('menuitem', { name: 'New machine' }).click();
-  await expect(page.locator('[data-part="toast"]', { hasText: 'makes no machines' })).toBeVisible();
+  await expect(m.getByRole('menuitem')).toHaveText(['New project', 'Open Projects as a tab', 'Hide the side bar']);
+  await m.getByRole('menuitem', { name: 'New project' }).click();
+  await expect(page.locator('[data-part="toast"]', { hasText: 'makes no projects' })).toBeVisible();
 });
 
 test('a text field gets Cut, Copy, Paste and Select all', async ({ page, context }, info) => {

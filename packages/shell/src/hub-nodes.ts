@@ -1,11 +1,12 @@
-// The hub's own screens as navigation nodes: subjects in the root's "manage" slot that modules can add pages to with
-// `in`.
+// The hub's own screens as navigation nodes: subjects in the root's "manage" slot, or sections of the root, that
+// modules can add pages to with `in`; and Home, the root's dashboard.
 
 import { createElement, useSyncExternalStore, type ReactNode } from 'react';
 import { cell, useCell, type Cell } from '@crow/kit/cell.js';
 import { root } from '@crow/kit/root.js';
 import type { HubContext } from './hub-ui.js';
 import type { ScreenComponent } from './hub-screens.js';
+import { HomeBoard } from './home.js';
 
 /** A screen of the hub itself, drawn as a subject with its own page. */
 export interface HubScreen {
@@ -23,6 +24,8 @@ export interface HubScreen {
   keywords?: string[];
   /** Another screen it is a page of, instead of a subject of its own: the hub's details are a page of Settings. */
   under?: string;
+  /** A section of the root it heads instead of a subject, its page the section's first: Mesh holds the peers. */
+  section?: boolean;
   /** Where its page goes among the others. Default 0. */
   order?: number;
   /** Draws it. It loads again when `version` changes. */
@@ -44,6 +47,9 @@ export interface HubSource {
 
 const source = cell<HubSource | undefined>(undefined);
 const registered = new Set<string>();
+
+/** Home, the root's dashboard: the activity bar's first item and where the app opens. */
+export const HOME = 'hub.home';
 
 function HubPage({ view }: { view: ScreenComponent }): ReactNode {
   const src = useCell(source);
@@ -68,13 +74,18 @@ function HubPage({ view }: { view: ScreenComponent }): ReactNode {
 export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => void {
   source.set(src);
   const offered = (id: string) => !!source.peek()?.screens().some((s) => s.id === id);
+  if (!registered.has(HOME)) {
+    registered.add(HOME);
+    root.contributions.nodes.add({ kind: 'page', id: HOME, label: 'Home', icon: 'home', in: 'manage', purpose: 'home', order: -1, render: () => createElement(HomeBoard) });
+  }
   all.forEach((s, i) => {
     const key = screenKey(s.id);
     if (registered.has(key)) return;
     registered.add(key);
     const c = root.contributions;
     // A screen is listed while it, or a screen that is a page of it, is offered.
-    if (!s.under) {
+    if (s.section) c.nodes.add({ kind: 'section', id: key, label: s.title, icon: s.icon, order: i });
+    else if (!s.under) {
       const pages = all.filter((x) => x.under === s.id);
       // Settings is the app's own: opened from a workspace it is a tab there, and the workspace stays.
       c.nodes.add({ kind: 'subject', id: key, label: s.title, icon: s.icon, in: 'manage', order: i, ...(s.id === 'settings' ? { purpose: 'configure' as const } : {}), when: () => offered(s.id) || pages.some((x) => offered(x.id)) });

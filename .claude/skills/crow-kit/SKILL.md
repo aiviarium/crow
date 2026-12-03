@@ -116,9 +116,11 @@ to move between things.
   `actions(target)`, `ops.create(target)` and the `layer`'s `target` prop carry the thing, so a thing's page or
   collection declares its actions too; a page never draws a heading with its own label or a button row of its own. A page with state of its own puts its controls in `PageHead`. A `fill` page (an editor, a terminal) fills its editor group to the edges.
 - **section**: a heading over its children, `fold?`. Usually just `group` on the children.
-- **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's screens are subjects in
-  `"manage"` (`overview`, `nodes`, `access`, `settings`); add to one with `in: 'settings'` (`order` below 0 comes
-  before the screen's own page). A module's pages in Settings go under `group: 'Hub'`, after This app's, and name what
+- **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's own places: Home
+  (`hub.home`, the dashboard of the widgets with a `card` form) in `"manage"`; Mesh (`nodes`), a section of the root
+  for remote machines and connecting (Peers, plus a module's machines, hosts and network with `in: 'nodes'`); and
+  `settings`, a subject, its Hub access among its pages. Add to Settings with `in: 'settings'` (`order` below 0 comes
+  before its own page). A module's pages in Settings go under `group: 'Hub'`, after This app's, and name what
   they hold in `keywords` so the side bar's search and the palette find them.
 - **Icons**: every node has an icon of its own among its siblings and in its rail; never reuse one for two different
   things side by side (Hosts, Mesh and Peers each get theirs). A Lucide icon the kit lacks goes in
@@ -145,16 +147,19 @@ to move between things.
   collection items and commands in its palette. A page never draws its own back button, title, trail, page switch
   or commands menu.
 - Both layouts draw one structure through `NavLevel`: the workbench's side bar (`form="sidebar"`, `"drawer"` in a
-  sheet on a phone) lists the level's sections, rows and inline collections, one view per root group on its activity
-  bar (and one per top-level collection in no group, whose side bar is its list; don't group Machines-like
-  collections under the module that adds them), collections with a page of their own folding out under their rows (no drilling into a list); a collection
+  sheet on a phone) lists the root's sections, rows and inline collections as a tree, never drilling: Home first on its
+  activity bar (outside workspaces only; a workspace is left through the trail), then one view per root group (and one
+  per top-level collection in no group, whose side bar is its list, Projects first; don't group Machines-like
+  collections under the module that adds them, put them in Mesh); collections with a page of their own and subjects
+  fold out under their rows, and a thing with pages opens under a strip of them over the editor; a collection
   whose items open in a panel names it with `beside` and gives its items a `ref`, and is then a tool of its scope in
   the right side bar, not a row on the left (don't open panels from an item's `open` for that); immersive home (`"home"`) shows a shelf
   per section and per inline collection; inside a subject or thing the level is a rail of icon tiles at the start edge
   (`"rail"`), each section a box that folds. A page's own tools in immersive go on its end rail through `ViewRail`
   and `RailButton`, and nothing else does.
-- Settings is only on the workbench's gear and in the immersive menu, never a row of a view. Don't add overview or
-  dashboard screens: the hub's details are Settings > About, and a module's word about itself is a page `in: "settings"`.
+- Settings is only on the workbench's gear and in the immersive menu, never a row of a view. Home is the one dashboard:
+  a module gets on it with a widget, never a screen of its own; the hub's details are Settings > About, and a module's
+  word about itself is a page `in: "settings"`.
 - Hubs are listed, switched, added and removed only in Settings > Hubs. Don't add hub switchers or keys elsewhere;
   link to Settings (`open('settings')` in a screen, the palette's Hubs command).
 - Ids and part names are in the module's namespace: its facet name without a hub's peer prefix.

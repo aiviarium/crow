@@ -697,7 +697,9 @@ export class DesktopApp {
     return this.HubConfig();
   }
 
-  async AddUserLink(name: string, baseURL: string, token: string, rootKey: string): Promise<BootConfig> {
+  // replaces is the address the hub was linked at before it moved (its name now redirects to base): that link goes, and
+  // its trust carries over, so one hub is never linked twice (its modules would mount twice under one namespace).
+  async AddUserLink(name: string, baseURL: string, token: string, rootKey: string, replaces = ''): Promise<BootConfig> {
     const base = normalizeBaseURL(baseURL);
     const tok = token.trim();
     if (!base) {
@@ -724,11 +726,19 @@ export class DesktopApp {
       prof.clientId = last.clientId;
     }
     this.keepTrust(prof, keys);
+    const old = replaces ? normalizeBaseURL(replaces) : '';
+    const moved = old && old !== base ? (this.cfg.savedProfiles ?? []).find((p) => p.kind === 'user-link' && p.baseUrl === old) : undefined;
+    if (moved) {
+      if (!prof.rootKeys?.length && moved.rootKeys?.length) prof.rootKeys = [...moved.rootKeys];
+      if (!prof.publisher && moved.publisher) prof.publisher = moved.publisher;
+      this.cfg.savedProfiles = (this.cfg.savedProfiles ?? []).filter((p) => p.id !== moved.id);
+    }
     this.cfg.savedProfiles = upsertProfile(this.cfg.savedProfiles ?? [], prof);
     this.cfg.activeProfileId = profID;
     delete this.cfg.remote;
     saveDesktopConfig(this.configPath, this.cfg);
 
+    if (moved?.linkId) await this.stopUserLink(moved.linkId);
     await this.startUserLink(prof);
     return this.HubConfig();
   }
