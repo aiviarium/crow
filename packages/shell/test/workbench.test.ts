@@ -306,7 +306,7 @@ describe('workbench', () => {
     expect(appBar(el).querySelector('nav[aria-label="Where this is"]')?.textContent).toBe('/Hosts/atelier');
     // Home leads and the foot stays; the middle of the activity bar is the workspace's local navigation, what there is
     // to browse. It only changes the side bar.
-    expect(left().map((b) => b.getAttribute('aria-label'))).toEqual(['Hub', 'Sessions', 'Settings']);
+    expect(left().map((b) => b.getAttribute('aria-label'))).toEqual(['Sessions', 'Settings']);
     expect(named(left(), 'Sessions').getAttribute('aria-pressed')).toBe('true');
     expect(row(sideBar(el), 'shell')).toBeDefined();
     expect(sideBar(el).querySelector('.sp-side__heading')).toBeNull();
@@ -364,7 +364,7 @@ describe('workbench', () => {
     expect(document.querySelector('.sp-settings-win')).not.toBeNull();
     expect(root.nav.workspace()?.title).toBe('atelier');
     expect(tabs()).toEqual(['atelier']);
-    expect(left()).toEqual(['Hub', 'Sessions', 'Settings']);
+    expect(left()).toEqual(['Sessions', 'Settings']);
     expect(appBar(el).querySelector('nav[aria-label="Where this is"]')?.textContent).toBe('/Hosts/atelier');
     // Closing it leaves the workspace as it was.
     // to the workspace as it was.
@@ -375,7 +375,7 @@ describe('workbench', () => {
     expect(root.nav.workspace()?.title).toBe('atelier');
   });
 
-  it('leaves a workspace from Home, back to the hub’s own places and tabs', async () => {
+  it('leaves a workspace from the trail’s root, back to the hub’s own places and tabs', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
@@ -386,7 +386,8 @@ describe('workbench', () => {
     run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
     await tick();
     expect(left()).toContain('Sessions');
-    run(() => act(el, 'Hub').click());
+    expect(left()).not.toContain('Hub');
+    run(() => el.querySelector<HTMLButtonElement>('.sp-bench [data-part="app-bar"] [aria-label="Go to Home"]')!.click());
     await tick();
     expect(root.nav.workspace()).toBeUndefined();
     expect(left()).toContain('Team');

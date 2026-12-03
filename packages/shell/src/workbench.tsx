@@ -392,8 +392,8 @@ export function Workbench(props: LayoutProps): ReactElement {
     const s = stateRef.current;
     put(s.side && leftShown?.id === id ? { ...s, side: false } : { ...s, browse: id, side: true, ...(owner ? { view: owner } : {}) });
   };
-  // Home is the root: in a workspace it leaves it for the hub's own places (and their tabs), elsewhere it is the hub's
-  // view.
+  // Home is the root, the hub's view: a workspace is left for it through the trail's leading slash, back to the hub's
+  // own places (and their tabs).
   const hub = views.find((v) => v.id === 'manage');
   const goHome = () => {
     if (inWs) {
@@ -482,13 +482,6 @@ export function Workbench(props: LayoutProps): ReactElement {
       />
       <div className={cx('sp-bench__body', { 'sp-bench__body--rail': rail })}>
         <nav className="sp-bench__activity" aria-label={inWs && ws ? ws.title : 'Views'}>
-          {/* Home, the root's scope, leads; outside a workspace it is the hub's view, first of the views. */}
-          {inWs ? (
-            <>
-              <Act icon="home" label={hub?.label ?? 'Home'} onClick={goHome} />
-              <span className="sp-bench__act-gap" role="separator" />
-            </>
-          ) : null}
           {/* A workspace's local navigation only changes the side bar: a list shows there, a page draws there. */}
           {inWs && parts
             ? parts.left.map((e) =>
