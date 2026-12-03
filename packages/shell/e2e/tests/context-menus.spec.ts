@@ -14,7 +14,8 @@ const menu = (page: Page) => page.locator('[data-part="context-menu"][role="menu
 
 /** Holds a finger on the middle of an element for `ms`; returns where the finger was. */
 async function longPress(page: Page, el: Locator, ms = 800): Promise<{ x: number; y: number }> {
-  await el.scrollIntoViewIfNeeded();
+  // In the middle of the screen, clear of a toast at its foot (a short press before leaves one there).
+  await el.evaluate((node) => node.scrollIntoView({ block: 'center' }));
   const box = (await el.boundingBox())!;
   const point = { x: Math.round(box.x + Math.min(box.width / 2, 60)), y: Math.round(box.y + box.height / 2) };
   const cdp = await page.context().newCDPSession(page);
