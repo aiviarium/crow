@@ -539,17 +539,21 @@ function Secrets(p: { sess: HubSession; secrets: string[]; error: string; users:
 
 let loads = 0;
 
-/** Settings of this app: the hubs, display, sign-in and publisher keys. Sign-in and keys save together. */
-export function AppSettingsScreen(props: ScreenProps): ReactNode {
+/** Loads again when the screen's version or its own reload changes, for the parts that read the connections once. */
+function useAppLoad(props: ScreenProps) {
   const [bump, setBump] = useState(0);
   const view = useLoad({ ctx: props.ctx, version: (props.version ?? 0) + bump, onLoad: props.onLoad }, async () => {
     const conn = props.ctx.connections;
     return { conn, n: ++loads };
   });
+  return { view, reload: () => setBump((n) => n + 1) };
+}
+
+/** This app's look: the theme, accent and shape (the kit's), and what is shown over the page. */
+export function AppearanceScreen(props: ScreenProps): ReactNode {
   const [perf, setPerf] = useState(perfOn());
   return (
-    <div className="sp-view-stack" data-screen="settings">
-      {props.ctx.connections && view.data ? <HubsSection key={view.data.n} ctx={props.ctx} reload={() => setBump((n) => n + 1)} /> : null}
+    <div className="sp-view-stack" data-screen="appearance">
       {props.ctx.appSettingsView ? (
         <Callout
           actions={
@@ -561,6 +565,11 @@ export function AppSettingsScreen(props: ScreenProps): ReactNode {
           Also in {props.ctx.hub?.name ?? 'the hub'}’s Settings
         </Callout>
       ) : null}
+      <Section title="Appearance">
+        <div className="sp-appearance-pad">
+          <AppearanceSettings />
+        </div>
+      </Section>
       {props.ctx.connections?.updateSettings ? (
         <Section title="Display">
           <SettingRow label="Show performance" for="sp-perf-toggle">
@@ -575,12 +584,37 @@ export function AppSettingsScreen(props: ScreenProps): ReactNode {
           </SettingRow>
         </Section>
       ) : null}
-      <Section title="Appearance">
-        <div className="sp-appearance-pad">
-          <AppearanceSettings />
-        </div>
-      </Section>
-      {view.data?.conn?.updateSettings ? <ConnectionSettings key={view.data.n} ctx={props.ctx} reload={() => setBump((n) => n + 1)} /> : null}
+    </div>
+  );
+}
+
+/** The hubs this app connects to: this computer's and the saved ones. */
+export function HubsScreen(props: ScreenProps): ReactNode {
+  const { view, reload } = useAppLoad(props);
+  return (
+    <div className="sp-view-stack" data-screen="settings">
+      {props.ctx.connections && view.data ? <HubsSection key={view.data.n} ctx={props.ctx} reload={reload} /> : null}
+    </div>
+  );
+}
+
+/** How this app signs in to hubs and whose plugins it trusts. They save together. */
+export function SignInScreen(props: ScreenProps): ReactNode {
+  const { view, reload } = useAppLoad(props);
+  return (
+    <div className="sp-view-stack" data-screen="sign-in">
+      {view.data?.conn?.updateSettings ? <ConnectionSettings key={view.data.n} ctx={props.ctx} reload={reload} /> : null}
+    </div>
+  );
+}
+
+/** All of this app's settings on one page, for a host that mounts them alone (settings.ts). */
+export function AppSettingsScreen(props: ScreenProps): ReactNode {
+  return (
+    <div className="sp-view-stack">
+      <HubsScreen {...props} />
+      <AppearanceScreen {...props} />
+      <SignInScreen {...props} />
     </div>
   );
 }

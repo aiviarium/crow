@@ -19,7 +19,7 @@ import { createElement, memo, useEffect, useRef, useState, useSyncExternalStore,
 import { BRAND, cx } from '@crow/kit/common.js';
 import { useCell } from '@crow/kit/cell.js';
 import { Guarded, PanelView } from '@crow/kit/area.js';
-import { Actions, Button, Icon, IconButton, Menu } from '@crow/kit/kit.js';
+import { Button, Empty, Icon, IconButton, Menu } from '@crow/kit/kit.js';
 import { SearchField } from '@crow/kit/controls.js';
 import { Kbd } from '@crow/kit/primitives.js';
 import { HistoryArrows } from '@crow/kit/navigation.js';
@@ -28,12 +28,13 @@ import { HeadActions, PageHeadSlots, type HeadSearch } from '@crow/kit/page-head
 import type { ActionItem } from '@crow/kit/types.js';
 import { escLayer } from '@crow/kit/layers.js';
 import { itemMenu } from '@crow/kit/menus.js';
-import { keyTaken, keyTarget, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
+import { keyTaken, keyTarget, matchEntries, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { AppBar } from '@crow/kit/shell.js';
 import { mountPerf } from './perf.js';
 import { useRecent } from './recent.js';
-import { EditorArea, appWide, heldScope, leaveWorkspace, openInTab } from './editor-area.js';
+import { EditorArea, appWide, heldScope, leaveWorkspace } from './editor-area.js';
+import { SETTINGS, SettingsWindow, openSettings, settingsAt, useSettingsWindow } from './settings-dialog.js';
 import { Grip, usePaneSize } from './grip.js';
 import { SlashTrail } from './slash-trail.js';
 import type { LayoutProps } from './frame.js';
@@ -54,7 +55,6 @@ export interface View {
   collection?: CollectionEntry;
 }
 
-const SETTINGS = 'settings';
 /** Icons for the groups the hub itself makes; a module's group takes its first entry's. */
 const GROUP_ICONS: Record<string, string> = { manage: 'home', apps: 'apps', 'group:Team': 'users', 'group:Activity': 'activity' };
 const GROUP_LABELS: Record<string, string> = { manage: 'Hub' };
@@ -244,9 +244,11 @@ export function Workbench(props: LayoutProps): ReactElement {
   }, [ctx]);
 
   const views = viewsOf(nav.rootLevel().entries);
+  // Settings is a window over the workbench (settings-dialog.tsx): every move into it opens that.
+  useSettingsWindow();
+  const settingsOpen = !!useCell(settingsAt);
   const hasSettings = !!nav.node(SETTINGS);
-  const settingsView: View | undefined = hasSettings ? { id: SETTINGS, label: 'Settings', icon: 'settings', entries: [] } : undefined;
-  const all = [...views, ...(settingsView ? [settingsView] : [])];
+  const all = views;
   const byId = (id: string | undefined) => all.find((v) => v.id === id);
   const leftViews = views;
   const leftView = byId(state.view) ?? leftViews[0];
@@ -365,12 +367,6 @@ export function Workbench(props: LayoutProps): ReactElement {
 
   const pick = (id: string) => {
     const s = stateRef.current;
-    // In a workspace Settings, the app's own, opens as a tab of it and the side bar stays the workspace's.
-    if (id === SETTINGS && inWs) {
-      if (owner !== SETTINGS) openInTab(() => nav.go(SETTINGS));
-      return;
-    }
-    if (id === SETTINGS && owner !== SETTINGS) nav.go(SETTINGS);
     put(s.side && leftView?.id === id ? { ...s, side: false } : { ...s, view: id, side: true });
   };
   const pickList = (id: string) => {
@@ -428,7 +424,6 @@ export function Workbench(props: LayoutProps): ReactElement {
   const barTools = (
     <>
       <h1 className="sp-sr-only">{title}</h1>
-      {actions.length > 0 ? <Actions items={actions} label={`${title} actions`} /> : null}
     </>
   );
   const max = (axis: 'x' | 'y', share: number) => () => (axis === 'x' ? window.innerWidth : window.innerHeight) * share;
@@ -439,6 +434,7 @@ export function Workbench(props: LayoutProps): ReactElement {
   return (
     <div className="sp-workspace sp-bench">
       <div className="sp-perf" hidden ref={perfRef} />
+      <SettingsWindow />
       <AppBar
         size="sm"
         {...(props.titleBar ? { window: true } : {})}
@@ -503,7 +499,7 @@ export function Workbench(props: LayoutProps): ReactElement {
               )
             : views.filter((v) => v !== hub).map(viewAct)}
           <span className="sp-bench__act-fill" />
-          {settingsView ? <Act icon="settings" label="Settings" pressed={leftOn && leftView?.id === SETTINGS} mark={owner === SETTINGS} onClick={() => pick(SETTINGS)} /> : null}
+          {hasSettings ? <Act icon="settings" label="Settings" pressed={settingsOpen} onClick={() => openSettings()} /> : null}
         </nav>
         {/* One surface: the side bars, the editors and the bottom panel share its border, with lines between them. */}
         <div className="sp-bench__frame">
@@ -515,6 +511,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                   owner={owner}
                   peeking={peeking}
                   onPeek={() => setPeek(at)}
+                  onPick={() => setPeek(undefined)}
                   {...(inWs ? { list: leftShown ?? null, ...(ws?.ref ? { target: ws.ref } : {}) } : {})}
                 />
               </aside>
@@ -525,6 +522,7 @@ export function Workbench(props: LayoutProps): ReactElement {
             <div className="sp-bench__upper">
               <EditorArea
                 tools={barTools}
+                actions={actions}
                 sub={
                   set || deeper || held ? (
                     <>
@@ -609,6 +607,8 @@ function ViewBody(p: {
   owner: string | undefined;
   peeking: boolean;
   onPeek: () => void;
+  /** An entry was picked: the side bar shows where it went, even when that is where it already was. */
+  onPick?: () => void;
   /** In a workspace: what its side bar shows (null when it has nothing), and the thing it is. */
   list?: SideEntry | null;
   target?: Ref;
@@ -636,16 +636,86 @@ function ViewBody(p: {
   // A workspace's list or page, or a collection's view: one pane, its head one line.
   if (ws && p.list) return <SidePane key={p.list.id} entry={p.list} {...(p.target ? { target: p.target } : {})} />;
   if (list) return <SidePane key={list.state.key} entry={list} label={p.view.label} />;
+  if (ws)
+    return (
+      <>
+        <div className="sp-bench__vhead">{title ?? <h2 className="sp-bench__vtitle">{p.view.label}</h2>}</div>
+        <div className="sp-sidebar__body" />
+      </>
+    );
+  return <LevelPane key={p.view.id} label={p.view.label} title={title} level={inside ? { ...level, entries: placesOf(level.entries) } : root} {...(p.onPick ? { onPick: p.onPick } : {})} />;
+}
+
+/** The first place among entries, inside sections too: what Enter in a search opens. */
+function firstPlace(entries: readonly Entry[]): Entry | undefined {
+  for (const e of entries) {
+    if (e.kind === 'section') {
+      const inner = firstPlace(e.entries);
+      if (inner) return inner;
+    } else if (e.kind !== 'set') return e;
+  }
+  return undefined;
+}
+
+/**
+ * A view's places as one pane (Settings, the hub's places): its name or the way here, and a search behind an icon
+ * (Ctrl+F while focus is in the pane) that keeps the places whose names, or the settings they hold, match. Enter opens
+ * the first; Escape gives the head back.
+ */
+function LevelPane(p: { label: string; title?: ReactNode; level: Level; onPick?: () => void }): ReactElement {
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const headRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (searching) queueMicrotask(() => headRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
+  }, [searching]);
+  const entries = matchEntries(p.level.entries, query);
+  const close = () => {
+    setQuery('');
+    setSearching(false);
+  };
   return (
     <>
-      <div className="sp-bench__vhead">{title ?? <h2 className="sp-bench__vtitle">{p.view.label}</h2>}</div>
-      {ws ? (
-        <div className="sp-sidebar__body" />
-      ) : (
-        <div className="sp-sidebar__body">
-          <NavLevel level={inside ? { ...level, entries: placesOf(level.entries) } : root} form="sidebar" scope={false} label={p.view.label} />
-        </div>
-      )}
+      <div className="sp-bench__vhead" ref={headRef} data-searching={searching ? '' : undefined}>
+        {searching ? (
+          // biome-ignore lint/a11y/noStaticElementInteractions: Escape and Enter from the search inside
+          <div
+            className="sp-bench__vsearch"
+            onKeyDown={(ev) => {
+              if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                close();
+              } else if (ev.key === 'Enter') {
+                const first = firstPlace(entries);
+                if (!first || first.kind === 'section' || first.kind === 'set') return;
+                ev.preventDefault();
+                first.open();
+                p.onPick?.();
+              }
+            }}
+          >
+            <SearchField value={query} onChange={setQuery} label={`Search ${p.label}`} placeholder={`Search ${p.label}`} />
+            <IconButton icon="x" size="sm" label="Close the search" shortcut="escape" onClick={close} />
+          </div>
+        ) : (
+          <>
+            {p.title ?? <h2 className="sp-bench__vtitle">{p.label}</h2>}
+            <span className="sp-head-acts">
+              <span className="sp-bench__vsearch-btn" data-pane-search="">
+                <IconButton icon="search" size="sm" label={`Search ${p.label}`} shortcut="mod+f" variant={query ? 'default' : 'ghost'} onClick={() => setSearching(true)} />
+              </span>
+            </span>
+          </>
+        )}
+      </div>
+      <div className="sp-sidebar__body">
+        {entries.length ? (
+          <NavLevel level={{ ...p.level, entries }} form="sidebar" scope={false} label={p.label} {...(p.onPick ? { onPick: p.onPick } : {})} />
+        ) : (
+          <Empty title="Nothing matches" />
+        )}
+      </div>
     </>
   );
 }

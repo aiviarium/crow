@@ -12,9 +12,29 @@
   :where(.sp-ui.sp-dialog, .sp-ui .sp-dialog)[popover] { inset: auto; height: fit-content; }
   :where(.sp-ui) :where(.sp-dialog)::backdrop { background: var(--sp-scrim); }
   :where(.sp-ui.sp-scrim--center) :where(.sp-dialog) { max-height: 88vh; }
-  :where(.sp-ui) :where(.sp-dialog--sm) { width: min(400px, calc(100vw - 32px)); max-width: 400px; }
-  :where(.sp-ui) :where(.sp-dialog--md) { width: min(520px, calc(100vw - 32px)); max-width: 520px; }
-  :where(.sp-ui) :where(.sp-dialog--lg) { width: min(760px, calc(100vw - 32px)); max-width: 760px; }
+  :where(.sp-ui.sp-dialog--sm, .sp-ui .sp-dialog--sm) { width: min(400px, calc(100vw - 32px)); max-width: 400px; }
+  :where(.sp-ui.sp-dialog--md, .sp-ui .sp-dialog--md) { width: min(520px, calc(100vw - 32px)); max-width: 520px; }
+  :where(.sp-ui.sp-dialog--lg, .sp-ui .sp-dialog--lg) { width: min(760px, calc(100vw - 32px)); max-width: 760px; }
+  :where(.sp-ui.sp-dialog--xl, .sp-ui .sp-dialog--xl) { width: min(1120px, calc(100vw - 48px)); max-width: 1120px; height: min(780px, calc(100vh - 48px)); max-height: none; }
+  /* Settings' window: its places on the left, the place picked on the right under its own head. */
+  :where(.sp-ui) :where(.sp-settings-win) { display: flex; flex: 1; min-width: 0; min-height: 0; }
+  :where(.sp-ui) :where(.sp-settings-win__nav) { display: flex; flex: none; flex-direction: column; width: 264px; min-height: 0; border-right: 1px solid var(--sp-line); background: var(--sp-layer-2); }
+  :where(.sp-ui) :where(.sp-settings-win__search) { flex: none; padding: 10px 10px 6px; }
+  :where(.sp-ui) :where(.sp-settings-win__list) { flex: 1; min-height: 0; padding: 0 8px 12px; overflow-y: auto; }
+  :where(.sp-ui) :where(.sp-settings-win__list > .sp-empty) { margin-top: 24px; }
+  :where(.sp-ui) :where(.sp-settings-win__place) { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+  :where(.sp-ui) :where(.sp-settings-win__head) { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; height: 48px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-settings-win__head > .sp-icon-btn:first-child) { margin-left: -8px; }
+  :where(.sp-ui) :where(.sp-settings-win__title) { display: flex; align-items: center; min-width: 0; }
+  :where(.sp-ui) :where(.sp-settings-win__title:empty) { display: none; }
+  :where(.sp-ui) :where(.sp-settings-win__name) { min-width: 0; overflow: hidden; font-size: var(--sp-fs-heading); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-settings-win__title:not(:empty) + .sp-settings-win__name) { display: none; }
+  :where(.sp-ui) :where(.sp-settings-win__tools) { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-settings-win__tools > .sp-search) { width: min(260px, 100%); }
+  :where(.sp-ui) :where(.sp-settings-win__body) { position: relative; flex: 1; min-height: 0; padding: 12px 20px 24px; overflow-y: auto; }
+  :where(.sp-ui) :where(.sp-settings-win__body[data-fill]) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  :where(.sp-ui) :where(.sp-settings-win[data-phone] .sp-settings-win__nav) { flex: 1; width: auto; border-right: 0; background: none; }
+  :where(.sp-ui) :where(.sp-settings-win[data-phone] .sp-settings-win__head) { padding-left: 12px; }
   :where(.sp-ui) :where(.sp-dialog__head) { display: flex; align-items: center; gap: 12px; padding: 16px 16px 12px; }
   :where(.sp-ui) :where(.sp-dialog__head > img) { width: 32px; height: 32px; flex: none; }
   :where(.sp-ui) :where(.sp-dialog__titles) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
@@ -26,6 +46,8 @@
   :where(.sp-ui) :where(.sp-dialog__hint) { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
   :where(.sp-ui) :where(.sp-dialog--sm .sp-dialog__body) { gap: 6px; padding: 20px 20px 16px; }
   :where(.sp-ui) :where(.sp-dialog--sm .sp-dialog__foot) { border-top: 0; padding: 0 20px 20px; }
+  :where(.sp-ui) :where(.sp-dialog--xl > .sp-dialog__head) { padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-dialog--xl .sp-dialog__body) { flex: 1; min-height: 0; gap: 0; padding: 0; overflow: hidden; }
 
   :where(.sp-ui) :where(.sp-auth) { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-0); }
   :where(.sp-ui) :where(.sp-auth__head) { display: flex; align-items: center; gap: 10px; }

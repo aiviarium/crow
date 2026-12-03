@@ -1,5 +1,6 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
 import { root } from "@crow/kit"
+import { act } from "react"
 import { Api } from "../src/api"
 import { registerConsole } from "../src/app"
 import { principalLabel } from "../src/format"
@@ -16,6 +17,7 @@ import { pluginsPlace, pluginView } from "../src/views/plugins"
 import { profileView } from "../src/views/profile"
 import { projectsPlace, spaceResource } from "../src/views/projects"
 import { ProcessOutput, sessionPage } from "../src/views/session"
+import { SettingsPage, settingsCategories, settingsPlace } from "../src/views/settings"
 import { FakeRpc, HOST_HEX, HOST_ID, hostFilesAsSchema, PROV_FACET } from "./fake"
 import {
   button,
@@ -67,20 +69,19 @@ group("registration", () => {
     const nodes = root.contributions.nodes.list().filter((n) => n.id.startsWith(`${NS}.`))
     const ids = nodes.map((n) => n.id)
     expect(ids).toEqual(
-      expect.arrayContaining(
-        ["overview", "hosts", "machines", "projects", "people", "jobs", "settings", "plugins"].map((x) => `${NS}.${x}`),
-      ),
+      expect.arrayContaining(["overview", "hosts", "machines", "projects", "people", "jobs", "plugins"].map((x) => `${NS}.${x}`)),
     )
     expect(ids).toContain(`${NS}.host.sessions`)
     expect(ids).toContain(`${NS}.session.terminal`)
-    expect(ids).toContain(`${NS}.space.settings`)
+    // Settings are one page, at any level: no machine or space has a settings page of its own.
+    expect(ids).not.toContain(`${NS}.space.settings`)
+    expect(ids).not.toContain(`${NS}.host.settings`)
     // Every page of a thing is for one of the module's own kinds.
     for (const n of nodes) if (n.for) expect(n.for.startsWith(`${NS}.`)).toBe(true)
     // Its overview, hosts and settings join the hub's own screens.
     const at = (id: string) => nodes.find((n) => n.id === `${NS}.${id}`)!
     expect(at("overview").in).toBe("settings")
     expect(at("hosts").in).toBe("nodes")
-    expect(at("settings").in).toBe("settings")
     h.dispose()
     dispose()
   })
@@ -916,5 +917,85 @@ group("streams", () => {
     submit(document.body.querySelector(".sp-dialog") as Element)
     await until(() => text(document.body).includes("ran Actions.restore"), "the output")
     expect(fake.calls.at(-1)).toMatchObject({ facet: "incus.server", method: "Actions.restore", input: { snapshot: "latest" } })
+  })
+})
+
+group("settings", () => {
+  const text_ = (value: string) => ({ variant: "text" as const, value })
+  const decl = (title: string, category: string) => ({ title, type: "text", choices: [], scopes: [], category })
+  /** A time zone a person and a machine may set (the person has), and a name only the server may. */
+  const settingsAt = (host?: string) => {
+    const tz = [
+      { scope: "global", set: false },
+      ...(host ? [{ scope: "host", host, set: false }] : []),
+      { scope: "user", set: true, value: text_("Europe/Berlin") },
+    ]
+    return [
+      {
+        namespace: "rookery",
+        key: "tz",
+        value: text_("Europe/Berlin"),
+        from: "user",
+        declaration: decl("Time zone", "Region"),
+        layers: tz,
+        editable: tz,
+      },
+      {
+        namespace: "rookery",
+        key: "locale",
+        declaration: decl("Language", "Region"),
+        layers: [{ scope: "global", set: false }],
+        editable: [{ scope: "global", set: false }],
+      },
+      {
+        namespace: "rookery",
+        key: "name",
+        declaration: decl("Name", "Server"),
+        layers: [{ scope: "global", set: false }],
+        editable: [{ scope: "global", set: false }],
+      },
+    ]
+  }
+  const withSettings = () => {
+    const fake = new FakeRpc()
+    fake.on("rookery.settings", "Settings.namespaces", () => [{ namespace: "rookery" }] as never)
+    fake.on("rookery.settings", "Settings.list", ((r: { host?: string }) => settingsAt(r.host)) as never)
+    return fake
+  }
+  const region = (fake = withSettings()) =>
+    keep(draw((c) => (p) => <SettingsPage ctx={c} namespace="rookery" category="Region" {...p} />, {}, fake))
+  afterEach(() => settingsPlace({}))
+
+  test("a page for each category, found by its settings' names", () => {
+    const cats = settingsCategories(NS, [
+      { namespace: "rookery", settings: settingsAt() as never },
+      { namespace: "incus", settings: [{ namespace: "incus", key: "incus.pool" }] as never },
+    ])
+    expect(cats.map((c) => c.label)).toEqual(["Region", "Server", "incus"])
+    expect(cats[0]!.keywords).toEqual(expect.arrayContaining(["Time zone", "tz", "Language"]))
+    expect(cats[0]!.icon).toBe("globe")
+    expect(new Set(cats.map((c) => c.id)).size).toBe(3)
+  })
+
+  test("a category at the person's level: what it can set there, a bar on what is set", async () => {
+    settingsPlace({})
+    const d = region()
+    await until(() => text(d.el).includes("Time zone"), "the settings")
+    // Only what the level can set, and only this category: the language and the name are the server's.
+    expect(text(d.el)).not.toContain("Language")
+    expect(text(d.el)).not.toContain("Name")
+    expect(d.el.querySelector(".sp-setting-row[data-modified]")?.textContent).toContain("Time zone")
+    expect(d.el.querySelector(".rk-set__scope, .rk-set__toc")).toBeNull()
+  })
+
+  test("opens at the machine the person came from, and follows them", async () => {
+    settingsPlace({ host: { id: HOST_HEX, label: "web-1" } })
+    const fake = withSettings()
+    const d = region(fake)
+    await until(() => text(d.el).includes("Time zone"), "what a machine sets")
+    expect(fake.called("Settings.list").at(-1)?.input).toMatchObject({ host: HOST_HEX })
+    expect(fake.called("Settings.list").length).toBeGreaterThan(0)
+    act(() => settingsPlace({}))
+    await until(() => (fake.called("Settings.list").at(-1)?.input as { host?: string }).host === undefined, "the person's level")
   })
 })

@@ -12,9 +12,10 @@ import { useEffect, useRef, useState, type DragEvent, type ReactElement, type Re
 import { cx } from '@crow/kit/common.js';
 import { cell, useCell } from '@crow/kit/cell.js';
 import { Layers, ShownView, SideView } from '@crow/kit/area.js';
-import { PageHeadSlots } from '@crow/kit/page-head.js';
-import { Icon, IconButton } from '@crow/kit/kit.js';
-import { itemMenu, menuExtras, openMenu } from '@crow/kit/menus.js';
+import { HeadActions, PageHeadSlots } from '@crow/kit/page-head.js';
+import { Button, Icon, IconButton, splitActions } from '@crow/kit/kit.js';
+import type { ActionItem } from '@crow/kit/types.js';
+import { itemMenu, menuExtras } from '@crow/kit/menus.js';
 import { NavLevel } from '@crow/kit/nav-parts.js';
 import { keyTaken, keyTarget, typingIn, type Entry, type MenuItem, type Segment } from '@crow/kit/nav.js';
 import { root, useNav } from '@crow/kit/root.js';
@@ -397,7 +398,19 @@ function dropIndex(strip: HTMLElement, x: number): number {
   return i < 0 ? tabs.length : i;
 }
 
-function TabStrip(p: { g: Group; e: Editors; focusedGroup: boolean; n: number; start?: ReactNode; tools?: ReactNode; slots?: { title: (el: HTMLElement | null) => void; tools: (el: HTMLElement | null) => void } }): ReactElement {
+function TabStrip(p: {
+  g: Group;
+  e: Editors;
+  focusedGroup: boolean;
+  n: number;
+  start?: ReactNode;
+  tools?: ReactNode;
+  /** What can be done where the group is: the shown node's actions, and the page's own (PageHead). */
+  actions?: ActionItem[];
+  pageActions?: ActionItem[];
+  slots?: { title: (el: HTMLElement | null) => void; tools: (el: HTMLElement | null) => void };
+}): ReactElement {
+  const nodeActs = splitActions(p.actions ?? [], 2);
   const { g, e } = p;
   const [over, setOver] = useState<number | undefined>(undefined);
   const counts = new Map<string, number>();
@@ -471,10 +484,17 @@ function TabStrip(p: { g: Group; e: Editors; focusedGroup: boolean; n: number; s
           </>
         ) : null}
         {p.tools}
-        {g.active ? (
-          <IconButton icon="columns-2" size="sm" label="Split right" shortcut="mod+\" onClick={() => edit((s) => split(s, g.id, g.active!, 'right', true))} />
-        ) : null}
-        <IconButton icon="more" size="sm" label="Group actions" onClick={(ev) => openMenu(ev.currentTarget as Element, groupMenu(g, editors.peek()), { label: 'Group actions' })} />
+        {/* The node's main actions as buttons; everything else, the page's, the node's and the group's, in one menu. */}
+        {nodeActs.buttons.map((a, i) => (
+          <Button key={`${i}-${a.label}`} size="sm" variant={i === 0 && a.primary ? 'primary' : undefined} icon={a.icon} busy={a.busy} disabled={a.disabled} onClick={() => a.run()}>
+            {a.label}
+          </Button>
+        ))}
+        <HeadActions items={[...(p.pageActions ?? []), ...nodeActs.menu]} menu={groupMenu(g, p.e)} label="More actions">
+          {g.active ? (
+            <IconButton icon="columns-2" size="sm" label="Split right" shortcut="mod+\" onClick={() => edit((s) => split(s, g.id, g.active!, 'right', true))} />
+          ) : null}
+        </HeadActions>
       </div>
     </div>
   );
@@ -498,8 +518,10 @@ function zoneOf(el: HTMLElement, x: number, y: number): Zone {
 export interface EditorAreaProps {
   /** At the start of the focused group's tab bar: the history. */
   start?: ReactNode;
-  /** At the end of the focused group's tab bar, before its own buttons: what can be done here, and the shell's tools. */
+  /** At the end of the focused group's tab bar, before its own buttons: the shell's tools. */
   tools?: ReactNode;
+  /** What can be done here (the shown node's actions): the main ones as buttons, the rest in the group's one menu. */
+  actions?: ActionItem[];
   /** Drawn under the focused group's tabs: a module's working set. */
   sub?: ReactNode;
   /** What the focused group shows while nothing is open there. */
@@ -512,6 +534,8 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
   const isFocus = e.focus === g.id;
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
+  // The page's own actions (PageHead) join the group's menu rather than drawing a second one.
+  const [pageActs, setPageActs] = useState<ActionItem[] | undefined>(undefined);
   const n = groupOrder(e.tile).length;
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [zone, setZone] = useState<Zone | undefined>(undefined);
@@ -554,7 +578,7 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
         n={n}
         start={isFocus ? p.props.start : undefined}
         tools={isFocus ? p.props.tools : undefined}
-        {...(isFocus ? { slots: { title: setTitleEl, tools: setToolsEl } } : {})}
+        {...(isFocus ? { actions: p.props.actions, pageActions: pageActs, slots: { title: setTitleEl, tools: setToolsEl } } : {})}
       />
       {isFocus ? p.props.sub : null}
       <div
@@ -588,7 +612,7 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
                 <div className="sp-area__main">
                   {shown ? (
                     // Only the focused group's page has a head: the others draw what their tab shows, without its tools.
-                    <PageHeadSlots slots={isFocus ? { title: titleEl, tools: toolsEl } : null}>
+                    <PageHeadSlots slots={isFocus ? { title: titleEl, tools: toolsEl, actions: setPageActs } : null}>
                       <ShownView shown={shown} layout="workbench" collectionOpen="side" />
                     </PageHeadSlots>
                   ) : isFocus ? (

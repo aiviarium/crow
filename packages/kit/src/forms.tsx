@@ -4,7 +4,7 @@
 import { useId, useMemo, type CSSProperties } from 'react';
 import { def } from './def.js';
 import { fieldsFor, startValues, structValue, titleOf, withChoices, type FieldSpec } from './fields.js';
-import { Control, Field, Form, Icon, IconButton, labelIdOf, textOf } from './kit.js';
+import { Control, Field, Form, Icon, IconButton, Menu, labelIdOf, textOf } from './kit.js';
 
 // ---------- schema form ----------
 
@@ -120,18 +120,42 @@ export const RowEditor = def('sparrow.row-editor@1', (p) => {
 
 // ---------- setting row ----------
 
-export const SettingRow = def('sparrow.setting-row@1', (p) => (
-  <div className="sp-setting-row" data-part="setting-row" data-danger={p.danger ? '' : undefined}>
-    <div className="sp-setting-row__text">
-      {p.for ? (
-        <label className="sp-setting-row__label" htmlFor={p.for} id={labelIdOf(p.for)}>
-          {p.label}
-        </label>
-      ) : (
-        <span className="sp-setting-row__label">{p.label}</span>
-      )}
-      {p.description ? <span className="sp-setting-row__description">{p.description}</span> : null}
+export const SettingRow = def('sparrow.setting-row@1', (p) => {
+  const label = (
+    <>
+      {p.category ? <span className="sp-setting-row__category">{p.category}: </span> : null}
+      {p.label}
+    </>
+  );
+  return (
+    <div
+      className="sp-setting-row"
+      data-part="setting-row"
+      data-danger={p.danger ? '' : undefined}
+      data-stack={p.stack ? '' : undefined}
+      data-modified={p.modified ? '' : undefined}
+      data-dim={p.dim ? '' : undefined}
+    >
+      <div className="sp-setting-row__text">
+        <div className="sp-setting-row__head">
+          {p.for ? (
+            <label className="sp-setting-row__label" htmlFor={p.for} id={labelIdOf(p.for)}>
+              {label}
+            </label>
+          ) : (
+            <span className="sp-setting-row__label">{label}</span>
+          )}
+          {p.marks ? <span className="sp-setting-row__marks">{p.marks}</span> : null}
+          {p.menu && p.menu.length ? (
+            <span className="sp-setting-row__menu">
+              <Menu items={[...p.menu]} label={`${textOf(p.label) || 'Setting'} actions`} />
+            </span>
+          ) : null}
+        </div>
+        {p.description ? <span className="sp-setting-row__description">{p.description}</span> : null}
+      </div>
+      <div className="sp-setting-row__control">{p.children}</div>
+      {p.meta ? <div className="sp-setting-row__meta">{p.meta}</div> : null}
     </div>
-    <div className="sp-setting-row__control">{p.children}</div>
-  </div>
-));
+  );
+});

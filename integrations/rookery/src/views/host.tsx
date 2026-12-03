@@ -38,7 +38,6 @@ import { filesViews } from "./files"
 import { HostRecord } from "./hosts"
 import { type MethodInfo, methodsOf, RunMethod } from "./methods"
 import { hostSessions, labelsOf, StartAgent, sessionActions, sessionState, sessionTitle } from "./session"
-import { SettingsPage } from "./settings"
 
 type Target = { target: Ref }
 
@@ -816,19 +815,6 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
     },
   }
 
-  /** The settings as they resolve on this machine, opened at its own level. */
-  function HostSettings(p: Target) {
-    return (
-      <SettingsPage
-        ctx={ctx}
-        host={p.target.id.replace(/-/g, "")}
-        hostName={p.target.label}
-        initial="host"
-        title={`Settings · ${p.target.label ?? "this machine"}`}
-      />
-    )
-  }
-
   return {
     HostOverview,
     HostActions,
@@ -838,7 +824,6 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
     UnitPanel,
     HostLogs: hostLogs,
     HostAccess,
-    HostSettings,
     openSession,
   }
 }

@@ -50,7 +50,7 @@ export function paletteSearch(_h: PaletteHooks): (q: string) => PaletteSection[]
     const out: PaletteSection[] = [
       {
         title: 'Go to',
-        commands: destinations().map(({ node: n, in: parent }) => ({ id: `n:${n.id}`, label: n.label, icon: n.icon, hint: parent, run: () => nav.go(n.id) })),
+        commands: destinations().map(({ node: n, in: parent }) => ({ id: `n:${n.id}`, label: n.label, icon: n.icon, hint: parent, ...(n.keywords ? { keywords: n.keywords } : {}), run: () => nav.go(n.id) })),
       },
     ];
     if (q) {
@@ -100,7 +100,7 @@ export function paletteActions(h: PaletteHooks): PaletteSection[] {
       commands: [
         ...(h.swap ? [{ id: 's:swap', label: h.swap.label, icon: h.swap.icon, shortcut: 'mod+b', run: h.swap.run }] : []),
         ...(h.ctx.connections && nav.childrenOf('manage').some((n) => n.id === 'settings')
-          ? [{ id: 's:hubs', label: 'Hubs', icon: 'globe', keywords: ['switch', 'add', 'connect', 'link'], run: () => nav.go('settings') }]
+          ? [{ id: 's:hubs', label: 'Hubs', icon: 'globe', keywords: ['switch', 'add', 'connect', 'link'], run: () => nav.go('hub.hubs') }]
           : []),
         { id: 's:theme', label: 'Switch theme', icon: 'sun', keywords: ['dark', 'light'], run: () => appearance().toggleTheme() },
         ...(h.onRefresh ? [{ id: 's:refresh', label: 'Refresh', icon: 'refresh', run: h.onRefresh }] : []),

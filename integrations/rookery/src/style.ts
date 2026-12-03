@@ -52,6 +52,12 @@ const css = `
   .sp-main__body[data-fill] .rk-file { gap: 0; }
   .sp-main__body[data-fill] .rk-file__body { border: 0; border-radius: 0; }
   .sp-main__inner:has(.rk-term-view) { max-width: none; }
+  .rk-term-view { display: flex; flex-direction: column; gap: 8px; }
+  .sp-main__body[data-fill] .rk-term-view, .sp-bench__sidepage[data-fill] .rk-term-view { flex: 1; min-height: 0; gap: 0; }
+  .sp-main__body[data-fill] .sp-view-stack:has(> .rk-term-view), .sp-bench__sidepage[data-fill] .sp-view-stack:has(> .rk-term-view) { display: flex; flex-direction: column; gap: 0; }
+  .sp-main__body[data-fill] .rk-term-pane, .sp-bench__sidepage[data-fill] .rk-term-pane { flex: 1; height: auto; min-height: 0; }
+  .sp-main__body[data-fill] .rk-term-pane .sp-terminal, .sp-bench__sidepage[data-fill] .rk-term-pane .sp-terminal { border-radius: 0; }
+  .sp-main__body[data-fill] .rk-term-view > .sp-callout { margin: 8px; }
   .rk-file-view { flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - 100px); }
   .rk-files__heading { margin-bottom: 4px; color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
   .rk-files__where-btn { max-width: 220px; gap: 6px; }
@@ -77,7 +83,18 @@ const css = `
   .rk-code[data-bare] .rk-code__mount { border: 0; border-radius: 0; min-height: 0; }
   .rk-code[data-fit] { flex: none; min-height: 0; }
   .rk-code[data-fit] .rk-code__mount { flex: none; min-height: 0; }
-  .rk-code:not([data-code="ready"]) .rk-code__mount { position: absolute; inset: 0; visibility: hidden; }
+  /* Until Monaco has drawn, it is made out of sight in the whole space, and the plain text stands in where the space
+     starts: only after a moment, so an editor made quickly (its module loaded already) shows nothing first. */
+  .rk-code:not([data-code="ready"]) > .sp-context { position: absolute; inset: 0; visibility: hidden; }
+  .rk-code:not([data-code="ready"]) .rk-code__mount { position: absolute; inset: 0; }
+  .rk-code:not([data-code="ready"]) > :not(.sp-context) { flex: 1; min-height: 0; }
+  .rk-code[data-code="loading"] > :not(.sp-context) { animation: rk-late 0s linear 400ms backwards; }
+  @keyframes rk-late { from { visibility: hidden; } }
+  /* A page of Settings fills its editor group as a list does: the rows span it, in a scrolling column of their own. */
+  .rk-settings { flex: 1; min-height: 0; padding: 8px 8px 32px; overflow-y: auto; }
+  .rk-settings > .sp-empty { margin-top: 32px; }
+  .rk-set__pending { display: inline-flex; flex: none; gap: 6px; }
+  .rk-set__value { padding: 4px 8px; border-radius: var(--sp-radius-sm); background: var(--sp-fill-faint); color: var(--sp-text-2); font-family: var(--sp-mono); font-size: var(--sp-fs-small); overflow-wrap: anywhere; }
 }
 `
 

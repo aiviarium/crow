@@ -5,8 +5,27 @@ import * as monaco from "@codingame/monaco-vscode-editor-api"
 import { MonacoVscodeApiWrapper } from "monaco-languageclient/vscodeApiWrapper"
 import type { CodeEditor, CodeMenuItem, CodeOptions, DiffEditor, DiffOptions } from "./api"
 import { reservedKeys } from "./keys"
-import { themeConfiguration } from "./theme"
+import { darkSurface, themeConfiguration } from "./theme"
 import { workerFactory } from "./workers"
+
+let pixel: CanvasRenderingContext2D | null | undefined
+
+/** A computed colour in a form the theme reads (rgb() or color(srgb)): others (oklch(), lab()) through a pixel. */
+function srgb(value: string): string {
+  if (/^(rgba?\(|color\(srgb\s)/.test(value.trim())) return value
+  pixel ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", {
+    willReadFrequently: true,
+  })
+  if (!pixel) return value
+  pixel.clearRect(0, 0, 1, 1)
+  pixel.fillStyle = value
+  pixel.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data
+  const unit = (n: number | undefined) => (n ?? 0) / 255
+  // A token's own colour, read back from the pixel, not a colour of the code's.
+  // lint-tokens-ignore-next-line
+  return `color(srgb ${unit(r)} ${unit(g)} ${unit(b)} / ${unit(a)})`
+}
 
 /** The page's computed value of a CSS expression, as the editor's container sees it. */
 function reader(at: HTMLElement) {
@@ -17,11 +36,13 @@ function reader(at: HTMLElement) {
     at.appendChild(probe)
     const value = getComputedStyle(probe).color
     probe.remove()
-    return value
+    return srgb(value)
   }
 }
 
-const isDark = (at: HTMLElement) => getComputedStyle(at).getPropertyValue("--sp-scheme").trim() !== "light"
+/** Dark when the surface is: its colour decides, the scheme only where it can't be read. */
+const isDark = (at: HTMLElement) =>
+  darkSurface(reader(at)) ?? getComputedStyle(at).getPropertyValue("--sp-scheme").trim() !== "light"
 
 /** Settings that are not the theme: they are the same for every editor. */
 const baseSettings = {
@@ -150,6 +171,12 @@ function fitHeight(
   return editor.onDidContentSizeChange(fit)
 }
 
+/**
+ * Resolves once Monaco has drawn what it was just made with: it draws on the next frame, sized 0 until then, and the
+ * view keeps it out of sight until this resolves.
+ */
+const drawn = () => new Promise<void>((done) => requestAnimationFrame(() => done()))
+
 export async function createEditor(mount: HTMLElement, options: CodeOptions): Promise<CodeEditor> {
   await start(mount)
   mounts.add(mount)
@@ -185,6 +212,8 @@ export async function createEditor(mount: HTMLElement, options: CodeOptions): Pr
     return s && !s.isEmpty() ? model.getValueInRange(s) : ""
   }
   const alive = () => !model.isDisposed()
+
+  await drawn()
 
   return {
     value: () => model.getValue(),
@@ -305,6 +334,8 @@ export async function createDiffEditor(mount: HTMLElement, options: DiffOptions)
     return s && !s.isEmpty() ? models.modified.getValueInRange(s) : ""
   }
   const alive = () => !models.modified.isDisposed()
+  await drawn()
+
   return {
     value: () => models.modified.getValue(),
     setSides(original, modifiedText) {

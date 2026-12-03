@@ -84,16 +84,16 @@ describe('workbench', () => {
     run(() => root.nav.go('machines'));
     await tick();
     // Opened by navigating, a place is a preview: the next one replaces it, until it is kept.
-    run(() => root.nav.go('settings'));
+    run(() => root.nav.go('nodes'));
     await tick();
     expect(names()).not.toContain('Machines');
     run(() => root.nav.go('machines'));
     await tick();
     run(() => tabs(el).find((t) => t.textContent?.trim() === 'Machines')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-    run(() => root.nav.go('settings'));
+    run(() => root.nav.go('nodes'));
     await tick();
-    expect(names()).toEqual(expect.arrayContaining(['Machines', 'Settings']));
-    expect(tabs(el).find((t) => t.getAttribute('aria-selected') === 'true')?.textContent?.trim()).toBe('Settings');
+    expect(names()).toEqual(expect.arrayContaining(['Machines', 'Nodes & peers']));
+    expect(tabs(el).find((t) => t.getAttribute('aria-selected') === 'true')?.textContent?.trim()).toBe('Nodes & peers');
     run(() => tabs(el).find((t) => t.textContent?.trim() === 'Machines')!.click());
     await tick();
     expect(root.nav.location().stack[0]?.node).toBe('machines');

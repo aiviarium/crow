@@ -15,6 +15,12 @@ export interface HubScreen {
   sub: string;
   /** Its own page's name among the pages modules add to it. */
   tab?: string;
+  /** Its own page's icon, where it differs from the subject's. */
+  tabIcon?: string;
+  /** Its page's heading among the subject's pages. */
+  group?: string;
+  /** What its page holds, for a search to find it by. */
+  keywords?: string[];
   /** Another screen it is a page of, instead of a subject of its own: the hub's details are a page of Settings. */
   under?: string;
   /** Where its page goes among the others. Default 0. */
@@ -49,7 +55,8 @@ function HubPage({ view }: { view: ScreenComponent }): ReactNode {
   if (!src) return null;
   return createElement(view, {
     ctx: src.ctx,
-    open: (id: string) => root.nav.go(screenKey(id)),
+    // A screen that is a page of another (Hubs, of Settings) opens at its page.
+    open: (id: string) => root.nav.go(root.nav.node(screenKey(id)) ? screenKey(id) : screenPage(id)),
     version: ver,
   });
 }
@@ -76,7 +83,9 @@ export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => vo
       kind: 'page',
       id: screenPage(s.id),
       label: s.tab ?? s.title,
-      icon: s.icon,
+      icon: s.tabIcon ?? s.icon,
+      ...(s.group ? { group: s.group } : {}),
+      ...(s.keywords ? { keywords: s.keywords } : {}),
       in: s.under ? screenKey(s.under) : key,
       order: s.order ?? 0,
       when: () => offered(s.id),

@@ -12,7 +12,7 @@ import { type Ctx, kinds, Loading, Page, Section, useAction, useNotifyCollection
 import { imageSource } from "./images"
 import { peopleSource } from "./people"
 import { RichText } from "./richtext"
-import { SettingsPage, spaceChain } from "./settings"
+import { spaceChain } from "./settings"
 
 /** A space's resource, for grants: space://<hex>. */
 export const spaceResource = (id: string) => `space://${id.replace(/-/g, "")}`
@@ -422,11 +422,6 @@ export function projectsPlace(ctx: Ctx) {
     onShow: (target) => (target ? ctx.api.enterSpace(target.id) : undefined),
   })
 
-  function SpaceSettings(p: { target: Ref }) {
-    useEnterSpace(p.target.id)
-    return <SettingsPage ctx={ctx} space={p.target.id} initial="space" title={`Settings · ${p.target.label ?? ""}`} />
-  }
-
   return {
     items,
     columns,
@@ -438,7 +433,7 @@ export function projectsPlace(ctx: Ctx) {
     error,
     reload: store.reload,
     stop: store.stop,
-    views: { SpaceOverview, SpaceSettings },
+    views: { SpaceOverview },
     overview: { actions: overviewActions, layer: OverviewLayer },
     members,
   }

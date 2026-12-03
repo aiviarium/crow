@@ -337,7 +337,8 @@ export interface DialogProps {
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  /** `xl` is a window of its own (Settings): a fixed height, and a body without padding that its content lays out. */
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   footer?: ReactNode;
   children?: ReactNode;
 }
@@ -1283,6 +1284,8 @@ export interface RowEditorProps {
 
 export interface SettingRowProps {
   label: ReactNode;
+  /** The group it belongs to, before the label as "Category: Label", as a settings editor names a setting. */
+  category?: ReactNode;
   /** What it does, under the label. */
   description?: ReactNode;
   /** The control's id, so the label names it. */
@@ -1291,6 +1294,18 @@ export interface SettingRowProps {
   children: ReactNode;
   /** Marks a setting that destroys or cannot be undone. */
   danger?: boolean;
+  /** The control under the text, at the width of a field, as in a settings editor; else it sits at the row's end. */
+  stack?: boolean;
+  /** Set here, away from where it would come from: a bar on its edge says so. */
+  modified?: boolean;
+  /** Shown faint: it can't be set here. */
+  dim?: boolean;
+  /** Small badges after the label: locked, needs a restart. */
+  marks?: ReactNode;
+  /** A line under the control: its key, where its value comes from. */
+  meta?: ReactNode;
+  /** Its actions (reset, copy its key) behind a button that shows on hover and focus, and always on a touch screen. */
+  menu?: readonly MenuItem[];
 }
 
 // sparrow.terminal@1 (kit/terminal.tsx; the stream follows herdr core's attach, kit/terminal-stream.ts).

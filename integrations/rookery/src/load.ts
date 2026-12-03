@@ -22,14 +22,17 @@ export interface Loaded<T> {
   version: () => number
 }
 
-/** Starts loading at once. A newer load wins over an older one still on its way. */
-export function load<T>(fetch: () => Promise<T>): Loaded<T> {
+/**
+ * Starts loading at once. A newer load wins over an older one still on its way. With `initial`, that is the value
+ * until the load is in, so a view kept from before draws at once.
+ */
+export function load<T>(fetch: () => Promise<T>, initial?: T): Loaded<T> {
   const hub = new StoreHub()
-  const val = cell<T | undefined>(undefined, hub.notify)
+  const val = cell<T | undefined>(initial, hub.notify)
   const err = cell<string | undefined>(undefined, hub.notify)
-  const wait = cell<boolean>(true, hub.notify)
+  const wait = cell<boolean>(initial === undefined, hub.notify)
   let seq = 0
-  let hasValue = false
+  let hasValue = initial !== undefined
 
   const reload = async (): Promise<void> => {
     const n = ++seq
@@ -68,12 +71,15 @@ export function load<T>(fetch: () => Promise<T>): Loaded<T> {
   }
 }
 
-/** Creates and subscribes to a Loaded store in a React component, reloading when `deps` change. */
-export function useLoad<T>(fetch: () => Promise<T>, deps: readonly unknown[] = []): Loaded<T> {
+/**
+ * Creates and subscribes to a Loaded store in a React component, reloading when `deps` change. `initial` is the value
+ * it starts with while the first load is on its way (see `load`).
+ */
+export function useLoad<T>(fetch: () => Promise<T>, deps: readonly unknown[] = [], initial?: T): Loaded<T> {
   const fetchRef = useRef(fetch)
   fetchRef.current = fetch
   const storeRef = useRef<Loaded<T> | undefined>(undefined)
-  if (!storeRef.current) storeRef.current = load(() => fetchRef.current())
+  if (!storeRef.current) storeRef.current = load(() => fetchRef.current(), initial)
   const store = storeRef.current
   useVersion(store)
 

@@ -14,7 +14,7 @@ import { Shell as ShellView } from './frame.js';
 import { layoutOf, type LayoutId } from './layouts.js';
 import { useHubNodes, type HubScreen } from './hub-nodes.js';
 import { NodesScreen, OverviewScreen, SecretsScreen, mountScreen, type ScreenComponent } from './hub-screens.js';
-import { AccessScreen, AppSettingsScreen } from './settings-screens.js';
+import { AccessScreen, AppearanceScreen, HubsScreen, SignInScreen } from './settings-screens.js';
 import { openConnect } from './connect-dialog.js';
 import { SwitcherPill } from './pill.js';
 import { phone } from '@crow/kit/phone.js';
@@ -334,18 +334,52 @@ export function openConnectDialog(ctx: HubContext, opts: ConnectDialogOptions = 
 // Workspace and switcher
 // -------------------------------------------------------------------------------------------------------------
 
-type ViewId = 'overview' | 'nodes' | 'secrets' | 'settings';
-// The hub's details (status, facets, the modules loaded) are a page of Settings rather than a screen of their own.
-const VIEWS: Record<ViewId, { title: string; icon: string; sub: string; tab: string; admin?: boolean; app?: boolean; under?: string; order?: number; view: ScreenComponent }> = {
-  nodes: { title: 'Nodes & peers', icon: 'nodes', sub: 'What is attached', tab: 'Peers', view: NodesScreen },
-  secrets: { title: 'Access & secrets', icon: 'key', sub: 'Who may do what', tab: 'Hub access', view: AccessScreen, admin: true },
-  settings: { title: 'Settings', icon: 'sliders', sub: 'This app', tab: 'This app', view: AppSettingsScreen, app: true },
-  overview: { title: 'About', icon: 'info', sub: 'Status, facets and apps', tab: 'About', under: 'settings', order: 90, view: OverviewScreen },
+type ViewId = 'overview' | 'nodes' | 'secrets' | 'settings' | 'hubs' | 'signin';
+/** The headings of Settings' pages: this app's own, then the hub's (where modules add theirs). */
+export const APP_GROUP = 'This app';
+export const HUB_GROUP = 'Hub';
+interface View {
+  title: string;
+  icon: string;
+  sub: string;
+  tab?: string;
+  tabIcon?: string;
+  admin?: boolean;
+  /** Only where hubs can be switched (an app with connections). */
+  app?: boolean;
+  /** Only where the app's settings can be saved. */
+  saves?: boolean;
+  under?: string;
+  order?: number;
+  group?: string;
+  keywords?: string[];
+  view: ScreenComponent;
+}
+// Settings is the app's: its pages are this app's look, hubs and sign-in, then the hub's, which modules add to; the
+// hub's details are one of them. Each page names the settings it holds, so a search finds the page by them.
+const VIEWS: Record<ViewId, View> = {
+  nodes: { title: 'Nodes & peers', icon: 'network', sub: 'What is attached', tab: 'Peers', tabIcon: 'cable', view: NodesScreen },
+  secrets: { title: 'Access & secrets', icon: 'key', sub: 'Who may do what', tab: 'Hub access', tabIcon: 'shield-check', view: AccessScreen, admin: true },
+  settings: {
+    title: 'Settings',
+    icon: 'settings',
+    sub: 'This app',
+    tab: 'Appearance',
+    tabIcon: 'palette',
+    group: APP_GROUP,
+    keywords: ['theme', 'dark', 'light', 'accent', 'colour', 'color', 'corners', 'radius', 'density', 'icon labels', 'layout', 'workbench', 'immersive', 'backdrop', 'wallpaper', 'transparency', 'blur', 'performance'],
+    view: AppearanceScreen,
+  },
+  hubs: { title: 'Hubs', icon: 'globe', sub: 'Hubs this app connects to', under: 'settings', order: 1, group: APP_GROUP, keywords: ['hub', 'connect', 'switch', 'add a hub', 'address', 'sign out', 'forget'], view: HubsScreen, app: true },
+  signin: { title: 'Sign-in', icon: 'log-in', sub: 'Sign-in and trusted publishers', under: 'settings', order: 2, group: APP_GROUP, keywords: ['sign in', 'browser', 'callback port', 'publisher', 'keys', 'trust'], view: SignInScreen, app: true, saves: true },
+  overview: { title: 'About', icon: 'info', sub: 'Status, facets and apps', under: 'settings', order: 90, group: HUB_GROUP, keywords: ['status', 'facets', 'modules', 'version', 'transport'], view: OverviewScreen },
 };
 
-/** The hub views the person may open: access only for an admin, settings only where hubs can be switched. */
+/** The hub views the person may open: access only for an admin, hubs and sign-in only where hubs can be switched. */
 function viewsFor(ctx: HubContext, admin: boolean): ViewId[] {
-  return (Object.keys(VIEWS) as ViewId[]).filter((id) => (!VIEWS[id].admin || admin) && (!VIEWS[id].app || !!ctx.connections));
+  return (Object.keys(VIEWS) as ViewId[]).filter(
+    (id) => (!VIEWS[id].admin || admin) && (!VIEWS[id].app || !!ctx.connections) && (!VIEWS[id].saves || !!ctx.connections?.updateSettings),
+  );
 }
 
 /** Every screen, whether or not the person may open it now. */

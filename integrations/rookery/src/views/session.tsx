@@ -448,7 +448,10 @@ export function sessionPage(ctx: Ctx) {
     return (
       <Page label="Session">
         <div className="rk-term-view">
-          {info ? <State tone={sessionState(info).tone}>{sessionState(info).word}</State> : null}
+          {/* The terminal fills the page: its state shows only when it says more than that it runs (an agent waiting, ended). */}
+          {info && sessionState(info).word !== "running" ? (
+            <State tone={sessionState(info).tone}>{sessionState(info).word}</State>
+          ) : null}
           {firstErr ? <Callout tone="warn" title={describe(firstErr)} /> : null}
           {/* Drawn again only when what draws it changes, not on every change the watch brings. */}
           {shape === "process" ? (

@@ -21,7 +21,7 @@ import { projectsPlace } from "./views/projects"
 import { remoteDesktopView } from "./views/remotedesktop"
 import { hostServicesPlace, serviceRevisionsPlace, servicesPlace, servicesStore, serviceViews } from "./views/services"
 import { sessionPage } from "./views/session"
-import { SettingsPage, showAppLevel } from "./views/settings"
+import { settingsPages, settingsPlace } from "./views/settings"
 import { hostVolumesPlace } from "./views/volumes"
 
 /** The ids of the console's places under a namespace. */
@@ -39,7 +39,6 @@ export const placeIds = (ns: string) => ({
   me: `${ns}.me`,
   jobs: `${ns}.jobs`,
   audit: `${ns}.audit`,
-  settings: `${ns}.settings`,
   plugins: `${ns}.plugins`,
   // Older ids, which links may still name.
   infrastructure: `${ns}.services`,
@@ -48,6 +47,8 @@ export const placeIds = (ns: string) => ({
 })
 
 export const TEAM = "Team"
+/** The heading of the hub's pages in Settings (the shell's), after the app's own. */
+export const HUB = "Hub"
 export const ACTIVITY = "Activity"
 
 /** Registers the console on a UI handle. Everything goes when the handle is disposed; the result stops the watches. */
@@ -67,14 +68,17 @@ export function registerConsole(
   const hosts = hostsStore(ctx)
 
   const name = hubName(ctx, nameHub)
-  // Rookery's overview is a page of the hub's Settings, beside its settings and the hub's details.
+  // Rookery's overview is a page of the hub's Settings, beside its settings and the hub's details, under the hub's
+  // heading after the app's own pages.
   ui.node({
     kind: "page",
     id: ids.overview,
     label: "Rookery",
-    icon: "info",
+    icon: "bird",
     in: "settings",
+    group: HUB,
     order: 80,
+    keywords: ["overview", "hosts online", "hub name"],
     render: overviewPlace(ctx, ids, name),
     actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
   })
@@ -86,7 +90,7 @@ export function registerConsole(
     kind: "collection",
     id: ids.hosts,
     label: "Hosts",
-    icon: "nodes",
+    icon: "server",
     in: "nodes",
     order: 1,
     noun: "host",
@@ -111,7 +115,7 @@ export function registerConsole(
     kind: "collection",
     id: ids.services,
     label: "Services",
-    icon: "box",
+    icon: "boxes",
     in: "nodes",
     order: 2,
     noun: "service",
@@ -132,7 +136,7 @@ export function registerConsole(
     kind: "page",
     id: ids.mesh,
     label: "Mesh",
-    icon: "nodes",
+    icon: "waypoints",
     in: "nodes",
     order: 3,
     when: mesh,
@@ -143,7 +147,7 @@ export function registerConsole(
     kind: "collection",
     id: `${ns}.mesh.members`,
     label: "Mesh members",
-    icon: "nodes",
+    icon: "monitor-smartphone",
     in: "nodes",
     order: 3.1,
     noun: "member",
@@ -163,7 +167,7 @@ export function registerConsole(
     kind: "collection",
     id: `${ns}.mesh.invites`,
     label: "Mesh invites",
-    icon: "key",
+    icon: "ticket",
     in: "nodes",
     order: 3.2,
     noun: "invite",
@@ -183,7 +187,7 @@ export function registerConsole(
     kind: "collection",
     id: ids.provisioners,
     label: "Provisioners",
-    icon: "server",
+    icon: "factory",
     in: "nodes",
     order: 2.5,
     noun: "provisioner",
@@ -205,7 +209,7 @@ export function registerConsole(
     kind: "collection",
     id: ids.machines,
     label: "Machines",
-    icon: "server",
+    icon: "container",
     order: 2,
     noun: "machine",
     show: "own",
@@ -224,7 +228,7 @@ export function registerConsole(
     kind: "collection",
     id: ids.projects,
     label: "Projects",
-    icon: "folder",
+    icon: "folder-kanban",
     order: 3,
     noun: "project",
     show: "own",
@@ -264,7 +268,7 @@ export function registerConsole(
     kind: "collection",
     id: ids.groups,
     label: "Groups",
-    icon: "shield",
+    icon: "contact",
     group: TEAM,
     order: 5.1,
     noun: "group",
@@ -333,7 +337,7 @@ export function registerConsole(
     kind: "collection",
     id: ids.audit,
     label: "Audit",
-    icon: "shield",
+    icon: "scroll-text",
     group: ACTIVITY,
     order: 7.1,
     noun: "entry",
@@ -348,25 +352,38 @@ export function registerConsole(
     loading: ap.loading,
     error: ap.error,
   })
-  // The hub's settings and plugins come first in Settings, before the client's own page.
-  ui.node({
-    kind: "page",
-    id: ids.settings,
-    label: "Hub",
-    icon: "sliders",
-    in: "settings",
-    order: -2,
-    render: () => <SettingsPage ctx={ctx} />,
-  })
+  // The hub's settings and plugins are under the hub's heading in Settings, after the app's own pages: a page for each
+  // category of settings, then the plugins.
+  const settings = settingsPages(ctx, hosts, HUB, 10)
+  void settings.sync()
+  // Settings opens at the machine or project the person is in: the workspace they were in before opening it. The
+  // workbench shows Settings over the workspace, which stays the location; a layout that goes to Settings leaves the
+  // place as it was.
+  const followPlace = () => {
+    if (ui.nav.location().stack[0]?.node === "settings") return
+    const ws = ui.nav.workspace()
+    const ref = ws?.ref
+    const label = ws?.title || ref?.label || ref?.id || ""
+    settingsPlace(
+      ref?.kind === k.host
+        ? { host: { id: ref.id.replace(/-/g, ""), label } }
+        : ref?.kind === k.space
+          ? { space: { id: ref.id, label } }
+          : {},
+    )
+  }
+  const stopFollowing = ui.nav.subscribe(followPlace)
   // Plugins open as things of their own; the sources they come from are a list beside them.
   const plp = pluginsPlace(ctx)
   ui.node({
     kind: "collection",
     id: ids.plugins,
     label: "Plugins",
-    icon: "box",
+    icon: "puzzle",
     in: "settings",
-    order: -1,
+    group: HUB,
+    order: 11,
+    keywords: ["install", "extensions", "uninstall"],
     noun: "plugin",
     show: "own",
     search: { placeholder: "Find a plugin" },
@@ -383,9 +400,11 @@ export function registerConsole(
     kind: "collection",
     id: `${ns}.plugins.sources`,
     label: "Plugin sources",
-    icon: "download",
+    icon: "package",
     in: "settings",
-    order: -0.9,
+    group: HUB,
+    order: 12,
+    keywords: ["registry", "repository", "install"],
     noun: "source",
     show: "own",
     layout: "table",
@@ -399,16 +418,6 @@ export function registerConsole(
     loading: plp.sources.loading,
     error: plp.sources.error,
   })
-
-  // The client's own settings page points here, as the app's level. Only the hub's own Rookery offers it, as only it
-  // names the hub.
-  const appView =
-    nameHub && caps && api.has("rookery.settings")
-      ? caps.provide("sparrow.app.settings.view", () => {
-          showAppLevel()
-          ui.nav.go(ids.settings)
-        })
-      : undefined
 
   // The shell shows the person by name. Only the hub's own Rookery describes them: one linked in through a peer serves
   // people of its own.
@@ -440,7 +449,7 @@ export function registerConsole(
   const unwatchMe = describeMe ? api.rpc.onChange(describeMe) : undefined
 
   const hv = hostViews(ctx, ids)
-  // A host's twelve pages in three groups: using it, running what is on it, and setting it up. Its lists are
+  // A host's eleven pages in three groups: using it, running what is on it, and setting it up. Its lists are
   // collections of the host, the rest pages. Their purposes say where each goes in a workspace: what is used on it and
   // what runs there (sessions, files, services, volumes) to browse, its overview its home, its units, logs and actions
   // what operates it, and Set up what configures it. The groups stay the immersive renderer's headings.
@@ -448,8 +457,7 @@ export function registerConsole(
     ["overview", "Overview", "activity", "Use", 0, hv.HostOverview],
     ["files", "Files", "folder", "Use", 2, hv.HostFiles],
     ["desktop", "Remote desktop", "monitor", "Use", 3, remoteDesktopView(ctx)],
-    ["profile", "Profile", "sliders", "Set up", 7, profileView(ctx)],
-    ["settings", "Settings", "sliders", "Set up", 9, hv.HostSettings],
+    ["profile", "Profile", "file-cog", "Set up", 7, profileView(ctx)],
   ] as const
   // The desktop is one big thing; the other pages keep the immersive renderer's reading column.
   const fills = new Set(["desktop"])
@@ -487,14 +495,14 @@ export function registerConsole(
       show: "own",
       ...spec,
     })
-  hostList("sessions", "Sessions", "terminal", "Use", 1, hv.HostSessions)
-  hostList("units", "Units", "list", "Run", 4, { layout: "table", ...hv.HostUnits })
+  hostList("sessions", "Sessions", "square-terminal", "Use", 1, hv.HostSessions)
+  hostList("units", "Units", "cog", "Run", 4, { layout: "table", ...hv.HostUnits })
   ui.node({
     kind: "page",
     id: `${ns}.host.logs`,
     for: k.host,
     label: "Logs",
-    icon: "file",
+    icon: "logs",
     group: "Run",
     purpose: "operate",
     order: 5,
@@ -509,7 +517,7 @@ export function registerConsole(
     id: `${ns}.host.services`,
     for: k.host,
     label: "Services",
-    icon: "box",
+    icon: "boxes",
     group: "Run",
     purpose: "browse",
     order: 3.5,
@@ -532,7 +540,7 @@ export function registerConsole(
     id: `${ns}.host.volumes`,
     for: k.host,
     label: "Volumes",
-    icon: "database",
+    icon: "hard-drive",
     group: "Run",
     purpose: "browse",
     order: 3.6,
@@ -554,12 +562,12 @@ export function registerConsole(
   ui.node({ kind: "page", id: `${ns}.folder.files`, for: k.folder, label: "Files", icon: "folder", render: hv.FolderFiles })
   ui.node({ kind: "page", id: `${ns}.file.edit`, for: k.file, label: "File", icon: "file-text", fill: true, render: hv.FileView })
   ui.panel({ id: `${ns}.file`, label: "File", icon: "file-text", render: hv.FilePanel })
-  ui.panel({ id: `${ns}.unit`, label: "Unit", icon: "list", render: hv.UnitPanel })
+  ui.panel({ id: `${ns}.unit`, label: "Unit", icon: "cog", render: hv.UnitPanel })
   const sv = serviceViews(ctx, ids)
   const service = [
     ["overview", "Overview", "activity", sv.ServiceOverview],
     ["settings", "Settings", "sliders", sv.ServiceSettings],
-    ["logs", "Logs", "file", sv.ServiceLogs],
+    ["logs", "Logs", "logs", sv.ServiceLogs],
   ] as const
   service.forEach(([id, label, icon, render], order) => {
     ui.node({ kind: "page", id: `${ns}.service.${id}`, for: k.service, label, icon, order, render })
@@ -581,7 +589,7 @@ export function registerConsole(
     id: `${ns}.service.revisions`,
     for: k.service,
     label: "Revisions",
-    icon: "refresh",
+    icon: "history",
     order: 1.5,
     noun: "revision",
     show: "own",
@@ -593,14 +601,23 @@ export function registerConsole(
     loading: rp.loading,
     error: rp.error,
   })
-  ui.node({ kind: "page", id: `${ns}.session.terminal`, for: k.session, label: "Session", fill: true, ...sessionPage(ctx) })
+  ui.node({
+    kind: "page",
+    id: `${ns}.session.terminal`,
+    for: k.session,
+    label: "Session",
+    icon: "square-terminal",
+    fill: true,
+    ...sessionPage(ctx),
+  })
   const jv = jobView(ctx)
-  ui.node({ kind: "page", id: `${ns}.job.detail`, for: k.job, label: "Job", render: jv.render, actions: jv.actions })
+  ui.node({ kind: "page", id: `${ns}.job.detail`, for: k.job, label: "Job", icon: "zap", render: jv.render, actions: jv.actions })
   ui.node({
     kind: "collection",
     id: `${ns}.group.members`,
     for: k.group,
     label: "Members",
+    icon: "users",
     noun: "member",
     show: "own",
     layout: "table",
@@ -613,8 +630,16 @@ export function registerConsole(
     error: acc.members.error,
   })
   const plv = pluginView(ctx)
-  ui.node({ kind: "page", id: `${ns}.plugin.detail`, for: k.plugin, label: "Plugin", render: plv.render, actions: plv.actions })
-  // A space's pages: its overview, its members (the grants on it) and its settings.
+  ui.node({
+    kind: "page",
+    id: `${ns}.plugin.detail`,
+    for: k.plugin,
+    label: "Plugin",
+    icon: "puzzle",
+    render: plv.render,
+    actions: plv.actions,
+  })
+  // A space's pages: its overview and its members (the grants on it). Its settings are in Settings, at its level.
   ui.node({
     kind: "page",
     id: `${ns}.space.overview`,
@@ -631,7 +656,7 @@ export function registerConsole(
     id: `${ns}.space.members`,
     for: k.space,
     label: "Members",
-    icon: "key",
+    icon: "users",
     order: 1,
     noun: "member",
     show: "own",
@@ -645,24 +670,16 @@ export function registerConsole(
     loading: pp.members.loading,
     error: pp.members.error,
   })
-  ui.node({
-    kind: "page",
-    id: `${ns}.space.settings`,
-    for: k.space,
-    label: "Settings",
-    icon: "sliders",
-    order: 2,
-    render: pp.views.SpaceSettings,
-  })
 
   // The lists feed the collections' items even before they are opened.
   if (api.has("rookery.hosts")) void hosts.reload()
   if (api.has("rookery.spaces")) pp.reload()
   if (api.has("rookery.services")) void services.reload()
   return () => {
+    stopFollowing()
     hosts.stop()
     pp.stop()
-    appView?.()
+    settings.dispose()
     unwatchMe?.()
     asked++
     described?.()

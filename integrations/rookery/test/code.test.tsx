@@ -5,7 +5,7 @@ import { cell, useCell } from "@crow/kit"
 import { act } from "react"
 import type { CodeOptions, DiffEditor, DiffOptions, CodeEditor as Editor } from "../src/code/api"
 import { reservedKeys } from "../src/code/keys"
-import { hex, themeConfiguration, tokenRules, workbenchColors } from "../src/code/theme"
+import { darkSurface, hex, themeConfiguration, tokenRules, workbenchColors } from "../src/code/theme"
 import { CodeDiff, CodeEditor } from "../src/views/code"
 import { draw, flush, setValue, until } from "./render"
 
@@ -46,6 +46,27 @@ group("colours", () => {
     expect(keyword.settings.foreground).toBe("#a5a5ff")
     const comment = rules.find((r) => r.scope.includes("comment"))!
     expect(comment.settings).toEqual({ foreground: "#8a8a8a", fontStyle: "italic" })
+  })
+
+  test("sticky lines, sliders and the overview ruler come from the tokens, never the base theme", () => {
+    const c = workbenchColors(read)
+    for (const k of [
+      "editorStickyScroll.background",
+      "editorStickyScrollHover.background",
+      "editorStickyScrollGutter.background",
+      "scrollbarSlider.background",
+      "minimapSlider.background",
+      "editorOverviewRuler.background",
+      "quickInput.background",
+    ])
+      expect(c[k]).toMatch(/^#/)
+    expect(c["editorStickyScroll.background"]).toBe("#111111")
+  })
+
+  test("the surface's colour says whether the editor is dark", () => {
+    expect(darkSurface(read)).toBe(true)
+    expect(darkSurface((e) => (e === "var(--sp-surface)" ? "rgb(255, 255, 255)" : read(e)))).toBe(false)
+    expect(darkSurface(() => "")).toBeUndefined()
   })
 
   test("the base theme follows the page's scheme", () => {

@@ -48,23 +48,47 @@ export interface FileEditorProps {
   more?: ActionItem[]
   /** Called when the file has been read or saved, for the view's size and date. */
   onInfo?: (info: FileInfo) => void
+  /** The file as the caller has just read it, so the editor draws at once instead of reading it again. */
+  initial?: { info: FileInfo; data: Uint8Array }
+  /**
+   * Names the file across editors: unsaved changes are kept under it while the editor is away (another tab shown)
+   * and come back with the next editor of the same file.
+   */
+  keep?: string
 }
 
 type State = { text: string; saved: string; sha?: Uint8Array; info: FileInfo; partial: boolean }
 
 const enc = new TextEncoder()
 
+/** Unsaved changes of files whose editor is away, and the saved text they were made on, by `keep`. */
+const drafts = new Map<string, { base: string; text: string }>()
+
+function stateOf(info: FileInfo, data: Uint8Array, sha?: Uint8Array): State {
+  const s = new TextDecoder().decode(data)
+  return { text: s, saved: s, sha, info, partial: info.size > data.length }
+}
+
 export function FileEditor(p: FileEditorProps): ReactNode {
-  const [state, setState] = useState<State | undefined>()
-  const [text, setText] = useState("")
+  const [state, setState] = useState<State | undefined>(() => (p.initial ? stateOf(p.initial.info, p.initial.data) : undefined))
+  // A draft kept from the last editor of this file, on the text it was made on; on other text it is the host's change.
+  const kept = p.keep ? drafts.get(p.keep) : undefined
+  const [text, setText] = useState(() => kept?.text ?? state?.saved ?? "")
   const [error, setError] = useState<string | undefined>()
   const [conflict, setConflict] = useState(false)
-  const [changed, setChanged] = useState(false)
+  const [changed, setChanged] = useState(() => !!kept && !!state && kept.base !== state.saved)
   const [busy, setBusy] = useState(false)
   const [lspStatus, setLspStatus] = useState<LspStatus | undefined>()
   const [wrap, setWrap] = useState(savedWrap)
 
   const dirty = !!state && text !== state.saved
+  // Unsaved changes outlive the editor, for the next one of this file; a clean editor leaves none.
+  const keepKey = p.keep
+  useEffect(() => {
+    if (!keepKey || !state) return
+    if (dirty) drafts.set(keepKey, { base: state.saved, text })
+    else drafts.delete(keepKey)
+  }, [keepKey, state, text, dirty])
   const stateRef = useRef(state)
   stateRef.current = state
   const textRef = useRef(text)
@@ -83,11 +107,11 @@ export function FileEditor(p: FileEditorProps): ReactNode {
   onInfoRef.current = p.onInfo
 
   const adopt = useCallback(async (info: FileInfo, data: Uint8Array, sha?: Uint8Array) => {
-    const s = new TextDecoder().decode(data)
     const sum = sha ?? (await sha256(data))
     if (goneRef.current) return
-    setState({ text: s, saved: s, sha: sum, info, partial: info.size > data.length })
-    setText(s)
+    const next = stateOf(info, data, sum)
+    setState(next)
+    setText(next.saved)
     setConflict(false)
     setChanged(false)
     onInfoRef.current?.(info)
@@ -103,9 +127,16 @@ export function FileEditor(p: FileEditorProps): ReactNode {
     }
   }, [adopt])
 
+  // The file as given is drawn already: it only needs its SHA-256 for the first save. Otherwise it is read now.
+  const initialRef = useRef(p.initial)
   useEffect(() => {
     goneRef.current = false
-    void open()
+    const given = initialRef.current
+    if (given)
+      void sha256(given.data).then((sum) => {
+        if (!goneRef.current) setState((s) => (s && !s.sha && s.info === given.info ? { ...s, sha: sum } : s))
+      })
+    else void open()
     return () => {
       goneRef.current = true
       releaseLspRef.current?.()
@@ -156,7 +187,7 @@ export function FileEditor(p: FileEditorProps): ReactNode {
   const every = p.watch ?? 5000
   useEffect(() => {
     if (every <= 0) return
-    const timer = setInterval(async () => {
+    const check = async () => {
       const s = stateRef.current
       if (!s || busyRef.current) return
       try {
@@ -167,7 +198,10 @@ export function FileEditor(p: FileEditorProps): ReactNode {
       } catch {
         // A host that doesn't answer is shown by the next save, not by the watch.
       }
-    }, every)
+    }
+    // A file given from before may have changed since: looked at once now.
+    if (initialRef.current) void check()
+    const timer = setInterval(check, every)
     return () => clearInterval(timer)
   }, [every, open])
 

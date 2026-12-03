@@ -139,13 +139,6 @@
   :where(.sp-ui) :where(.sp-bench__sidepage) { display: block; }
   :where(.sp-ui) :where(.sp-bench__sidepage[data-fill]) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
   :where(.sp-ui) :where(.sp-bench__sidepage[data-fill] > *) { flex: 1; min-height: 0; }
-  /* A fill page in an editor group: no page margins, the surface takes the group to its edges. */
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill]) { display: flex; flex-direction: column; overflow: hidden; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] > .sp-main__inner) { display: flex; flex: 1; flex-direction: column; min-height: 0; max-width: none; padding: 0; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] :is(.sp-area, .sp-area__row, .sp-area__main)) { display: flex; flex: 1; min-height: 0; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area) { flex-direction: column; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main) { flex-direction: column; min-width: 0; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main > *) { flex: 1; min-height: 0; }
   /* A thing's pages inside a workspace, over the editor. */
   :where(.sp-ui) :where(.sp-bench__tabs--pages) { padding-top: 4px; background: var(--sp-layer-0); }
   /* The window's last line. */
@@ -178,6 +171,14 @@
     :where(.sp-ui) :where(.sp-main) { border-radius: 0; }
     :where(.sp-ui) :where(.sp-main__inner) { padding: 16px; }
   }
+  /* A fill page in an editor group: no page margins and no scroll gutter, the surface takes the group to its edges.
+     After the column's own rules, which have the same weight, so it wins on a phone too. */
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill]) { display: flex; flex-direction: column; overflow: hidden; scrollbar-gutter: auto; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] > .sp-main__inner) { display: flex; flex: 1; flex-direction: column; min-height: 0; max-width: none; padding: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] :is(.sp-area, .sp-area__row, .sp-area__main)) { display: flex; flex: 1; min-height: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area) { flex-direction: column; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main) { flex-direction: column; min-width: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main > *) { flex: 1; min-height: 0; }
 
   /* ---------- Boot ---------- */
   :where(.sp-ui.sp-boot) { display: grid; place-items: center; height: 100%; background: var(--sp-bg); }

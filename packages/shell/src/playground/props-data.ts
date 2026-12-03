@@ -229,6 +229,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "doc": ""
       },
       {
+        "name": "category",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "The group it belongs to, before the label as \"Category: Label\", as a settings editor names a setting."
+      },
+      {
         "name": "description",
         "type": "ReactNode",
         "optional": true,
@@ -251,6 +257,42 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "boolean",
         "optional": true,
         "doc": "Marks a setting that destroys or cannot be undone."
+      },
+      {
+        "name": "stack",
+        "type": "boolean",
+        "optional": true,
+        "doc": "The control under the text, at the width of a field, as in a settings editor; else it sits at the row's end."
+      },
+      {
+        "name": "modified",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Set here, away from where it would come from: a bar on its edge says so."
+      },
+      {
+        "name": "dim",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Shown faint: it can't be set here."
+      },
+      {
+        "name": "marks",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "Small badges after the label: locked, needs a restart."
+      },
+      {
+        "name": "meta",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "A line under the control: its key, where its value comes from."
+      },
+      {
+        "name": "menu",
+        "type": "readonly MenuItem[]",
+        "optional": true,
+        "doc": "Its actions (reset, copy its key) behind a button that shows on hover and focus, and always on a touch screen."
       }
     ]
   },
@@ -3812,9 +3854,9 @@ export const PART_PROPS: Record<string, PartDoc> = {
       },
       {
         "name": "size",
-        "type": "'sm' | 'md' | 'lg'",
+        "type": "'sm' | 'md' | 'lg' | 'xl'",
         "optional": true,
-        "doc": ""
+        "doc": "`xl` is a window of its own (Settings): a fixed height, and a body without padding that its content lays out."
       },
       {
         "name": "footer",

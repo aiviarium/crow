@@ -30,7 +30,7 @@ const head = (el: ParentNode) => el.querySelector('.sp-bench__side .sp-bench__vh
 const crumb = (el: ParentNode, label: string) => [...head(el).querySelectorAll<HTMLButtonElement>('.sp-trail__link')].find((b) => b.textContent === label);
 /** Opens a pane's view options menu and picks an item. */
 async function viewOption(pane: ParentNode, label: string, item: string): Promise<void> {
-  run(() => pane.querySelector<HTMLButtonElement>(`[aria-label="${label} view options"]`)!.click());
+  run(() => pane.querySelector<HTMLButtonElement>(`[aria-label="${label} view options"], [aria-label="${label} actions"]`)!.click());
   await tick();
   const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((m) => m.textContent?.trim() === item).at(-1)!;
   run(() => entry.click());
@@ -80,14 +80,42 @@ describe('workbench', () => {
       await tick();
       expect(row(sideBar(el), 'Settings')).toBeUndefined();
     }
+    // Settings is a window over the workbench: the place under it stays.
+    const before = root.nav.location();
     run(() => act(el, 'Settings').click());
     await tick();
-    expect(head(el).textContent).toBe('Settings');
-    expect(Array.from(sideBar(el).querySelectorAll('.sp-side__label')).map((l) => l.textContent?.trim())).toEqual(['This app', 'Storage', 'About']);
-    expect(row(sideBar(el), 'This app')!.getAttribute('aria-current')).toBe('page');
-    run(() => row(sideBar(el), 'About')!.click());
+    expect(root.nav.location()).toBe(before);
+    expect(act(el, 'Settings').getAttribute('aria-pressed')).toBe('true');
+    const win = () => document.querySelector<HTMLElement>('.sp-settings-win');
+    const labels = () => Array.from(win()!.querySelectorAll('.sp-side__label')).map((l) => l.textContent?.trim());
+    expect(labels()).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'About']);
+    expect(row(win()!, 'Appearance')!.getAttribute('aria-current')).toBe('page');
+    expect(win()!.querySelector('.sp-settings-win__name')?.textContent).toBe('Appearance');
+    // The search keeps the pages whose names or settings match.
+    const find = win()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    type(find, 'accent');
     await tick();
-    expect(el.querySelector('[data-screen="overview"]')).not.toBeNull();
+    expect(labels()).toEqual(['Appearance']);
+    type(find, '');
+    await tick();
+    expect(labels().length).toBe(5);
+    run(() => row(win()!, 'About')!.click());
+    await tick();
+    expect(win()!.querySelector('[data-screen="overview"]')).not.toBeNull();
+    expect(row(win()!, 'About')!.getAttribute('aria-current')).toBe('page');
+    expect(root.nav.location()).toBe(before);
+    // Any way into Settings opens the window at that page.
+    run(() => document.querySelector<HTMLButtonElement>('.sp-dialog [aria-label="Close"]')!.click());
+    await tick();
+    expect(win()).toBeNull();
+    run(() => root.nav.go('hub.hubs'));
+    await tick();
+    expect(row(win()!, 'Hubs')!.getAttribute('aria-current')).toBe('page');
+    expect(root.nav.location()).toBe(before);
+    // A move elsewhere closes it.
+    run(() => root.nav.home());
+    await tick();
+    expect(win()).toBeNull();
   });
 
   it('lists a top-level collection’s items as its view, goes into a thing of it, and back up the trail', async () => {
@@ -318,7 +346,7 @@ describe('workbench', () => {
     expect(left().map((b) => b.getAttribute('aria-label'))).toContain('Team');
   });
 
-  it('opens Settings from a workspace as a tab of it: the workspace keeps its rails and tabs', async () => {
+  it('opens Settings over a workspace: the workspace keeps its place, rails and tabs', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
@@ -330,25 +358,16 @@ describe('workbench', () => {
     expect(tabs()).toEqual(['atelier']);
     run(() => act(el, 'Settings').click());
     await tick();
-    expect(root.nav.location().stack[0]?.node).toBe('settings');
-    expect(tabs()).toEqual(['atelier', 'Settings']);
-    // The workspace stays: its navigation, its way here, and Settings' pages as a strip over the editor.
+    expect(document.querySelector('.sp-settings-win')).not.toBeNull();
+    expect(root.nav.workspace()?.title).toBe('atelier');
+    expect(tabs()).toEqual(['atelier']);
     expect(left()).toEqual(['Sessions', 'Settings']);
     expect(appBar(el).querySelector('nav[aria-label="Where this is"]')?.textContent).toBe('/Hosts/atelier');
-    expect(el.querySelector('.sp-egroup[data-focused] .sp-bench__tabs--pages')?.textContent).toContain('About');
-    // Leaving and coming back keeps the tab with the workspace's.
-    run(() => act(el, 'Hub').click());
+    // Closing it leaves the workspace as it was.
+    // to the workspace as it was.
+    run(() => document.querySelector<HTMLButtonElement>('.sp-dialog [aria-label="Close"]')!.click());
     await tick();
-    expect(tabs()).not.toContain('atelier');
-    run(() => root.nav.go('hosts'));
-    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
-    await tick();
-    expect(tabs()).toEqual(['atelier', 'Settings']);
-    // Closing it goes back to the workspace's own tab.
-    run(() => act(el, 'Settings').click());
-    await tick();
-    run(() => el.querySelector<HTMLButtonElement>('.sp-egroup[data-focused] [aria-label="Close Settings"]')!.click());
-    await tick();
+    expect(document.querySelector('.sp-settings-win')).toBeNull();
     expect(tabs()).toEqual(['atelier']);
     expect(root.nav.workspace()?.title).toBe('atelier');
   });
@@ -495,10 +514,13 @@ describe('workbench', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     run(() => act(el, 'Settings').click());
     await tick();
+    const win = document.querySelector<HTMLElement>('.sp-settings-win')!;
+    run(() => row(win, 'Hubs')!.click());
     await tick();
-    const hubs = el.querySelector('[data-screen="settings"]')!;
+    await tick();
+    const hubs = win.querySelector('[data-screen="settings"]')!;
     expect(hubs.textContent).toContain('cloud');
-    expect(el.textContent).toContain('Add a hub');
+    expect(win.textContent).toContain('Add a hub');
   });
 
   it('opens the palette with Ctrl+K and goes where it is told', async () => {
@@ -577,7 +599,7 @@ describe('workbench editor groups', () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
-    for (const id of ['machines', 'settings']) {
+    for (const id of ['machines', 'nodes']) {
       run(() => root.nav.go(id));
       await tick();
       run(() => strip(el).find((t) => t.getAttribute('aria-selected') === 'true')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
@@ -588,7 +610,7 @@ describe('workbench editor groups', () => {
 
   it('pins a tab to the front and spares it from Close others', async () => {
     const el = await twoKept();
-    rightClick(tab(el, 'Settings')!);
+    rightClick(tab(el, 'Nodes & peers')!);
     await tick();
     run(() => menuItem('Pin')!.click());
     await tick();
@@ -601,7 +623,7 @@ describe('workbench editor groups', () => {
   });
   it('opens a tab’s menu on a right-click, and splits it off to the right', async () => {
     const el = await twoKept();
-    rightClick(tab(el, 'Settings')!);
+    rightClick(tab(el, 'Nodes & peers')!);
     await tick();
     expect(menuItem('Close others')).toBeDefined();
     expect(menuItem('Pin')).toBeDefined();
@@ -609,7 +631,7 @@ describe('workbench editor groups', () => {
     await tick();
     expect(groups(el).length).toBe(2);
     // The new group has the copy, focused; the old one still has both.
-    expect(strip(groups(el)[1]!).map((t) => t.textContent?.trim())).toEqual(['Settings']);
+    expect(strip(groups(el)[1]!).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
     expect(strip(groups(el)[0]!).length).toBe(2);
     expect(groups(el)[1]!.hasAttribute('data-focused')).toBe(true);
     expect(el.querySelectorAll('.sp-editors__line').length).toBe(1);
@@ -622,16 +644,16 @@ describe('workbench editor groups', () => {
     key({ key: '\\', ctrlKey: true });
     await tick();
     expect(groups(el).length).toBe(2);
-    run(() => tab(groups(el)[0]!, 'Settings')!.click());
+    run(() => tab(groups(el)[0]!, 'Nodes & peers')!.click());
     await tick();
-    expect(root.nav.location().stack[0]?.node).toBe('settings');
+    expect(root.nav.location().stack[0]?.node).toBe('nodes');
     run(() => groups(el)[1]!.querySelector('.sp-egroup__stage')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
     await tick();
     expect(root.nav.location().stack[0]?.node).toBe('machines');
     expect(groups(el)[1]!.hasAttribute('data-focused')).toBe(true);
     // The group not focused still shows what its tab is on.
-    expect(groups(el)[0]!.querySelector('.sp-etab[data-current]')?.textContent).toContain('Settings');
-    expect(groups(el)[0]!.querySelector('.sp-area')?.textContent).toContain('Hubs');
+    expect(groups(el)[0]!.querySelector('.sp-etab[data-current]')?.textContent).toContain('Nodes & peers');
+    expect(groups(el)[0]!.querySelector('.sp-area')?.textContent).toContain('Linked hubs');
   });
 
   it('closes with Alt+W, steps with Alt+] and joins a group back into its neighbour', async () => {
@@ -641,17 +663,14 @@ describe('workbench editor groups', () => {
     expect(root.nav.location().stack[0]?.node).toBe('machines');
     key({ key: 'w', code: 'KeyW', altKey: true });
     await tick();
-    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Settings']);
-    expect(root.nav.location().stack[0]?.node).toBe('settings');
+    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
+    expect(root.nav.location().stack[0]?.node).toBe('nodes');
     key({ key: '\\', ctrlKey: true });
     await tick();
     expect(groups(el).length).toBe(2);
-    run(() => groups(el)[1]!.querySelector<HTMLButtonElement>('[aria-label="Group actions"]')!.click());
-    await tick();
-    run(() => menuItem('Join with the neighbouring group')!.click());
-    await tick();
+    await viewOption(groups(el)[1]!.querySelector('.sp-egroup__bar')!, 'More', 'Join with the neighbouring group');
     expect(groups(el).length).toBe(1);
-    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Settings']);
+    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
   });
 
 

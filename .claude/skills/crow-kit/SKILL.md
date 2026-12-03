@@ -45,6 +45,7 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 | An action | `Button`; icon only: `IconButton` (its `label` is its name and tooltip) |
 | A record's or section's actions | `Actions`: one or two buttons and a "more" menu, destructive ones in the menu (section Record head actions) |
 | A page's own controls (a picker, refresh, view settings, a filter of what it shows) | `PageHead` with `title`, `actions` and `search` (docs/ui.md 3.7): the shell puts them in its head, primary ones as icons where there is room and the rest in the "more" menu; never a toolbar row or a path bar of the page's own |
+| A setting | `SettingRow`: the control at the row's end for a short list (a switch); with `stack`, a settings editor's row (`category`, the control under the text at a field's width, `meta` for its key and source, `modified` for a bar on its edge, `marks`, a `menu` that shows on hover) |
 | A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's `menu`, a node's `actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |
@@ -55,7 +56,7 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 | One value read-only | `Value` with the field's `FieldSpec` |
 | An input | `Field` around a field kind's control, or a whole `Form` from `fieldsFor(schema)` |
 | Sections of one thing, one at a time | `Tabs` (with panels, or the strip alone); a few modes of one view: `Segmented` |
-| A short task over the view | `Dialog`; a yes or no: `ui.confirm`; one value: `ui.prompt` |
+| A short task over the view | `Dialog`; a yes or no: `ui.confirm`; one value: `ui.prompt`; a window of its own (Settings) is `size: 'xl'`, its body laid out by its content |
 | A task in steps that takes the window | `Flow` with `createSteps` |
 | Feedback after an action | `ui.toast` |
 
@@ -107,7 +108,9 @@ to move between things.
   right rail's top; `fill` pages and `configure` open in the editors from its foot, and it keeps tabs of
   its own; things gone into inside it get a page strip over the editor. Keep `group` too: the immersive renderer draws
   groups and ignores purposes. Leave the hub's own places and plain lists without purposes: they stay SaaS-like. A root-level node that `configure`s is the app's own
-  (Settings): the workbench opens it as a tab inside the current workspace instead of leaving it.
+  (Settings): the workbench shows it in a window over the current workspace (`settings-dialog.tsx`), taking every move
+  into it with `nav.claim` so the location stays; `nav.levelOf(stack, i)` gives the level of a stack drawn apart like
+  that. The page's point menus are drawn over a modal dialog (`openMenu` lifts its host).
 - **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (workbench
   head, end of the immersive bar, palette); `layer` holds the dialogs they open. On a node `for` a kind,
   `actions(target)`, `ops.create(target)` and the `layer`'s `target` prop carry the thing, so a thing's page or
@@ -115,7 +118,11 @@ to move between things.
 - **section**: a heading over its children, `fold?`. Usually just `group` on the children.
 - **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's screens are subjects in
   `"manage"` (`overview`, `nodes`, `access`, `settings`); add to one with `in: 'settings'` (`order` below 0 comes
-  before the screen's own page).
+  before the screen's own page). A module's pages in Settings go under `group: 'Hub'`, after This app's, and name what
+  they hold in `keywords` so the side bar's search and the palette find them.
+- **Icons**: every node has an icon of its own among its siblings and in its rail; never reuse one for two different
+  things side by side (Hosts, Mesh and Peers each get theirs). A Lucide icon the kit lacks goes in
+  `scripts/icons.mjs`, then `node scripts/gen-icons.mjs`.
 - **collection**: a list of things from data, with `noun`, `show: 'inline' | 'own'`, `items(q, target)`, and its
   query (`search`, `filters`: folders, facets, toggles; `sort`, `groupBy`), `columns`, `actions`, `bulk`,
   `groupActions`, `ops` (create, rename, pin, archive, remove with `restore` for Undo, reorder), `limit`, `layout`, and

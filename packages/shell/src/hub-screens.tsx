@@ -217,7 +217,7 @@ export function OverviewScreen(props: ScreenProps): ReactNode {
           tone="danger"
           actions={
             props.ctx.connections && props.open ? (
-              <Button size="sm" onClick={() => props.open!('settings')}>
+              <Button size="sm" onClick={() => props.open!('hubs')}>
                 Hubs
               </Button>
             ) : null

@@ -67,6 +67,7 @@ export {
   type NavStore,
   type PageEntry,
   type PageNode,
+  matchEntries,
   type Purpose,
   type RootSlot,
   type Workspace,

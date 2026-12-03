@@ -120,6 +120,17 @@ function ensureHost(): void {
   hostRoot.render(<MenuHost />);
 }
 
+/**
+ * Over a modal dialog (Settings' window) the menu belongs to it: last in the page, so it is drawn over the dialog, and
+ * without the marks the dialog put on the rest of the page when it opened, so it is not hidden from assistive
+ * technology and a press on it is not a press outside the dialog.
+ */
+function overModal(el: HTMLElement): void {
+  if (el.nextElementSibling) document.body.appendChild(el);
+  el.removeAttribute('aria-hidden');
+  el.removeAttribute('data-base-ui-inert');
+}
+
 export interface OpenMenuOptions {
   /** The menu's accessible name. Default "Actions". */
   label?: string;
@@ -136,6 +147,7 @@ export interface OpenMenuOptions {
 export function openMenu(at: { x: number; y: number } | Element, items: readonly MenuItem[], opts: OpenMenuOptions = {}): void {
   if (items.length === 0) return;
   ensureHost();
+  if (hostEl) overModal(hostEl);
   let point: { x: number; y: number };
   if (at instanceof Element) {
     const r = at.getBoundingClientRect();

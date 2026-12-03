@@ -3,7 +3,7 @@
 import type { ActionItem, Ref, TreeNode } from "@crow/kit"
 import { Badge, Button, Empty, Icon, IconButton, PageHead, Popover, RadioGroup, Tree, useNav } from "@crow/kit"
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import type { FileInfo, HostInfo, LocalAccount } from "../api"
+import type { FileInfo, FileRoot, HostInfo, LocalAccount } from "../api"
 import { atLeast, bytes, cleanPath, joinPath, looksLikeText, parentPath, rootOf, when } from "../format"
 import { useLoad } from "../load"
 import { describe } from "../rpc"
@@ -672,12 +672,31 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
 
   // ---------- one file ----------
 
+  // What the last file views read, so a file shown again (its tab, or the tree) draws at once while it is read again.
+  // A few files and their hosts' roots, the oldest dropped first.
+  type Read = { info: FileInfo; data: Uint8Array; text: boolean }
+  const reads = new Map<string, Read>()
+  const rootsSeen = new Map<string, FileRoot[]>()
+  const remember = <V,>(m: Map<string, V>, key: string, v: V, max = 16) => {
+    m.delete(key)
+    m.set(key, v)
+    if (m.size > max) m.delete(m.keys().next().value as string)
+    return v
+  }
+
   /** The roots the file may be written in, for the account it is opened as. */
   function useWritable(host: string, account: string | undefined) {
     const { h } = useHost(ctx, host)
+    const key = `${host}|${account ?? ""}`
     return useLoad(
-      async () => (account ? ((await h.fileAccounts()).find((a) => a.name === account)?.roots ?? []) : (await h.status()).roots),
+      async () =>
+        remember(
+          rootsSeen,
+          key,
+          account ? ((await h.fileAccounts()).find((a) => a.name === account)?.roots ?? []) : (await h.status()).roots,
+        ),
       [host, account],
+      rootsSeen.get(key),
     )
   }
 
@@ -694,10 +713,15 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     const path = p.target.params!.path!
     const account = p.target.params?.as
     const { h } = useHost(ctx, host)
-    const file = useLoad(async () => {
-      const { info, data } = await h.read(path, undefined, account)
-      return { info, data, text: looksLikeText(data) }
-    }, [host, path, account])
+    const key = `${host}|${account ?? ""}|${path}`
+    const file = useLoad(
+      async () => {
+        const { info, data } = await h.read(path, undefined, account)
+        return remember(reads, key, { info, data, text: looksLikeText(data) })
+      },
+      [host, path, account],
+      reads.get(key),
+    )
     const roots = useWritable(host, account)
     const download = async (info: FileInfo) => {
       try {
@@ -720,6 +744,8 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
                 <FileEditor
                   ctx={ctx}
                   path={f.info.path}
+                  initial={f}
+                  keep={p.panel ? undefined : key}
                   writable={!!rootOf(rs, f.info.path)?.writable && !looksLikeLog(f.info.path) && !p.panel}
                   store={{
                     read: () => h.read(path, undefined, account),

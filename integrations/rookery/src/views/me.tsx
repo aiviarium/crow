@@ -70,7 +70,9 @@ function MeInner(p: { ctx: Ctx }) {
 
 /** What can be done on You: going to the settings. */
 export function meActions(ctx: Ctx): MenuItem[] {
-  return [{ label: "Open settings", icon: "sliders", run: () => ctx.ui.nav.go(`${ctx.ns}.settings`) }]
+  // The hub's first page of settings, else Settings.
+  const first = () => ctx.ui.nav.childrenOf("settings").find((n) => n.id.startsWith(`${ctx.ns}.settings.`))?.id ?? "settings"
+  return [{ label: "Open settings", icon: "sliders", run: () => ctx.ui.nav.go(first()) }]
 }
 
 export function MeView(p: { ctx: Ctx }) {

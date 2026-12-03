@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { Contributions, Nav, bindNavKeys, keyTaken, typingIn, decodeLocation, encodeLocation, type Entry, type Item, type Ref } from '../src/index.js';
+import { Contributions, Nav, bindNavKeys, keyTaken, matchEntries, typingIn, decodeLocation, encodeLocation, type Entry, type Item, type Ref } from '../src/index.js';
 
 const host = (id: string): Ref => ({ kind: 'acme.host', id });
 const job = (id: string): Ref => ({ kind: 'acme.job', id });
@@ -58,6 +58,40 @@ const shownId = (nav: Nav) => {
   const s = nav.shown();
   return s.kind === 'empty' ? undefined : s.node.id;
 };
+
+describe('places drawn apart from the location', () => {
+  it('lets a claim take moves to a place and leaves the location; a restore is never taken', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    const before = nav.location();
+    const taken: string[][] = [];
+    const drop = nav.claim((loc) => {
+      if (loc.stack[0]?.node !== 'acme.settings') return false;
+      taken.push(loc.stack.map((s) => s.page ?? s.node));
+      return true;
+    });
+    nav.go('acme.extra');
+    expect(taken).toEqual([['acme.extra']]);
+    expect(nav.location()).toBe(before);
+    // Its level is marked by the stack it is drawn at, and its entries open from there, through the claim.
+    const at = [{ node: 'acme.settings', page: 'acme.extra' }];
+    const level = nav.levelOf(at, 0);
+    const list = flat(level.entries);
+    expect(list.find((e) => e.id === 'acme.extra')).toMatchObject({ current: true });
+    expect(list.find((e) => e.id === 'acme.general')).toMatchObject({ current: false });
+    const general = list.find((e) => e.id === 'acme.general');
+    if (general?.kind === 'page') general.open();
+    expect(taken.at(-1)).toEqual(['acme.general']);
+    expect(nav.location()).toBe(before);
+    expect(nav.shownAt(at, 0)).toMatchObject({ kind: 'page', node: { id: 'acme.extra' } });
+    nav.restore({ stack: at });
+    expect(ids(nav)).toEqual(['acme.settings']);
+    drop();
+    nav.go('acme.hosts');
+    nav.go('acme.general');
+    expect(nav.location().stack[0]?.page).toBe('acme.general');
+  });
+});
 
 describe('the tree and the root level', () => {
   it('lists manage, then what the hub offers, then each group; a node whose parent is gone is in manage', () => {
@@ -691,5 +725,27 @@ describe('purposes and the workspace', () => {
     nav.go('acme.hosts');
     nav.open(host('a'));
     expect(nav.workspace()).toBeUndefined();
+  });
+});
+
+describe('matchEntries', () => {
+  const page = (id: string, label: string, keywords?: string[]): Entry => ({ kind: 'page', id, label, current: false, within: false, open: () => {}, ...(keywords ? { keywords } : {}) });
+  const entries: Entry[] = [
+    { kind: 'section', id: 'group:This app', label: 'This app', fold: 'closed', current: false, entries: [page('a', 'Appearance', ['theme', 'accent']), page('h', 'Hubs')] },
+    page('about', 'About', ['version']),
+  ];
+  const labels = (es: Entry[]): string[] => es.flatMap((e) => (e.kind === 'section' ? [`[${e.label}]`, ...labels(e.entries)] : [e.label]));
+
+  it('keeps the places whose name or keywords hold every word, in their sections, opened', () => {
+    expect(labels(matchEntries(entries, 'accent'))).toEqual(['[This app]', 'Appearance']);
+    expect(labels(matchEntries(entries, 'VERSION'))).toEqual(['About']);
+    expect(labels(matchEntries(entries, 'theme hubs'))).toEqual([]);
+    const s = matchEntries(entries, 'hub')[0]!;
+    expect(s.kind === 'section' && s.fold).toBe('open');
+  });
+
+  it('keeps all of a section whose name matches, and everything for an empty search', () => {
+    expect(labels(matchEntries(entries, 'this app'))).toEqual(['[This app]', 'Appearance', 'Hubs']);
+    expect(matchEntries(entries, '  ')).toHaveLength(2);
   });
 });

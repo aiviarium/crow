@@ -89,6 +89,8 @@ interface NodeBase {
   group?: string;
   /** What it is to its scope (see `Purpose`). */
   purpose?: Purpose;
+  /** More words a search finds it by: the settings a page holds ("theme", "accent"). */
+  keywords?: string[];
   order?: number;
   /** Listed only while true. */
   when?: () => boolean;
@@ -317,6 +319,8 @@ interface EntryBase {
   open: () => void;
   menu?: MenuItem[];
   purpose?: Purpose;
+  /** More words a search finds it by (the node's `keywords`). */
+  keywords?: string[];
 }
 
 export interface PageEntry extends EntryBase {
@@ -358,6 +362,29 @@ export interface SetEntry {
 }
 
 export type Entry = PageEntry | SectionEntry | CollectionEntry | SetEntry;
+
+/**
+ * The entries a search keeps: those whose label or keywords hold every word typed, and the sections that hold any (all
+ * of a section whose name matches), opened. An empty search keeps them all.
+ */
+export function matchEntries(entries: readonly Entry[], query: string): Entry[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [...entries];
+  const hits = (e: Entry) => {
+    const text = [e.label ?? '', ...('keywords' in e ? (e.keywords ?? []) : [])].join(' ').toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  const out: Entry[] = [];
+  for (const e of entries) {
+    if (e.kind !== 'section') {
+      if (hits(e)) out.push(e);
+      continue;
+    }
+    const inner = hits(e) ? e.entries : matchEntries(e.entries, query);
+    if (inner.length) out.push({ ...e, fold: e.fold === 'never' ? 'never' : 'open', entries: inner });
+  }
+  return out;
+}
 
 /** What the navigation shows: the root, or the deepest subject on the stack. */
 export interface Level {
@@ -697,15 +724,14 @@ export class Nav {
     return s.kind === 'empty' ? undefined : s.node.id;
   }
 
-  /** The layers of everything on the path: the subjects' and the page's or collection's. */
-  layers(): { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] {
-    const stack = this.location().stack;
+  /** The layers of everything on the path (the location's, or another stack's): the subjects' and the page's or collection's. */
+  layers(stack: readonly Segment[] = this.location().stack): { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] {
     const out: { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] = [];
     stack.forEach((seg, i) => {
       const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
       if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer, target: this.targetOf(stack, i) });
     });
-    const s = this.shown();
+    const s = this.shownAt(stack, stack.length - 1);
     if (s.kind !== 'empty' && s.node.layer && !out.some((x) => x.id === s.node.id)) out.push({ id: s.node.id, layer: s.node.layer, target: s.target });
     return out;
   }
@@ -940,8 +966,22 @@ export class Nav {
     }
   }
 
+  /** Goes back to a location saved before (a tab's): a shell's claims don't take it. */
   restore(loc: Location): void {
-    this.move(loc);
+    this.move(loc, true);
+  }
+
+  private claims: ((loc: Location) => boolean)[] = [];
+
+  /**
+   * Lets a shell show some places apart from the location (Settings in a dialog over the workspace): `take` sees each
+   * move first and returns true for one it shows itself, which then leaves the location as it is.
+   */
+  claim(take: (loc: Location) => boolean): () => void {
+    this.claims = [...this.claims, take];
+    return () => {
+      this.claims = this.claims.filter((x) => x !== take);
+    };
   }
 
   // ---------- the trail and the title ----------
@@ -1016,6 +1056,14 @@ export class Nav {
     return this.levelAt(stack, e);
   }
 
+  /**
+   * The level of the subject or thing at segment `i` of a stack drawn apart from the location (Settings in a dialog):
+   * its entries are marked by that stack and open from it.
+   */
+  levelOf(stack: readonly Segment[], i: number): Level {
+    return this.levelAt(stack, i, true);
+  }
+
   /** The workspace the location is in, if any (see `Workspace`). */
   workspace(stack: readonly Segment[] = this.location().stack): Workspace | undefined {
     for (let i = stack.length - 1; i >= 0; i--) {
@@ -1033,9 +1081,9 @@ export class Nav {
   }
 
   /** The level of the subject or thing at segment `e`. */
-  private levelAt(stack: readonly Segment[], e: number): Level {
+  private levelAt(stack: readonly Segment[], e: number, apart = false): Level {
     const seg = stack[e]!;
-    const entries = this.entriesOf(this.segChildren(seg), stack, e, seg.ref);
+    const entries = this.entriesOf(this.segChildren(seg), stack, e, seg.ref, apart);
     number(entries);
     const coll = seg.ref ? this.collectionOfSeg(stack, e) : undefined;
     const icon = this.iconAt(stack, e);
@@ -1077,11 +1125,11 @@ export class Nav {
   }
 
   /** The entries of some children at a level: each section with its own, each group as a section where it starts. */
-  private entriesOf(children: readonly NavNode[], stack: readonly Segment[], depth: number, target?: Ref): Entry[] {
+  private entriesOf(children: readonly NavNode[], stack: readonly Segment[], depth: number, target?: Ref, apart = false): Entry[] {
     const out: Entry[] = [];
     const groups = new Map<string, SectionEntry>();
     for (const n of children) {
-      const e = this.entryOf(n, stack, depth, target);
+      const e = this.entryOf(n, stack, depth, target, apart);
       if (!e) continue;
       if (n.group) {
         let g = groups.get(n.group);
@@ -1097,9 +1145,9 @@ export class Nav {
     return out;
   }
 
-  private entryOf(n: NavNode, stack: readonly Segment[], depth: number, target?: Ref): Entry | undefined {
+  private entryOf(n: NavNode, stack: readonly Segment[], depth: number, target?: Ref, apart = false): Entry | undefined {
     if (n.kind === 'section') {
-      const entries = this.entriesOf(this.childrenOf(n.id), stack, depth, target);
+      const entries = this.entriesOf(this.childrenOf(n.id), stack, depth, target, apart);
       if (entries.length === 0) return undefined;
       return { kind: 'section', id: n.id, label: n.label, ...(n.icon ? { icon: n.icon } : {}), fold: n.fold ?? 'open', current: entries.some(holds), entries };
     }
@@ -1129,8 +1177,9 @@ export class Nav {
       ...(badge !== undefined && badge !== 0 ? { badge } : {}),
       current: on && last,
       within: on && !last,
-      open: () => this.openEntry(n, depth),
+      open: () => this.openEntry(n, depth, apart ? stack : undefined),
       ...(n.purpose ? { purpose: n.purpose } : {}),
+      ...(n.keywords?.length ? { keywords: n.keywords } : {}),
     };
     if (n.kind === 'collection') {
       const state = this.collection(n.id, target)!;
@@ -1145,9 +1194,9 @@ export class Nav {
     return { ...base, kind: n.kind, ...(drills ? { drills } : {}), ...(fill ? { fill } : {}), ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
   }
 
-  private openEntry(n: Destination, depth: number): void {
+  private openEntry(n: Destination, depth: number, from?: readonly Segment[]): void {
     if (depth < 0) return this.go(n.id);
-    const stack = this.peekLocation().stack;
+    const stack = from ?? this.peekLocation().stack;
     const at = [...stack.slice(0, depth), { ...stack[depth]!, page: n.id }];
     this.move({ stack: n.kind === 'subject' && !n.for ? [...at, { node: n.id }] : at });
   }
@@ -1416,7 +1465,8 @@ export class Nav {
    * same top-level node replaces the current entry, after first dropping the entries before it that are not on the
    * new path's own trail, so back leads to where the new path sits in the tree rather than to every sibling seen.
    */
-  private move(loc: Location): void {
+  private move(loc: Location, restoring = false): void {
+    if (!restoring && this.claims.some((take) => take(loc))) return;
     const h = this.history.peek();
     const cur = h.entries[h.index]?.stack;
     const next = loc.stack;

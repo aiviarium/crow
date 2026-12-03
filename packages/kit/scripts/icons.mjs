@@ -3,20 +3,22 @@
 
 /** Lucide names, as modules pass them to sparrow.icon@1. */
 export const NAMES = [
-  'activity', 'archive', 'arrow-down', 'arrow-down-up', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-up-right', 'at-sign',
-  'ban', 'bell', 'bookmark', 'bot', 'box', 'calendar', 'chart-column', 'check', 'chevron-down', 'chevron-left',
-  'chevron-right', 'chevron-up', 'chevrons-up-down', 'circle', 'circle-alert', 'circle-check', 'circle-x',
-  'clipboard', 'clock', 'cloud', 'code', 'command', 'copy', 'cpu', 'database', 'download', 'ellipsis',
-  'ellipsis-vertical', 'external-link', 'eye', 'eye-off', 'file', 'file-text', 'filter', 'flag', 'folder',
-  'folder-open', 'git-branch', 'git-pull-request', 'globe', 'grip-vertical', 'hard-drive', 'hash', 'history',
-  'house', 'image', 'inbox', 'info', 'key-round', 'keyboard', 'layers', 'layout-dashboard', 'layout-grid', 'link',
-  'list', 'list-filter', 'loader', 'lock', 'lock-open', 'log-in', 'log-out', 'mail', 'map-pin', 'maximize-2',
-  'menu', 'message-square', 'mic', 'minimize-2', 'minus', 'monitor', 'moon', 'network', 'package', 'panel-bottom',
-  'panel-left', 'panel-left-close', 'panel-right', 'panel-right-close', 'panel-right-open', 'columns-2', 'paperclip', 'pause', 'pencil', 'pin', 'play', 'plug', 'plus', 'power', 'puzzle',
-  'refresh-cw', 'rocket', 'rotate-ccw', 'save', 'scan', 'search', 'send', 'server', 'settings', 'share-2',
-  'shield', 'shield-check', 'sliders-horizontal', 'sparkles', 'square', 'square-terminal', 'star', 'sun', 'tag',
-  'terminal', 'trash-2', 'trending-up', 'triangle-alert', 'unplug', 'upload', 'user', 'user-plus', 'users', 'video',
-  'wifi', 'wifi-off', 'wrap-text', 'wrench', 'x', 'zap',
+  'activity', 'archive', 'arrow-down', 'arrow-down-up', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-up-right',
+  'at-sign', 'ban', 'bell', 'bird', 'bookmark', 'bot', 'box', 'boxes', 'cable', 'calendar', 'chart-column', 'check',
+  'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up', 'chevrons-up-down', 'circle', 'circle-alert',
+  'circle-check', 'circle-x', 'clipboard', 'clock', 'cloud', 'code', 'cog', 'columns-2', 'command', 'contact',
+  'container', 'copy', 'cpu', 'database', 'download', 'ellipsis', 'ellipsis-vertical', 'external-link', 'eye',
+  'eye-off', 'factory', 'file', 'file-cog', 'file-text', 'filter', 'flag', 'folder', 'folder-kanban', 'folder-open',
+  'git-branch', 'git-pull-request', 'globe', 'grip-vertical', 'hard-drive', 'hash', 'history', 'house', 'image',
+  'inbox', 'info', 'key-round', 'keyboard', 'layers', 'layout-dashboard', 'layout-grid', 'link', 'list',
+  'list-filter', 'loader', 'lock', 'lock-open', 'log-in', 'log-out', 'logs', 'mail', 'map-pin', 'maximize-2', 'menu',
+  'message-square', 'mic', 'minimize-2', 'minus', 'monitor', 'monitor-smartphone', 'moon', 'network', 'package',
+  'palette', 'panel-bottom', 'panel-left', 'panel-left-close', 'panel-right', 'panel-right-close',
+  'panel-right-open', 'paperclip', 'pause', 'pencil', 'pin', 'play', 'plug', 'plus', 'power', 'puzzle', 'refresh-cw',
+  'rocket', 'rotate-ccw', 'save', 'scan', 'scroll-text', 'search', 'send', 'server', 'settings', 'share-2', 'shield',
+  'shield-check', 'sliders-horizontal', 'sparkles', 'square', 'square-terminal', 'star', 'sun', 'tag', 'terminal',
+  'ticket', 'trash-2', 'trending-up', 'triangle-alert', 'unplug', 'upload', 'user', 'user-plus', 'users', 'video',
+  'waypoints', 'wifi', 'wifi-off', 'wrap-text', 'wrench', 'x', 'zap',
 ];
 
 /** Sparrow's older names for the marks it already drew, kept so modules that use them still draw. */
