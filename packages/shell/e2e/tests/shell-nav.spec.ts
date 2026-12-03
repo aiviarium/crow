@@ -27,7 +27,7 @@ const home = async (page: Page) => {
 
 /** Shows a view of the workbench's activity bar (or the hub's, from the app bar's mark) in the side bar, unless it shows already. */
 const view = async (page: Page, name: string) => {
-  const act = page.locator(`.pg-shell .sp-bench__activity [aria-label="${name}"], .pg-shell .sp-appbar__mark[aria-label="${name}"]`);
+  const act = page.locator(`.pg-shell .sp-bench__activity [aria-label="${name}"]`);
   if ((await act.getAttribute('aria-pressed')) !== 'true') await act.click();
 };
 
@@ -41,10 +41,10 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   const head = shell.locator('.sp-bench__side .sp-bench__vhead');
   const appBar = shell.locator('.sp-bench [data-part="app-bar"]');
 
-  // A view per group, and one per top-level collection in no group; home is the app bar's mark over them, the search
-  // its middle.
-  await expect(shell.locator('.sp-bench__activity .sp-bench__act')).toHaveCount(6);
-  await expect(appBar.locator('.sp-appbar__mark')).toHaveAttribute('aria-label', 'Hub');
+  // Hub, then a view per group and one per top-level collection in no group, Settings at the foot; the app bar's mark
+  // over them goes nowhere, the search is its middle.
+  await expect(shell.locator('.sp-bench__activity .sp-bench__act')).toHaveCount(7);
+  await expect(appBar.locator('.sp-appbar__mark')).not.toHaveAttribute('href');
   await expect(appBar.locator('.sp-appbar__search')).toBeVisible();
   // The side bars and the editors are panes of one frame.
   await expect(shell.locator('.sp-bench__frame .sp-bench__side')).toHaveCount(1);
