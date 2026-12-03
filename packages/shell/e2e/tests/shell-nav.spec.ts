@@ -106,22 +106,27 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   await expect(head).toContainText('Operations');
 });
 
-test('the workbench keeps Settings on the gear, with the hub’s details as a page of it', async ({ page }, info) => {
+test('the workbench opens Settings from the gear as a window, with the hub’s details as a page of it', async ({ page }, info) => {
   test.skip(isPhone(info.project.name), 'a phone gets the immersive shell');
   await open(page, '#/shell/workbench');
   const shell = page.locator('.pg-shell');
   const side = shell.locator('.sp-bench__side .sp-sidebar');
   await view(page, 'Hub');
   await expect(side.locator('.sp-side__label', { hasText: /^(Settings|Overview)$/ })).toHaveCount(0);
+  const tabs = await shell.locator('.sp-egroup__tabs [role="tab"]').allTextContents();
   await shell.locator('.sp-bench__activity [aria-label="Settings"]').click();
-  await expect(shell.locator('.sp-bench__vhead')).toHaveText('Settings');
-  await expect(side.locator('.sp-side__label')).toHaveText(['This app', 'Storage', 'About']);
-  await expect(shell.locator('.sp-main__inner [role="tab"]')).toHaveCount(0);
-  await expect(shell.locator('.sp-egroup__tabs [role="tab"]')).toContainText(['Settings']);
-  await side.locator('.sp-side__label', { hasText: /^Storage$/ }).click();
-  await expect(side.locator('[aria-current="page"]')).toContainText('Storage');
-  await side.locator('.sp-side__label', { hasText: /^About$/ }).click();
-  await expect(shell.locator('[data-screen="overview"]')).toBeVisible();
+  // A window over the workbench: the tabs and the side bar under it stay as they were.
+  const win = page.locator('.sp-settings-win');
+  await expect(win).toBeVisible();
+  await expect(win.locator('.sp-side__label')).toHaveText(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'About']);
+  expect(await shell.locator('.sp-egroup__tabs [role="tab"]').allTextContents()).toEqual(tabs);
+  await win.locator('.sp-side__label', { hasText: /^Storage$/ }).click();
+  await expect(win.locator('[aria-current="page"]')).toContainText('Storage');
+  await expect(win.locator('.sp-settings-win__name')).toHaveText('Storage');
+  await win.locator('.sp-side__label', { hasText: /^About$/ }).click();
+  await expect(win.locator('[data-screen="overview"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(win).toHaveCount(0);
 });
 
 test('the workbench cuts a workspace by purpose: its lists on the activity bar, its tools, places and panels on the right', async ({ page }, info) => {
@@ -332,13 +337,14 @@ test('the workbench’s tabs are dragged to reorder them, to an edge to split a 
   await shell.locator('.sp-bench__side').getByRole('button', { name: 'Machines view options' }).click();
   await page.getByRole('menuitem', { name: 'Open Machines as a tab' }).click();
   await names().filter({ hasText: 'Machines' }).dblclick();
-  await shell.locator('.sp-bench__activity [aria-label="Settings"]').click();
-  await names().filter({ hasText: 'Settings' }).dblclick();
+  await view(page, 'Hub');
+  await shell.locator('.sp-bench__side .sp-side__label', { hasText: /^Nodes & peers$/ }).click();
+  await names().filter({ hasText: 'Nodes & peers' }).dblclick();
   // The place it started on was a preview, so Machines took its place.
-  await expect(names()).toHaveText(['Machines', 'Settings']);
-  // Along the strip: Settings before Machines.
-  await names().filter({ hasText: 'Settings' }).dragTo(names().filter({ hasText: 'Machines' }), { targetPosition: { x: 4, y: 10 } });
-  await expect(names()).toHaveText(['Settings', 'Machines']);
+  await expect(names()).toHaveText(['Machines', 'Nodes & peers']);
+  // Along the strip: Nodes & peers before Machines.
+  await names().filter({ hasText: 'Nodes & peers' }).dragTo(names().filter({ hasText: 'Machines' }), { targetPosition: { x: 4, y: 10 } });
+  await expect(names()).toHaveText(['Nodes & peers', 'Machines']);
   // To the right edge of the group: a group of its own beside it.
   const stage = shell.locator('.sp-egroup__stage').first();
   const box = (await stage.boundingBox())!;
@@ -349,5 +355,5 @@ test('the workbench’s tabs are dragged to reorder them, to an edge to split a 
   // Into the middle of the other group: the group it left closes when empty.
   await names(groups.nth(1)).first().dragTo(groups.nth(0).locator('.sp-egroup__stage'));
   await expect(groups).toHaveCount(1);
-  await expect(names()).toHaveText(['Settings', 'Machines']);
+  await expect(names()).toHaveText(['Nodes & peers', 'Machines']);
 });
