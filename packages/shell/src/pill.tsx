@@ -21,7 +21,7 @@ export function SwitcherPill(p: PillProps): ReactElement {
   const status = useCell(p.status);
   const hidden = useCell(p.hidden ?? NOT_HIDDEN);
   return (
-    <button type="button" className="sp-ui sp-fab" title="Crow (Ctrl+.)" hidden={hidden} onClick={() => p.onOpen()}>
+    <button type="button" className="sp-ui sp-fab" hidden={hidden} onClick={() => p.onOpen()}>
       <img src={BRAND.pixel} alt="" />
       <span className={cx('sp-dot', dotFor(status))} />
       <span>Crow</span>

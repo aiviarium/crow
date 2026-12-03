@@ -7,11 +7,11 @@ import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useAppearance } from './appearance.js';
 import { cell, useCell } from './cell.js';
 import { cx } from './common.js';
-import { facetOptions, flatten, folderOf, type Item, type ItemGroup } from './collection.js';
+import { facetOptions, flatten, folderOf, type Item, type ItemGroup, type ItemMark } from './collection.js';
 import { Segmented } from './controls.js';
 import { FilterBar, Rows, SelectionBar, Table } from './data.js';
 import { def } from './def.js';
-import { Button, Callout, Empty, Icon, IconButton, Menu } from './kit.js';
+import { Badge, Button, Callout, Empty, Icon, IconButton, Menu, State } from './kit.js';
 import { itemMenu } from './menus.js';
 import { useCollection, type Badge as BadgeValue, type CollectionEntry, type CollectionState, type Entry, type MenuItem, type PageEntry, type SectionEntry, type SetEntry } from './nav.js';
 import { positionerStyle, usePhone } from './phone.js';
@@ -31,11 +31,15 @@ function BadgeMark(p: { badge?: BadgeValue }): ReactNode {
   const b = p.badge;
   if (!b) return null;
   if (typeof b === 'number') return <Count value={b} />;
-  return <span className={cx('sp-dot', 'sp-nav-badge', DOT[b.tone] ?? 'sp-dot--idle')} role="img" aria-label={b.label} title={b.label} />;
+  return <span className={cx('sp-dot', 'sp-nav-badge', DOT[b.tone] ?? 'sp-dot--idle')} role="img" aria-label={b.label} />;
 }
 
+/** A place's tip: its name, with the words of a badge drawn as a dot. */
+const entryTip = (e: { label: string; badge?: BadgeValue }): string => (e.badge && typeof e.badge === 'object' ? `${e.label} · ${e.badge.label}` : e.label);
+
 /** An item's mark: its avatar, else its icon, with its status as a dot. */
-function ItemMark(p: { item: Item; size?: 'sm' | 'md' }): ReactNode {
+/** An item's leading mark: its picture or icon, with its state as a dot on it. */
+function ItemLead(p: { item: Item; size?: 'sm' | 'md' }): ReactNode {
   return (
     <span className="sp-side__icon">
       {p.item.avatar ? (
@@ -48,6 +52,74 @@ function ItemMark(p: { item: Item; size?: 'sm' | 'md' }): ReactNode {
   );
 }
 
+/** An item's suffixes: each an icon and a value, its label the words for a screen reader. */
+export function ItemMarks(p: { marks: readonly ItemMark[] }): ReactNode {
+  // A count of nothing isn't drawn: indicators show the unusual. Its words stay in the tip.
+  return p.marks.filter((m) => m.value !== 0).map((m) => (
+    <span key={m.label} className="sp-item-mark" data-tone={m.tone}>
+      {m.icon && <Icon name={m.icon} size="sm" />}
+      {m.value !== undefined && <span aria-hidden="true">{m.value}</span>}
+      <span className="sp-sr-only">{m.label}</span>
+    </span>
+  ));
+}
+
+/** Whether a line of text is cut short where it is drawn. */
+const cut = (el: Element | null | undefined): boolean => !!el && el.scrollWidth > el.clientWidth + 1;
+
+/** What a form draws of an item, so its tip holds only the rest. */
+interface ItemDrawn {
+  description?: Element | null;
+  meta?: Element | null;
+  /** The form draws the item's badges and its state's word. */
+  badges?: boolean;
+}
+
+/**
+ * An item's tip: its name, then what its form leaves out or cuts short (lines that don't fit, the words of its marks,
+ * the state and facts it has no room for).
+ */
+export function itemTip(it: Item, drawn: ItemDrawn): ReactNode {
+  const description = it.description && (!drawn.description || cut(drawn.description)) ? it.description : undefined;
+  // Marks are drawn as icons, so their words are the tip's.
+  const meta = [it.meta && (!drawn.meta || cut(drawn.meta)) ? it.meta : '', ...(it.marks ?? []).map((m) => m.label)].filter(Boolean).join(' · ') || undefined;
+  const status = !drawn.badges && it.status?.label ? it.status : undefined;
+  const badges = drawn.badges ? [] : (it.badges ?? []);
+  const facts = it.facts ?? [];
+  const unread = it.unread !== undefined && it.unread !== false && it.unread !== 0;
+  return (
+    <div className="sp-tip-card">
+      <div className="sp-tip-card__head">
+        <span className="sp-tip-card__title">{it.label}</span>
+        {meta && <span className="sp-tip-card__meta">{meta}</span>}
+      </div>
+      {description && <div className="sp-tip-card__text">{description}</div>}
+      {status || badges.length > 0 || it.dirty || unread ? (
+        <div className="sp-tip-card__marks">
+          {status && <State tone={status.tone}>{status.label}</State>}
+          {it.dirty && <State tone="warn">Not saved</State>}
+          {unread && <State tone="info">{typeof it.unread === 'number' ? `${it.unread} unread` : 'Unread'}</State>}
+          {badges.map((b) => (
+            <Badge key={b.label} {...(b.tone ? { tone: b.tone } : {})}>
+              {b.label}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {facts.length > 0 && (
+        <dl className="sp-tip-card__facts">
+          {facts.map((f) => (
+            <div key={f.label}>
+              <dt>{f.label}</dt>
+              <dd>{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
 /** A button that opens a collection's items to switch to one: a thing's siblings. */
 export function SwitchMenu(p: { state: CollectionState; noun: string; className?: string; class?: string }): ReactNode {
   const s = useCollection(p.state);
@@ -55,7 +127,7 @@ export function SwitchMenu(p: { state: CollectionState; noun: string; className?
   const items = flatten(s.all());
   return (
     <BaseMenu.Root>
-      <BaseMenu.Trigger type="button" className={p.className ?? p.class} aria-label={`Switch ${p.noun}`} title={`Switch ${p.noun}`}>
+      <BaseMenu.Trigger type="button" className={p.className ?? p.class} aria-label={`Switch ${p.noun}`} data-tip={`Switch ${p.noun}`}>
         <Icon name="chevrons-up-down" size="sm" />
       </BaseMenu.Trigger>
       <BaseMenu.Portal>
@@ -70,7 +142,7 @@ export function SwitchMenu(p: { state: CollectionState; noun: string; className?
                 data-current={s.current() === it.id ? '' : undefined}
                 onClick={() => setTimeout(() => s.open(it), 0)}
               >
-                <ItemMark item={it} />
+                <ItemLead item={it} />
                 <span>{it.label}</span>
                 {s.current() === it.id && <Icon name="check" size="sm" />}
               </BaseMenu.Item>
@@ -92,7 +164,7 @@ export const NavSection = def('sparrow.nav-section@1', (p) => {
       {p.entry.label && (
         <h3 className="sp-side__heading" data-current={p.entry.current ? '' : undefined}>
           {canFold ? (
-            <button type="button" className="sp-side__fold" aria-expanded={p.folded ? 'false' : 'true'} onClick={() => p.onFold?.(!p.folded)}>
+            <button type="button" className="sp-side__fold" aria-expanded={p.folded ? 'false' : 'true'} data-tip={p.folded ? `Show ${p.entry.label}` : `Fold ${p.entry.label}`} onClick={() => p.onFold?.(!p.folded)}>
               <span>{p.entry.label}</span>
               <Icon name={p.folded ? 'chevron-right' : 'chevron-down'} size="sm" />
             </button>
@@ -121,7 +193,7 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
   if (!narrow(p.form)) {
     const bt = badgeText(e.badge);
     return (
-      <button type="button" className="sp-imm-tile" data-nav="" aria-current={e.current ? 'page' : undefined} onClick={go} ref={attachMenu}>
+      <button type="button" className="sp-imm-tile" data-nav="" aria-current={e.current ? 'page' : undefined} data-tip={entryTip(e)} data-tip-side="bottom" onClick={go} ref={attachMenu}>
         <span className="sp-imm-mark">
           <Icon name={e.icon ?? 'grid'} />
           {e.badge !== undefined && (
@@ -154,8 +226,8 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
   }, [folds, holds, foldKey]);
   return (
     <li className="sp-side__item" data-open={folds ? (out ? 'true' : 'false') : undefined}>
-      <div className="sp-side__row" data-current={e.current ? '' : undefined} data-within={e.within ? '' : undefined} ref={attachMenu}>
-        <button type="button" className="sp-side__open" aria-current={e.current ? 'page' : undefined} onClick={go}>
+      <div className="sp-side__row" data-tip-box="" data-current={e.current ? '' : undefined} data-within={e.within ? '' : undefined} data-twist={leads ? '' : undefined} ref={attachMenu}>
+        <button type="button" className="sp-side__open" aria-current={e.current ? 'page' : undefined} data-tip={entryTip(e)} data-tip-side="right" data-tip-keys={e.key ? `mod+${e.key}` : undefined} onClick={go}>
           {e.icon ? (
             <span className="sp-side__icon">
               <Icon name={e.icon} size="sm" />
@@ -171,21 +243,23 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
             </span>
           ) : null}
         </button>
-        {e.menu && e.menu.length > 0 && (
-          <span className="sp-side__menu">
-            <Menu items={e.menu as MenuItem[]} label={`${e.label} actions`} />
-          </span>
-        )}
+        {/* Right after the label, as a tree's disclosure: the open button's overlay keeps the rest of the row its own. */}
         {leads && (
           <button
             type="button"
             className="sp-side__twist"
             aria-expanded={out ? 'true' : 'false'}
             aria-label={out ? `Fold ${e.label}` : `Show ${e.label}`}
+            data-tip={out ? `Fold ${e.label}` : `Show ${e.label}`}
             onClick={() => foldedOut.set({ ...foldedOut.peek(), [foldKey]: !out })}
           >
-            <Icon name="chevron-down" size="sm" />
+            <Icon name="chevron-right" size="sm" />
           </button>
+        )}
+        {e.menu && e.menu.length > 0 && (
+          <span className="sp-side__menu">
+            <Menu items={e.menu as MenuItem[]} label={`${e.label} actions`} />
+          </span>
         )}
       </div>
       {out && e.kind === 'collection' && <FoldedItems state={e.state} form={p.form} onPick={p.onPick} />}
@@ -259,6 +333,9 @@ export const NavItem = def('sparrow.nav-item@1', (p) => {
     if (el) itemMenu(() => menuRef.current, { label: () => `Actions for ${labelRef.current}` })(el);
   }, []);
 
+  const metaEl = useRef<HTMLSpanElement>(null);
+  const descEl = useRef<HTMLSpanElement>(null);
+  const subEl = useRef<HTMLSpanElement>(null);
   const renameRef = useRef<HTMLInputElement>(null);
   const renameDoneRef = useRef(false);
   useEffect(() => {
@@ -274,20 +351,48 @@ export const NavItem = def('sparrow.nav-item@1', (p) => {
   }, [renaming]);
 
   if (!narrow(p.form)) {
+    // A tile has room for a word under its name: the short fact, else the sentence.
+    const sub = it.description ?? it.meta ?? (it.marks?.length ? <ItemMarks marks={it.marks.slice(0, 2)} /> : undefined);
     return (
-      <button type="button" className="sp-imm-tile" data-nav="" aria-current={on ? 'page' : undefined} onClick={go} ref={attachMenu}>
-        <span className="sp-imm-mark" data-tone={it.status?.tone}>
-          {it.avatar ? <Avatar name={it.avatar.name} src={it.avatar.src} size="md" kind="thing" decorative /> : <Icon name={it.icon ?? 'file'} />}
-        </span>
-        <span className="sp-imm-tile__label">{it.label}</span>
-        <span className="sp-imm-tile__sub">{it.meta}</span>
-      </button>
+      <Tooltip content={() => itemTip(it, { description: it.description ? subEl.current : null, meta: !it.description && it.meta ? subEl.current : null })} side="bottom">
+        {(tip) => (
+          <button
+            {...tip}
+            type="button"
+            className="sp-imm-tile"
+            data-nav=""
+            aria-current={on ? 'page' : undefined}
+            onClick={(ev) => {
+              (tip.onClick as ((e: unknown) => void) | undefined)?.(ev);
+              go();
+            }}
+            ref={(el) => {
+              (tip.ref as ((n: Element | null) => void) | undefined)?.(el);
+              attachMenu(el);
+            }}
+          >
+            <span className="sp-imm-mark" data-tone={it.status?.tone}>
+              {it.avatar ? <Avatar name={it.avatar.name} src={it.avatar.src} size="md" kind="thing" decorative /> : <Icon name={it.icon ?? 'file'} />}
+            </span>
+            <span className="sp-imm-tile__label">
+              {it.label}
+            </span>
+            <span className="sp-imm-tile__sub" ref={subEl}>
+              {sub}
+            </span>
+          </button>
+        )}
+      </Tooltip>
     );
   }
   const depth = p.depth ?? 0;
+  // The first mark ends the name's line and the second the subtitle's; with no subtitle both end the name's line.
+  const marks = it.marks ?? [];
+  const firstMarks = it.description ? marks.slice(0, 1) : marks.slice(0, 2);
+  const secondMarks = it.description ? marks.slice(1, 2) : [];
   return (
     <li className="sp-side__item">
-      <div className="sp-side__row" data-current={on ? '' : undefined} data-depth={depth} ref={attachMenu}>
+      <div className="sp-side__row" data-tip-box="" data-current={on ? '' : undefined} data-depth={depth} ref={attachMenu}>
         {renaming ? (
           <input
             ref={renameRef}
@@ -311,15 +416,53 @@ export const NavItem = def('sparrow.nav-item@1', (p) => {
             }}
           />
         ) : (
-          <button type="button" className="sp-side__open" aria-current={on ? 'page' : undefined} onClick={go}>
-            <ItemMark item={it} />
-            <span className="sp-side__label">{it.label}</span>
-            {it.dirty && <span className="sp-dot sp-dot--warn" title="Not saved" />}
-            {it.unread !== undefined && it.unread !== false && it.unread !== 0 && (
-              typeof it.unread === 'number' ? <Count value={it.unread} /> : <span className="sp-dot sp-dot--live" title="Unread" />
+          <Tooltip content={() => itemTip(it, { meta: metaEl.current, description: descEl.current })} side="right">
+            {(tip) => (
+              <button
+                {...tip}
+                type="button"
+                className="sp-side__open"
+                data-lines={it.description ? '2' : undefined}
+                aria-current={on ? 'page' : undefined}
+                onClick={(ev) => {
+                  (tip.onClick as ((e: unknown) => void) | undefined)?.(ev);
+                  go();
+                }}
+              >
+                {it.icon || it.avatar ? (
+                  <ItemLead item={it} />
+                ) : it.status && it.status.tone !== 'neutral' ? (
+                  <span className={cx('sp-dot', DOT[it.status.tone])} />
+                ) : null}
+                <span className="sp-side__text">
+                  <span className="sp-side__line">
+                    <span className="sp-side__label">
+                      {it.label}
+                    </span>
+                    {it.dirty && <span className="sp-dot sp-dot--warn" role="img" aria-label="Not saved" />}
+                    {it.unread !== undefined && it.unread !== false && it.unread !== 0 && (
+                      typeof it.unread === 'number' ? <Count value={it.unread} /> : <span className="sp-dot sp-dot--live" role="img" aria-label="Unread" />
+                    )}
+                    {firstMarks.length > 0 ? (
+                      <ItemMarks marks={firstMarks} />
+                    ) : it.meta ? (
+                      <span className="sp-side__meta" ref={metaEl}>
+                        {it.meta}
+                      </span>
+                    ) : null}
+                  </span>
+                  {it.description && (
+                    <span className="sp-side__line">
+                      <span className="sp-side__desc" ref={descEl}>
+                        {it.description}
+                      </span>
+                      {secondMarks.length > 0 && <ItemMarks marks={secondMarks} />}
+                    </span>
+                  )}
+                </span>
+              </button>
             )}
-            {it.meta && <span className="sp-side__meta">{it.meta}</span>}
-          </button>
+          </Tooltip>
         )}
         {menu.length > 0 && !renaming && (
           <span className="sp-side__menu">
@@ -423,11 +566,13 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
   return (
     <section className={cx('sp-side__section', 'sp-nav-coll', { 'sp-nav-coll--bare': p.bare })} data-section={p.entry.id} data-part="nav-collection">
       {!p.bare && (
-      <h3 className="sp-side__heading sp-nav-coll__head" data-current={p.entry.current ? '' : undefined}>
+      <h3 className="sp-side__heading sp-nav-coll__head" data-tip-box="" data-current={p.entry.current ? '' : undefined}>
         <button
           type="button"
           className="sp-side__heading-open"
           aria-current={p.entry.current ? 'page' : undefined}
+          data-tip={entryTip(p.entry)}
+          data-tip-side="right"
           onClick={() => {
             p.entry.open();
             p.onPick?.();
@@ -452,6 +597,7 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
               key={f.id}
               type="button"
               className="sp-nav-coll__folder"
+              data-tip={f.label}
               aria-pressed={activeFolder === f.id ? 'true' : 'false'}
               onClick={() => s.setQuery({ folder: f.id })}
             >
@@ -489,6 +635,8 @@ export const NavSet = def('sparrow.nav-set@1', (p) => {
             type="button"
             role="tab"
             className="sp-nav-set__open"
+            data-tip={it.dirty ? `${it.label} · Not saved` : it.label}
+            data-tip-side="bottom"
             aria-selected={e.active === it.id ? 'true' : 'false'}
             onClick={() => e.open(it)}
             ref={(el) => {
@@ -497,10 +645,10 @@ export const NavSet = def('sparrow.nav-set@1', (p) => {
           >
             {it.icon && <Icon name={it.icon} size="sm" />}
             <span className="sp-nav-set__label">{it.label}</span>
-            {it.dirty && <span className="sp-dot sp-dot--warn" title="Not saved" />}
+            {it.dirty && <span className="sp-dot sp-dot--warn" role="img" aria-label="Not saved" />}
           </button>
           {e.close && (
-            <button type="button" className="sp-nav-set__close" aria-label={`Close ${it.label}`} onClick={() => e.close!(it)}>
+            <button type="button" className="sp-nav-set__close" aria-label={`Close ${it.label}`} data-tip={`Close ${it.label}`} onClick={() => e.close!(it)}>
               <Icon name="x" size="sm" />
             </button>
           )}
@@ -687,7 +835,7 @@ type RailRun =
 
 function RailTile(t: { e: PageEntry | CollectionEntry; section?: string; tipSide: 'bottom' | 'right' }): ReactNode {
   return (
-    <Tooltip content={t.section ? `${t.e.label} · ${t.section}` : t.e.label} type="label" side={t.tipSide} shortcut={t.e.key ? String(t.e.key) : undefined}>
+    <Tooltip content={t.section ? `${t.e.label} · ${t.section}` : t.e.label} type="label" side={t.tipSide} shortcut={t.e.key ? `mod+${t.e.key}` : undefined}>
       {(tp) => (
         <button
           {...(tp as ButtonHTMLAttributes<HTMLButtonElement>)}
@@ -1130,11 +1278,12 @@ export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
   );
 });
 
-/** The default columns of a collection with none: the name, then its meta and state. */
-const defaultColumns: Column<Item>[] = [
-  { key: 'label', title: 'Name', value: (it) => it.label },
-  { key: 'meta', title: 'Details', value: (it) => it.meta ?? '' },
-];
+/** The default columns of a collection with none: the name, what it is when items say, then its short fact. */
+const nameColumn: Column<Item> = { key: 'label', title: 'Name', value: (it) => it.label };
+const aboutColumn: Column<Item> = { key: 'description', title: 'About', value: (it) => it.description ?? '' };
+const metaColumn: Column<Item> = { key: 'meta', title: 'Details', value: (it) => it.meta ?? '' };
+const defaultColumns = (items: readonly Item[]): Column<Item>[] =>
+  items.some((it) => it.description) ? [nameColumn, aboutColumn, metaColumn] : [nameColumn, metaColumn];
 
 export const Collection = def('sparrow.collection@1', (p) => {
   const s = useCollection(p.state);
@@ -1169,10 +1318,28 @@ export const Collection = def('sparrow.collection@1', (p) => {
     />
   );
 
+  // A list row has a line under its title and room at its end: the sentence goes under it when there is one, the
+  // short fact and the marks at the end.
+  const rowEnd = (it: Item): ReactNode => {
+    const meta = it.description ? it.meta : undefined;
+    if (!meta && !it.badges?.length && !it.marks?.length) return undefined;
+    return (
+      <span className="sp-row-marks">
+        {it.badges?.map((b) => (
+          <Badge key={b.label} {...(b.tone ? { tone: b.tone } : {})}>
+            {b.label}
+          </Badge>
+        ))}
+        {it.marks?.length ? <ItemMarks marks={it.marks.slice(0, 2)} /> : null}
+        {meta && <span className="sp-row-marks__meta">{meta}</span>}
+      </span>
+    );
+  };
   const rowItem = (it: Item): RowItem => ({
     id: it.id,
     label: it.label,
-    ...(it.meta ? { sub: it.meta } : {}),
+    ...(it.description || it.meta ? { sub: it.description ?? it.meta } : {}),
+    ...(rowEnd(it) ? { end: rowEnd(it) } : {}),
     ...(it.avatar ? { avatar: it.avatar } : { icon: it.icon ?? 'file' }),
     ...(it.status ? { tone: it.status.tone } : {}),
     onOpen: () => s.open(it),
@@ -1206,7 +1373,7 @@ export const Collection = def('sparrow.collection@1', (p) => {
         <Table
           rows={items}
           rowKey={(it: Item) => it.id}
-          columns={node.columns ?? defaultColumns}
+          columns={node.columns ?? defaultColumns(items)}
           onOpen={(it: Item) => s.open(it, p.openAs ? { as: p.openAs } : undefined)}
           menu={(it: Item) => s.itemMenu(it)}
           {...(p.openAs && current ? { current } : {})}

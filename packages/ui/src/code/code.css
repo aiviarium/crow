@@ -58,7 +58,7 @@
   .cr-code-demo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
   /* ---------- Code editor (CodeEditor.tsx) ---------- */
-  .cr-code-editor:focus-within { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  .cr-code-editor:focus-within { border-color: var(--sp-line-focus); box-shadow: none; }
   .cr-code-editor[data-readonly]:focus-within { border-color: var(--sp-line-strong); box-shadow: none; }
   .cr-code-editor__scroll { overflow: auto; }
   /* Room past the longest line, so a typed character never overflows before the copy grows to take it. */

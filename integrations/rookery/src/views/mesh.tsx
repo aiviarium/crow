@@ -87,7 +87,12 @@ export function meshMembersPlace(ctx: Ctx) {
       id: key(c),
       label: c.address,
       icon: "nodes",
-      meta: [who(c), c.groups.join(", ")].filter(Boolean).join(" · "),
+      meta: who(c),
+      ...(c.groups.length ? { description: c.groups.join(", ") } : {}),
+      facts: [
+        ...(c.groups.length ? [{ label: "Groups", value: c.groups.join(", ") }] : []),
+        ...(c.notAfter ? [{ label: "Expires", value: c.notAfter.toLocaleDateString() }] : []),
+      ],
       ...(c.revoked ? { status: { tone: "warn" as const, label: "revoked" } } : {}),
       menu: c.revoked ? [] : [{ label: "Revoke", danger: true, run: () => void revoke(c) }],
       fields: {

@@ -34,8 +34,7 @@ const css = `
     border-radius: var(--sp-radius-lg); background: var(--sp-raised);
   }
   .rk-desk__notice { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1; }
-  .rk-desk__tab { height: min(72vh, 900px); min-height: 320px; border-radius: var(--sp-radius); overflow: hidden; }
-  .rk-desk__tab[hidden] { display: none; }
+  .rk-desk--edge > .rk-desk__stage { border-radius: 0; }
   .rk-desk__full { flex: 1; min-height: calc(100vh - 140px); border-radius: var(--sp-radius); overflow: hidden; }
   .rk-code { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 240px; }
   .rk-code > .sp-context { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: 0; }

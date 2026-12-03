@@ -410,7 +410,7 @@ describe('data', () => {
     // A column edge moves with the arrow keys, and the width is kept.
     const edge = el.querySelector<HTMLElement>('th[data-col="name"] .sp-table__resize')!;
     expect(edge.getAttribute('role')).toBe('separator');
-    expect(el.querySelector('th[data-col="n"] .sp-table__resize')).toBeNull();
+    expect(el.querySelector('th[data-col="n"] .sp-table__resize:not(.sp-table__resize--start)')).toBeNull();
     await key(edge, 'ArrowRight');
     // Kept through the nav store (localStorage in a page; this page's memory here).
     expect(root.nav.listPrefs('test.sort')).toMatchObject({ sort: { key: 'name', dir: 'desc' }, widths: { name: expect.any(Number) } });

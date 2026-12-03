@@ -15,6 +15,8 @@
   --sp-line-faint: rgba(255, 255, 255, 0.06);
   --sp-line: rgba(255, 255, 255, 0.08);
   --sp-line-strong: rgba(255, 255, 255, 0.14);
+  /* A focused text field's border: a plain, stronger line rather than a ring. */
+  --sp-line-focus: rgba(255, 255, 255, 0.3);
   --sp-text: #ededed;
   --sp-text-2: #a8a8a8;
   --sp-text-3: #7a7a7a;
@@ -73,6 +75,7 @@
   --sp-line-faint: rgba(12, 12, 12, 0.07);
   --sp-line: rgba(12, 12, 12, 0.1);
   --sp-line-strong: rgba(12, 12, 12, 0.18);
+  --sp-line-focus: rgba(12, 12, 12, 0.38);
   --sp-text: #171717;
   --sp-text-2: #474747;
   --sp-text-3: #6b6b6b;
@@ -178,10 +181,12 @@
 }
 
 /* ---------- Layers ----------
-   What sits on the backdrop. The solid names above stay the base colours; the layers are those colours let through by
-   --sp-veil (100% is opaque, the default, so nothing changes until the person turns transparency on). Higher layers
-   keep more of their colour, so a menu over a panel over a wallpaper still reads. --sp-blur is what a translucent
-   layer blurs behind it; 0px when blur is off. kit/appearance.ts sets --sp-veil, --sp-blur and the backdrop. */
+   What sits on the backdrop, lowest first. The ground lies on the backdrop: --sp-dim of its colour over the picture,
+   which is blurred by --sp-ground-blur and darkened to --sp-ground-shade. The panels lie on the ground: the solid names
+   above let through by --sp-veil (100% is opaque, the default, so nothing changes until the person turns transparency
+   on), blurring what is behind them by --sp-blur and darkening it to --sp-shade. Higher layers keep more of their
+   colour, so a menu over a panel over a wallpaper still reads. Raised chrome (data-chrome="raised") is a panel with
+   the backdrop under it, through --sp-chrome-blur and --sp-chrome-shade. kit/appearance.ts sets them all. */
 :root, :where(.sp-ui), [data-theme] {
   --sp-ground: var(--sp-backdrop-color, var(--sp-bg));
   --sp-layer-0: color-mix(in srgb, var(--sp-ground) var(--sp-veil, 100%), transparent);
@@ -191,6 +196,18 @@
   --sp-layer-3: color-mix(in srgb, var(--sp-raised) calc(var(--sp-veil, 100%) + (100% - var(--sp-veil, 100%)) * 0.8), transparent);
   --sp-layer-field: color-mix(in srgb, var(--sp-field) calc(var(--sp-veil, 100%) + (100% - var(--sp-veil, 100%)) * 0.5), transparent);
   --sp-layer-blur: blur(var(--sp-blur, 0px));
+  /* A bar a step down from the panel it is part of (an editor's tab bar): a shade of the ground over the panel, so it
+     keeps the same step whatever shows through the panel. */
+  --sp-bar-shade: color-mix(in srgb, var(--sp-ground) 55%, transparent);
+  /* What a panel lying on the ground does to it; floating layers only blur. */
+  --sp-panel-filter: blur(var(--sp-blur, 0px)) brightness(var(--sp-shade, 1));
+  /* The backdrop as the ground shows it, and as raised chrome does. */
+  --sp-ground-filter: blur(var(--sp-ground-blur, 0px)) brightness(var(--sp-ground-shade, 1));
+  --sp-chrome-filter: blur(var(--sp-chrome-blur, var(--sp-ground-blur, 0px))) brightness(var(--sp-chrome-shade, var(--sp-ground-shade, 1)));
+  /* How far a blurred picture reaches past its box, so its edges stay sharp. */
+  --sp-ground-reach: calc(-2 * var(--sp-ground-blur, 0px));
+  --sp-chrome-reach: calc(-2 * var(--sp-chrome-blur, var(--sp-ground-blur, 0px)));
+  --sp-backdrop: var(--sp-backdrop-image, var(--sp-backdrop-default)) center / cover no-repeat fixed;
   /* Laid over a wallpaper so text drawn on the ground (titles, tile names) still reads. Built-in backdrops are quiet
      enough to need none. */
   /* The backdrop with none chosen: a faint glow of the accent from the top. */

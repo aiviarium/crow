@@ -1,10 +1,13 @@
 // Conversation parts: chat message, tool steps, approval card and token.
 
 import { Collapsible } from "@base-ui/react/collapsible"
-import { Avatar, Button, Icon, State, StatusDot, type Tone } from "@crow/kit"
+import { Avatar, Button, Icon, State, StatusDot, type Tone, tip, whenCut } from "@crow/kit"
 import { type ReactNode, useId, useState } from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
+
+/** A step's argument in full, while the row cuts it short. */
+const argTip = tip(whenCut())
 
 export interface ChatMessageProps {
   /**
@@ -83,7 +86,7 @@ export const ToolStep = part<ToolStepProps>("crow.tool-step@1", (props) => {
       <Icon name={props.icon ?? "terminal"} size="sm" />
       <span className="cr-step__verb">{props.verb}</span>
       {props.arg ? (
-        <span className="cr-step__arg" title={props.arg}>
+        <span className="cr-step__arg" ref={argTip}>
           {props.arg}
         </span>
       ) : null}

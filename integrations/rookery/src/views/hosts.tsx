@@ -175,8 +175,7 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
       id: h.id,
       label: h.name,
       icon: "nodes",
-      meta: h.state,
-      ...(hostTone(h.state) === "danger" ? { status: { tone: "danger" as const, label: h.state } } : {}),
+      status: { tone: hostTone(h.state), label: h.state },
       ref: { kind: k.host, id: h.id, label: h.name },
       menu: menu(h),
       fields: {

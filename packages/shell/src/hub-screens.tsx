@@ -6,12 +6,15 @@ import { cbor } from '@aiviarium/sparrow';
 import { Fragment, useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { cx, errText } from '@crow/kit/common.js';
-import { Actions, Badge, Button, Callout, Empty, Stat, State, Table, TextField, PasswordInput, root, copyText, type Column } from '@crow/kit';
+import { Actions, Badge, Button, Callout, Empty, Stat, State, Table, TextField, PasswordInput, root, copyText, tip, whenCut, type Column } from '@crow/kit';
 import type { AdminSnapshot } from './settings.js';
 import { AdminNodes, editNode } from './settings-screens.js';
 import { openSignIn } from './sign-in.js';
 import type { HubContext, SavedHub } from './hub-ui.js';
 import { annotationText, hasAdminAccess, openConnectDialog, signOutHub } from './hub-ui.js';
+
+/** A tag's whole text, while it is cut short. */
+const cutTip = tip(whenCut());
 
 export interface ScreenProps {
   ctx: HubContext;
@@ -69,14 +72,17 @@ export function useLoad<T>(props: ScreenProps, load: () => Promise<T>): { data: 
 }
 
 /** A titled block with a count and actions at its end, around a card. */
-export function Section(p: { title: string; count?: number | null; end?: ReactNode; children: ReactNode; card?: boolean }): ReactNode {
+/** A titled box on a screen; without a title (the page's own name already says it) it is the box alone. */
+export function Section(p: { title?: string; count?: number | null; end?: ReactNode; children: ReactNode; card?: boolean }): ReactNode {
   return (
     <section className="sp-section">
-      <div className="sp-section__head">
-        <h2 className="sp-section__title">{p.title}</h2>
-        {p.count != null ? <span className="sp-count">{p.count}</span> : null}
-        <div className="sp-section__end">{p.end}</div>
-      </div>
+      {p.title || p.end ? (
+        <div className="sp-section__head">
+          {p.title ? <h2 className="sp-section__title">{p.title}</h2> : null}
+          {p.count != null ? <span className="sp-count">{p.count}</span> : null}
+          <div className="sp-section__end">{p.end}</div>
+        </div>
+      ) : null}
       {p.card !== false ? <div className="sp-card">{p.children}</div> : p.children}
     </section>
   );
@@ -175,7 +181,7 @@ export function OverviewScreen(props: ScreenProps): ReactNode {
       title: 'Implements',
       render: (f) =>
         f.impl ? (
-          <span className={cx('sp-tag', { 'sp-mono': !f.implName })} title={f.impl}>
+          <span className={cx('sp-tag', { 'sp-mono': !f.implName })} data-tip={f.impl}>
             {f.implName ?? f.impl.slice(0, 16)}
           </span>
         ) : (
@@ -189,7 +195,7 @@ export function OverviewScreen(props: ScreenProps): ReactNode {
         <div className="sp-chips">
           {f.anns.length ? (
             f.anns.map((t, i) => (
-              <span key={i} className="sp-tag" title={t}>
+              <span key={i} className="sp-tag" ref={cutTip}>
                 {t}
               </span>
             ))
@@ -297,7 +303,7 @@ export function LinkState(p: { hub: SavedHub }): ReactNode {
     return { tone: 'neutral' as const, text: 'not running' };
   })();
   return (
-    <span title={s.title ?? ''}>
+    <span data-tip={s.title || undefined}>
       <State tone={s.tone}>{s.text}</State>
     </span>
   );

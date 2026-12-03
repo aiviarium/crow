@@ -5,10 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Dialog as DialogBase } from '@base-ui/react/dialog';
 import { Command } from 'cmdk';
 import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
-import { appearance as shared, useAppearance, BACKDROPS, type Backdrop, type ThemeChoice } from './appearance.js';
-import { useCell } from './cell.js';
-import { Segmented, Select, Slider, Switch } from './controls.js';
-import { root } from './root.js';
+import { appearance as shared, layerOf, useAppearance, BACKDROPS, MAX_BLUR, type Appearance, type AppearanceChoice, type Backdrop, type SurfaceLayer, type ThemeChoice } from './appearance.js';
+import { ColorField, Segmented, Select, Slider, Switch } from './controls.js';
 import { def } from './def.js';
 import { Field, Icon } from './kit.js';
 import { usePhone } from './phone.js';
@@ -269,14 +267,34 @@ function pickPicture(done: (url: string) => void): void {
   input.click();
 }
 
+/** One layer over the backdrop: how much shows through it, and how blurred and dark that is. */
+function LayerFields(p: { app: Appearance; choice: AppearanceChoice; which: 'ground' | 'panels'; label: string; through: boolean }): ReactElement {
+  const layer = layerOf(p.choice, p.which);
+  const set = (patch: Partial<SurfaceLayer>) => p.app.set({ [p.which]: { ...p.choice[p.which], ...patch } });
+  const off = !p.through || layer.transparency === 0;
+  return (
+    <fieldset className="sp-appearance__layer" data-layer={p.which}>
+      <legend>{p.label}</legend>
+      <Field label="Transparency">
+        <Slider value={Math.round(layer.transparency * 100)} min={0} max={100} step={5} disabled={!p.through} onChange={(v) => set({ transparency: v / 100 })} label={`${p.label} transparency`} unit="%" />
+      </Field>
+      <Field label="Blur">
+        <Slider value={layer.blur} min={0} max={MAX_BLUR} step={2} disabled={off} onChange={(v) => set({ blur: v })} label={`${p.label} blur`} unit="px" />
+      </Field>
+      <Field label="Darken">
+        <Slider value={Math.round(layer.darken * 100)} min={0} max={100} step={5} disabled={off} onChange={(v) => set({ darken: v / 100 })} label={`${p.label} darken`} unit="%" />
+      </Field>
+    </fieldset>
+  );
+}
+
 /**
- * Theme, accent, corner radius, density, the shell's layout and what it sits on (backdrop, transparency, blur), kept
- * on this device (kit/appearance.ts).
+ * Theme, accent, corner radius, density and what the shell sits on: the backdrop, the background layer on it and the
+ * panels over that, and which of the chrome and the content is raised. Kept on this device (kit/appearance.ts).
  */
 export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
   const app = p.appearance ?? shared();
   const choice = useAppearance(app);
-  const layout = useCell(root.layout);
   const backdrop = backdropValue(choice.backdrop);
   const ground = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--sp-bg').trim() : '';
   const setBackdrop = (v: string) => {
@@ -295,7 +313,7 @@ export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
       </Field>
       <Field label="Accent" for="sp-appearance-accent">
         <span className="sp-appearance__accent">
-          <input id="sp-appearance-accent" type="color" value={accent} onChange={(e) => app.set({ accent: e.currentTarget.value })} />
+          <ColorField id="sp-appearance-accent" label="Accent" value={accent} onChange={(v) => app.set({ accent: v })} />
           {choice.accent ? (
             <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => app.set({ accent: '' })}>
               Theme’s own
@@ -312,11 +330,6 @@ export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
       <Field label="Icon labels" for="sp-appearance-labels">
         <Switch id="sp-appearance-labels" checked={!!choice.labels} onChange={(v) => app.set({ labels: v })} />
       </Field>
-      {layout && layout.choices.length > 1 ? (
-        <Field label="Layout">
-          <Segmented value={layout.current} options={layout.choices.map((l) => ({ value: l.id, label: l.label }))} onChange={(v) => layout.choose(v)} label="Layout" />
-        </Field>
-      ) : null}
       <Field label="Backdrop" for="sp-appearance-backdrop">
         <span className="sp-appearance__accent">
           <Select
@@ -333,20 +346,18 @@ export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
             </button>
           ) : null}
           {backdrop === 'none' ? (
-            <input
-              type="color"
-              aria-label="Backdrop colour"
+            <ColorField
+              label="Backdrop colour"
               value={choice.backdrop?.kind === 'none' && choice.backdrop.color ? choice.backdrop.color : ground}
-              onChange={(e) => app.set({ backdrop: { kind: 'none', color: e.currentTarget.value } })}
+              onChange={(v) => app.set({ backdrop: { kind: 'none', color: v } })}
             />
           ) : null}
         </span>
       </Field>
-      <Field label="Transparency">
-        <Slider value={Math.round((choice.transparency ?? 0) * 100)} min={0} max={100} step={10} onChange={(v) => app.set({ transparency: v / 100 })} label="Transparency" unit="%" />
-      </Field>
-      <Field label="Blur" for="sp-appearance-blur">
-        <Switch id="sp-appearance-blur" checked={choice.blur !== false} disabled={!choice.transparency} onChange={(v) => app.set({ blur: v })} />
+      <LayerFields app={app} choice={choice} which="ground" label="Background" through={backdrop !== 'none'} />
+      <LayerFields app={app} choice={choice} which="panels" label="Panels" through />
+      <Field label="Chrome above content" for="sp-appearance-chrome">
+        <Switch id="sp-appearance-chrome" checked={!!choice.raiseChrome} onChange={(v) => app.set({ raiseChrome: v })} />
       </Field>
     </div>
   );

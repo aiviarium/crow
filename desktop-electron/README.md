@@ -15,7 +15,7 @@ bun install && bun run build        # builds packages/*, integrations/*, and pac
 cd desktop-electron && npm ci && npm start
 ```
 
-`npm start` compiles `src/` into `build/app/`, builds the Go sidecar into `build/`, and launches Electron serving `../packages/web/dist`. `npm ci` runs Electron's install script, which downloads the Electron binary (approved in `package.json` under `allowScripts`). To see a client change live, use `npm run dev`.
+`npm start` compiles `src/` into `build/app/`, builds the Go sidecar into `build/`, and launches Electron serving `../packages/web/dist`. `npm ci` downloads the Electron binary: Electron's install script is approved in `package.json` under `allowScripts`, and `scripts/ensure-electron.mjs` (on postinstall and before `start` and `dev`) downloads it when npm skipped that script, as it does when a user-level `allow-scripts` setting replaces the approval. To see a client change live, use `npm run dev`.
 
 Options: `--recovery`, `--no-publish`, `--hub=<url>`, `--token=<token>`, `--root-key=<hex>` and a `sparrow://` link, passed after `npm start --`. `CROW_ELECTRON_USER_DATA` moves the data directory.
 

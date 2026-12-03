@@ -197,7 +197,7 @@ export const Tabs = def('sparrow.tabs@1', (p) => {
               <TabsBase.Tab value={t.id} disabled={t.disabled} className="sp-tabset__tab">
                 {content(t)}
               </TabsBase.Tab>
-              <button type="button" className="sp-tabset__close" tabIndex={-1} aria-label={label(t)} title={label(t)} onClick={() => p.onClose?.(t.id)}>
+              <button type="button" className="sp-tabset__close" tabIndex={-1} aria-label={label(t)} data-tip={label(t)} onClick={() => p.onClose?.(t.id)}>
                 <Icon name="close" size="sm" />
               </button>
             </span>

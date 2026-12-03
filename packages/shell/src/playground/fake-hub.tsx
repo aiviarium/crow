@@ -2,7 +2,7 @@
 // An in-memory hub for the playground, with sample navigation nodes, so both shells run with no hub.
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Actions, Button, Callout, Empty, PageHead, Props, RailButton, Rows, Segmented, State, ViewRail, WidgetCard, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
+import { Actions, Button, Callout, Empty, LogViewer, PageHead, Props, RailButton, Rows, Segmented, State, ViewRail, WidgetCard, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
 import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
 import type { AdminConfig } from '../settings.js';
@@ -185,7 +185,7 @@ function PeoplePage(p: { say: (title: string) => () => void }): ReactNode {
 }
 
 const GROUPS = [
-  { id: 'ops', name: 'Operations', about: 'Runs the machines', members: ['ada', 'grace'] },
+  { id: 'ops', name: 'Operations', about: 'Runs the machines, the mesh and every host the hub knows about', members: ['ada', 'grace'] },
   { id: 'dev', name: 'Developers', about: 'Builds the projects', members: ['grace', 'alan'] },
   { id: 'guests', name: 'Guests', about: 'Can look, not touch', members: [] as string[] },
 ];
@@ -275,6 +275,7 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     icon: 'monitor',
     order: 1,
     fill: true,
+    opens: 'split',
     render: (p) => (
       <div className="pg-desktop" data-testid="remote-desktop">
         <ViewRail>
@@ -309,7 +310,13 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     },
   });
   ui.node({ kind: 'page', id: 'session.main', for: 'session', label: 'Session', icon: 'terminal', render: (p) => <div className="pg-desktop">{p.target.label}</div> });
-  ui.node({ kind: 'page', id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', group: 'Run', purpose: 'operate', order: 3, render: () => <Empty icon="file" title="No logs yet" /> });
+  const journal = Array.from({ length: 60 }, (_, i) => ({
+    id: i,
+    at: new Date(2026, 11, 3, 18, i % 60, 1),
+    text: i % 9 === 4 ? `cron.service: pam_unix(cron:session): session opened for user root (uid=0) by (uid=0), pass ${i}` : `user@1002.service: [session uid=1002 pid=625] Activating service name='org.freedesktop.portal' requested, line ${i}`,
+    ...(i === 17 ? { level: 'warn' as const } : {}),
+  }));
+  ui.node({ kind: 'page', id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', group: 'Run', purpose: 'operate', order: 3, render: () => <LogViewer label="Journal" entries={journal} timestamps follow={false} fill /> });
   // A host's units open in the unit panel beside the place: a tool of the host, in the workbench's right side bar.
   const UNITS = [
     ['nginx.service', 'active (running)', 'ok'],
@@ -615,7 +622,17 @@ export function registerFakeHub(): void {
     order: 4,
     noun: 'group',
     show: 'own',
-    items: () => GROUPS.map((g) => ({ id: g.id, label: g.name, icon: 'shield', meta: `${g.members.length} members`, ref: { kind: 'group', id: g.id, label: g.name } })),
+    items: () =>
+      GROUPS.map((g) => ({
+        id: g.id,
+        label: g.name,
+        icon: 'shield',
+        marks: [{ icon: 'users', value: g.members.length, label: `${g.members.length} ${g.members.length === 1 ? 'member' : 'members'}` }],
+        description: g.about,
+        ...(g.id === 'ops' ? { badges: [{ label: 'built in' }] } : {}),
+        facts: [{ label: 'Members', value: g.members.join(', ') || 'nobody' }],
+        ref: { kind: 'group', id: g.id, label: g.name },
+      })),
   });
   ui.node({
     kind: 'page',

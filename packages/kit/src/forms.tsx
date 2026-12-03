@@ -144,7 +144,7 @@ export const SettingRow = def('sparrow.setting-row@1', (p) => {
     >
       <div className="sp-setting-row__text">
         <div className="sp-setting-row__head">
-          {p.modified ? <span className="sp-setting-row__modified" role="img" aria-label="Modified" title="Modified" /> : null}
+          {p.modified ? <span className="sp-setting-row__modified" role="img" aria-label="Modified" data-tip="Modified" /> : null}
           {p.for ? (
             <label className="sp-setting-row__label" htmlFor={p.for} id={labelIdOf(p.for)}>
               {label}

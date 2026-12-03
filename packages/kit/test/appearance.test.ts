@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { applyAppearance, createAppearance, APPEARANCE_DEFAULTS } from '../src/appearance.js';
+import { applyAppearance, createAppearance, layerOf, APPEARANCE_DEFAULTS } from '../src/appearance.js';
 
 const root = () => document.documentElement;
 const prop = (name: string) => root().style.getPropertyValue(name);
@@ -28,20 +28,64 @@ describe('appearance surface', () => {
     expect(prop('--sp-backdrop-image')).toBe('');
   });
 
-  it('turns transparency into a veil, with blur unless it is off', () => {
-    applyAppearance({ ...APPEARANCE_DEFAULTS, transparency: 1 });
+  it('turns the panels’ transparency into a veil, with their blur and darkening only while something shows through', () => {
+    applyAppearance({ ...APPEARANCE_DEFAULTS, panels: { transparency: 1 } });
+    expect(root().hasAttribute('data-translucent')).toBe(true);
     expect(prop('--sp-veil')).toBe('55%');
     expect(prop('--sp-blur')).toBe('24px');
-    applyAppearance({ ...APPEARANCE_DEFAULTS, transparency: 0.5, blur: false });
+    expect(prop('--sp-shade')).toBe('');
+    applyAppearance({ ...APPEARANCE_DEFAULTS, panels: { transparency: 0.5, blur: 0, darken: 0.25 } });
     expect(prop('--sp-veil')).toBe('78%');
     expect(prop('--sp-blur')).toBe('');
+    expect(prop('--sp-shade')).toBe('0.75');
+    applyAppearance({ ...APPEARANCE_DEFAULTS, panels: { transparency: 0, blur: 30, darken: 0.5 } });
+    expect(root().hasAttribute('data-translucent')).toBe(false);
+    expect(prop('--sp-blur')).toBe('');
+    expect(prop('--sp-shade')).toBe('');
+  });
+
+  it('blurs and darkens the backdrop under the ground, and lets as much of it through as chosen', () => {
+    applyAppearance({ ...APPEARANCE_DEFAULTS, ground: { blur: 12, darken: 0.4 } });
+    expect(prop('--sp-ground-blur')).toBe('12px');
+    expect(prop('--sp-ground-shade')).toBe('0.6');
+    // Unchosen, the stylesheet's dim stays (none for a built-in backdrop, most of the ground over a wallpaper).
+    expect(prop('--sp-dim')).toBe('');
+    expect(layerOf({ ...APPEARANCE_DEFAULTS, backdrop: { kind: 'builtin', id: 'tide' } }, 'ground').transparency).toBe(1);
+    expect(layerOf({ ...APPEARANCE_DEFAULTS, backdrop: { kind: 'image', url: 'a.png' } }, 'ground').transparency).toBe(0.3);
+    applyAppearance({ ...APPEARANCE_DEFAULTS, ground: { transparency: 0.8 } });
+    expect(prop('--sp-dim')).toBe('20%');
+    applyAppearance(APPEARANCE_DEFAULTS);
+    expect(prop('--sp-ground-blur')).toBe('');
+    expect(prop('--sp-dim')).toBe('');
+  });
+
+  it('raises the chrome over the content, through the ground and the panels both', () => {
+    applyAppearance({ ...APPEARANCE_DEFAULTS, raiseChrome: true, ground: { blur: 6, darken: 0.5 }, panels: { transparency: 0.5, blur: 8, darken: 0.5 } });
+    expect(root().dataset.chrome).toBe('raised');
+    expect(prop('--sp-chrome-blur')).toBe('10px');
+    expect(prop('--sp-chrome-shade')).toBe('0.25');
+    // Opaque panels hide what is under them, so only the ground's blur is left.
+    applyAppearance({ ...APPEARANCE_DEFAULTS, raiseChrome: true, ground: { blur: 6 }, panels: { blur: 8 } });
+    expect(prop('--sp-chrome-blur')).toBe('6px');
+    applyAppearance(APPEARANCE_DEFAULTS);
+    expect(root().dataset.chrome).toBeUndefined();
+    expect(prop('--sp-chrome-blur')).toBe('');
   });
 
   it('keeps the surface choice in the store', () => {
     const m = new Map<string, string>();
     const store = { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => void m.set(k, v) };
-    createAppearance(store, document).set({ backdrop: { kind: 'builtin', id: 'tide' }, transparency: 0.4 });
-    expect(createAppearance(store, document).get()).toMatchObject({ backdrop: { kind: 'builtin', id: 'tide' }, transparency: 0.4, blur: true });
+    createAppearance(store, document).set({ backdrop: { kind: 'builtin', id: 'tide' }, panels: { transparency: 0.4 }, raiseChrome: true });
+    expect(createAppearance(store, document).get()).toMatchObject({ backdrop: { kind: 'builtin', id: 'tide' }, panels: { transparency: 0.4 }, raiseChrome: true });
+    applyAppearance(APPEARANCE_DEFAULTS);
+  });
+
+  it('reads a choice kept before the layers as the panels’', () => {
+    const m = new Map<string, string>([['sparrow.ui.appearance', JSON.stringify({ accent: '', radius: 1, density: 1, transparency: 0.6, blur: false })]]);
+    const store = { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => void m.set(k, v) };
+    const got = createAppearance(store, document).get();
+    expect(got.panels).toEqual({ transparency: 0.6, blur: 0 });
+    expect(got).not.toHaveProperty('transparency');
     applyAppearance(APPEARANCE_DEFAULTS);
   });
 });

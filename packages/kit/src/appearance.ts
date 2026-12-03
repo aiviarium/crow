@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
-// The person's appearance: theme, accent, corner radius, density, icon labels, and what the shell sits on (backdrop,
-// transparency, blur). Applied to the document element (so overlays
-// take it too) as data-theme and token overrides scaled from the stylesheet's own values, and kept on the device.
+// The person's appearance: theme, accent, corner radius, density, icon labels, and what the shell sits on: the backdrop
+// and the layers over it. Applied to the document element (so overlays take it too) as data-theme and token overrides
+// scaled from the stylesheet's own values, and kept on the device.
 // The playground's controls and the client's Appearance settings both go through here.
 
 import { useSyncExternalStore } from 'react';
@@ -22,6 +22,19 @@ export type Backdrop =
   | { kind: 'builtin'; id: (typeof BACKDROPS)[number] }
   | { kind: 'image'; url: string };
 
+/**
+ * How a layer over the backdrop shows what is under it. The ground is the lowest layer and shows the backdrop itself;
+ * the panels over it show the ground.
+ */
+export interface SurfaceLayer {
+  /** How much darker what shows through gets: 0 unchanged, 1 black. */
+  darken: number;
+  /** How far what shows through is blurred, in px. */
+  blur: number;
+  /** How much shows through the layer's own colour: 0 none (opaque), 1 the most the layer allows. */
+  transparency: number;
+}
+
 export interface AppearanceChoice {
   /** Unset: the document keeps the theme it has (the host page's, or the default dark). */
   theme?: ThemeChoice;
@@ -34,38 +47,88 @@ export interface AppearanceChoice {
   /** Names under the icons of the immersive rail, like desktop icons. Unset: left as the document has it. */
   labels?: boolean;
   backdrop?: Backdrop;
-  /** How much of the backdrop shows through panels: 0 opaque, 1 the most the layers allow. */
-  transparency?: number;
-  /** Translucent panels blur what is behind them. */
-  blur?: boolean;
+  /** The lowest layer, on the backdrop. Its transparency unset: all of a built-in backdrop shows, 30% of a wallpaper. */
+  ground?: Partial<SurfaceLayer>;
+  /** The layers over the ground: panels, and what floats over them. */
+  panels?: Partial<SurfaceLayer>;
+  /** The shell's chrome (its bars and rails) is a layer over its content, which lies on the ground, rather than under it. */
+  raiseChrome?: boolean;
 }
 
-export const APPEARANCE_DEFAULTS: AppearanceChoice = { accent: '', radius: 1, density: 1, labels: false, transparency: 0, blur: true };
+/** What a layer is with nothing chosen. The ground's transparency depends on the backdrop (see `ground`). */
+export const LAYER_DEFAULTS: { ground: SurfaceLayer; panels: SurfaceLayer } = {
+  ground: { darken: 0, blur: 0, transparency: 1 },
+  panels: { darken: 0, blur: 24, transparency: 0 },
+};
+
+export const APPEARANCE_DEFAULTS: AppearanceChoice = { accent: '', radius: 1, density: 1, labels: false };
 
 /** The opacity a panel keeps at full transparency. Lower than this and text over a busy wallpaper stops reading. */
 const MIN_VEIL = 0.55;
-const BLUR_PX = 24;
+/** How much of a wallpaper shows through the ground when the person has not chosen: enough for text drawn on it to read. */
+const WALLPAPER_SHOWS = 0.3;
+/** The most a layer blurs, in px. */
+export const MAX_BLUR = 48;
+
+const clamp = (v: number | undefined, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+
+/** A layer's settings with the defaults filled in. */
+export function layerOf(c: AppearanceChoice, which: 'ground' | 'panels'): SurfaceLayer {
+  const l = c[which] ?? {};
+  const d = LAYER_DEFAULTS[which];
+  const t = which === 'ground' && c.backdrop?.kind === 'image' ? WALLPAPER_SHOWS : d.transparency;
+  return { darken: clamp(l.darken, 0, 1, d.darken), blur: clamp(l.blur, 0, MAX_BLUR, d.blur), transparency: clamp(l.transparency, 0, 1, t) };
+}
+
+/** A choice kept before the layers: one transparency and a blur switch, both the panels'. */
+function migrate(saved: Partial<AppearanceChoice> & { transparency?: unknown; blur?: unknown }): Partial<AppearanceChoice> {
+  const { transparency, blur, ...rest } = saved;
+  if (rest.panels || (transparency === undefined && blur === undefined)) return rest;
+  return { ...rest, panels: { ...(typeof transparency === 'number' ? { transparency } : {}), ...(blur === false ? { blur: 0 } : {}) } };
+}
 
 const RADIUS = ['--sp-radius-2xs', '--sp-radius-xs', '--sp-radius-sm', '--sp-radius', '--sp-radius-md', '--sp-radius-lg', '--sp-radius-xl', '--sp-radius-2xl'];
 const DENSITY = ['--sp-control-sm', '--sp-control', '--sp-control-lg', '--sp-input', '--sp-input-lg', '--sp-row-sm', '--sp-row', '--sp-row-lg'];
-const SURFACE = ['--sp-veil', '--sp-blur', '--sp-backdrop-image', '--sp-backdrop-color'];
+const SURFACE = ['--sp-veil', '--sp-blur', '--sp-shade', '--sp-dim', '--sp-ground-blur', '--sp-ground-shade', '--sp-chrome-blur', '--sp-chrome-shade', '--sp-backdrop-image', '--sp-backdrop-color'];
 const KEY = 'sparrow.ui.appearance';
 
 const cssUrl = (url: string): string => `url("${url.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c))}")`;
 
-/** The backdrop, transparency and blur: data-backdrop and the surface tokens. */
+const pct = (v: number): string => `${Math.round(v * 100)}%`;
+
+/**
+ * The backdrop and the layers: data-backdrop, data-translucent, data-chrome and the surface tokens (tokens.css,
+ * Layers). Only what differs from the stylesheet's defaults is written.
+ */
 function applySurface(s: AppearanceChoice, el: HTMLElement): void {
   const b = s.backdrop;
   if (!b) delete el.dataset.backdrop;
   else el.dataset.backdrop = b.kind === 'builtin' ? b.id : b.kind;
   if (b?.kind === 'none' && b.color) el.style.setProperty('--sp-backdrop-color', b.color);
   if (b?.kind === 'image' && b.url) el.style.setProperty('--sp-backdrop-image', cssUrl(b.url));
-  const t = Math.min(1, Math.max(0, s.transparency ?? 0));
+  const ground = layerOf(s, 'ground');
+  const panels = layerOf(s, 'panels');
+  // The ground: how much of its colour lies over the backdrop, and the backdrop blurred and darkened under it.
+  if (s.ground?.transparency !== undefined) el.style.setProperty('--sp-dim', pct(1 - ground.transparency));
+  if (ground.blur > 0) el.style.setProperty('--sp-ground-blur', `${ground.blur}px`);
+  if (ground.darken > 0) el.style.setProperty('--sp-ground-shade', String(1 - ground.darken));
+  // The panels: their colour let through, and what they blur and darken behind them. Nothing shows through an opaque one.
+  const t = panels.transparency;
   el.toggleAttribute('data-translucent', t > 0);
   if (t > 0) {
-    el.style.setProperty('--sp-veil', `${Math.round((1 - t * (1 - MIN_VEIL)) * 100)}%`);
-    if (s.blur !== false) el.style.setProperty('--sp-blur', `${BLUR_PX}px`);
+    el.style.setProperty('--sp-veil', pct(1 - t * (1 - MIN_VEIL)));
+    if (panels.blur > 0) el.style.setProperty('--sp-blur', `${panels.blur}px`);
+    if (panels.darken > 0) el.style.setProperty('--sp-shade', String(1 - panels.darken));
   }
+  // Raised chrome is a panel over the ground with no ground of its own under it, so it shows the backdrop through both:
+  // the blurs add as variances do, the darkenings multiply.
+  if (s.raiseChrome) {
+    el.dataset.chrome = 'raised';
+    const blur = Math.hypot(ground.blur, t > 0 ? panels.blur : 0);
+    const shade = (1 - ground.darken) * (t > 0 ? 1 - panels.darken : 1);
+    if (blur > 0) el.style.setProperty('--sp-chrome-blur', `${Math.round(blur * 10) / 10}px`);
+    if (shade < 1) el.style.setProperty('--sp-chrome-shade', String(Math.round(shade * 1000) / 1000));
+  } else delete el.dataset.chrome;
 }
 
 const systemLight = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches;
@@ -115,7 +178,7 @@ export interface Appearance {
 export function createAppearance(store: NavStore | undefined = localStore(), doc: Document = document): Appearance {
   let saved: Partial<AppearanceChoice> = {};
   try {
-    saved = JSON.parse(store?.get(KEY) ?? '{}') as Partial<AppearanceChoice>;
+    saved = migrate(JSON.parse(store?.get(KEY) ?? '{}') as Partial<AppearanceChoice>);
   } catch {
     // A broken entry is forgotten.
   }

@@ -178,6 +178,22 @@ export function tooNarrow(width: number, columns: number): boolean {
 
 export const MIN_COLUMN = 48;
 
+/** What the last column keeps when kept widths are fitted to a narrower box. */
+export const LAST_ROOM = 120;
+
+/**
+ * Column widths that leave the last column at least `LAST_ROOM` in `room` px, with `extra` px taken by the fixed
+ * columns (a grip, a check, a menu): kept widths from a wider window shrink in proportion, never below `min`.
+ */
+export function fitWidths(widths: Readonly<Record<string, number>>, room: number, extra: number, min = MIN_COLUMN): Record<string, number> {
+  const keys = Object.keys(widths);
+  const sum = keys.reduce((n, k) => n + widths[k]!, 0);
+  const left = room - extra - LAST_ROOM;
+  if (!room || !keys.length || sum <= left) return { ...widths };
+  const f = Math.max(0, left) / sum;
+  return Object.fromEntries(keys.map((k) => [k, Math.max(min, Math.floor(widths[k]! * f))]));
+}
+
 /** A column's width after dragging its edge by `dx` from `start` (right to left the edge moves the other way). */
 export function resizeWidth(start: number, dx: number, opts: { min?: number; max?: number; rtl?: boolean } = {}): number {
   const w = Math.round(start + (opts.rtl ? -dx : dx));

@@ -565,7 +565,7 @@ export function AppearanceScreen(props: ScreenProps): ReactNode {
           Also in {props.ctx.hub?.name ?? 'the hub'}’s Settings
         </Callout>
       ) : null}
-      <Section title="Appearance">
+      <Section>
         <div className="sp-appearance-pad">
           <AppearanceSettings />
         </div>
@@ -743,7 +743,7 @@ function ConnectionSettings(p: { ctx: ScreenProps['ctx']; reload: () => void }):
   };
   return (
     <>
-      <Section title="Sign-in">
+      <Section>
         <div className="sp-pad sp-form">
           <Field label="Open sign-in pages">
             <Segmented

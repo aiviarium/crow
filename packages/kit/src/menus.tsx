@@ -11,6 +11,7 @@ import { MenuEntries, ordered } from './kit.js';
 import type { MenuItem } from './nav.js';
 import { holdEscape } from './overlays.js';
 import { root } from './root.js';
+import { liftOverModal } from './tips.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // The page's one point menu
@@ -120,19 +121,6 @@ function ensureHost(): void {
   hostRoot.render(<MenuHost />);
 }
 
-/**
- * Over a modal dialog (Settings' window) the menu belongs to it: last in the page, so it is drawn over the dialog, and
- * without the marks the dialog put on the rest of the page when it opened, so it is not hidden from assistive
- * technology and a press on it is not a press outside the dialog.
- */
-function overModal(el: HTMLElement): void {
-  // Only while a modal has marked it: with none open the host stays where it is.
-  if (!el.hasAttribute('data-base-ui-inert') && el.getAttribute('aria-hidden') !== 'true') return;
-  if (el.nextElementSibling) document.body.appendChild(el);
-  el.removeAttribute('aria-hidden');
-  el.removeAttribute('data-base-ui-inert');
-}
-
 export interface OpenMenuOptions {
   /** The menu's accessible name. Default "Actions". */
   label?: string;
@@ -149,7 +137,7 @@ export interface OpenMenuOptions {
 export function openMenu(at: { x: number; y: number } | Element, items: readonly MenuItem[], opts: OpenMenuOptions = {}): void {
   if (items.length === 0) return;
   ensureHost();
-  if (hostEl) overModal(hostEl);
+  if (hostEl) liftOverModal(hostEl);
   let point: { x: number; y: number };
   if (at instanceof Element) {
     const r = at.getBoundingClientRect();

@@ -6,8 +6,8 @@
 // pages of its own by registering parts named <namespace>.playground.<page>@<major>; they are listed under Modules.
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { applyAppearance, BACKDROPS, type Backdrop } from '@crow/kit/appearance.js';
-import { bindContextMenus, ensureOutlet, forcePhone, mount, root, watchPhone, Icon, Segmented, Select, Slider, Switch, Table } from '@crow/kit';
+import { applyAppearance, BACKDROPS, type Backdrop, type SurfaceLayer } from '@crow/kit/appearance.js';
+import { bindContextMenus, ColorField, ensureOutlet, forcePhone, mount, root, watchPhone, Icon, Segmented, Select, Slider, Switch, Table } from '@crow/kit';
 import { cx, ensureStyles } from '@crow/kit/common.js';
 import { mountShell, type LayoutId } from '../hub-ui.js';
 import { FAKE_CONTEXT, registerFakeHub } from './fake-hub.js';
@@ -28,12 +28,13 @@ export interface Settings {
   /** Multiplies the control, input and row heights. */
   density: number;
   backdrop?: Backdrop;
-  /** 0 opaque to 1 the most see-through. */
-  transparency?: number;
-  blur?: boolean;
+  /** The panels over the ground; the playground sets only how see-through they are. */
+  panels?: Partial<SurfaceLayer>;
+  /** The workbench's chrome over its content. */
+  raiseChrome?: boolean;
 }
 
-export const DEFAULTS: Settings = { theme: 'dark', accent: '', radius: 1, density: 1, transparency: 0, blur: true };
+export const DEFAULTS: Settings = { theme: 'dark', accent: '', radius: 1, density: 1 };
 
 const BACKDROP_CHOICES = [
   { value: 'none', label: 'Flat' },
@@ -380,10 +381,10 @@ function Playground(p: { frame: boolean }): ReactNode {
               { value: 'light', label: 'Light' },
             ]}
           />
-          <label className="pg-knob">
+          <span className="pg-knob">
             Accent
-            <input type="color" value={accentValue} onChange={(e) => update({ accent: e.currentTarget.value })} />
-          </label>
+            <ColorField label="Accent" value={accentValue} onChange={(v) => update({ accent: v })} />
+          </span>
           <span className="pg-knob" id="pg-radius-label">
             Radius
             <Slider labelledBy="pg-radius-label" showValue={false} min={0} max={2} step={0.25} value={settings.radius} onChange={(v) => update({ radius: v })} />
@@ -398,9 +399,9 @@ function Playground(p: { frame: boolean }): ReactNode {
           </span>
           <span className="pg-knob" id="pg-transparency-label">
             Transparency
-            <Slider labelledBy="pg-transparency-label" showValue={false} min={0} max={1} step={0.125} value={settings.transparency ?? 0} onChange={(v) => update({ transparency: v })} />
+            <Slider labelledBy="pg-transparency-label" showValue={false} min={0} max={1} step={0.125} value={settings.panels?.transparency ?? 0} onChange={(v) => update({ panels: { transparency: v } })} />
           </span>
-          <Switch label="Blur" checked={settings.blur !== false} onChange={(blur) => update({ blur })} />
+          <Switch label="Chrome above" checked={!!settings.raiseChrome} onChange={(raiseChrome) => update({ raiseChrome })} />
           <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => update({ ...DEFAULTS, theme: settings.theme })}>
             Reset
           </button>

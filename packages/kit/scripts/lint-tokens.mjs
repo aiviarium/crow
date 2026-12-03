@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Fails when a .css, .ts or .tsx file has a hard-coded colour, radius or font size instead of a --sp-* token, or when
-// a grey in tokens.css is tinted (red, green and blue not equal).
+// Fails when a .css, .ts or .tsx file has a hard-coded colour, radius or font size instead of a --sp-* token, when
+// a grey in tokens.css is tinted (red, green and blue not equal), or when an element gets a native `title` tooltip,
+// which opens late, on its own side and in the browser's look; the kit's tips (data-tip, tip()) replace it.
 //
 //   node scripts/lint-tokens.mjs [path ...] [--exclude name,name]
 //
@@ -11,7 +12,7 @@ import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** @typedef {{ file: string, line: number, column: number, rule: 'colour' | 'radius' | 'font-size' | 'tint', message: string, snippet: string }} Finding */
+/** @typedef {{ file: string, line: number, column: number, rule: 'colour' | 'radius' | 'font-size' | 'tint' | 'title', message: string, snippet: string }} Finding */
 
 const EXTENSIONS = new Set(['.css', '.tsx', '.jsx', '.ts']);
 export const DEFAULT_EXCLUDES = ['tokens.css'];
@@ -49,6 +50,27 @@ const zeroOrKeyword = (value) =>
     .trim()
     .split(/[\s/]+/)
     .every((part) => part === '' || part === '0' || /^0(px|rem|em|%)$/.test(part) || CSS_WIDE.test(part));
+
+const TITLE_MESSAGE = 'native title tooltip; use data-tip or tip() (a control named by aria-label gets its tip by itself)';
+// Elements whose title is their accessible name rather than a tooltip.
+const TITLE_NAMED = new Set(['iframe', 'abbr']);
+
+/** Native title attributes on DOM elements: `<span title=...>` in JSX, `el.title = ...`, `setAttribute('title', ...)`. */
+function titles(text) {
+  /** @type {{ at: number }[]} */
+  const out = [];
+  for (const m of text.matchAll(/(?<=\s)title=(?=["'{])/g)) {
+    const at = m.index ?? 0;
+    const before = text.slice(0, at);
+    const open = before.lastIndexOf('<');
+    const tag = before.slice(open).match(/^<([A-Za-z][\w.]*)/);
+    // A nested element closed in between means title belongs to an outer component's props.
+    if (!tag || /\/>|<\//.test(before.slice(open)) || !/^[a-z]/.test(tag[1]) || TITLE_NAMED.has(tag[1])) continue;
+    out.push({ at });
+  }
+  for (const m of text.matchAll(/(?<![\w$])(?!document\b)[\w$]+\.title\s*=(?!=)|setAttribute\(\s*["']title["']/g)) out.push({ at: m.index ?? 0 });
+  return out;
+}
 
 /** @returns {Finding[]} */
 export function lintSource(file, text) {
@@ -98,6 +120,14 @@ export function lintSource(file, text) {
       }
     }
   });
+  if (!css) {
+    const stripped = stripComments(text, false);
+    for (const { at } of titles(stripped)) {
+      const before = stripped.slice(0, at);
+      const index = before.split('\n').length - 1;
+      add(index, at - before.lastIndexOf('\n') - 1, 'title', TITLE_MESSAGE);
+    }
+  }
   return findings;
 }
 
@@ -159,7 +189,9 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(f
   const findings = lintPaths(paths, exclude);
   for (const f of findings) console.error(`${f.file.replace(`${process.cwd()}/`, '')}:${f.line}:${f.column}  ${f.rule}  ${f.message}\n    ${f.snippet}`);
   if (findings.length > 0) {
-    console.error(`\n${findings.length} hard-coded value${findings.length === 1 ? '' : 's'}. Use the --sp-* tokens (packages/ui/src/tokens.css).`);
+    const values = findings.filter((f) => f.rule !== 'title').length;
+    if (values > 0) console.error(`\n${values} hard-coded value${values === 1 ? '' : 's'}. Use the --sp-* tokens (packages/kit/src/tokens.css).`);
+    if (values < findings.length) console.error(`\n${findings.length - values} native title${findings.length - values === 1 ? '' : 's'}. Use data-tip or tip() from @crow/kit.`);
     process.exit(1);
   }
   console.log(`lint-tokens ok (${paths.join(', ')})`);

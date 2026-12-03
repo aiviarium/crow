@@ -71,7 +71,7 @@ export const SHELL_PAGES: Record<'sparrow.app-bar@1' | 'sparrow.command-palette@
                   <Kbd>Ctrl K</Kbd>
                 </button>
               }
-              end={<IconButton icon="expand" size="sm" label="Immersive layout" onClick={say('Immersive')} />}
+              end={<IconButton icon="refresh" size="sm" label="Refresh" onClick={say('Refresh')} />}
             />
           </div>
         ),

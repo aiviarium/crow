@@ -6,13 +6,14 @@ import { BRAND } from '@crow/kit/common.js';
 import { Badge, Button, Flow, Icon, IconButton, PasswordInput, Spinner, TextField } from '@crow/kit';
 import { showDialog } from './settings-screens.js';
 import type { HubContext } from './hub-ui.js';
-import { forgetHub, hubProfiles, openConnectDialog } from './hub-ui.js';
+import { forgetHub, hubProfiles, markFrameless, openConnectDialog } from './hub-ui.js';
 import { createSignInFlow, hostOf, type Friendly, type SignInFlow, type SignInOptions, type Step, type Target } from './sign-in.js';
 
 let closeOpen: (() => void) | undefined;
 
 /** Opens the flow over the whole window. Returns a function that closes it. */
 export function openSignInView(ctx: HubContext, opts: SignInOptions): () => void {
+  markFrameless();
   closeOpen?.();
   let closedBeforeMount = false;
   let flow: SignInFlow | undefined;

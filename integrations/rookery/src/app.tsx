@@ -460,7 +460,8 @@ export function registerConsole(
     ["desktop", "Remote desktop", "monitor", "Use", 3, remoteDesktopView(ctx)],
     ["profile", "Profile", "file-cog", "Set up", 7, profileView(ctx)],
   ] as const
-  // The desktop is one big thing; the other pages keep the immersive renderer's reading column.
+  // The desktop is one big thing; the other pages keep the immersive renderer's reading column. Picked from a rail it
+  // opens beside what is being worked on, in a group of its own, rather than in its place.
   const fills = new Set(["desktop"])
   const purposeOf = (group: string): Purpose => (group === "Use" ? "browse" : group === "Run" ? "operate" : "configure")
   for (const [id, label, icon, group, order, render] of host)
@@ -474,6 +475,7 @@ export function registerConsole(
       purpose: id === "overview" ? "home" : purposeOf(group),
       order,
       fill: fills.has(id),
+      ...(fills.has(id) ? { opens: "split" as const } : {}),
       render,
     })
   const hostList = (

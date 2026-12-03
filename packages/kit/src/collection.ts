@@ -2,14 +2,49 @@
 
 import type { Tone } from './nav.js';
 
-/** One entry of a collection or a working set. */
+/** A short mark beside an item's label: "built in", "kept". */
+export interface ItemBadge {
+  label: string;
+  tone?: Tone;
+}
+
+/**
+ * A short suffix drawn as an icon and a value in place of words: `{ icon: 'users', value: 3, label: '3 members' }`.
+ * The label is its name, read by a screen reader and shown in the item's tip. A value of 0 isn't drawn.
+ */
+export interface ItemMark {
+  label: string;
+  icon?: string;
+  value?: string | number;
+  tone?: Tone;
+}
+
+/** A fact about an item, a name and its value. */
+export interface ItemFact {
+  label: string;
+  value: string;
+}
+
+/**
+ * One entry of a collection or a working set. It says what the thing is; each form (a side bar row, a tile, a list
+ * row, a table) shows what fits and leaves the rest to the item's tip.
+ */
 export interface Item {
   id: string;
   label: string;
   icon?: string;
   avatar?: { name: string; src?: string };
+  /** A short fact beside the label, in words; prefer `marks`, which say it with an icon. */
   meta?: string;
-  /** A live state with a tone: working, blocked, failed. */
+  /** Its subtitle (what a group is for): a second line where there is room. */
+  description?: string;
+  /** Up to two short suffixes as icons and values: a row draws the first at the end of its name's line, the second at the end of its subtitle's. */
+  marks?: ItemMark[];
+  /** Marks beside its label. */
+  badges?: ItemBadge[];
+  /** More about it than a row has room for, shown in its tip and in forms with room. */
+  facts?: ItemFact[];
+  /** A live state with a tone: running, blocked, failed. Drawn as a mark on its icon, its word in its tip. */
   status?: { tone: Tone; label?: string };
   /** A count, or a dot when true. */
   unread?: boolean | number;
@@ -89,7 +124,7 @@ export function folderOf(shape: QueryShape, q: Query): Extract<Filter, { kind: '
 function matchesText(it: Item, text: string): boolean {
   const t = text.trim().toLowerCase();
   if (!t) return true;
-  if (lower(it.label).includes(t) || lower(it.meta).includes(t)) return true;
+  if (lower(it.label).includes(t) || lower(it.meta).includes(t) || lower(it.description).includes(t)) return true;
   return Object.values(it.fields ?? {}).some((v) => typeof v === 'string' && lower(v).includes(t));
 }
 

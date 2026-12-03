@@ -589,10 +589,14 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
     )
   }
 
-  function Journal(p: { entries: readonly JournalEntry[]; title?: string }) {
+  /** A journal; `fill` when it is the pane's content, with what filters it (`filter`) in the pane's head. */
+  function Journal(p: { entries: readonly JournalEntry[]; title?: string; fill?: boolean; filter?: string }) {
     return (
       <LogViewer
         title={p.title ?? "Journal"}
+        label={p.title ?? "Journal"}
+        fill={p.fill}
+        actions={p.filter ? <Badge>{p.filter}</Badge> : undefined}
         entries={p.entries.map((e, id) => ({
           id,
           text: e.unit ? `${e.unit}: ${e.message}` : e.message,
@@ -635,7 +639,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
     return (
       <Page label="Host logs">
         <Loading data={loaded} what="the journal">
-          {(entries) => <Journal entries={entries} title={f ? `Journal: ${f}` : "Journal"} />}
+          {(entries) => <Journal entries={entries} fill filter={f || undefined} />}
         </Loading>
       </Page>
     )

@@ -106,17 +106,22 @@ describe('console keys', () => {
     expect(palette()).not.toBeNull();
   });
 
-  it('leaves Ctrl+B in an editor to it, and swaps to immersive outside one', async () => {
+  it('leaves Ctrl+B in an editor to it, and shows or hides the side bar outside one', async () => {
     const el = await shell('console');
+    const side = () => el.querySelector('.sp-bench__side');
+    const shown = !!side();
     const { editor } = fields(el.querySelector('.sp-main__inner')!);
     expect(press(editor, { key: 'b', ctrlKey: true }).defaultPrevented).toBe(false);
     await tick();
-    expect(el.querySelector('.sp-imm')).toBeNull();
+    expect(!!side()).toBe(shown);
     editor.blur();
     expect(press(document.body, { key: 'b', ctrlKey: true }).defaultPrevented).toBe(true);
     await tick();
+    expect(!!side()).toBe(!shown);
+    expect(el.querySelector('.sp-imm')).toBeNull();
+    press(document.body, { key: 'b', ctrlKey: true });
     await tick();
-    expect(el.querySelector('.sp-imm')).not.toBeNull();
+    expect(!!side()).toBe(shown);
   });
 });
 
@@ -129,7 +134,7 @@ describe('keys a menu or dialog has', () => {
     expect(press(document.body, { key: 'b', ctrlKey: true }).defaultPrevented).toBe(false);
     await tick();
     await tick();
-    expect(el.querySelector('.sp-imm')).toBeNull();
+    expect(el.querySelector('.sp-bench')).not.toBeNull();
     menu.remove();
     expect(press(document.body, { key: 'b', ctrlKey: true }).defaultPrevented).toBe(true);
   });
@@ -285,12 +290,8 @@ describe('the app switcher (Ctrl+.)', () => {
     run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true, cancelable: true })));
     await tick();
     const over = () => document.querySelector('.sp-tabout:not(.sp-tabout--leaving)');
-    expect(over()?.querySelector('.sp-imm')).not.toBeNull();
-    // Ctrl+B there shows the console.
-    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, cancelable: true })));
-    await tick();
-    await tick();
-    expect(over()?.querySelector('.sp-imm')).toBeNull();
+    // Over the app it is the workbench.
+    expect(over()?.querySelector('.sp-bench')).not.toBeNull();
     return over;
   }
 

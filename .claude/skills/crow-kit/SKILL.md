@@ -19,7 +19,7 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 - `packages/kit/src/`: `parts.ts` (the registry), `kit.tsx` (the default for every part), `types.ts` (their props),
   `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the stage), `nav-parts.tsx` (the navigation parts), `menus.tsx` (context menus), `root.ts` (the
   page's one root and the handles), `cell.ts`.
-- The shell: `packages/shell/src/frame.tsx` (the frame, palette and layout switch) with the layouts `immersive.tsx` and `workbench.tsx` (its editor groups: the pure model `editors.ts`, drawn by `editor-area.tsx`; panel regions sized with `grip.tsx`), with the hub screens, settings and sign-in
+- The shell: `packages/shell/src/frame.tsx` (the frame and palette) with the layouts `workbench.tsx` (the shell; its app menu behind the mark) and `immersive.tsx` (a phone's, and full-screen where a mount asks for it) (its editor groups: the pure model `editors.ts`, drawn by `editor-area.tsx`; panel regions sized with `grip.tsx`), with the hub screens, settings and sign-in
   beside them.
 - The styles: `packages/kit/src/styles/` (`00-layers.css` to `08-phone.css`, concatenated in that order by the build),
   everything under `.sp-ui` with `sp-*` classes and `--sp-*` tokens.
@@ -43,18 +43,20 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 | A view shows | Use |
 |---|---|
 | An action | `Button`; icon only: `IconButton` (its `label` is its name and tooltip) |
+| A hint on hover | A tip from the page's one tip host (`tips.tsx`): `data-tip="…"` on the element (`data-tip-side`, `data-tip-keys`), `ref={tip(content)}` for rich or computed content (`whenCut()` for text cut short), or the `Tooltip` part; never the `title` attribute (the token lint fails on it). A control with no visible text (named by `aria-label`), text cut short or an `aria-keyshortcuts` it doesn't show gets its tip by itself; `data-no-tip` opts out. Tips open below; a container's `data-tip-side` turns its controls' tips (a vertical bar's buttons and the side bar's rows open beside them, and `data-tip-box` on a row lines them up at its end). Rows, tabs and icon-only controls all get one |
 | A record's or section's actions | `Actions`: one or two buttons and a "more" menu, destructive ones in the menu (section Record head actions) |
 | A page's own controls (a picker, refresh, view settings, a filter of what it shows) | `PageHead` with `title`, `actions`, `search` and `tools` (docs/ui.md 3.7): the shell puts them in its head, primary ones as icons where there is room and the rest in the "more" menu; never a toolbar row or a path bar of the page's own. Say where each would like to go with `place` (order, priority, anchor, `layout: "row"` for what wants width, `minWidth`); the shell moves what doesn't fit to a row under its head, and immersive puts wide ones under the title |
-| A setting | `SettingRow`: the control at the row's end for a short list (a switch); with `stack`, a settings editor's row (`category`, the control under the text at a field's width, `meta` for its key and source, `modified` for a dot before the label, `marks`, a `menu` that is its context menu and a button that shows on hover) |
+| A setting | `SettingRow`: the control at the row's end for a short list (a switch); with `stack`, a settings editor's row (`category`, the control under the text at a field's width, `meta` for its key and source, `modified` for a dot before the label, `marks`, a `menu` that is its context menu and a button that shows on hover). Settings and other workbench panes are inspectors: a box with `sp-inspector` lays its fields and stacked rows out as label left, control in a column at the end, and stacks them when narrow; the Settings window's body is one |
 | A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's `menu`, a node's `actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |
 | Nothing to show | `Empty`: a title, one short line at most, and the action that starts it |
 | A figure | `Stat` |
+| A log | `LogViewer`; when it is all the pane shows (a side bar's Logs), `fill`: it fills the pane and its Wrap and Copy go to the pane's head |
 | Facts about one thing | `Props` |
-| A list of things | `Rows`; with columns, sorting, selection or reordering: `Table` (give it `persist: "<namespace>.<view>"` so its sort and column widths are kept). Both are the one list system of docs/ui.md 3.5: keys, selection, virtual rows past 100, and `loading`/`error`/`empty` states; never a list of your own. A table in a narrow box (a side bar, a panel) draws as the list by itself: give its columns a `list` slot rather than a second view |
+| A list of things | `Rows`; with columns, sorting, selection or reordering: `Table` (give it `persist: "<namespace>.<view>"` so its sort and column widths are kept). Both are the one list system of docs/ui.md 3.5: keys, selection, virtual rows past 100, and `loading`/`error`/`empty` states; never a list of your own. A table draws its own bordered box; don't wrap it in a card for that. A table in a narrow box (a side bar, a panel) draws as the list by itself: give its columns a `list` slot rather than a second view |
 | One value read-only | `Value` with the field's `FieldSpec` |
-| An input | `Field` around a field kind's control, or a whole `Form` from `fieldsFor(schema)` |
+| An input | `Field` around a field kind's control, or a whole `Form` from `fieldsFor(schema)`. A choice among values is `Select` (its list filters as you type, from the closed trigger too) or, for two or three, `Segmented`; never a native `<select>` |
 | Sections of one thing, one at a time | `Tabs` (with panels, or the strip alone); a few modes of one view: `Segmented` |
 | A short task over the view | `Dialog`; a yes or no: `ui.confirm`; one value: `ui.prompt`; a window of its own (Settings) is `size: 'xl'`, its body laid out by its content |
 | A task in steps that takes the window | `Flow` with `createSteps` |
@@ -99,7 +101,8 @@ to move between things.
 - Every node: `id`, `label`, `icon?`, `order?`, `in?` (a node id, or the root slots `"apps"` (default) and
   `"manage"`), or `for?` (a ref kind: a child of every thing of that kind, drawn with the thing as `target`), `group?`
   (a heading among siblings), `purpose?` (what it is to its scope: `home`, `browse`, `operate`, `configure`),
-  `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words for something unusual).
+  `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words for something unusual),
+  `opens?` (`split`: picked from a side, it opens in a group of its own at that side's edge of the editors, not a tab).
 - **Purposes and workspaces.** Give the children of a thing that people work inside (a host, a project) a `purpose`:
   its overview `home`, the lists and pages used there `browse`, running and watching it `operate`, setting it up
   `configure`. A thing with a `browse` child is a workspace (`nav.workspace()`): in the workbench what it has to browse is
@@ -184,11 +187,13 @@ defaults behind `CLAUDE.md`'s "quiet UI"; break one when a view is clearly bette
   is an `IconButton` with a `label`.
 - **No hand-rolled behaviour.** Any `role=` that Base UI ships (menu, dialog, tablist, switch, slider, radiogroup,
   toolbar, combobox, select) is the Base UI component, drawn with `sp-*` classes. The tree and the list system are
-  the kit's own (`data.tsx`).
+  the kit's own (`data.tsx`), and so is the tooltip (`tips.tsx`): one host for the whole page, which Base UI's
+  per-trigger tooltip can't be.
 - **Style from state.** CSS targets `data-part` and state attributes (Base UI's `data-open`, `data-highlighted`,
   `data-checked`, plus `aria-selected`), never inline styles for state.
-- **Content swaps don't animate.** Things that appear (menus, dialogs, toasts) may fade; under reduced motion
-  nothing moves.
+- **Content swaps don't animate.** Things that appear (menus, dialogs, toasts) may fade, where they stay: nothing
+  slides, scales or grows into place, so the first frame drawn is already in line. Sheets are the exception, sliding
+  in from their edge. Under reduced motion nothing moves.
 - **Comfortable by default.** Rows are 36px, 44px in lists and tables, with room around sections; the person's
   density setting makes it compact. Make room by removing or merging chrome, not by shrinking it.
 - **Phones are supported from the start.** A part works at 375px wide when it lands: 44px touch targets, nothing
@@ -204,10 +209,10 @@ defaults behind `CLAUDE.md`'s "quiet UI"; break one when a view is clearly bette
 - Themes are `data-theme="dark"` (default) and `data-theme="light"`. Check both.
 - Backgrounds use the layers, not the solid names: `--sp-layer-0` (ground) to `--sp-layer-3` (anything floating:
   menus, dialogs, tooltips) and `--sp-layer-field`. They are opaque by default and let the backdrop through when the
-  person turns transparency on; check a new surface over the playground's Wallpaper backdrop at full transparency.
+  person turns the panels' transparency on; check a new surface over the playground's Wallpaper backdrop at full transparency, with Chrome above on and off.
 - Layers: `base-ui, reset, tokens, components, app, theme, user`. Kit CSS goes in `components`; shells and apps
   restyle from `app` or later instead of fighting specificity.
-- `bun run lint:tokens` in `packages/kit/` and `packages/shell/` fails on literal colours, radii, font sizes and greys. CI runs it.
+- `bun run lint:tokens` in `packages/kit/` and `packages/shell/` fails on literal colours, radii, font sizes and greys, and on native `title` tooltips. CI runs it.
 
 ## Icons
 

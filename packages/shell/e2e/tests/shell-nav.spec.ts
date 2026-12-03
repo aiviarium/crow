@@ -77,7 +77,11 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   await expect(shell.locator('[data-part="trail"], .sp-main__head')).toHaveCount(0);
   await expect(shell.locator('.sp-area [aria-label="Commands"], .sp-area [aria-label="Back"]')).toHaveCount(0);
   await expect(bar.locator('[data-part="stepper"], [aria-label="Refresh"]')).toHaveCount(0);
-  await expect(appBar.getByRole('button', { name: 'Immersive layout' })).toBeVisible();
+  await expect(appBar.getByRole('button', { name: 'Immersive layout' })).toHaveCount(0);
+  // The app's menu is behind the mark.
+  await appBar.getByRole('button', { name: 'Crow menu' }).click();
+  await expect(page.getByRole('menuitem', { name: /^Search/ })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // Mesh is a tree: Machines folds its items out under its row, and a machine opens under a strip of its pages, the side
   // bar staying where it is.
@@ -331,7 +335,7 @@ test('the immersive bar: each slash of the trail goes to what is before it, and 
   await expect(page.locator('.sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
   // The app's mark is a menu on every screen.
   await top.getByRole('button', { name: 'Crow menu' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Switch theme', 'Workbench layout', 'Keys']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Switch theme', 'Keys']);
 });
 
 test('the workbench’s tabs are dragged to reorder them, to an edge to split a group off, and into another group', async ({ page }, info) => {

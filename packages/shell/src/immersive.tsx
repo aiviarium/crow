@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-// The immersive layout: one stage that shows one thing at a time, under a single bar. The default layout and the
-// phone's; it draws the same navigation tree as the workbench, and the frame (frame.tsx) switches between them.
+// The immersive layout: one stage that shows one thing at a time, under a single bar. The phone's shell, and a
+// full-screen one where a mount asks for it; it draws the same navigation tree as the workbench.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type RefObject } from 'react';
 import { Command } from 'cmdk';
@@ -262,7 +262,6 @@ export function Immersive(props: LayoutProps): ReactElement {
     ...(onPhone ? [{ label: 'Browse', icon: 'menu', run: () => setDrawer(true) }] : []),
     ...(nav.node('settings') ? [{ label: 'Settings', icon: 'settings', run: () => nav.go('settings') }] : []),
     { label: 'Switch theme', icon: 'sun', run: () => appearance().toggleTheme() },
-    ...(props.next ? [{ label: `${props.next.label} layout`, icon: props.next.icon, run: props.next.run }] : []),
     ...(onPhone ? [] : [{ label: 'Keys', icon: 'keyboard', run: () => setKeysShown(true) }]),
   ];
 
@@ -275,11 +274,10 @@ export function Immersive(props: LayoutProps): ReactElement {
       ['Menu', 'Actions (or right-click)'],
     ];
     if (railed) out.push(['1–9', 'A page']);
-    if (props.next) out.push(['Ctrl B', `${props.next.label} layout`]);
     if (props.app) out.push(['Ctrl .', `Back to ${props.app.name}`]);
     out.push(['?', 'These keys']);
     return out;
-  }, [railed, props.app, props.next?.label]);
+  }, [railed, props.app]);
 
   // A new level or, at the root, a new page is a new screen; another page of the same level changes only the content.
   const stageKey = atHome ? 'home' : railed ? `level:${level.key}` : `shown:${nav.shown().key}`;
@@ -362,7 +360,7 @@ export function Immersive(props: LayoutProps): ReactElement {
         // A phone has no trail, so back (Escape too) is its way up; a desktop goes up by the trail or Escape.
         lead={
           !atHome && onPhone ? (
-            <button type="button" className="sp-imm__back" aria-label="Back" title="Back (Esc)" onClick={() => up()} data-nav="">
+            <button type="button" className="sp-imm__back" aria-label="Back" data-tip="Back" data-tip-keys="esc" onClick={() => up()} data-nav="">
               <Ic name="chevron-left" lg />
             </button>
           ) : null
@@ -408,12 +406,6 @@ export function Immersive(props: LayoutProps): ReactElement {
             {onPhone ? (
               <button type="button" className="sp-imm__icon" aria-label="Search" onClick={() => props.openPalette()} data-nav="">
                 <Ic name="search" lg />
-              </button>
-            ) : null}
-            {atHome && props.next ? (
-              <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => props.next!.run()} title={`${props.next.label} (Ctrl B)`}>
-                <Ic name={props.next.icon} />
-                {props.next.label}
               </button>
             ) : null}
             {props.app ? (
@@ -666,7 +658,7 @@ function ImmersiveHome(p: {
           {hub?.principal ? (
             <>
               <span className="sp-faint">·</span>
-              <span className="sp-imm-who" title={hub.principal}>
+              <span className="sp-imm-who" data-tip={hub.principal}>
                 {hub.user?.name || hub.user?.avatar ? <Avatar name={hub.user?.name ?? hub.principal ?? ''} src={hub.user?.avatar} size="sm" decorative /> : null}
                 {hub.user?.name ?? hub.principal}
               </span>

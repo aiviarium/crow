@@ -2,8 +2,8 @@
 // state; editor-area.tsx draws it and keeps it in step with the navigation. The focused group's active tab is the
 // location: navigating changes that tab, and focusing another tab moves the location to it.
 //
-// A tab opened by navigating is a preview: the next place opened in the group replaces it, so browsing does not pile
-// up tabs. It is kept (made a normal tab) by double-clicking it, by Keep open, by pinning, or by dragging it. Pinned
+// A tab opened by navigating is a preview: the next place opened in the group from the same side replaces it, so
+// browsing does not pile up tabs, and browsing the right rail does not take the tab the left side bar opened. It is kept (made a normal tab) by double-clicking it, by Keep open, by pinning, or by dragging it. Pinned
 // tabs sit first, show only their icon, and survive Close others and Close to the right.
 
 import type { Segment } from '@crow/kit/nav.js';
@@ -18,8 +18,13 @@ export interface Tab {
   /** The location, with the page it was last on. */
   stack: Segment[];
   preview?: boolean;
+  /** The side a preview was opened from: only a place opened from that side replaces it. Unset is the left. */
+  from?: From;
   pinned?: boolean;
 }
+
+/** The side of the workbench a place was opened from: its activity bar and side bar, or the right ones. */
+export type From = 'left' | 'right';
 
 export interface Group {
   id: string;
@@ -30,10 +35,15 @@ export interface Group {
    * kept, so closing the new tab goes back to it.
    */
   blank?: boolean;
+  /** A group at that edge of the editors that places preferring a split open into, when opened from that side. */
+  dock?: From;
 }
 
-/** How a place opens: in the preview (the default), as a tab of its own, or in a new group beside the focused one. */
-export type OpenAs = 'preview' | 'tab' | 'side';
+/**
+ * How a place opens: in the preview (the default), as a tab of its own, in a new group beside the focused one, or in
+ * the group docked at the edge it was opened from (`split`, for a place that prefers it).
+ */
+export type OpenAs = 'preview' | 'tab' | 'side' | 'split';
 
 /** Two tiles side by side (`row`) or above each other (`col`); `ratio` is the first one's share, 0.5 when unset. */
 export type Split = { id: string; dir: 'row' | 'col'; a: Tile; b: Tile; ratio?: number };
@@ -95,6 +105,11 @@ function prune(e: Editors, id: string): Editors {
   const { [id]: _gone, ...groups } = e.groups;
   const i = order.indexOf(id);
   const focus = e.focus === id ? (order[i - 1] ?? order[i + 1]!) : e.focus;
+  // The group left alone is the editors, docked nowhere.
+  if (order.length === 2) {
+    const { dock: _dock, ...last } = groups[focus]!;
+    return { ...e, groups: { [focus]: last }, tile, focus };
+  }
   return { ...e, groups, tile, focus };
 }
 
@@ -103,12 +118,15 @@ function prune(e: Editors, id: string): Editors {
  * active. Otherwise it opens as `as` says: by default it takes the group's preview tab, or opens as a preview after
  * the active tab; `tab` (or a new tab waiting for it) opens it kept after the active tab; `side` opens it in a new
  * group at the right of the focused one. `undefined` is home: the group shows home with its tabs as they were.
+ * `from` names the side of the workbench it was opened from, when it was: a preview is replaced only from its own side.
  */
-export function visit(e: Editors, place: Tab | undefined, as: OpenAs = 'preview'): Editors {
+export function visit(e: Editors, place: Tab | undefined, as: OpenAs = 'preview', from?: From): Editors {
+  const edge = from ?? 'left';
   const g = e.groups[e.focus];
   if (!g) return e;
   if (!place) return withGroup(e, { ...g, blank: true });
   if (as === 'side') return beside(e, place);
+  if (as === 'split') return docked(e, place, edge);
   const at = g.tabs.findIndex((t) => t.key === place.key);
   if (at >= 0) {
     // Asked for as a tab of its own, an open preview of it is kept.
@@ -117,9 +135,14 @@ export function visit(e: Editors, place: Tab | undefined, as: OpenAs = 'preview'
     );
     return withGroup(e, { ...g, tabs, active: place.key, blank: false });
   }
+  // Opened from one side, a place doesn't go into the group docked at the other.
+  if (from && g.dock && g.dock !== from) {
+    const other = groupOrder(e.tile).find((id) => e.groups[id]!.dock !== g.dock);
+    if (other) return visit({ ...e, focus: other }, place, as, from);
+  }
   const own = as === 'tab' || !!g.blank;
-  const fresh: Tab = { ...place, preview: !own, pinned: false };
-  const previewAt = own ? -1 : g.tabs.findIndex((t) => t.preview);
+  const fresh: Tab = { ...place, preview: !own, pinned: false, ...(!own && edge !== 'left' ? { from: edge } : {}) };
+  const previewAt = own ? -1 : g.tabs.findIndex((t) => t.preview && (t.from ?? 'left') === edge);
   let tabs: Tab[];
   if (previewAt >= 0) tabs = g.tabs.map((t, i) => (i === previewAt ? fresh : t));
   else {
@@ -128,6 +151,22 @@ export function visit(e: Editors, place: Tab | undefined, as: OpenAs = 'preview'
     tabs.splice(activeAt >= 0 ? activeAt + 1 : tabs.length, 0, fresh);
   }
   return withGroup(e, { ...g, tabs: ordered(tabs), active: place.key, blank: false });
+}
+
+/**
+ * Opens a place in the group docked at the `from` edge of the editors, as its preview, making that group at the
+ * edge when there is none. A place open in any group already is shown there.
+ */
+function docked(e: Editors, place: Tab, from: From): Editors {
+  const open = groupOrder(e.tile).find((id) => e.groups[id]!.tabs.some((t) => t.key === place.key));
+  const dock = open ?? Object.values(e.groups).find((g) => g.dock === from)?.id;
+  if (dock) return visit({ ...e, focus: dock }, place, 'preview', from);
+  const seq = e.seq + 1;
+  const id = `g${seq}`;
+  const fresh: Group = { id, tabs: [{ ...place, preview: true, pinned: false, ...(from !== 'left' ? { from } : {}) }], active: place.key, dock: from };
+  const edge: Tile = { group: id };
+  const tile: Split = from === 'right' ? { id: `s${seq}`, dir: 'row', a: e.tile, b: edge } : { id: `s${seq}`, dir: 'row', a: edge, b: e.tile };
+  return { ...e, seq, focus: id, groups: { ...e.groups, [id]: fresh }, tile };
 }
 
 /** Opens a place in a new group at the right of the focused one, and focuses it. */
@@ -158,7 +197,7 @@ function editTab(e: Editors, group: string, key: string, edit: (t: Tab) => Tab):
   return withGroup(e, { ...g, tabs: ordered(g.tabs.map((t) => (t.key === key ? edit(t) : t))) });
 }
 
-export const keep = (e: Editors, group: string, key: string): Editors => editTab(e, group, key, (t) => ({ ...t, preview: false }));
+export const keep = (e: Editors, group: string, key: string): Editors => editTab(e, group, key, ({ from: _from, ...t }) => ({ ...t, preview: false }));
 
 export const pin = (e: Editors, group: string, key: string, on: boolean): Editors =>
   editTab(e, group, key, (t) => ({ ...t, pinned: on, preview: false }));

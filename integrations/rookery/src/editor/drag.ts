@@ -89,7 +89,7 @@ class DragView {
     this.handle = doc.createElement("div")
     this.handle.className = "rk-drag-handle"
     this.handle.setAttribute("aria-hidden", "true")
-    this.handle.title = "Drag to move (Ctrl+Shift+↑/↓)"
+    this.handle.dataset.tip = "Drag to move, or Ctrl+Shift+↑/↓"
     this.handle.textContent = "⠿"
     this.handle.hidden = true
     this.line = doc.createElement("div")

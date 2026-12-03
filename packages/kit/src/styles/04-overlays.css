@@ -7,8 +7,9 @@
   :where(.sp-ui.sp-scrim--center, .sp-ui .sp-scrim--center) { place-items: center; padding-top: 16px; }
   :where(.sp-ui.sp-scrim)[popover] { width: auto; height: auto; margin: 0; border: 0; }
 
-  :where(.sp-ui.sp-dialog, .sp-ui .sp-dialog) { position: fixed; top: 50%; left: 50%; z-index: 2147483000; transform: translate(-50%, -50%); display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); max-width: 560px; max-height: 80vh; margin: 0; padding: 0; border: 0; overflow: hidden; border-radius: var(--sp-radius-xl); color: var(--sp-text); background: var(--sp-layer-3); box-shadow: var(--sp-shadow); outline: none; transition: opacity 150ms ease-out, transform 150ms ease-out; }
-  :where(.sp-ui.sp-dialog, .sp-ui .sp-dialog):is([data-starting-style], [data-ending-style], [data-closed]) { opacity: 0; transform: translate(-50%, calc(-50% + 6px)) scale(0.98); }
+  :where(.sp-ui.sp-dialog, .sp-ui .sp-dialog) { position: fixed; top: 50%; left: 50%; z-index: 2147483000; transform: translate(-50%, -50%); display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); max-width: 560px; max-height: 80vh; margin: 0; padding: 0; border: 0; overflow: hidden; border-radius: var(--sp-radius-xl); color: var(--sp-text); background: var(--sp-layer-3); box-shadow: var(--sp-shadow); outline: none; transition: opacity 150ms ease-out; }
+  /* A dialog fades in where it stays: one that moves into place draws a frame out of line first. */
+  :where(.sp-ui.sp-dialog, .sp-ui .sp-dialog):is([data-starting-style], [data-ending-style], [data-closed]) { opacity: 0; }
   :where(.sp-ui.sp-dialog, .sp-ui .sp-dialog)[popover] { inset: auto; height: fit-content; }
   :where(.sp-ui) :where(.sp-dialog)::backdrop { background: var(--sp-scrim); }
   :where(.sp-ui.sp-scrim--center) :where(.sp-dialog) { max-height: 88vh; }
@@ -79,11 +80,13 @@
   :where(.sp-ui) :where(.sp-menu__item > .sp-icon) { color: var(--sp-text-3); }
   :where(.sp-ui) :where(.sp-menu__item > span) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-menu__item[data-popup-open]) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-menu__keys) { flex: none; margin-left: 16px; color: var(--sp-text-3); font: inherit; font-size: var(--sp-fs-meta); }
   :where(.sp-ui) :where(.sp-menu__item[data-checked] > .sp-icon:last-child) { color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-menu__item:focus, .sp-menu__item:focus-visible) { outline: none; box-shadow: none; }
   :where(.sp-ui) :where(.sp-menu__sep) { height: 1px; margin: 4px 6px; background: var(--sp-line); }
   :where(.sp-ui) :where(.sp-menu__label) { padding: 8px 10px 4px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-weight: 600; letter-spacing: 0.02em; }
   :where(.sp-ui) :where(.sp-menu__empty) { padding: 8px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  :where(.sp-ui) :where(.sp-menu__empty:empty) { display: none; }
   :where(.sp-ui) :where(.sp-context) { border-radius: var(--sp-radius-md); outline: none; -webkit-touch-callout: none; }
   :where(.sp-ui) :where(.sp-context:focus-visible) { box-shadow: var(--sp-focus); }
   /* An item with actions (kit/menus.tsx): a long press opens its menu, so the OS's callout and text selection stay
@@ -120,7 +123,7 @@
   :where(.sp-ui) :where(.sp-trust-notices) { display: flex; flex-direction: column; gap: 8px; }
   :where(.sp-ui) :where(.sp-trust-notice .sp-toast__title) { overflow-wrap: anywhere; }
   :where(.sp-ui) :where(.sp-toast) { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 12px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-3); box-shadow: var(--sp-shadow); pointer-events: auto; transition: opacity 160ms ease-out, translate 160ms ease-out; user-select: none; }
-  :where(.sp-ui) :where(.sp-toast[data-starting-style], .sp-toast[data-ending-style]) { opacity: 0; translate: 0 8px; }
+  :where(.sp-ui) :where(.sp-toast[data-starting-style], .sp-toast[data-ending-style]) { opacity: 0; }
   :where(.sp-ui) :where(.sp-toast[data-swiping]) { translate: var(--toast-swipe-movement-x, var(--toast-swipe-x, 0px)) var(--toast-swipe-movement-y, var(--toast-swipe-y, 0px)); transition: none; }
   :where(.sp-ui) :where(.sp-toast__text) { flex: 1; min-width: 0; }
   :where(.sp-ui) :where(.sp-toast__title) { font-size: var(--sp-fs-small); font-weight: 600; line-height: 18px; }
@@ -147,7 +150,7 @@
   :where(.sp-ui) :where(.sp-flow__step--here) { color: var(--sp-text); font-weight: 500; }
   :where(.sp-ui) :where(.sp-flow__step--here .sp-flow__num) { background: var(--sp-accent); box-shadow: none; color: var(--sp-on-accent); }
   :where(.sp-ui) :where(.sp-flow__stage) { display: flex; flex: 1; align-items: safe center; justify-content: center; padding: 32px 16px 48px; }
-  :where(.sp-ui) :where(.sp-flow__card) { display: flex; flex-direction: column; gap: 14px; width: 100%; animation: sp-rise 200ms ease-out; }
+  :where(.sp-ui) :where(.sp-flow__card) { display: flex; flex-direction: column; gap: 14px; width: 100%; animation: sp-fade 200ms ease-out; }
   :where(.sp-ui) :where(.sp-flow__card--sm) { max-width: 400px; }
   :where(.sp-ui) :where(.sp-flow__card--md) { max-width: 640px; }
   :where(.sp-ui) :where(.sp-flow__card--lg) { max-width: 880px; }

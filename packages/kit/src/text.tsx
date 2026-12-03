@@ -8,6 +8,7 @@ import { copyText, useTreeControl } from './data.js';
 import { def } from './def.js';
 import { applyErrors, highlight, type CodeToken } from './highlight.js';
 import { Icon, IconButton, toJson } from './kit.js';
+import { PageHead } from './page-head.js';
 import type { LogEntry } from './types.js';
 import { useWindowed } from './virtual.js';
 
@@ -125,8 +126,19 @@ export const LogViewer = def('sparrow.log-viewer@1', (p) => {
   );
 
   return (
-    <section className={cx('sp-log', { 'sp-log--bare': !!p.bare })} data-part="log-viewer" data-wrap={wrap ? '' : undefined} data-following={following ? '' : undefined}>
-      {!p.bare && (
+    <section className={cx('sp-log', { 'sp-log--bare': !!p.bare, 'sp-log--fill': !!p.fill })} data-part="log-viewer" data-wrap={wrap ? '' : undefined} data-following={following ? '' : undefined}>
+      {p.fill && (
+        <PageHead
+          actions={[
+            { label: wrap ? 'Stop wrapping lines' : 'Wrap lines', icon: 'wrap-text', primary: true, run: () => setWrap(!wrap) },
+            ...(p.copy !== false ? [{ label: 'Copy the log', icon: 'copy', disabled: p.entries.length === 0, run: () => void copyText(all(), 'Log copied') }] : []),
+          ]}
+          label={`${p.label ?? 'Log'} actions`}
+        >
+          {p.actions}
+        </PageHead>
+      )}
+      {!p.bare && !p.fill && (
         <header className="sp-log__head">
           <h3 className="sp-log__title">{p.title ?? 'Output'}</h3>
           <span className="sp-log__actions">
@@ -147,7 +159,7 @@ export const LogViewer = def('sparrow.log-viewer@1', (p) => {
           aria-live="off"
           aria-label={p.label ?? 'Log'}
           tabIndex={0}
-          style={{ height: p.height ?? '320px' }}
+          style={p.fill ? undefined : { height: p.height ?? '320px' }}
           onScroll={onScroll}
         >
           {p.entries.length > 0 ? (

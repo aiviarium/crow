@@ -46,6 +46,14 @@ describe('lint-tokens', () => {
     expect(rules('a.css', '/* lint-tokens-ignore-next-line */\n.a { color: #fff }')).toEqual([]);
   });
 
+  it('flags native title tooltips on elements, not component props', () => {
+    expect(rules('a.tsx', '<span className="x" title={name}>{name}</span>')).toEqual(['title']);
+    expect(rules('a.tsx', '<button\n  type="button"\n  title="Close"\n/>')).toEqual(['title']);
+    expect(rules('a.ts', 'el.title = label;\nb.setAttribute("title", label);')).toEqual(['title', 'title']);
+    expect(rules('a.tsx', '<Dialog title="Rename" />\n<Empty icon={<Icon name="x" />} title="Nothing" />')).toEqual([]);
+    expect(rules('a.tsx', '<iframe title="Preview" />\nconst a = { title: "x" };\ndocument.title = name;\nif (a.title === b) {}')).toEqual([]);
+  });
+
   it('reports the line of the finding', () => {
     const [f] = lintSource('a.css', '.a {}\n.b {}\n.c { color: #abcdef }');
     expect(f).toMatchObject({ line: 3, rule: 'colour' });

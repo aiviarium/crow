@@ -23,6 +23,7 @@ export interface ButtonProps {
   busy?: boolean;
   disabled?: boolean;
   type?: 'button' | 'submit';
+  /** Its tip: what the label doesn't say, such as why it would do what it does. */
   title?: string;
   onClick?: (ev: ReactMouseEvent) => void;
 }
@@ -446,12 +447,16 @@ export interface ToastsProps {
 export type Hue = 'sky' | 'teal' | 'mint' | 'amber' | 'ember' | 'rose' | 'orchid';
 
 export interface TooltipProps {
-  /** The hint: plain text, since a tooltip can't be focused. */
-  content: ReactNode;
+  /**
+   * The hint: plain text, since a tooltip can't be focused. A function is read when it opens; one that gives nothing
+   * keeps it shut.
+   */
+  content: ReactNode | (() => ReactNode);
   /** The trigger, drawn with the props it needs spread onto its element. */
   children: (trigger: Record<string, unknown>) => ReactNode;
   /** A shortcut such as "mod+k", shown after the hint and set as the trigger's aria-keyshortcuts. */
   shortcut?: string;
+  /** Where it opens: below by default; a vertical bar's tips open beside it. */
   side?: 'top' | 'right' | 'bottom' | 'left';
   /** "label" when the hint is the trigger's name (an icon button), else it describes the trigger. */
   type?: 'label' | 'description';
@@ -697,6 +702,11 @@ export interface SelectProps extends TextControl<string> {
   labelledBy?: string;
   /** A first choice that sets it back to nothing, named this. */
   noneLabel?: string;
+}
+
+export interface ColorFieldProps extends TextControl<string> {
+  /** Colours offered under the picker, as hex codes. */
+  presets?: string[];
 }
 
 export interface ComboboxProps extends TextControl<string> {
@@ -1158,6 +1168,11 @@ export interface LogViewerProps {
   height?: string;
   /** No head and no edge. */
   bare?: boolean;
+  /**
+   * The log is the pane's content: it fills the pane edge to edge, without a box or a title of its own, and its Wrap,
+   * Copy and `actions` go to the page's head (`PageHead`). `height` is ignored.
+   */
+  fill?: boolean;
 }
 
 export interface JsonViewProps {
@@ -1316,7 +1331,7 @@ export interface SettingRowProps {
   children: ReactNode;
   /** Marks a setting that destroys or cannot be undone. */
   danger?: boolean;
-  /** The control under the text, at the width of a field, as in a settings editor; else it sits at the row's end. */
+  /** A settings editor's row: the control under the text at a field's width, or beside it in an `sp-inspector` box; else it sits at the row's end. */
   stack?: boolean;
   /** Set here, away from where it would come from: a dot before the label says so. */
   modified?: boolean;
@@ -1435,6 +1450,7 @@ export interface KitParts {
   'sparrow.slider@1': SliderProps;
   'sparrow.select@1': SelectProps;
   'sparrow.combobox@1': ComboboxProps;
+  'sparrow.color-field@1': ColorFieldProps;
   'sparrow.tag-input@1': TagInputProps;
   'sparrow.date-picker@1': DatePickerProps;
   'sparrow.time-input@1': TimeInputProps;
