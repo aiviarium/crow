@@ -1,5 +1,4 @@
-// Sparrow facet documents for the tests, as plugin.ts emits them: struct types with rookery.ui.* annotations and
-// an Actions service.
+// Facet documents for the tests: struct types with rookery.ui.* annotations and an Actions service.
 
 import { schema } from "@aiviarium/sparrow"
 

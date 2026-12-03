@@ -1,8 +1,54 @@
-// Touch gestures for phones, after Nocturne's lib/gestures.ts and lib/swipe.ts: the decisions as pure functions, so
-// they are tested without a finger, and small pointer helpers built on them and on ui-sdk's velocity tracker.
-// Distances are px, velocities px per ms (positive: right or down). Sheets and their snap points are ui-sdk's.
+/// <reference lib="dom" />
+// Touch gestures for phones: the decisions as pure functions so they test without a finger, and pointer helpers on
+// them. Distances are px, velocities px per ms (positive: right or down).
 
-import { createVelocityTracker, rubberBand } from '@ui-sdk/solid/gesture';
+const VELOCITY_WINDOW_MS = 100;
+
+export interface VelocityTracker {
+  reset(): void;
+  add(timeStamp: number, x: number, y?: number): void;
+  velocity(now?: number): number;
+  velocityY(now?: number): number;
+}
+
+/** Tracks recent pointer samples within ~100ms to compute velocity in px/ms. */
+export function createVelocityTracker(): VelocityTracker {
+  let samples: { x: number; y: number; t: number }[] = [];
+  const prune = (cutoff: number) => {
+    while (samples.length > 0 && samples[0]!.t < cutoff) samples.shift();
+  };
+  const axisVelocity = (axis: 'x' | 'y', now?: number): number => {
+    if (samples.length < 2) return 0;
+    const ref = now ?? samples[samples.length - 1]!.t;
+    prune(ref - VELOCITY_WINDOW_MS);
+    if (samples.length < 2) return 0;
+    const first = samples[0]!;
+    const last = samples[samples.length - 1]!;
+    const dt = last.t - first.t;
+    if (dt <= 0) return 0;
+    return (last[axis] - first[axis]) / dt;
+  };
+  return {
+    reset() {
+      samples = [];
+    },
+    add(timeStamp, x, y = 0) {
+      prune(timeStamp - VELOCITY_WINDOW_MS);
+      samples.push({ x, y, t: timeStamp });
+      if (samples.length > 20) samples.shift();
+    },
+    velocity: (now) => axisVelocity('x', now),
+    velocityY: (now) => axisVelocity('y', now),
+  };
+}
+
+/** Asymptotic rubber-band resistance past `limit`. */
+export function rubberBand(offset: number, limit: number, coef = 0.55): number {
+  if (limit <= 0 || offset === 0) return 0;
+  const sign = offset < 0 ? -1 : 1;
+  const d = Math.abs(offset);
+  return sign * ((d * limit * coef) / (limit + d * coef));
+}
 
 /** Movement before a gesture picks a direction; until then a scroll can still win. */
 export const LOCK_DISTANCE = 10;
@@ -55,7 +101,7 @@ export function edgeFollow(dx: number, width: number): number {
 
 /**
  * A long press on a touch screen: `onPress` runs when a finger rests 500ms without moving more than 8px. A mouse
- * never long-presses; it right-clicks. The click that ends the press is swallowed. Returns the remover.
+ * doesn't long-press; it right-clicks. The click that ends the press is swallowed. Returns the remover.
  */
 export function longPress(el: HTMLElement, onPress: (at: { x: number; y: number }, target: EventTarget | null) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;

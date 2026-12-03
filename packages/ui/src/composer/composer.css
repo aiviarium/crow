@@ -1,7 +1,7 @@
 @layer components {
   /* crow.composer@1: a notice strip on the top edge, then the box with attachments, the field and the bottom row. */
   .cr-composer { position: relative; display: flex; flex-direction: column; min-width: 0; color: var(--sp-text); }
-  .cr-composer__box { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-xl); background: var(--sp-surface); transition: border-color 120ms; }
+  .cr-composer__box { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-xl); background: var(--sp-layer-1); transition: border-color 120ms; }
   .cr-composer__box:focus-within { border-color: var(--sp-line-strong); }
   .cr-composer__box[data-dictation="recording"] { border-color: var(--sp-line-strong); }
   .cr-composer__box[data-dropping] { border-style: dashed; border-color: var(--sp-accent); }
@@ -9,7 +9,7 @@
   .cr-composer__status { flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text-2); font-size: var(--sp-fs-body); text-overflow: ellipsis; white-space: nowrap; }
 
   /* A notice about the input sits on the box's top edge, inset from its corners. */
-  .cr-composer__notice { display: flex; flex-direction: column; gap: 2px; margin: 0 12px; padding: 6px 12px; border: 1px solid var(--sp-line); border-bottom: 0; border-radius: var(--sp-radius-lg) var(--sp-radius-lg) 0 0; background: var(--sp-bg); color: var(--sp-text-2); font-size: var(--sp-fs-label); }
+  .cr-composer__notice { display: flex; flex-direction: column; gap: 2px; margin: 0 12px; padding: 6px 12px; border: 1px solid var(--sp-line); border-bottom: 0; border-radius: var(--sp-radius-lg) var(--sp-radius-lg) 0 0; background: var(--sp-layer-0); color: var(--sp-text-2); font-size: var(--sp-fs-label); }
   .cr-composer__notice .cr-dictation { min-height: var(--sp-control-sm); font-size: var(--sp-fs-label); }
 
   /* The field: the placeholder under the editor in one grid cell. */
@@ -37,7 +37,7 @@
   .cr-composer__thumb { position: relative; display: inline-flex; width: 48px; height: 48px; }
   .cr-composer__thumb-img { display: block; box-sizing: border-box; width: 100%; height: 100%; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); object-fit: cover; }
   .cr-composer__thumb-remove { position: absolute; top: -8px; right: -8px; }
-  .cr-composer__thumb-remove .sp-icon-btn { width: 20px; height: 20px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-full); background: var(--sp-raised); color: var(--sp-text); }
+  .cr-composer__thumb-remove .sp-icon-btn { width: 20px; height: 20px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-full); background: var(--sp-layer-2); color: var(--sp-text); }
   .cr-composer__thumb-remove .sp-icon-btn .sp-icon { width: 10px; height: 10px; }
 
   /* The bottom row. */
@@ -71,6 +71,9 @@
   /* The trigger menu: above the composer, its width. On a phone a sheet docked on the composer's top edge. */
   .cr-composer-menu { box-sizing: border-box; display: flex; flex-direction: column; width: var(--anchor-width); max-width: min(560px, calc(100vw - 16px)); max-height: min(320px, var(--available-height)); overflow: hidden; }
   .cr-composer-menu[data-presentation="sheet"] { max-width: none; padding: 0 8px 8px; }
+  /* The kit docks a sheet-presented menu to the window's bottom; this one stays on its Positioner, on the composer. */
+  :root[data-phone] .cr-composer-menu[data-presentation="sheet"] { position: static; inset: auto; width: var(--anchor-width); max-height: min(320px, var(--available-height)); transform: none; }
+  :root[data-phone] .cr-composer-menu[data-presentation="sheet"]:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: none; }
   .cr-composer-menu__list { flex: 1; min-height: 0; overflow-y: auto; }
   .cr-composer-menu__tabs { display: flex; flex: none; gap: 2px; padding: 2px 2px 4px; overflow-x: auto; }
   .cr-composer-menu__tab { height: var(--sp-control-sm); padding: 0 8px; border: 0; border-radius: var(--sp-radius-xs); background: transparent; color: var(--sp-text-2); font: inherit; font-size: var(--sp-fs-label); white-space: nowrap; cursor: pointer; }

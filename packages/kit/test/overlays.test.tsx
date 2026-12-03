@@ -1,30 +1,36 @@
 // @vitest-environment happy-dom
-// The overlays (kit/overlays.tsx): what opens them, what they hold, and what closing them hands back.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createComponent, createSignal, flush, type Component } from 'solid-js';
-import { render, type JSX } from '@solidjs/web';
-import { ContextMenu, Menu, Popover, PointMenu, Sheet, ordered, type MenuItem } from '../src/index.js';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ContextMenu, Menu, Popover, PointMenu, Sheet, cell, ordered, useCell, type MenuItem } from '../src/index.js';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
 
-function mount(view: () => JSX.Element): HTMLElement {
+function mount(view: () => ReactNode): HTMLElement {
   const el = document.createElement('div');
   el.className = 'sp-ui';
   document.body.appendChild(el);
-  const dispose = render(view, el);
+  const root = createRoot(el);
+  const Host = () => view();
+  act(() => {
+    root.render(<Host />);
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      root.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
 
 const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 };
 
 const items = (run: (label: string) => void): MenuItem[] => [
@@ -39,16 +45,16 @@ describe('overlays', () => {
   });
 
   it('opens a popover from its trigger and names it by its title', async () => {
-    const el = mount(() =>
-      createComponent(Popover as Component<any>, {
-        title: 'Filter',
-        trigger: (t: Record<string, unknown>) => <button {...t} type="button">Filter</button>,
-        children: <p>Only mine</p>,
-      }),
-    );
+    const el = mount(() => (
+      <Popover title="Filter" trigger={(t) => <button {...t} type="button">Filter</button>}>
+        <p>Only mine</p>
+      </Popover>
+    ));
     const trigger = el.querySelector('button')!;
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    trigger.click();
+    act(() => {
+      trigger.click();
+    });
     await tick();
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const pop = document.querySelector('[data-part="popover"]')!;
@@ -59,34 +65,50 @@ describe('overlays', () => {
 
   it('opens a context menu on right-click, in order, and runs the chosen action', async () => {
     const ran = vi.fn();
-    const el = mount(() => createComponent(ContextMenu as Component<any>, { items: items(ran), label: 'Machine actions', children: <div>build-01</div> }));
+    const el = mount(() => (
+      <ContextMenu items={items(ran)} label="Machine actions">
+        <div>build-01</div>
+      </ContextMenu>
+    ));
     const area = el.querySelector('[data-part="menu"][data-trigger="context"]')!;
     expect(el.querySelector('button')).toBeNull();
-    area.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    act(() => {
+      area.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    });
     await tick();
     const menu = document.querySelector('[role="menu"][aria-label="Machine actions"]')!;
     expect(menu).not.toBeNull();
     const entries = Array.from(menu.querySelectorAll('[role="menuitem"]'));
     expect(entries.map((e) => e.textContent)).toEqual(['Open', 'Rename', 'Delete']);
     expect(menu.querySelector('[role="separator"]')).not.toBeNull();
-    (entries[1] as HTMLElement).click();
+    act(() => {
+      (entries[1] as HTMLElement).click();
+    });
     await tick();
     expect(ran).toHaveBeenCalledWith('Rename');
   });
 
   it('opens a menu from the item itself with trigger "context", from the keyboard too', async () => {
     const ran = vi.fn();
-    const el = mount(() => createComponent(Menu as Component<any>, { items: items(ran), label: 'Row actions', trigger: 'context', children: <span>build-01</span> }));
+    const el = mount(() => (
+      <Menu items={items(ran)} label="Row actions" trigger="context">
+        <span>build-01</span>
+      </Menu>
+    ));
     const area = el.querySelector<HTMLElement>('[data-part="menu"][data-trigger="context"]')!;
     expect(area.textContent).toBe('build-01');
     expect(area.tabIndex).toBe(0);
-    area.focus();
-    // Shift+F10 and the menu key reach the page as a contextmenu event from the keyboard: button 0, no pointer.
-    area.dispatchEvent(new MouseEvent('contextmenu', { button: 0, bubbles: true, cancelable: true }));
+    act(() => {
+      area.focus();
+      // Shift+F10 and the menu key reach the page as a contextmenu event from the keyboard: button 0, no pointer.
+      area.dispatchEvent(new MouseEvent('contextmenu', { button: 0, bubbles: true, cancelable: true }));
+    });
     await tick();
     const menu = document.querySelector('[role="menu"][aria-label="Row actions"]')!;
     expect(menu).not.toBeNull();
-    (Array.from(menu.querySelectorAll('[role="menuitem"]')).find((e) => e.textContent === 'Open') as HTMLElement).click();
+    act(() => {
+      (Array.from(menu.querySelectorAll('[role="menuitem"]')).find((e) => e.textContent === 'Open') as HTMLElement).click();
+    });
     await tick();
     expect(ran).toHaveBeenCalledWith('Open');
   });
@@ -99,8 +121,10 @@ describe('overlays', () => {
       { label: 'Copy', icon: 'copy', group: 'edit', run },
       { label: 'Delete', icon: 'trash', danger: true, group: 'edit', run },
     ];
-    const el = mount(() => createComponent(Menu as Component<any>, { items: grouped, label: 'Actions' }));
-    el.querySelector<HTMLButtonElement>('button[data-part="menu"]')!.click();
+    const el = mount(() => <Menu items={grouped} label="Actions" />);
+    act(() => {
+      el.querySelector<HTMLButtonElement>('button[data-part="menu"]')!.click();
+    });
     await tick();
     const menu = document.querySelector('[role="menu"]')!;
     const kinds = Array.from(menu.querySelectorAll('[role="menuitem"], [role="separator"]')).map((e) => (e.getAttribute('role') === 'separator' ? '|' : e.textContent));
@@ -110,8 +134,10 @@ describe('overlays', () => {
 
   it('draws no line in a menu without groups or destructive items', async () => {
     const run = () => {};
-    const el = mount(() => createComponent(Menu as Component<any>, { items: [{ label: 'Open', run }, { label: 'Rename', run }] }));
-    el.querySelector<HTMLButtonElement>('button[data-part="menu"]')!.click();
+    const el = mount(() => <Menu items={[{ label: 'Open', run }, { label: 'Rename', run }]} />);
+    act(() => {
+      el.querySelector<HTMLButtonElement>('button[data-part="menu"]')!.click();
+    });
     await tick();
     const menu = document.querySelector('[role="menu"]')!;
     expect(menu.querySelector('[role="separator"]')).toBeNull();
@@ -119,29 +145,35 @@ describe('overlays', () => {
   });
 
   it('opens a point menu from code and reports when it closes', async () => {
-    const [at, setAt] = createSignal<{ x: number; y: number; items: MenuItem[] }>();
-    const closed = vi.fn(() => setAt(undefined));
+    const at = cell<{ x: number; y: number; items: MenuItem[] } | undefined>(undefined);
+    const closed = vi.fn(() => at.set(undefined));
     const ran = vi.fn();
-    mount(() => <PointMenu at={at()} onClose={closed} />);
+    mount(() => <PointMenu at={useCell(at)} onClose={closed} />);
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    setAt({ x: 10, y: 10, items: items(ran) });
+    act(() => {
+      at.set({ x: 10, y: 10, items: items(ran) });
+    });
     await tick();
     const entry = Array.from(document.querySelectorAll('[role="menuitem"]')).find((e) => e.textContent === 'Open') as HTMLElement;
-    entry.click();
+    act(() => {
+      entry.click();
+    });
     await tick();
     expect(ran).toHaveBeenCalledWith('Open');
     expect(closed).toHaveBeenCalled();
   });
 
   it('takes focus into a point menu opened from a text field, and gives it back when Escape closes it', async () => {
-    const [at, setAt] = createSignal<{ x: number; y: number; items: MenuItem[] }>();
-    const closed = vi.fn(() => setAt(undefined));
+    const at = cell<{ x: number; y: number; items: MenuItem[] } | undefined>(undefined);
+    const closed = vi.fn(() => at.set(undefined));
     const field = document.createElement('input');
     document.body.append(field);
     cleanups.push(() => field.remove());
-    mount(() => <PointMenu at={at()} onClose={closed} label="Field actions" />);
-    field.focus();
-    setAt({ x: 10, y: 10, items: items(() => {}) });
+    mount(() => <PointMenu at={useCell(at)} onClose={closed} label="Field actions" />);
+    act(() => {
+      field.focus();
+      at.set({ x: 10, y: 10, items: items(() => {}) });
+    });
     await tick();
     await tick();
     const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="Field actions"]')!;
@@ -151,7 +183,9 @@ describe('overlays', () => {
     window.addEventListener('keydown', seen);
     cleanups.push(() => window.removeEventListener('keydown', seen));
     const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    (document.activeElement as HTMLElement).dispatchEvent(ev);
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(ev);
+    });
     await tick();
     expect(ev.defaultPrevented).toBe(true);
     expect(seen).not.toHaveBeenCalled();
@@ -161,16 +195,20 @@ describe('overlays', () => {
 
   it('draws a new point menu for an opening made while the last one closes', async () => {
     type At = { x: number; y: number; items: MenuItem[] };
-    const [at, setAt] = createSignal<At>();
-    const closed = vi.fn(() => setAt(undefined));
+    const at = cell<At | undefined>(undefined);
+    const closed = vi.fn(() => at.set(undefined));
     const group: At = { x: 20, y: 20, items: [{ label: 'Heading', run: () => {} }] };
-    mount(() => <PointMenu at={at()} onClose={closed} />);
-    setAt({ x: 10, y: 10, items: [{ label: 'Turn into', run: () => setAt(group) }] });
+    mount(() => <PointMenu at={useCell(at)} onClose={closed} />);
+    act(() => {
+      at.set({ x: 10, y: 10, items: [{ label: 'Turn into', run: () => at.set(group) }] });
+    });
     await tick();
-    (document.querySelector('[role="menuitem"]') as HTMLElement).click();
+    act(() => {
+      (document.querySelector('[role="menuitem"]') as HTMLElement).click();
+    });
     await tick();
     await tick();
-    expect(at()).toBe(group);
+    expect(at.peek()).toBe(group);
     const open = Array.from(document.querySelectorAll('[role="menu"]')).filter((m) => m.hasAttribute('data-open'));
     expect(open.map((m) => m.textContent)).toEqual(['Heading']);
     // The first menu's closing did not close the second.
@@ -178,22 +216,22 @@ describe('overlays', () => {
   });
 
   it('shows a sheet while open, with its title, and closes from its button', async () => {
-    const [open, setOpen] = createSignal(true);
-    const onClose = vi.fn(() => setOpen(false));
-    mount(() => createComponent(Sheet as Component<any>, {
-      get open() { return open(); },
-      onClose,
-      title: 'Logs',
-      snapPoints: [0.5, 1],
-      children: <pre>step 1 ok</pre>,
-    }));
+    const open = cell(true);
+    const onClose = vi.fn(() => open.set(false));
+    mount(() => (
+      <Sheet open={useCell(open)} onClose={onClose} title="Logs" snapPoints={[0.5, 1]}>
+        <pre>step 1 ok</pre>
+      </Sheet>
+    ));
     await tick();
     const sheet = document.querySelector('[data-part="sheet"]')!;
     expect(sheet.getAttribute('role')).toBe('dialog');
     const by = sheet.getAttribute('aria-labelledby');
     expect(by && document.getElementById(by)?.textContent).toBe('Logs');
     expect(sheet.querySelector('.sp-sheet__handle')).not.toBeNull();
-    sheet.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    act(() => {
+      sheet.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    });
     await tick();
     expect(onClose).toHaveBeenCalled();
   });

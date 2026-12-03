@@ -1,32 +1,27 @@
 /// <reference lib="dom" />
-// @aiviarium/sparrow-client/ui: Sparrow's built-in hub UI. It has the hub views, the connect dialog and a
-// workspace that holds them.
-//
-// The main entry of this package has no UI; this subpath is opt-in. A hull shows the workspace before a shell
-// module mounts, and a shell can mount any single view into its own DOM instead of writing it again. Every
-// function reads a HubContext; build it from getters so a view always sees the current connection.
-//
-// Styling is in sparrow-ui.css next to this file (ensureStyles() loads it once). It is scoped to .sp-ui and themed
-// by --sp-* custom properties, so a shell restyles a view by overriding those, or the sp-* classes.
+// The shell's built-in hub UI: the hub views, the connect dialog, and the workspace and switcher that hold them.
+// Every function reads a HubContext; build it from getters so a view always sees the current connection.
 
 import { cbor } from '@aiviarium/sparrow';
-import { createComponent, createEffect, createRoot } from 'solid-js';
+import { createElement } from 'react';
 import { ensureStyles, esc } from '@crow/kit/common.js';
 import type { LoadedModuleInfo } from '@aiviarium/sparrow-client';
-import { cell } from '@crow/kit/cell.js';
+import { cell, type Cell } from '@crow/kit/cell.js';
 import { appearance, ensureOutlet, mount, root as uiRoot } from '@crow/kit';
 import { keyTaken, keyTarget, typingIn } from '@crow/kit/nav.js';
 import { openLayers } from '@crow/kit/layers.js';
-import { Immersive, type ImmersiveHandle } from './immersive.js';
+import { Shell as ShellView } from './frame.js';
+import { layoutOf, type LayoutId } from './layouts.js';
 import { useHubNodes, type HubScreen } from './hub-nodes.js';
 import { NodesScreen, OverviewScreen, SecretsScreen, mountScreen, type ScreenComponent } from './hub-screens.js';
-import { AccessScreen, AppSettingsScreen } from './settings-screens.js';
+import { AccessScreen, AppearanceScreen, HubsScreen, SignInScreen } from './settings-screens.js';
 import { openConnect } from './connect-dialog.js';
-import { Console, SwitcherPill } from './console.js';
+import { SwitcherPill } from './pill.js';
 import { phone } from '@crow/kit/phone.js';
 
+export { LAYOUTS, nextLayout, type LayoutId } from './layouts.js';
+
 export { BRAND, STYLESHEET, ensureStyles, esc, icon } from '@crow/kit/common.js';
-// The UI contract for web modules (docs/ui.md): parts, the kit, fields, places and navigation.
 export * from '@crow/kit';
 export { openSignIn, friendlyError, type SignInOptions } from './sign-in.js';
 export { mountTrustNotice, trustQuestions, trustFor, noticeText, type TrustQuestion } from './trust-notice.js';
@@ -74,7 +69,7 @@ export interface ModuleRejection {
   error?: unknown;
 }
 
-/** The person signed in to the hub (docs/ui.md 5.7). */
+/** The person signed in to the hub. */
 export interface HubUser {
   readonly principal: string;
   readonly name?: string;
@@ -282,10 +277,6 @@ export interface ConnectDialogOptions {
 
 
 /**
- * Opens the connect dialog: paste a sparrow:// string, enter a hub by hand, or pick a saved hub.
- * Needs ctx.connections. Returns a function that closes it.
- */
-/**
  * The saved hubs to offer as hubs of their own. A hub linked through this computer is not one: its facets are part
  * of this computer's hub, and Nodes & peers lists it.
  */
@@ -333,7 +324,7 @@ export async function signOutHub(ctx: HubContext, id?: string): Promise<void> {
   await ctx.connections!.signOut!(id);
 }
 
-/** Opens the connect dialog (connect-dialog.tsx). Needs ctx.connections. Returns a function that closes it. */
+/** Opens the connect dialog. Needs ctx.connections. Returns a function that closes it. */
 export function openConnectDialog(ctx: HubContext, opts: ConnectDialogOptions = {}): () => void {
   ensureStyles();
   return openConnect(ctx, opts);
@@ -343,17 +334,52 @@ export function openConnectDialog(ctx: HubContext, opts: ConnectDialogOptions = 
 // Workspace and switcher
 // -------------------------------------------------------------------------------------------------------------
 
-type ViewId = 'overview' | 'nodes' | 'secrets' | 'settings';
-const VIEWS: Record<ViewId, { title: string; icon: string; sub: string; tab: string; admin?: boolean; app?: boolean; view: ScreenComponent }> = {
-  overview: { title: 'Overview', icon: 'overview', sub: 'Status, facets and apps', tab: 'Hub', view: OverviewScreen },
-  nodes: { title: 'Nodes & peers', icon: 'nodes', sub: 'What is attached', tab: 'Peers', view: NodesScreen },
-  secrets: { title: 'Access & secrets', icon: 'key', sub: 'Who may do what', tab: 'Hub access', view: AccessScreen, admin: true },
-  settings: { title: 'Settings', icon: 'sliders', sub: 'This app', tab: 'This app', view: AppSettingsScreen, app: true },
+type ViewId = 'overview' | 'nodes' | 'secrets' | 'settings' | 'hubs' | 'signin';
+/** The headings of Settings' pages: this app's own, then the hub's (where modules add theirs). */
+export const APP_GROUP = 'This app';
+export const HUB_GROUP = 'Hub';
+interface View {
+  title: string;
+  icon: string;
+  sub: string;
+  tab?: string;
+  tabIcon?: string;
+  admin?: boolean;
+  /** Only where hubs can be switched (an app with connections). */
+  app?: boolean;
+  /** Only where the app's settings can be saved. */
+  saves?: boolean;
+  under?: string;
+  order?: number;
+  group?: string;
+  keywords?: string[];
+  view: ScreenComponent;
+}
+// Settings is the app's: its pages are this app's look, hubs and sign-in, then the hub's, which modules add to; the
+// hub's details are one of them. Each page names the settings it holds, so a search finds the page by them.
+const VIEWS: Record<ViewId, View> = {
+  nodes: { title: 'Nodes & peers', icon: 'network', sub: 'What is attached', tab: 'Peers', tabIcon: 'cable', view: NodesScreen },
+  secrets: { title: 'Access & secrets', icon: 'key', sub: 'Who may do what', tab: 'Hub access', tabIcon: 'shield-check', view: AccessScreen, admin: true },
+  settings: {
+    title: 'Settings',
+    icon: 'settings',
+    sub: 'This app',
+    tab: 'Appearance',
+    tabIcon: 'palette',
+    group: APP_GROUP,
+    keywords: ['theme', 'dark', 'light', 'accent', 'colour', 'color', 'corners', 'radius', 'density', 'icon labels', 'layout', 'workbench', 'immersive', 'backdrop', 'wallpaper', 'transparency', 'blur', 'performance'],
+    view: AppearanceScreen,
+  },
+  hubs: { title: 'Hubs', icon: 'globe', sub: 'Hubs this app connects to', under: 'settings', order: 1, group: APP_GROUP, keywords: ['hub', 'connect', 'switch', 'add a hub', 'address', 'sign out', 'forget'], view: HubsScreen, app: true },
+  signin: { title: 'Sign-in', icon: 'log-in', sub: 'Sign-in and trusted publishers', under: 'settings', order: 2, group: APP_GROUP, keywords: ['sign in', 'browser', 'callback port', 'publisher', 'keys', 'trust'], view: SignInScreen, app: true, saves: true },
+  overview: { title: 'About', icon: 'info', sub: 'Status, facets and apps', under: 'settings', order: 90, group: HUB_GROUP, keywords: ['status', 'facets', 'modules', 'version', 'transport'], view: OverviewScreen },
 };
 
-/** The hub views the person may open: access only for an admin, settings only where hubs can be switched. */
+/** The hub views the person may open: access only for an admin, hubs and sign-in only where hubs can be switched. */
 function viewsFor(ctx: HubContext, admin: boolean): ViewId[] {
-  return (Object.keys(VIEWS) as ViewId[]).filter((id) => (!VIEWS[id].admin || admin) && (!VIEWS[id].app || !!ctx.connections));
+  return (Object.keys(VIEWS) as ViewId[]).filter(
+    (id) => (!VIEWS[id].admin || admin) && (!VIEWS[id].app || !!ctx.connections) && (!VIEWS[id].saves || !!ctx.connections?.updateSettings),
+  );
 }
 
 /** Every screen, whether or not the person may open it now. */
@@ -376,20 +402,20 @@ export interface Workspace {
 }
 
 /**
- * The console: the hub and the navigation level in a sidebar, and what is shown beside it. The hub's screens are
- * subjects in the navigation tree with the nodes modules register (docs/ui.md 5); the Stage draws what is shown.
+ * The shell in an element on a layout cell: the hub's screens as nodes beside the ones modules register, and the frame
+ * that draws them in the layout the cell holds. `app` puts it over an app that owns the window, with a way back.
  */
-export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmersive?: () => void; app?: { name: string; back: () => void } } = {}): Workspace {
+function mountFrame(el: HTMLElement, ctx: HubContext, layout: Cell<LayoutId>, setLayout: (id: LayoutId) => void, app?: { name: string; back: () => void }): Workspace {
   ensureStyles();
   ensureOutlet();
-  el.className = 'sp-workspace';
+  el.classList.add('sp-ui', 'sp-shell-root');
   const tick = cell(0);
-  const version = cell(0);
   const admin = cell(false);
-  let drawnSession: HubSession | null | undefined;
+  const version = cell(0);
   let first = true;
-  const screens = (): HubScreen[] => viewsFor(ctx, admin.get()).map((id) => ({ id, ...VIEWS[id] }));
-  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version: () => version.get() });
+  let drawnSession: HubSession | null | undefined;
+  const screens = (): HubScreen[] => viewsFor(ctx, admin.peek()).map((id) => ({ id, ...VIEWS[id] }));
+  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version });
   async function refresh(o: RefreshOptions = {}): Promise<void> {
     const session = ctx.session;
     if (session !== drawnSession || o.data) {
@@ -402,13 +428,7 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
     tick.set(tick.peek() + 1);
   }
   const unmount = mount(el, () =>
-    createComponent(Console, {
-      ctx,
-      tick: () => tick.get(),
-      onRefresh: () => void refresh({ data: true }),
-      onImmersive: opts.onImmersive,
-      app: opts.app,
-    }),
+    createElement(ShellView, { ctx, tick, layout, setLayout, onRefresh: () => void refresh({ data: true }), ...(app ? { app } : {}) }),
   );
   void refresh({ data: true });
   return {
@@ -416,125 +436,46 @@ export function mountWorkspace(el: HTMLElement, ctx: HubContext, opts: { onImmer
     dispose() {
       unmount();
       unhub();
+      el.classList.remove('sp-shell-root');
     },
   };
 }
 
-/**
- * The immersive layer (immersive.tsx) in an element: Crow's default look. `onConsole` swaps it for the console;
- * `app` puts it over an app that owns the window, with a way back.
- */
-export function mountImmersive(el: HTMLElement, ctx: HubContext, opts: { onConsole: () => void; app?: { name: string; back: () => void } }): Workspace {
-  ensureStyles();
-  ensureOutlet();
-  el.classList.add('sp-ui', 'sp-imm-root');
-  const admin = cell(false);
-  const version = cell(0);
-  let first = true;
-  let handle: ImmersiveHandle | undefined;
-  let drawnSession: HubSession | null | undefined;
-  const screens = (): HubScreen[] => viewsFor(ctx, admin.get()).map((id) => ({ id, ...VIEWS[id] }));
-  const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version: () => version.get() });
-  const unmount = mount(el, () => createComponent(Immersive, { ctx, onConsole: opts.onConsole, app: opts.app, handle: (h: ImmersiveHandle) => (handle = h) }));
-  async function refresh(o: RefreshOptions = {}): Promise<void> {
-    const session = ctx.session;
-    const changed = session !== drawnSession;
-    if (changed || o.data) {
-      drawnSession = session;
-      admin.set(await hasAdminAccess(session));
-      // The screen loads when it mounts, so the first refresh does not load it twice.
-      if (!first) version.set(version.peek() + 1);
-      first = false;
-    }
-    handle?.refresh(changed || !!o.data);
-  }
-  void refresh({ data: true });
-  return {
-    refresh,
-    dispose() {
-      unmount();
-      unhub();
-      el.classList.remove('sp-imm-root');
-    },
-  };
-}
+const LAYOUT_KEY = 'sparrow.ui.mode';
 
-export type ShellMode = 'immersive' | 'console';
-const MODE_KEY = 'sparrow.ui.mode';
-
-/** The saved choice of renderer, else immersive. */
-function savedMode(): ShellMode {
+/** The saved layout, else immersive. */
+function savedLayout(): LayoutId {
   try {
-    const saved = localStorage.getItem(MODE_KEY);
-    if (saved === 'immersive' || saved === 'console') return saved;
-  } catch {}
-  return 'immersive';
+    return layoutOf(localStorage.getItem(LAYOUT_KEY)) ?? 'immersive';
+  } catch {
+    return 'immersive';
+  }
 }
 
 export interface Shell extends Workspace {
-  mode(): ShellMode;
-  setMode(mode: ShellMode): void;
+  /** The layout shown: the one chosen, or immersive on a phone. */
+  layout(): LayoutId;
+  /** Picks a layout and remembers it. The location and everything open stay. */
+  setLayout(id: LayoutId): void;
 }
 
 /**
- * The built-in UI in an element: the immersive renderer by default, or the console, the dense fallback for a screen
- * that is not used immersively. Ctrl+B swaps them and the choice is remembered. Both draw the same places, views and
- * hub screens. A phone always gets the immersive renderer, which is its shell: a console window that is made narrower
- * than the phone breakpoint switches to it, and back when it is widened again.
+ * The built-in UI in an element: the immersive layout by default, or the workbench. Ctrl+B goes to the next layout
+ * without remounting, and the choice is remembered. A phone always shows the immersive layout, which is its shell.
+ * `layout` overrides the saved choice ("console" is read as the workbench).
  */
-export function mountShell(el: HTMLElement, ctx: HubContext, opts: { mode?: ShellMode } = {}): Shell {
-  // The person's theme, accent, corners and density, kept on the device (kit/appearance.ts).
+export function mountShell(el: HTMLElement, ctx: HubContext, opts: { layout?: string } = {}): Shell {
+  // The person's theme, accent, corners, density and backdrop, kept on the device.
   appearance();
-  let chosen: ShellMode = opts.mode ?? savedMode();
-  const wanted = (): ShellMode => (phone() ? 'immersive' : chosen);
-  let mode: ShellMode = wanted();
-  let ws: Workspace;
-  const start = () => {
-    el.innerHTML = '';
-    el.className = '';
-    uiRoot.renderer.set(mode);
-    ws = mode === 'immersive' ? mountImmersive(el, ctx, { onConsole: () => setMode('console') }) : mountWorkspace(el, ctx, { onImmersive: () => setMode('immersive') });
-  };
-  const show = (m: ShellMode) => {
-    if (m === mode) return;
-    mode = m;
-    ws.dispose();
-    start();
-  };
-  const setMode = (m: ShellMode) => {
-    chosen = m;
+  const layout = cell<LayoutId>(layoutOf(opts.layout) ?? savedLayout());
+  const setLayout = (id: LayoutId) => {
+    layout.set(id);
     try {
-      localStorage.setItem(MODE_KEY, m);
+      localStorage.setItem(LAYOUT_KEY, id);
     } catch {}
-    show(m);
   };
-  // The immersive renderer takes Ctrl+B itself; the console's comes from here.
-  const onKey = (e: KeyboardEvent) => {
-    if (mode !== 'console' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'b') return;
-    // Ctrl+B in a text field or editable is the field's (bold), as is a key an editor took (docs/ui.md 5.14).
-    if (keyTaken(e) || typingIn(keyTarget(e))) return;
-    const a = document.activeElement;
-    if (a && a !== document.body && !el.contains(a)) return;
-    e.preventDefault();
-    setMode('immersive');
-  };
-  window.addEventListener('keydown', onKey);
-  start();
-  const stopWatching = createRoot((dispose) => {
-    // The renderer mounts roots of its own, so it is started outside the effect's phase.
-    createEffect(wanted, (m: ShellMode) => queueMicrotask(() => show(m)));
-    return dispose;
-  });
-  return {
-    refresh: (o) => ws.refresh(o),
-    dispose() {
-      stopWatching();
-      window.removeEventListener('keydown', onKey);
-      ws.dispose();
-    },
-    mode: () => mode,
-    setMode,
-  };
+  const ws = mountFrame(el, ctx, layout, setLayout);
+  return { ...ws, layout: () => (phone() ? 'immersive' : layout.peek()), setLayout };
 }
 
 export interface SwitcherOptions {
@@ -546,7 +487,7 @@ export interface SwitcherOptions {
 
 /**
  * For when a shell module owns the window: a pill in the corner, and Ctrl+. to tab out of the app into the shell's
- * immersive layer over it (Esc, Ctrl+. or Back returns). Ctrl+B there shows the console. Needs ctx.connections for
+ * immersive layout over it (Esc, Ctrl+. or Back returns). Ctrl+B there shows the workbench. Needs ctx.connections for
  * switching hubs. Returns a function that removes it.
  */
 export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () => void {
@@ -556,10 +497,10 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
   pill.className = 'sp-ui sp-fab-host';
   document.body.appendChild(pill);
   const status = cell(ctx.status);
-  const shown = cell(true);
-  const unmountPill = mount(pill, () => createComponent(SwitcherPill, { status: () => status.get(), hidden: () => !shown.get(), onOpen: () => open() }));
+  const hidden = cell(false);
+  const unmountPill = mount(pill, () => createElement(SwitcherPill, { status, hidden, onOpen: () => open() }));
 
-  let over: { el: HTMLElement; ws: Workspace; timer: ReturnType<typeof setInterval>; mode: ShellMode } | undefined;
+  let over: { el: HTMLElement; ws: Workspace; timer: ReturnType<typeof setInterval>; layout: Cell<LayoutId> } | undefined;
   const appEl = () => opts.app ?? document.getElementById('sparrow-root');
   // Windows fading out, disposed after the fade or at once when the switcher stops.
   const leaving = new Set<() => void>();
@@ -578,40 +519,26 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
     };
     const t = setTimeout(done, 160);
     leaving.add(done);
-    shown.set(true);
+    hidden.set(false);
     status.set(ctx.status);
-  };
-  const show = (mode: ShellMode) => {
-    if (over) {
-      over.ws.dispose();
-      over.el.innerHTML = '';
-    }
-    const el = over?.el ?? document.createElement('div');
-    if (!over) {
-      el.className = 'sp-ui sp-tabout';
-      document.body.appendChild(el);
-    }
-    const inner = document.createElement('div');
-    inner.className = 'sp-tabout__inner';
-    el.appendChild(inner);
-    let ws: Workspace;
-    if (mode === 'immersive') {
-      ws = mountImmersive(inner, ctx, { onConsole: () => show('console'), app: { name, back: close } });
-    } else {
-      ws = mountWorkspace(inner, ctx, { onImmersive: () => show('immersive'), app: { name, back: close } });
-    }
-    const timer = over?.timer ?? setInterval(() => void over?.ws.refresh(), 1000);
-    over = { el, ws, timer, mode };
   };
   const open = () => {
     if (over) return;
     appEl()?.classList.add('sp-tabbed');
-    shown.set(false);
-    show('immersive');
+    hidden.set(true);
+    const el = document.createElement('div');
+    el.className = 'sp-ui sp-tabout';
+    document.body.appendChild(el);
+    const inner = document.createElement('div');
+    inner.className = 'sp-tabout__inner';
+    el.appendChild(inner);
+    // Over an app the shell opens immersive each time; Ctrl+B there goes to the workbench for this visit only.
+    const layout = cell<LayoutId>('immersive');
+    const ws = mountFrame(inner, ctx, layout, (id) => layout.set(id), { name, back: close });
+    over = { el, ws, layout, timer: setInterval(() => void over?.ws.refresh(), 1000) };
   };
-  // Keys a field, an editor, a menu or a dialog took are theirs (docs/ui.md 5.14). Escape closes the app's window
-  // only from the console itself: not from a text field, and not while the console has a panel or the side open,
-  // which Escape closes first.
+  // Keys a field, an editor, a menu or a dialog took are theirs. Escape closes the app's window only from the
+  // workbench itself: not from a text field, and not while a panel or the side is open, which Escape closes first.
   const onKey = (e: KeyboardEvent) => {
     if (keyTaken(e)) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -620,12 +547,9 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
       e.preventDefault();
       if (over) close();
       else open();
-    } else if (over?.mode === 'console' && e.key === 'Escape' && !mod && !inText && openLayers() === 0) {
+    } else if (over?.layout.peek() === 'workbench' && e.key === 'Escape' && !mod && !inText && openLayers() === 0) {
       e.preventDefault();
       close();
-    } else if (over?.mode === 'console' && mod && !e.shiftKey && e.key.toLowerCase() === 'b' && !inText) {
-      e.preventDefault();
-      show('immersive');
     }
   };
   window.addEventListener('keydown', onKey);

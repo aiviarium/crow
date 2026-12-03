@@ -1,5 +1,4 @@
-// The writing assistant's contract with the app: what it asks (AiRequest), who answers (AiHandler, a stream of text),
-// and its wording (AiCopy). Ported from Nocturne's editor services unchanged, so a handler written for Nocturne works.
+// The writing assistant's contract with the app: the request, the handler that streams the answer, and the wording.
 
 /** The quick actions, and `custom` for an instruction the person typed. */
 export type AiAction = "improve" | "shorten" | "longer" | "continue" | "fix" | "summarize" | "translate" | "custom"

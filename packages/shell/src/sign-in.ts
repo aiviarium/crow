@@ -1,7 +1,5 @@
 /// <reference lib="dom" />
-// The sign-in flow: a full-window, step-by-step way into a hub for people who are not technical. It asks for one
-// thing at a time (an invite link or address, then the sign-in), says what is happening while it waits, and turns
-// errors into what to do next. The technical connect dialog stays one click away under "Advanced setup".
+// The sign-in flow: a full-window, step-by-step way into a hub, one question at a time.
 
 import { ensureStyles, errText } from '@crow/kit/common.js';
 import type { AuthDiscovery, Connections, HubContext, PeerHub, SavedHub } from './hub-ui.js';
@@ -89,13 +87,7 @@ export interface SignInHooks {
   onClose(): void;
 }
 
-/**
- * The sign-in flow's steps, without any drawing: what each action does and which step comes next. The view draws
- * the steps it is given and calls these.
- *
- * Steps: invite link or address (with recent hubs), checking the hub, sign-in (OIDC in the browser or here, or an
- * access key), waiting for the browser, connecting, done. Errors offer the next step and keep the raw message.
- */
+/** The sign-in flow's steps, without any drawing: what each action does and which step comes next. */
 export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: SignInHooks) {
   let step: Step = { kind: 'address' };
   let run = 0; // bumps when the person goes back or closes, so late results of an abandoned step are dropped
@@ -347,7 +339,7 @@ export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: 
 
 export type SignInFlow = ReturnType<typeof createSignInFlow>;
 
-/** Opens the sign-in flow over the whole window (sign-in-view.tsx). Needs ctx.connections. Returns a function that closes it. */
+/** Opens the sign-in flow over the whole window. Needs ctx.connections. Returns a function that closes it. */
 export function openSignIn(ctx: HubContext, opts: SignInOptions = {}): () => void {
   if (!ctx.connections) throw new Error('openSignIn needs ctx.connections');
   ensureStyles();

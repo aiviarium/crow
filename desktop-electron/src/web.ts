@@ -194,7 +194,11 @@ export async function startWebServer(opts: WebServerOptions): Promise<WebServer>
       res.end();
       return;
     }
-    fs.createReadStream(target).pipe(res);
+    // The file can go between the stat and the read (dev mode rebuilds the page in place): the response ends short
+    // rather than the stream's error taking the main process down.
+    fs.createReadStream(target)
+      .on('error', () => res.destroy())
+      .pipe(res);
   });
 
   let actualPort: number;

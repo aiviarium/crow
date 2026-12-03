@@ -1,7 +1,5 @@
-// Command crow-electron-sidecar is the minimal Go local Sparrow hub daemon for Crow desktop.
-// It runs an embedded Sparrow hub on 127.0.0.1 (WebTransport + WebSocket + module cache/proxy),
-// attaches the built-in desktop node (Desktop.info + Desktop.forward), manages user links, and
-// speaks newline-delimited JSON with the Electron main process on stdin and stdout. Logs go to stderr.
+// Command crow-electron-sidecar runs the desktop app's local Sparrow hub and talks newline-delimited JSON with the
+// Electron main process on stdin and stdout. Logs go to stderr.
 package main
 
 import (

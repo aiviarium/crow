@@ -1,13 +1,12 @@
-// Playground pages for the navigation parts (docs/ui.md 5.12): a made-up hub on a Nav of its own, with hosts whose
-// pages are in two groups, a host's jobs, an inline collection of chats with every operation, and a working set.
+// Playground pages for the navigation parts, on a made-up hub with a Nav of its own.
 
-import { For, Show, createSignal } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import { Contributions, Nav, type Item, type PageEntry, type Ref, type SectionEntry } from '@crow/kit/nav.js';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Contributions, Nav, useCollection, type CollectionEntry, type Item, type PageEntry, type Ref, type SectionEntry } from '@crow/kit/nav.js';
 import { HistoryArrows, Trail } from '@crow/kit/navigation.js';
 import { Collection, CollectionQuery, NavCollection, NavEntry, NavItem, NavLevel, NavSection, NavSet } from '@crow/kit/nav-parts.js';
 import { Kbd } from '@crow/kit/primitives.js';
-import { root } from '@crow/kit/root.js';
+import { root, useNav } from '@crow/kit/root.js';
+import { cell } from '@crow/kit/cell.js';
 import type { Page } from './pages.js';
 
 const HOSTS = ['build-01', 'db-primary', 'staging-web', 'gpu-lab', 'edge-ams', 'edge-fra', 'edge-nyc', 'edge-sin', 'edge-syd', 'mail'];
@@ -16,7 +15,7 @@ const REGION = ['eu', 'eu', 'eu', 'us', 'eu', 'eu', 'us', 'ap', 'ap', 'eu'];
 const host = (id: string): Ref => ({ kind: 'demo.host', id, label: id });
 const job = (h: string, n: number): Ref => ({ kind: 'demo.job', id: `${h}#${n}`, label: `#${400 + n}` });
 
-const Note = (p: { children: JSX.Element }) => <p class="pg-note">{p.children}</p>;
+const Note = (p: { children: ReactNode }) => <p className="pg-note">{p.children}</p>;
 
 /** A fresh demo Nav at its root. */
 export function demoNav(): Nav {
@@ -59,7 +58,7 @@ export function demoNav(): Nav {
   });
   c.nodes.add({ kind: 'page', id: 'demo.keys', label: 'Keys', icon: 'key', group: 'Access', order: 2, render: () => 'keys' });
   c.nodes.add({ kind: 'page', id: 'demo.people', label: 'People', icon: 'users', group: 'Access', order: 3, render: () => 'people' });
-  const [chats, setChats] = createSignal<Item[]>(
+  const chats = cell<Item[]>(
     ['Plan the release', 'Mesh is slow', 'Storage plan', 'Rename nests', 'Backups', 'Old migration', 'Metrics'].map((label, i) => ({
       id: `c${i}`,
       label,
@@ -70,6 +69,7 @@ export function demoNav(): Nav {
       fields: { day: i < 2 ? 'Today' : i < 4 ? 'Yesterday' : 'Earlier' },
     })),
   );
+  const refreshChats = () => nav.collection('demo.chats')?.setQuery({});
   let removed: Item[] = [];
   c.nodes.add({
     kind: 'collection',
@@ -81,7 +81,7 @@ export function demoNav(): Nav {
     show: 'inline',
     search: true,
     limit: 4,
-    items: () => chats(),
+    items: () => chats.peek(),
     filters: [
       { kind: 'folder', id: 'all', label: 'All' },
       { kind: 'folder', id: 'unread', label: 'Unread', match: (it) => !!it.unread },
@@ -89,15 +89,31 @@ export function demoNav(): Nav {
     ],
     groupBy: [{ id: 'day', label: 'Day', by: (it) => String(it.fields?.day ?? '') }],
     ops: {
-      create: () => setChats([{ id: `c${Date.now()}`, label: 'New chat', icon: 'message-square', fields: { day: 'Today' } }, ...chats()]),
-      rename: (it, label) => void setChats(chats().map((x) => (x.id === it.id ? { ...x, label } : x))),
-      pin: (it, on) => void setChats(chats().map((x) => (x.id === it.id ? { ...x, pinned: on } : x))),
-      archive: (items, on) => void setChats(chats().map((x) => (items.some((i) => i.id === x.id) ? { ...x, archived: on } : x))),
-      remove: (items) => {
-        removed = chats().filter((x) => items.some((i) => i.id === x.id));
-        setChats(chats().filter((x) => !removed.includes(x)));
+      create: () => {
+        chats.set([{ id: `c${Date.now()}`, label: 'New chat', icon: 'message-square', fields: { day: 'Today' } }, ...chats.peek()]);
+        refreshChats();
       },
-      restore: () => void setChats([...removed, ...chats()]),
+      rename: (it, label) => {
+        chats.set(chats.peek().map((x) => (x.id === it.id ? { ...x, label } : x)));
+        refreshChats();
+      },
+      pin: (it, on) => {
+        chats.set(chats.peek().map((x) => (x.id === it.id ? { ...x, pinned: on } : x)));
+        refreshChats();
+      },
+      archive: (items, on) => {
+        chats.set(chats.peek().map((x) => (items.some((i) => i.id === x.id) ? { ...x, archived: on } : x)));
+        refreshChats();
+      },
+      remove: (items) => {
+        removed = chats.peek().filter((x) => items.some((i) => i.id === x.id));
+        chats.set(chats.peek().filter((x) => !removed.includes(x)));
+        refreshChats();
+      },
+      restore: () => {
+        chats.set([...removed, ...chats.peek()]);
+        refreshChats();
+      },
     },
   });
   c.nodes.add({ kind: 'page', id: 'demo.chat.main', for: 'demo.chat', label: 'Chat', render: () => 'chat' });
@@ -132,23 +148,28 @@ export function inJob(): Nav {
 }
 
 /** Where the demo Nav is, as text. */
-function Where(p: { nav: Nav }): JSX.Element {
-  const text = () =>
+function Where(p: { nav: Nav }): ReactNode {
+  useNav(p.nav);
+  const text =
     p.nav
       .location()
       .stack.map((s) => (s.ref ? `${s.ref.label ?? s.ref.id}${s.page ? ` (${s.page.split('.').pop()})` : ''}` : `${s.node}${s.page ? ` (${s.page.split('.').pop()})` : ''}`))
       .join(' / ') || 'Home';
-  return <code class="pg-out">{text()}</code>;
+  return <code className="pg-out">{text}</code>;
 }
 
-const sidebar = (nav: Nav) => (
-  <div class="pg-stack">
-    <div class="pg-sidebar">
-      <NavLevel level={nav.level()} form="sidebar" />
+function SidebarDemo({ make }: { make: () => Nav }): ReactNode {
+  const nav = useMemo(make, []);
+  useNav(nav);
+  return (
+    <div className="pg-stack">
+      <div className="pg-sidebar">
+        <NavLevel level={nav.level()} form="sidebar" />
+      </div>
+      <Where nav={nav} />
     </div>
-    <Where nav={nav} />
-  </div>
-);
+  );
+}
 
 type NavPart =
   | 'sparrow.trail@1'
@@ -171,9 +192,10 @@ export const NAV_PAGES: Record<NavPart, Page> = {
         title: 'Trail',
         note: 'The chevrons beside a crumb list its siblings. On a phone only back and the title show.',
         render: () => {
-          const nav = inJob();
+          const nav = useMemo(() => inJob(), []);
+          useNav(nav);
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Trail crumbs={nav.trail()} />
               <Where nav={nav} />
             </div>
@@ -190,23 +212,24 @@ export const NAV_PAGES: Record<NavPart, Page> = {
         title: 'History',
         note: 'Siblings replace each other, so back leads up the tree rather than through every host passed on the way.',
         render: () => {
-          const nav = inJob();
-          const stops = () => nav.stops();
+          const nav = useMemo(() => inJob(), []);
+          useNav(nav);
+          const stops = nav.stops();
           return (
-            <div class="pg-stack">
-              <div class="pg-row">
-                <HistoryArrows behind={stops().behind} ahead={stops().ahead} onBack={() => nav.back()} onForward={() => nav.forward()} />
+            <div className="pg-stack">
+              <div className="pg-row">
+                <HistoryArrows behind={stops.behind} ahead={stops.ahead} onBack={() => nav.back()} onForward={() => nav.forward()} />
                 <Where nav={nav} />
               </div>
               <Note>
                 Keys: <Kbd keys="mod+[" /> <Kbd keys="mod+]" />, <Kbd keys="alt+arrowleft" /> <Kbd keys="alt+arrowright" /> and the mouse’s side buttons.
               </Note>
-              <ul class="pg-list">
-                <For each={stops().behind}>{(s) => <li>{s.label}</li>}</For>
+              <ul className="pg-list">
+                {stops.behind.map((s) => (
+                  <li key={s.index}>{s.label}</li>
+                ))}
               </ul>
-              <Show when={stops().behind.length === 0}>
-                <span>No stops behind.</span>
-              </Show>
+              {stops.behind.length === 0 ? <span>No stops behind.</span> : null}
             </div>
           );
         },
@@ -217,16 +240,17 @@ export const NAV_PAGES: Record<NavPart, Page> = {
     group: 'Navigation',
     about: 'One level of the tree in the form a shell draws it: a sidebar, an icon rail, home tiles, or a phone’s drawer.',
     demos: [
-      { title: 'Sidebar, at the root', note: 'Manage first, then Apps with the chats inline, then the Access group.', render: () => sidebar(demoNav()) },
-      { title: 'Sidebar, in a thing', note: 'A host’s pages by group; the arrow leaves the host and the chevrons switch host.', render: () => sidebar(inJob()) },
+      { title: 'Sidebar, at the root', note: 'Manage first, then Apps with the chats inline, then the Access group.', render: () => <SidebarDemo make={demoNav} /> },
+      { title: 'Sidebar, in a thing', note: 'A host’s pages by group; the arrow leaves the host and the chevrons switch host.', render: () => <SidebarDemo make={inJob} /> },
       {
         title: 'Rail',
         note: 'Each section a box that folds; the least recently used folds first when they do not fit.',
         render: () => {
-          const nav = inJob();
+          const nav = useMemo(() => inJob(), []);
+          useNav(nav);
           return (
-            <div class="pg-stack">
-              <div class="pg-rail">
+            <div className="pg-stack">
+              <div className="pg-rail">
                 <NavLevel level={nav.level()} form="rail" />
               </div>
               <Where nav={nav} />
@@ -238,9 +262,10 @@ export const NAV_PAGES: Record<NavPart, Page> = {
         title: 'Home',
         note: 'A shelf per section; an inline collection’s items are tiles of their own.',
         render: () => {
-          const nav = demoNav();
+          const nav = useMemo(() => demoNav(), []);
+          useNav(nav);
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <NavLevel level={nav.level()} form="home" />
               <Where nav={nav} />
             </div>
@@ -256,20 +281,21 @@ export const NAV_PAGES: Record<NavPart, Page> = {
       {
         title: 'Section',
         render: () => {
-          const nav = demoNav();
-          const sec = () => nav.level().entries.find((e): e is SectionEntry => e.kind === 'section' && e.id === 'group:Access');
-          const [folded, setFolded] = createSignal(false);
+          const nav = useMemo(() => demoNav(), []);
+          useNav(nav);
+          const sec = nav.level().entries.find((e): e is SectionEntry => e.kind === 'section' && e.id === 'group:Access');
+          const [folded, setFolded] = useState(false);
           return (
-            <div class="pg-sidebar">
-              <Show when={sec()}>
-                {(s) => (
-                  <NavSection entry={s()} form="sidebar" folded={folded()} onFold={setFolded}>
-                    <ul class="sp-side__rows">
-                      <For each={s().entries as PageEntry[]}>{(e) => <NavEntry entry={e} form="sidebar" />}</For>
-                    </ul>
-                  </NavSection>
-                )}
-              </Show>
+            <div className="pg-sidebar">
+              {sec ? (
+                <NavSection entry={sec} form="sidebar" folded={folded} onFold={setFolded}>
+                  <ul className="sp-side__rows">
+                    {(sec.entries as PageEntry[]).map((e) => (
+                      <NavEntry key={e.id} entry={e} form="sidebar" />
+                    ))}
+                  </ul>
+                </NavSection>
+              ) : null}
             </div>
           );
         },
@@ -285,9 +311,9 @@ export const NAV_PAGES: Record<NavPart, Page> = {
         render: () => {
           const entry = { kind: 'page' as const, id: 'x', label: 'Machines', icon: 'server', badge: 3, current: false, within: false, open: () => {}, menu: [{ label: 'Make a machine', run: () => {} }] };
           return (
-            <div class="pg-row">
-              <div class="pg-sidebar">
-                <ul class="sp-side__rows">
+            <div className="pg-row">
+              <div className="pg-sidebar">
+                <ul className="sp-side__rows">
                   <NavEntry entry={entry} form="sidebar" />
                   <NavEntry entry={{ ...entry, label: 'Shown', current: true }} form="sidebar" />
                 </ul>
@@ -307,13 +333,12 @@ export const NAV_PAGES: Record<NavPart, Page> = {
         title: 'Chats',
         note: 'Right-click a chat for Rename, Pin, Archive and Remove (with Undo). Four show before “Show more”.',
         render: () => {
-          const nav = demoNav();
-          const entry = () => nav.level().entries.flatMap((e) => (e.kind === 'section' ? e.entries : [e])).find((e) => e.id === 'demo.chats');
+          const nav = useMemo(() => demoNav(), []);
+          useNav(nav);
+          const entry = nav.level().entries.flatMap((e) => (e.kind === 'section' ? e.entries : [e])).find((e): e is CollectionEntry => e.kind === 'collection' && e.id === 'demo.chats');
           return (
-            <div class="pg-stack">
-              <div class="pg-sidebar">
-                <Show when={entry()?.kind === 'collection' ? entry() : undefined}>{(e) => <NavCollection entry={e() as never} form="sidebar" />}</Show>
-              </div>
+            <div className="pg-stack">
+              <div className="pg-sidebar">{entry ? <NavCollection entry={entry} form="sidebar" /> : null}</div>
               <Where nav={nav} />
             </div>
           );
@@ -322,10 +347,14 @@ export const NAV_PAGES: Record<NavPart, Page> = {
       {
         title: 'Grouped by day',
         render: () => {
-          const nav = demoNav();
-          nav.collection('demo.chats')!.setQuery({ group: 'day' });
-          const entry = () => nav.level().entries.flatMap((e) => (e.kind === 'section' ? e.entries : [e])).find((e) => e.id === 'demo.chats');
-          return <div class="pg-sidebar"><Show when={entry()?.kind === 'collection' ? entry() : undefined}>{(e) => <NavCollection entry={e() as never} form="sidebar" />}</Show></div>;
+          const nav = useMemo(() => {
+            const n = demoNav();
+            n.collection('demo.chats')!.setQuery({ group: 'day' });
+            return n;
+          }, []);
+          useNav(nav);
+          const entry = nav.level().entries.flatMap((e) => (e.kind === 'section' ? e.entries : [e])).find((e): e is CollectionEntry => e.kind === 'collection' && e.id === 'demo.chats');
+          return <div className="pg-sidebar">{entry ? <NavCollection entry={entry} form="sidebar" /> : null}</div>;
         },
       },
     ],
@@ -337,12 +366,17 @@ export const NAV_PAGES: Record<NavPart, Page> = {
       {
         title: 'Items',
         render: () => {
-          const nav = demoNav();
-          const s = nav.collection('demo.chats')!;
+          const nav = useMemo(() => demoNav(), []);
+          const s = useCollection(nav.collection('demo.chats')!);
           return (
-            <div class="pg-sidebar">
-              <ul class="sp-side__rows">
-                <For each={s.items().slice(0, 3)}>{(it) => <NavItem item={it} state={s} form="sidebar" />}</For>
+            <div className="pg-sidebar">
+              <ul className="sp-side__rows">
+                {s
+                  .items()
+                  .slice(0, 3)
+                  .map((it) => (
+                    <NavItem key={it.id} item={it} state={s} form="sidebar" />
+                  ))}
               </ul>
             </div>
           );
@@ -357,12 +391,12 @@ export const NAV_PAGES: Record<NavPart, Page> = {
       {
         title: 'Open files',
         render: () => {
-          const [items, setItems] = createSignal<Item[]>([
+          const [items, setItems] = useState<Item[]>([
             { id: 'a', label: 'nav.ts', icon: 'file' },
             { id: 'b', label: 'nav-parts.tsx', icon: 'file', dirty: true },
             { id: 'c', label: 'Terminal', icon: 'terminal' },
           ]);
-          const [active, setActive] = createSignal('a');
+          const [active, setActive] = useState('a');
           return (
             <NavSet
               form="rail"
@@ -370,10 +404,10 @@ export const NAV_PAGES: Record<NavPart, Page> = {
                 kind: 'set',
                 id: 'demo.open',
                 label: 'Open',
-                items: items(),
-                active: active(),
+                items,
+                active,
                 open: (it) => setActive(it.id),
-                close: (it) => setItems(items().filter((x) => x.id !== it.id)),
+                close: (it) => setItems(items.filter((x) => x.id !== it.id)),
               }}
             />
           );
@@ -385,13 +419,28 @@ export const NAV_PAGES: Record<NavPart, Page> = {
     group: 'Navigation',
     about: 'A collection as a page’s body: its query bar, then its items as a table, tiles, rows or a board.',
     demos: [
-      { title: 'List', render: () => <Collection state={demoNav().collection('demo.hosts')!} form="list" /> },
-      { title: 'Tiles', render: () => <Collection state={demoNav().collection('demo.hosts')!} form="tiles" /> },
+      {
+        title: 'List',
+        render: () => {
+          const s = useMemo(() => demoNav().collection('demo.hosts')!, []);
+          return <Collection state={s} form="list" />;
+        },
+      },
+      {
+        title: 'Tiles',
+        render: () => {
+          const s = useMemo(() => demoNav().collection('demo.hosts')!, []);
+          return <Collection state={s} form="tiles" />;
+        },
+      },
       {
         title: 'Board, by region',
         render: () => {
-          const s = demoNav().collection('demo.hosts')!;
-          s.setQuery({ group: 'region' });
+          const s = useMemo(() => {
+            const st = demoNav().collection('demo.hosts')!;
+            st.setQuery({ group: 'region' });
+            return st;
+          }, []);
           return <Collection state={s} form="board" />;
         },
       },
@@ -404,11 +453,11 @@ export const NAV_PAGES: Record<NavPart, Page> = {
       {
         title: 'Hosts',
         render: () => {
-          const s = demoNav().collection('demo.hosts')!;
+          const s = useCollection(useMemo(() => demoNav().collection('demo.hosts')!, []));
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <CollectionQuery state={s} form="bar" />
-              <code class="pg-out">{JSON.stringify(s.query())}</code>
+              <code className="pg-out">{JSON.stringify(s.query())}</code>
             </div>
           );
         },

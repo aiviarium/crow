@@ -1,6 +1,5 @@
-// Forms from Sparrow struct types. A plugin's types carry rookery.ui.* annotations (label, help, default, secret,
-// choices, group), which the UI kit's fieldsFor reads through its prefix option. What it has no word for is added
-// here: a number or size held as text, and choices that come from a method once the feature is applied.
+// Forms from Sparrow struct types with rookery.ui.* annotations, read by the kit's fieldsFor. Added here: numbers and
+// sizes held as text, and choices that come from a method once the feature is applied.
 
 import { schema } from "@aiviarium/sparrow"
 import { type FieldSpec, fieldsFor, startValues as kitStart, structValue as kitStruct } from "@crow/kit"

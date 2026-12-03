@@ -1,5 +1,4 @@
-// Formatting by keyboard: marks, block types and lists. Tab indents only inside a list, so elsewhere it still
-// moves focus on, as it does from any other field.
+// Formatting keys. Tab indents only inside a list; elsewhere it moves focus, as in any other field.
 
 import { chainCommands, exitCode, setBlockType, toggleMark, wrapIn } from "prosemirror-commands"
 import { keymap } from "prosemirror-keymap"

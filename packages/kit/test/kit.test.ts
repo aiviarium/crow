@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { T, type Facet } from '@aiviarium/sparrow';
-import { createComponent, createRoot, createSignal, flush, type Component } from 'solid-js';
-import { insert, render } from '@solidjs/web';
+import { act, createElement, type ComponentType } from 'react';
+import { createRoot } from 'react-dom/client';
 import type { ModuleHost } from '@aiviarium/sparrow-client';
 import {
   Actions,
@@ -11,6 +11,7 @@ import {
   Form,
   Outlet,
   Table,
+  cell,
   createSteps,
   decodeLocation,
   encodeLocation,
@@ -21,9 +22,12 @@ import {
   shellUi,
   splitActions,
   uiFor,
+  useKeyedRows,
   validate,
   type Ui,
 } from '../src/index.js';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const handles: Ui[] = [];
 const cleanups: (() => void)[] = [];
@@ -49,48 +53,49 @@ function moduleHost(id: string, facet: string, annotations: Record<string, unkno
   return { host, ui, dispose: () => disposers.forEach((d) => d()) };
 }
 
-function mountInto<P extends Record<string, any>>(C: Component<P>, props: P): HTMLElement {
+function mountInto<P extends Record<string, any>>(C: ComponentType<P>, props: P): HTMLElement {
   const el = document.createElement('div');
   document.body.appendChild(el);
-  const dispose = render(() => createComponent(C, props), el);
+  const r = createRoot(el);
+  act(() => {
+    r.render(createElement(C, props));
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      r.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
+
+const setNativeValue = (input: HTMLInputElement, text: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+};
 
 afterEach(() => {
   cleanups.splice(0).forEach((c) => c());
   handles.splice(0).forEach((h) => h.dispose());
   root.grants.clear();
   while (root.nav.canBack()) root.nav.back();
-  flush();
 });
 
 describe('parts', () => {
   it('draws the default, then an override, live, and the default again after undo', () => {
     const { ui } = moduleHost('acme.notes', 'acme.notes');
-    const Card = ui.part<{ title: string }>('acme.notes.card@1', (p) => {
-      const b = document.createElement('b');
-      b.textContent = `default ${p.title}`;
-      return b;
-    });
+    const Card = ui.part<{ title: string }>('acme.notes.card@1', (p) => createElement('b', null, `default ${p.title}`));
     const el = mountInto(Card, { title: 'a' });
     expect(el.textContent).toBe('default a');
 
-    const undo = shell().override<{ title: string }>('acme.notes.card@1', (p, Next) => {
-      const i = document.createElement('i');
-      i.append(`shell ${p.title} / `);
-      insert(i, () => createComponent(Next, p), null);
-      return i;
+    let undo!: () => void;
+    act(() => {
+      undo = shell().override<{ title: string }>('acme.notes.card@1', (p, Next) => createElement('i', null, `shell ${p.title} / `, createElement(Next, p)));
     });
-    flush();
     expect(el.textContent).toBe('shell a / default a');
 
-    undo();
-    flush();
+    act(() => {
+      undo();
+    });
     expect(el.textContent).toBe('default a');
   });
 
@@ -113,9 +118,10 @@ describe('parts', () => {
     expect(el.textContent).toBe('');
     expect(ui.has('other.widget@1')).toBe(false);
     const other = moduleHost('other', 'other');
-    other.ui.part('other.widget@1', () => 'here');
+    act(() => {
+      other.ui.part('other.widget@1', () => 'here');
+    });
     expect(ui.has('other.widget@1')).toBe(true);
-    flush();
     expect(el.textContent).toBe('here');
   });
 
@@ -156,13 +162,9 @@ describe('kit', () => {
     const btn = el.querySelector('button')!;
     expect(btn.className).toContain('sp-btn--primary');
     expect(btn.textContent).toBe('Save');
-    shell().override('sparrow.button@1', (p) => {
-      const b = document.createElement('button');
-      b.className = 'shell-btn';
-      b.textContent = String(p.children);
-      return b;
+    act(() => {
+      shell().override('sparrow.button@1', (p) => createElement('button', { className: 'shell-btn' }, String(p.children)));
     });
-    flush();
     expect(el.querySelector('button')!.className).toBe('shell-btn');
   });
 
@@ -175,7 +177,7 @@ describe('kit', () => {
     expect(btn.getAttribute('style')).toBeNull();
 
     const rows = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
-    const table = mountInto(Table, { rows, key: (r: { id: string }) => r.id, columns: [{ key: 'name', title: 'Name' }], selected: ['b'], onSelect: () => {} });
+    const table = mountInto(Table, { rows, rowKey: (r: { id: string }) => r.id, columns: [{ key: 'name', title: 'Name' }], selected: ['b'], onSelect: () => {} });
     expect(table.querySelector('[data-part="table"]')).not.toBeNull();
     expect([...table.querySelectorAll('tr[data-selected]')].map((tr) => tr.getAttribute('data-key'))).toEqual(['b']);
   });
@@ -207,7 +209,8 @@ describe('kit', () => {
     const btn = (label: string) => Array.from(flow.querySelectorAll('button')).find((b) => b.textContent?.includes(label))!;
     btn('Back').click();
     expect(onBack).toHaveBeenCalledTimes(1);
-    btn('Cancel').click();
+    // Closing is an X named by closeLabel (default Cancel).
+    flow.querySelector<HTMLButtonElement>('.sp-flow__end button[aria-label="Cancel"]')!.click();
     expect(onClose).toHaveBeenCalledTimes(1);
     // A key something inside took is left to it.
     const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -226,12 +229,7 @@ describe('kit', () => {
   });
 
   it('lets a shell draw flows its own way', () => {
-    shell().override('sparrow.flow@1', (p) => {
-      const d = document.createElement('section');
-      d.className = 'shell-flow';
-      d.textContent = String(p.title);
-      return d;
-    });
+    shell().override('sparrow.flow@1', (p) => createElement('section', { className: 'shell-flow' }, String(p.title)));
     const el = mountInto(Flow, { open: true, title: 'Connect', onClose: () => {} });
     expect(el.querySelector('.shell-flow')?.textContent).toBe('Connect');
     expect(document.body.querySelector('.sp-flow')).toBeNull();
@@ -247,20 +245,24 @@ describe('kit', () => {
       onSubmit,
     });
     const form = el.querySelector('form')!;
-    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    flush();
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    });
     expect(onSubmit).not.toHaveBeenCalled();
     expect(el.textContent).toContain('Required.');
 
     const input = el.querySelector<HTMLInputElement>('input[type="text"]')!;
-    input.value = 'Hello';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
     const num = el.querySelector<HTMLInputElement>('input[inputmode]')!;
-    num.value = '3';
-    num.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
-    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    await Promise.resolve();
+    act(() => {
+      setNativeValue(input, 'Hello');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      setNativeValue(num, '3');
+      num.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      await Promise.resolve();
+    });
     expect(onSubmit).toHaveBeenCalledWith({ title: 'Hello', count: 3 });
   });
 
@@ -269,13 +271,16 @@ describe('kit', () => {
     const el = mountInto(Form, { fields: [{ key: 'memory', kind: 'bytes' }], value: { memory: 2 * 2 ** 30 }, onSubmit });
     const num = el.querySelector<HTMLInputElement>('input[inputmode]')!;
     expect(num.value).toBe('2');
-    expect(el.querySelector('[role="radio"][aria-checked="true"]')!.textContent).toBe('GiB');
-    num.value = '512';
-    num.dispatchEvent(new Event('input', { bubbles: true }));
-    Array.from(el.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((b) => b.textContent === 'MiB')!.click();
-    flush();
-    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    await Promise.resolve();
+    expect(el.querySelector('[data-part="segmented"] [role="radio"][aria-checked="true"]')!.textContent).toBe('GiB');
+    act(() => {
+      setNativeValue(num, '512');
+      num.dispatchEvent(new Event('input', { bubbles: true }));
+      Array.from(el.querySelectorAll<HTMLButtonElement>('[data-part="segmented"] button')).find((b) => b.textContent === 'MiB')!.click();
+    });
+    await act(async () => {
+      el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      await Promise.resolve();
+    });
     expect(onSubmit).toHaveBeenCalledWith({ memory: 512 * 2 ** 20 });
   });
 
@@ -284,28 +289,31 @@ describe('kit', () => {
       { id: 'a', n: 2 },
       { id: 'b', n: 1 },
     ]);
-    const el = mountInto(Table, {
-      get rows() {
-        return list.rows();
-      },
-      key: (r: { id: string }) => r.id,
-      columns: [
-        { key: 'id', title: 'Id' },
-        { key: 'n', title: 'N', sortable: true },
-      ],
-    });
+    const LiveTable = () =>
+      createElement(Table, {
+        rows: useKeyedRows(list),
+        rowKey: (r: { id: string }) => r.id,
+        columns: [
+          { key: 'id', title: 'Id' },
+          { key: 'n', title: 'N', sortable: true },
+        ],
+      });
+    const el = mountInto(LiveTable, {});
     const ids = () => Array.from(el.querySelectorAll('tbody tr')).map((tr) => tr.querySelector('td')!.textContent);
     expect(ids()).toEqual(['a', 'b']);
-    el.querySelector<HTMLButtonElement>('th[data-col="n"] .sp-table__sort')!.click();
-    flush();
+    act(() => {
+      el.querySelector<HTMLButtonElement>('th[data-col="n"] .sp-table__sort')!.click();
+    });
     expect(ids()).toEqual(['b', 'a']);
     const rowB = el.querySelector('tbody tr');
-    list.upsert({ id: 'b', n: 0 });
-    flush();
+    act(() => {
+      list.upsert({ id: 'b', n: 0 });
+    });
     expect(el.querySelector('tbody tr')).toBe(rowB);
     expect(el.querySelector('tbody tr')!.textContent).toContain('0');
-    list.remove('a');
-    flush();
+    act(() => {
+      list.remove('a');
+    });
     expect(ids()).toEqual(['b']);
   });
 
@@ -314,77 +322,98 @@ describe('kit', () => {
     expect(moveKey(['a', 'b', 'c'], 'c', 'a', false)).toEqual(['c', 'a', 'b']);
     const list = keyedRows((r: { id: string }) => r.id, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
     const onReorder = vi.fn((keys: string[]) => list.reset(keys.map((id) => ({ id }))));
-    const el = mountInto(Table, {
-      get rows() {
-        return list.rows();
-      },
-      key: (r: { id: string }) => r.id,
-      columns: [{ key: 'id', title: 'Id', sortable: true }],
-      onReorder,
-    });
+    const LiveTable = () =>
+      createElement(Table, {
+        rows: useKeyedRows(list),
+        rowKey: (r: { id: string }) => r.id,
+        columns: [{ key: 'id', title: 'Id', sortable: true }],
+        onReorder,
+      });
+    const el = mountInto(LiveTable, {});
     const ids = () => Array.from(el.querySelectorAll('tbody tr')).map((tr) => tr.getAttribute('data-key'));
     const grip = (k: string) => el.querySelector<HTMLButtonElement>(`tr[data-key="${k}"] .sp-table__grip`)!;
-    grip('a').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-    flush();
+    act(() => {
+      grip('a').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
     expect(onReorder).toHaveBeenLastCalledWith(['b', 'a', 'c']);
     expect(ids()).toEqual(['b', 'a', 'c']);
-    grip('b').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    act(() => {
+      grip('b').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    });
     expect(onReorder).toHaveBeenCalledTimes(1);
     const sortBtn = el.querySelector<HTMLButtonElement>('.sp-table__sort')!;
-    sortBtn.click();
-    flush();
+    act(() => {
+      sortBtn.click();
+    });
     expect(el.querySelector('.sp-table__grip')).toBeNull();
-    sortBtn.click();
-    sortBtn.click();
-    flush();
+    act(() => {
+      sortBtn.click();
+    });
+    act(() => {
+      sortBtn.click();
+    });
     expect(ids()).toEqual(['b', 'a', 'c']);
     expect(el.querySelector('.sp-table__grip')).not.toBeNull();
   });
 
   it('asks through the outlet and resolves with the answer', async () => {
     const el = mountInto(Outlet, {});
-    const asked = shell().confirm({ title: 'Delete it?', confirm: 'Delete', danger: true });
-    flush();
+    let asked!: Promise<boolean>;
+    act(() => {
+      asked = shell().confirm({ title: 'Delete it?', confirm: 'Delete', danger: true });
+    });
     const del = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Delete');
     expect(del).toBeDefined();
-    del!.click();
+    act(() => {
+      del!.click();
+    });
     await expect(asked).resolves.toBe(true);
-    flush();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(el.ownerDocument.body.textContent).not.toContain('Delete it?');
   });
 
   it('queues toasts and dismisses them', async () => {
     mountInto(Outlet, {});
     const s = shell();
-    const id = s.toast({ title: 'Saved', tone: 'ok', duration: 0 });
-    flush();
+    let id!: number;
+    act(() => {
+      id = s.toast({ title: 'Saved', tone: 'ok', duration: 0 });
+    });
     const toast = document.querySelector('[data-part="toast"]');
     expect(toast?.textContent).toContain('Saved');
     expect(toast?.getAttribute('data-type')).toBe('success');
-    s.dismiss(id);
-    flush();
-    await new Promise((r) => setTimeout(r, 0));
-    flush();
+    await act(async () => {
+      s.dismiss(id);
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(document.querySelector('[data-part="toast"]')).toBeNull();
   });
 
   it('takes a toast out of the queue when its close button is pressed', async () => {
     mountInto(Outlet, {});
     const s = shell();
-    s.toast({ title: 'Copied', duration: 0 });
-    flush();
-    document.querySelector<HTMLButtonElement>('[data-part="toast"] button[aria-label="Dismiss"]')!.click();
-    flush();
-    await new Promise((r) => setTimeout(r, 0));
+    act(() => {
+      s.toast({ title: 'Copied', duration: 0 });
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-part="toast"] button[aria-label="Dismiss"]')!.click();
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(root.overlays.toasts.peek().some((t) => t.title === 'Copied')).toBe(false);
   });
 
   it('answers a confirm with no on Escape', async () => {
     mountInto(Outlet, {});
-    const asked = shell().confirm({ title: 'Stop it?' });
-    flush();
+    let asked!: Promise<boolean>;
+    act(() => {
+      asked = shell().confirm({ title: 'Stop it?' });
+    });
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Stop it?');
-    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
     await expect(asked).resolves.toBe(false);
   });
 });
@@ -418,17 +447,15 @@ describe('actions', () => {
 
 describe('steps', () => {
   type S = 'how' | 'where' | 'extra' | 'review' | 'progress';
-  const make = () =>
-    createRoot((dispose) => {
-      const [extra, setExtra] = createSignal(false);
-      const s = createSteps<S>({
-        steps: () => ['how', 'where', ...(extra() ? (['extra'] as const) : []), 'review', 'progress'],
-        label: (x) => x.toUpperCase(),
-        final: ['progress'],
-      });
-      cleanups.push(dispose);
-      return { s, setExtra };
+  const make = () => {
+    const extra = cell(false);
+    const s = createSteps<S>({
+      steps: () => ['how', 'where', ...(extra.get() ? (['extra'] as const) : []), 'review', 'progress'],
+      label: (x) => x.toUpperCase(),
+      final: ['progress'],
     });
+    return { s, setExtra: (v: boolean) => extra.set(v) };
+  };
 
   it('goes on when a check passes, back, and not back from a final step', async () => {
     const { s, setExtra } = make();
@@ -436,29 +463,21 @@ describe('steps', () => {
     expect(s.onBack()).toBeUndefined();
     expect(s.closeLabel()).toBe('Cancel');
     await s.next();
-    flush();
     expect(s.step()).toBe('where');
     expect(await s.next(() => false)).toBe(false);
-    flush();
     expect(s.step()).toBe('where');
     setExtra(true);
-    flush();
     expect(s.flowSteps().map((x) => x.label)).toEqual(['HOW', 'WHERE', 'EXTRA', 'REVIEW', 'PROGRESS']);
     expect(await s.next(async () => true)).toBe(true);
-    flush();
     expect(s.step()).toBe('extra');
     s.onBack()!();
-    flush();
     expect(s.step()).toBe('where');
     s.go('progress');
-    flush();
     expect(s.onBack()).toBeUndefined();
     expect(s.closeLabel()).toBe('Close');
     s.back();
-    flush();
     expect(s.step()).toBe('progress');
     s.reset();
-    flush();
     expect(s.step()).toBe('how');
   });
 
@@ -466,12 +485,10 @@ describe('steps', () => {
     const { s } = make();
     let release = () => {};
     const slow = s.next(() => new Promise<boolean>((r) => (release = () => r(true))));
-    flush();
     expect(s.busy()).toBe(true);
     expect(await s.next()).toBe(false);
     release();
     expect(await slow).toBe(true);
-    flush();
     expect(s.busy()).toBe(false);
     expect(s.step()).toBe('where');
     expect(
@@ -479,18 +496,15 @@ describe('steps', () => {
         throw new Error('no such host');
       }),
     ).toBe(false);
-    flush();
     expect(s.error()).toBe('no such host');
     expect(s.step()).toBe('where');
     // A check that does not wait is decided at once, so a click right after a refused one counts.
     let tries = 0;
     void s.next(() => ++tries > 1);
     void s.next(() => ++tries > 1);
-    flush();
     expect(tries).toBe(2);
     expect(s.step()).toBe('review');
     expect(await s.run(async () => 7)).toBe(7);
-    flush();
     expect(s.error()).toBeUndefined();
   });
 });

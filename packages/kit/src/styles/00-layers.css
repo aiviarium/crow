@@ -1,0 +1,6 @@
+/* Layer order: the kit's rules live in reset, tokens and components, so a shell's rules in app or theme (or
+   unlayered) beat them regardless of specificity. Rules are scoped to .sp-ui and wrapped in :where() to keep
+   specificity at zero. */
+
+@layer base-ui, reset, tokens, components, app, theme, user;
+@import "./tokens.css" layer(tokens);

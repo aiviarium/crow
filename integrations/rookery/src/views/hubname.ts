@@ -1,6 +1,6 @@
-// The hub's name in Sparrow, kept in the setting rookery.name. Sparrow shows it in place of "Sparrow" (docs/ui.md 5.4).
+// The hub's name, kept in the setting rookery.name; the shell shows it in place of "Sparrow".
 
-import { createSignal } from "solid-js"
+import { cell } from "@crow/kit"
 import type { Value } from "../api"
 import type { Ctx } from "./common"
 
@@ -17,9 +17,9 @@ function text(v: Value | undefined): string {
  * prefix, in another hub) the name can still be changed, but it names only this Rookery's own hub.
  */
 export function hubName(ctx: Ctx, nameHub?: (name: string) => void) {
-  const [current, setCurrent] = createSignal("")
+  const current = cell("")
   const set = (name: string) => {
-    setCurrent(name)
+    current.set(name)
     nameHub?.(name)
   }
   // The facets may not be known yet when the console registers; the overview reads the name again when shown.
@@ -34,12 +34,14 @@ export function hubName(ctx: Ctx, nameHub?: (name: string) => void) {
   return {
     refresh,
     /** The saved name, or "" for none. */
-    name: current,
+    name: () => current.get(),
+    subscribe: current.subscribe,
+    peek: current.peek,
     async rename() {
       const name = await ctx.ui.prompt<string>({
         title: "Name this hub",
         field: { key: "name", kind: "text", title: "Name" },
-        value: current(),
+        value: current.peek(),
         confirm: "Save",
       })
       if (name === undefined) return

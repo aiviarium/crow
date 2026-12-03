@@ -1,5 +1,4 @@
-// The pure side of crow.chat-media@1 and crow.media-viewer@1: the item type, how a list of items is laid out, the
-// formatters, the waveform bars and the swipe decision. Kept apart from the parts so they are tested as functions.
+// The pure side of crow.chat-media@1 and crow.media-viewer@1: layout, formatters, waveform bars and swipe.
 
 /** One piece of media in a message: an image, audio, a video or a file. Sources are URLs or object URLs. */
 export interface ChatMediaItem {

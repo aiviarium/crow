@@ -1,6 +1,4 @@
-// The editor's tables and its menu in happy-dom: Tab past the last cell, deleting a whole table, the line kept
-// below a table, an empty code block's Backspace, "Turn into" and the menu's entries. The menu as a person opens it
-// (a right-click, a long press) is in e2e/editor-console.ts.
+// The editor's tables and menu in happy-dom; the menu opened by a person is in e2e/editor-console.ts.
 
 import { expect, test } from "bun:test"
 import { TextSelection } from "prosemirror-state"

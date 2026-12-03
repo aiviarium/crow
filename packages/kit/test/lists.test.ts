@@ -1,5 +1,4 @@
-// The list model as pure functions (kit/lists.ts, kit/virtual.ts): sorting, selection, keys, typeahead, column
-// widths, the list layout's slots and the virtual window's maths; and where a list's prefs are kept (Nav).
+// Also covers virtual.ts's window maths and where Nav keeps a list's prefs.
 import { describe, expect, it } from 'vitest';
 import {
   allState,
@@ -11,6 +10,7 @@ import {
   nextSort,
   resizeWidth,
   selectRows,
+  tooNarrow,
   sortRows,
   typeahead,
   MIN_COLUMN,
@@ -200,5 +200,18 @@ describe('list prefs', () => {
     expect(again.listPrefs('other')).toEqual({ widths: { b: 90 } });
     again.setListPrefs('rookery.machines', { sort: null });
     expect(again.listPrefs('rookery.machines').sort).toBeNull();
+  });
+});
+
+describe('tooNarrow', () => {
+  it('draws a table as a list in a box with less than its columns need, and not before it is measured', () => {
+    // A side bar of 300px holds no three-column table; an editor of 900px does.
+    expect(tooNarrow(300, 3)).toBe(true);
+    expect(tooNarrow(900, 3)).toBe(false);
+    // Room grows with the columns, with a floor for a table of one or two.
+    expect(tooNarrow(500, 4)).toBe(true);
+    expect(tooNarrow(340, 1)).toBe(true);
+    expect(tooNarrow(400, 2)).toBe(false);
+    expect(tooNarrow(0, 3)).toBe(false);
   });
 });

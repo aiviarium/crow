@@ -1,6 +1,6 @@
 @layer components {
-  /* The board (board/Board.tsx): lanes side by side that scroll sideways inside the board, never squeezed. Narrower
-     than 560px of its own width it stacks its lanes as grouped lists. */
+  /* Lanes scroll sideways rather than shrink. Below 560px of its own width (BOARD_STACK_WIDTH) the board stacks its
+     lanes as grouped lists. */
   .cr-board { --cr-board-lane: 272px; position: relative; container: cr-board / inline-size; min-width: 0; }
   .cr-board[data-dragging] { cursor: grabbing; user-select: none; }
   .cr-board__scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
@@ -8,7 +8,7 @@
   .cr-board__lane { display: flex; flex: 0 0 var(--cr-board-lane); flex-direction: column; min-width: 0; }
 
   /* ── Lane ── */
-  .cr-board-lane { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; gap: 8px; padding: 6px; border-radius: var(--sp-radius-lg); background: var(--sp-bg); }
+  .cr-board-lane { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; gap: 8px; padding: 6px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-0); }
   .cr-board-lane[data-drop] { box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
   .cr-board__lanes > .cr-board-lane { flex: 0 0 var(--cr-board-lane); }
   .cr-board-lane__head { display: flex; align-items: center; gap: 8px; height: var(--sp-row); min-width: 0; padding: 0 6px; }
@@ -35,8 +35,8 @@
   .cr-board[data-fill] .cr-board__lane > .cr-board-lane { flex: 1; min-height: 0; }
 
   /* ── Card ── */
-  .cr-board-card { position: relative; display: flex; flex: none; align-items: flex-start; gap: 4px; min-height: 64px; box-sizing: border-box; padding: 10px 6px 10px 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-raised); color: var(--sp-text-2); overflow: hidden; cursor: pointer; outline: none; }
-  .cr-board-card:hover { background: var(--sp-raised-hover); }
+  .cr-board-card { position: relative; display: flex; flex: none; align-items: flex-start; gap: 4px; min-height: 64px; box-sizing: border-box; padding: 10px 6px 10px 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-2); color: var(--sp-text-2); overflow: hidden; cursor: pointer; outline: none; }
+  .cr-board-card:hover { background: var(--sp-layer-2-hover); }
   .cr-board-card[data-selected] { background: var(--sp-active); border-color: var(--sp-line-strong); }
   .cr-board-card[data-held] { background: var(--sp-active); }
   .cr-board-card:focus-visible { box-shadow: var(--sp-focus); }
@@ -66,7 +66,7 @@
     .cr-board-lane[data-drop] .cr-board-lane__body { box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
     .cr-board-lane__head { padding: 0 12px; }
     .cr-board-lane__body,
-    .cr-board[data-fill] .cr-board-lane__body { flex: none; gap: 0; min-height: 0; overflow: visible; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-surface); }
+    .cr-board[data-fill] .cr-board-lane__body { flex: none; gap: 0; min-height: 0; overflow: visible; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-1); }
     .cr-board-lane__body:empty { display: none; }
     .cr-board-card { align-items: center; min-height: var(--sp-phone-row); padding: 8px 4px 8px 12px; border: 0; border-radius: 0; background: none; }
     .cr-board-card + .cr-board-card, .cr-board-drop + .cr-board-card, .cr-board-card + .cr-board-drop { border-top: 1px solid var(--sp-line-faint); }
@@ -74,7 +74,7 @@
     .cr-board-card:last-child { border-bottom-left-radius: var(--sp-radius-lg); border-bottom-right-radius: var(--sp-radius-lg); }
     .cr-board-card[data-selected] { background: var(--sp-active); }
     .cr-board-card[data-grabbed] { box-shadow: inset 0 0 0 1px var(--sp-accent-text); }
-    .cr-board-card[data-ghost] { border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-raised); }
+    .cr-board-card[data-ghost] { border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-2); }
     .cr-board-card__body { gap: 4px; }
     .cr-board-card__meta { margin-top: 0; }
     .cr-board-card__meta:empty { display: none; }

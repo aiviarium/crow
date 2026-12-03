@@ -1,6 +1,5 @@
-// The shared desktop drawn in the console: an RFB (VNC) client, noVNC's, on a byte stream through the hub
-// (rookery.host@1 Network.connect to the port workstation/desktop declares). It needs nothing of the shell but the
-// session every module has: no local port, no native client, no shell facet.
+// A VNC client (noVNC's RFB) on a Network.connect byte stream through the hub, so it needs no local port or native
+// client.
 
 import { describe } from "./rpc"
 

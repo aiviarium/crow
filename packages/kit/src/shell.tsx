@@ -1,20 +1,20 @@
 /// <reference lib="dom" />
-// Parts a shell is built from, after Nocturne's shell: the command palette, a resizable split and the appearance
-// settings. Each takes what to show as props, so the console, the immersive shell on a phone and a
-// module's own shell use the same ones.
+// Parts a shell is built from: the app bar, the command palette, a resizable split and the appearance settings.
 
-import { For, Show, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/solid/command';
-import { Dialog as DialogRoot, DialogBackdrop, DialogContent } from '@ui-sdk/solid/dialog';
-import { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/solid/resizable';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Dialog as DialogBase } from '@base-ui/react/dialog';
+import { Command } from 'cmdk';
+import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
+import { appearance as shared, useAppearance, BACKDROPS, type Backdrop, type ThemeChoice } from './appearance.js';
+import { useCell } from './cell.js';
+import { Segmented, Select, Slider, Switch } from './controls.js';
+import { root } from './root.js';
 import { def } from './def.js';
 import { Field, Icon } from './kit.js';
+import { usePhone } from './phone.js';
 import { Kbd } from './primitives.js';
-import { Segmented, Slider, Switch } from './controls.js';
-import { phone } from './phone.js';
-import { appearance as shared, type ThemeChoice } from './appearance.js';
-import type { PaletteCommand, PaletteSection } from './types.js';
+import { cx } from './common.js';
+import type { CommandPaletteProps, PaletteCommand, PaletteSection, SplitSize } from './types.js';
 
 /** How well a command matches: the label's start, a word's start, anywhere in the label, then its hint or keywords. */
 export function paletteScore(query: string, c: Pick<PaletteCommand, 'label' | 'hint' | 'keywords'>): number {
@@ -47,41 +47,60 @@ export function rankPalette(q: string, sections: PaletteSection[], limit: number
  * The command palette: a field over everything a shell can go to or do. Typing searches; `>` lists only actions
  * and `:` only the views of what is open. ↑/↓ move, Enter runs, Esc clears the field and then closes. On a phone it fills the screen.
  */
+/**
+ * The app bar: three columns, so the middle sits on the window's centre line whatever the start and end hold. As a
+ * window's title bar it drags the window and keeps clear of the window's controls (CSS `titlebar-area-*`).
+ */
+export const AppBar = def('sparrow.app-bar@1', (p) => (
+  <header className={cx('sp-appbar', p.size === 'sm' && 'sp-appbar--sm', p.className)} data-part="app-bar" data-window={p.window ? '' : undefined} aria-label={p.label}>
+    <div className="sp-appbar__start">
+      {p.lead}
+      {p.mark}
+      {p.trail}
+    </div>
+    {p.center ? <div className="sp-appbar__center">{p.center}</div> : null}
+    <div className="sp-appbar__end">{p.end}</div>
+  </header>
+));
+
 export const CommandPalette = def('sparrow.command-palette@1', (p) => (
-  <DialogRoot
+  <DialogBase.Root
     open={p.open}
-    closeOnOutsidePress
-    onOpenChange={(next: boolean) => {
+    onOpenChange={(next) => {
       if (!next) p.onClose();
     }}
   >
-    <Show when={p.open}>
-      <PaletteSurface {...p} />
-    </Show>
-  </DialogRoot>
+    {p.open ? <PaletteSurface {...p} /> : null}
+  </DialogBase.Root>
 ));
 
-function PaletteSurface(p: Parameters<typeof CommandPalette>[0]): JSX.Element {
-  const [query, setQuery] = createSignal('');
-  let input: HTMLInputElement | undefined;
-  const opener = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
+function PaletteSurface(p: CommandPaletteProps): ReactElement {
+  const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null));
+  const full = usePhone();
+
   // The surface unmounts as it closes, so it hands focus back itself, unless a press outside already moved it.
-  onCleanup(() =>
-    setTimeout(() => {
-      const now = document.activeElement;
-      if ((!now || now === document.body) && opener?.isConnected) opener.focus();
-    }, 0),
-  );
-  const mode = () => (query().startsWith('>') ? 'actions' : query().startsWith(':') ? 'views' : 'all');
-  const text = () => (mode() === 'all' ? query() : query().slice(1)).trim();
-  const sections = createMemo((): PaletteSection[] => {
-    const q = text();
-    if (mode() === 'actions') return rankPalette(q, p.actions ?? [], 12);
-    if (mode() === 'views') return rankPalette(q, [{ title: 'Views', commands: p.views ?? [] }], 20);
-    return rankPalette(q, p.search(q), q ? 8 : 6);
-  });
+  useEffect(() => {
+    const opener = openerRef.current;
+    return () => {
+      setTimeout(() => {
+        const now = document.activeElement;
+        if ((!now || now === document.body) && opener?.isConnected) opener.focus();
+      }, 0);
+    };
+  }, []);
+
+  const mode = query.startsWith('>') ? 'actions' : query.startsWith(':') ? 'views' : 'all';
+  const text = (mode === 'all' ? query : query.slice(1)).trim();
+  const sections = useMemo((): PaletteSection[] => {
+    if (mode === 'actions') return rankPalette(text, p.actions ?? [], 12);
+    if (mode === 'views') return rankPalette(text, [{ title: 'Views', commands: p.views ?? [] }], 20);
+    return rankPalette(text, p.search(text), text ? 8 : 6);
+  }, [mode, text, p.actions, p.views, p.search]);
+
   const run = (id: string) => {
-    for (const s of sections()) {
+    for (const s of sections) {
       const c = s.commands.find((x) => x.id === id);
       if (c) {
         p.onClose();
@@ -90,52 +109,68 @@ function PaletteSurface(p: Parameters<typeof CommandPalette>[0]): JSX.Element {
       }
     }
   };
-  const full = untrack(phone);
+
   return (
-    <>
-      <DialogBackdrop class="sp-ui sp-scrim sp-palette-scrim" />
-      <DialogContent class="sp-ui sp-palette" data-part="command-palette" data-full={full ? '' : undefined} aria-label={p.label ?? 'Command palette'} initialFocus={() => input}>
-        <Command class="sp-palette__command" filter={false} loop query={query()} onQueryChange={(q: string) => setQuery(q)} onAction={(v: string) => run(v)}>
-          <div class="sp-palette__field">
+    <DialogBase.Portal>
+      <DialogBase.Backdrop className="sp-ui sp-scrim sp-palette-scrim" />
+      <DialogBase.Popup
+        className="sp-ui sp-palette"
+        data-part="command-palette"
+        data-full={full ? '' : undefined}
+        aria-label={p.label ?? 'Command palette'}
+        initialFocus={inputRef}
+        finalFocus={() => openerRef.current}
+      >
+        <Command
+          className="sp-palette__command"
+          shouldFilter={false}
+          loop
+          label={p.label ?? 'Command palette'}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && query) {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery('');
+            }
+          }}
+        >
+          <div className="sp-palette__field">
             <Icon name="search" size="sm" />
-            <CommandInput
-              ref={(el: HTMLInputElement) => (input = el)}
-              class="sp-palette__input"
+            <Command.Input
+              ref={inputRef}
+              value={query}
+              onValueChange={setQuery}
+              className="sp-palette__input"
               aria-label={p.label ?? 'Command palette'}
               placeholder={p.placeholder ?? 'Go to, search, or > for actions'}
-              spellcheck={false}
-              autocomplete="off"
+              spellCheck={false}
+              autoComplete="off"
             />
-            <Show when={full} fallback={<Kbd keys="esc" />}>
-              <button type="button" class="sp-palette__cancel" onClick={() => p.onClose()}>
+            {full ? (
+              <button type="button" className="sp-palette__cancel" onClick={() => p.onClose()}>
                 Cancel
               </button>
-            </Show>
+            ) : (
+              <Kbd keys="esc" />
+            )}
           </div>
-          <CommandList class="sp-palette__list">
-            <For each={sections()}>
-              {(s) => (
-                <CommandGroup class="sp-palette__group">
-                  <CommandGroupLabel class="sp-palette__title">{s.title}</CommandGroupLabel>
-                  <For each={s.commands}>
-                    {(c) => (
-                      <CommandItem value={c.id} label={c.label} class="sp-palette__item">
-                        <Icon name={c.icon ?? 'arrow-right'} size="sm" />
-                        <span class="sp-palette__label">{c.label}</span>
-                        <Show when={c.hint}>
-                          <span class="sp-palette__hint">{c.hint}</span>
-                        </Show>
-                        <Show when={c.shortcut}>{(k) => <Kbd keys={k()} />}</Show>
-                      </CommandItem>
-                    )}
-                  </For>
-                </CommandGroup>
-              )}
-            </For>
-            <CommandEmpty class="sp-palette__empty">No results for “{text()}”</CommandEmpty>
-          </CommandList>
-          <Show when={!full}>
-            <div class="sp-palette__foot">
+          <Command.List className="sp-palette__list">
+            {sections.map((s) => (
+              <Command.Group key={s.title} className="sp-palette__group" heading={<div className="sp-palette__title">{s.title}</div>}>
+                {s.commands.map((c) => (
+                  <Command.Item key={c.id} value={c.id} className="sp-palette__item" onSelect={() => run(c.id)}>
+                    <Icon name={c.icon ?? 'arrow-right'} size="sm" />
+                    <span className="sp-palette__label">{c.label}</span>
+                    {c.hint ? <span className="sp-palette__hint">{c.hint}</span> : null}
+                    {c.shortcut ? <Kbd keys={c.shortcut} /> : null}
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            ))}
+            <Command.Empty className="sp-palette__empty">No results for “{text}”</Command.Empty>
+          </Command.List>
+          {!full ? (
+            <div className="sp-palette__foot">
               <span>
                 <Kbd keys="up" /> <Kbd keys="down" /> move
               </span>
@@ -145,37 +180,68 @@ function PaletteSurface(p: Parameters<typeof CommandPalette>[0]): JSX.Element {
               <span>
                 <Kbd>&gt;</Kbd> actions
               </span>
-              <Show when={p.views?.length}>
+              {p.views?.length ? (
                 <span>
                   <Kbd>:</Kbd> views
                 </span>
-              </Show>
+              ) : null}
             </div>
-          </Show>
+          ) : null}
         </Command>
-      </DialogContent>
-    </>
+      </DialogBase.Popup>
+    </DialogBase.Portal>
   );
 }
+
+const NOOP_STORAGE: LayoutStorage = { getItem: () => null, setItem: () => {} };
+
+function splitStorage(): LayoutStorage {
+  try {
+    const ls = typeof localStorage === 'undefined' ? undefined : localStorage;
+    if (ls && typeof ls.getItem === 'function' && typeof ls.setItem === 'function') return ls;
+  } catch {
+    // Storage unavailable.
+  }
+  return NOOP_STORAGE;
+}
+
+const toPanelSize = (s: SplitSize): string => (typeof s === 'number' ? `${s}%` : s);
 
 /**
  * Two panes with a handle between them, dragged or moved with the arrow keys; Enter on the handle folds the first
  * pane when it may fold. Sizes are kept on the device under `id`.
  */
 export const Split = def('sparrow.split@1', (p) => {
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({
+    id: p.id ? `sparrow.split.${p.id}` : 'sparrow.split.ephemeral',
+    storage: p.id ? splitStorage() : NOOP_STORAGE,
+  });
   const sized = (pane: 'a' | 'b') => (pane === 'b') === !!p.end;
   const bounds = (pane: 'a' | 'b') =>
-    sized(pane) ? { defaultSize: p.size ?? 30, minSize: p.min ?? 15, maxSize: p.max ?? 70, collapsible: p.collapsible } : {};
+    sized(pane)
+      ? {
+          defaultSize: toPanelSize(p.size ?? 30),
+          minSize: toPanelSize(p.min ?? 15),
+          maxSize: toPanelSize(p.max ?? 70),
+          collapsible: p.collapsible,
+        }
+      : {};
   return (
-    <Resizable class="sp-split" data-part="split" orientation={p.orientation ?? 'horizontal'} autoSaveId={p.id ? `sparrow.split.${p.id}` : undefined}>
-      <ResizablePanel id="a" class="sp-split__pane" {...bounds('a')}>
+    <Group
+      className="sp-split"
+      data-part="split"
+      orientation={p.orientation ?? 'horizontal'}
+      defaultLayout={p.id ? defaultLayout : undefined}
+      onLayoutChanged={p.id ? onLayoutChanged : undefined}
+    >
+      <Panel id="a" className="sp-split__pane" {...bounds('a')}>
         {p.first}
-      </ResizablePanel>
-      <ResizableHandle class="sp-split__handle" aria-label={p.label ?? 'Resize'} />
-      <ResizablePanel id="b" class="sp-split__pane" {...bounds('b')}>
+      </Panel>
+      <Separator className="sp-split__handle" aria-label={p.label ?? 'Resize'} />
+      <Panel id="b" className="sp-split__pane" {...bounds('b')}>
         {p.second}
-      </ResizablePanel>
-    </Resizable>
+      </Panel>
+    </Group>
   );
 });
 
@@ -185,33 +251,102 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-/** Theme, accent, corner radius and density, kept on this device (kit/appearance.ts). */
+const BACKDROP_LABELS: Record<string, string> = { none: 'Flat', glow: 'Glow', dusk: 'Dusk', tide: 'Tide', moss: 'Moss', image: 'Picture' };
+const backdropValue = (b: Backdrop | undefined): string => (!b ? '' : b.kind === 'builtin' ? b.id : b.kind);
+
+/** Picks a picture and reads it as a data URL, kept with the rest of the appearance. */
+function pickPicture(done: (url: string) => void): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' && done(reader.result);
+    reader.readAsDataURL(file);
+  };
+  input.click();
+}
+
+/**
+ * Theme, accent, corner radius, density, the shell's layout and what it sits on (backdrop, transparency, blur), kept
+ * on this device (kit/appearance.ts).
+ */
 export const AppearanceSettings = def('sparrow.appearance-settings@1', (p) => {
-  const a = () => p.appearance ?? shared();
-  const accent = () => a().get().accent || getComputedStyle(document.documentElement).getPropertyValue('--sp-accent').trim();
+  const app = p.appearance ?? shared();
+  const choice = useAppearance(app);
+  const layout = useCell(root.layout);
+  const backdrop = backdropValue(choice.backdrop);
+  const ground = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--sp-bg').trim() : '';
+  const setBackdrop = (v: string) => {
+    if (v === 'image') {
+      const url = choice.backdrop?.kind === 'image' ? choice.backdrop.url : '';
+      if (url) app.set({ backdrop: { kind: 'image', url } });
+      else pickPicture((u) => app.set({ backdrop: { kind: 'image', url: u } }));
+    } else app.set({ backdrop: !v ? undefined : v === 'none' ? { kind: 'none' } : { kind: 'builtin', id: v as (typeof BACKDROPS)[number] } });
+  };
+  const accent =
+    choice.accent || (typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--sp-accent').trim() : '');
   return (
-    <div class="sp-appearance" data-part="appearance-settings">
+    <div className="sp-appearance" data-part="appearance-settings">
       <Field label="Theme">
-        <Segmented value={a().get().theme ?? a().resolved()} options={THEMES} onChange={(v) => a().set({ theme: v as ThemeChoice })} label="Theme" />
+        <Segmented value={choice.theme ?? app.resolved()} options={THEMES} onChange={(v) => app.set({ theme: v as ThemeChoice })} label="Theme" />
       </Field>
       <Field label="Accent" for="sp-appearance-accent">
-        <span class="sp-appearance__accent">
-          <input id="sp-appearance-accent" type="color" value={accent()} onInput={(e) => a().set({ accent: e.currentTarget.value })} />
-          <Show when={a().get().accent}>
-            <button type="button" class="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => a().set({ accent: '' })}>
+        <span className="sp-appearance__accent">
+          <input id="sp-appearance-accent" type="color" value={accent} onChange={(e) => app.set({ accent: e.currentTarget.value })} />
+          {choice.accent ? (
+            <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => app.set({ accent: '' })}>
               Theme’s own
             </button>
-          </Show>
+          ) : null}
         </span>
       </Field>
       <Field label="Corners">
-        <Slider value={a().get().radius} min={0} max={2} step={0.25} onChange={(v) => a().set({ radius: v })} label="Corners" unit="×" />
+        <Slider value={choice.radius} min={0} max={2} step={0.25} onChange={(v) => app.set({ radius: v })} label="Corners" unit="×" />
       </Field>
       <Field label="Density">
-        <Slider value={a().get().density} min={0.75} max={1.5} step={0.125} onChange={(v) => a().set({ density: v })} label="Density" unit="×" />
+        <Slider value={choice.density} min={0.75} max={1.5} step={0.125} onChange={(v) => app.set({ density: v })} label="Density" unit="×" />
       </Field>
       <Field label="Icon labels" for="sp-appearance-labels">
-        <Switch id="sp-appearance-labels" checked={!!a().get().labels} onChange={(v) => a().set({ labels: v })} />
+        <Switch id="sp-appearance-labels" checked={!!choice.labels} onChange={(v) => app.set({ labels: v })} />
+      </Field>
+      {layout && layout.choices.length > 1 ? (
+        <Field label="Layout">
+          <Segmented value={layout.current} options={layout.choices.map((l) => ({ value: l.id, label: l.label }))} onChange={(v) => layout.choose(v)} label="Layout" />
+        </Field>
+      ) : null}
+      <Field label="Backdrop" for="sp-appearance-backdrop">
+        <span className="sp-appearance__accent">
+          <Select
+            id="sp-appearance-backdrop"
+            value={backdrop}
+            noneLabel="Default"
+            placeholder="Default"
+            options={[...['none', ...BACKDROPS, 'image'].map((v) => ({ value: v, label: BACKDROP_LABELS[v] ?? v }))]}
+            onChange={setBackdrop}
+          />
+          {backdrop === 'image' ? (
+            <button type="button" className="sp-btn sp-btn--ghost sp-btn--sm" onClick={() => pickPicture((u) => app.set({ backdrop: { kind: 'image', url: u } }))}>
+              Choose picture
+            </button>
+          ) : null}
+          {backdrop === 'none' ? (
+            <input
+              type="color"
+              aria-label="Backdrop colour"
+              value={choice.backdrop?.kind === 'none' && choice.backdrop.color ? choice.backdrop.color : ground}
+              onChange={(e) => app.set({ backdrop: { kind: 'none', color: e.currentTarget.value } })}
+            />
+          ) : null}
+        </span>
+      </Field>
+      <Field label="Transparency">
+        <Slider value={Math.round((choice.transparency ?? 0) * 100)} min={0} max={100} step={10} onChange={(v) => app.set({ transparency: v / 100 })} label="Transparency" unit="%" />
+      </Field>
+      <Field label="Blur" for="sp-appearance-blur">
+        <Switch id="sp-appearance-blur" checked={choice.blur !== false} disabled={!choice.transparency} onChange={(v) => app.set({ blur: v })} />
       </Field>
     </div>
   );

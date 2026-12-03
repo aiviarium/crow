@@ -1,4 +1,4 @@
-// What the Files view works out from a listing: icons, permission bits, the order of rows, which files are only shown.
+// What the Files view works out from a listing: icons, permission bits, row order, which files are only shown.
 
 import { expect, describe as group, test } from "bun:test"
 import type { FileInfo } from "../src/api"

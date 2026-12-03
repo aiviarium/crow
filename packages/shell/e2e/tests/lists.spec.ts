@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// Lists and tables as one system (docs/ui.md 3.5), on their playground pages: a ten-thousand-row list keeps focus
+// Lists and tables on their playground pages: a ten-thousand-row list keeps focus
 // while it scrolls, the sort and column widths are kept across a reload, the keys move and select, and a table is
 // the kit's list layout on a phone.
 

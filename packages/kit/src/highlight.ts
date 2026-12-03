@@ -1,5 +1,5 @@
-// A small tokenizer for code blocks: it maps source text to the `sp-syn-*` classes, drawn with the --sp-syn-* tokens.
-// Ported from Nocturne's lib/highlight.ts. It knows a handful of languages well enough to colour them, not to parse.
+// A small tokenizer that maps code to the `sp-syn-*` classes. Good enough to colour a handful of languages, not to
+// parse them.
 
 /** `k` keyword, `s` string, `f` function, `t` type, `n` number, `c` comment, `p` punctuation. */
 export type TokenKind = 'k' | 's' | 'f' | 't' | 'n' | 'c' | 'p';

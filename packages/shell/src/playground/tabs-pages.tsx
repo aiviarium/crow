@@ -1,11 +1,11 @@
 // The playground page for sparrow.tabs@1: panels, the strip alone, overflow in a box whose width changes, the
 // segmented look, closable tabs and right to left.
 
-import { createSignal } from 'solid-js';
+import { useRef, useState } from 'react';
 import { Button, IconButton, Slider, Tabs, type TabItem } from '@crow/kit';
 import type { Page } from './pages.js';
 
-const Panel = (p: { text: string }) => <p class="pg-note">{p.text}</p>;
+const Panel = (p: { text: string }) => <p className="pg-note">{p.text}</p>;
 
 const MACHINE: TabItem[] = [
   { id: 'overview', label: 'Overview', icon: 'overview', render: () => <Panel text="4 cores, 8 GiB, running for 3 days." /> },
@@ -32,11 +32,11 @@ export const TABS_PAGES: Record<'sparrow.tabs@1', Page> = {
         title: 'More tabs than fit',
         note: 'Narrow the box: the strip scrolls sideways (a mouse wheel too), keeps the chosen tab in view, and the chevron lists the tabs out of sight.',
         render: () => {
-          const [width, setWidth] = createSignal<number | undefined>(420);
+          const [width, setWidth] = useState<number | undefined>(420);
           return (
-            <div class="pg-stack">
-              <Slider label="Width" value={width()} onChange={setWidth} min={160} max={960} step={10} unit="px" />
-              <div data-demo="overflow" style={{ width: `${width()}px`, 'max-width': '100%' }}>
+            <div className="pg-stack">
+              <Slider label="Width" value={width} onChange={setWidth} min={160} max={960} step={10} unit="px" />
+              <div data-demo="overflow" style={{ width: `${width}px`, maxWidth: '100%' }}>
                 <Tabs label="Regions" tabs={regionTabs()} defaultValue="tokyo" />
               </div>
             </div>
@@ -47,12 +47,12 @@ export const TABS_PAGES: Record<'sparrow.tabs@1', Page> = {
         title: 'The strip alone, controlled',
         note: 'No tab has a panel: the caller shows what the chosen tab means, here as text. A value that is not a tab shows the first one.',
         render: () => {
-          const [at, setAt] = createSignal('jobs');
+          const [at, setAt] = useState('jobs');
           return (
-            <div class="pg-stack">
-              <Tabs label="Activity" value={at()} onChange={setAt} tabs={[{ id: 'jobs', label: 'Jobs' }, { id: 'audit', label: 'Audit' }, { id: 'alerts', label: 'Alerts', count: 2 }]} />
-              <code class="pg-out" data-demo="route">{at()}</code>
-              <div class="pg-row">
+            <div className="pg-stack">
+              <Tabs label="Activity" value={at} onChange={setAt} tabs={[{ id: 'jobs', label: 'Jobs' }, { id: 'audit', label: 'Audit' }, { id: 'alerts', label: 'Alerts', count: 2 }]} />
+              <code className="pg-out" data-demo="route">{at}</code>
+              <div className="pg-row">
                 <Button size="sm" onClick={() => setAt('audit')}>Go to Audit</Button>
                 <Button size="sm" onClick={() => setAt('gone')}>Go to a tab that is not there</Button>
               </div>
@@ -64,7 +64,7 @@ export const TABS_PAGES: Record<'sparrow.tabs@1', Page> = {
         title: 'Segmented',
         note: 'For two to five short tabs. With fill they share the row, as on a phone.',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             <Tabs label="Range" variant="segmented" tabs={[{ id: 'day', label: 'Day' }, { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} />
             <Tabs label="Source" variant="segmented" fill tabs={[{ id: 'preview', label: 'Preview', render: () => <Panel text="The page as it shows." /> }, { id: 'code', label: 'Code', render: () => <Panel text="<main>…</main>" /> }]} />
           </div>
@@ -74,31 +74,30 @@ export const TABS_PAGES: Record<'sparrow.tabs@1', Page> = {
         title: 'Closable, with a button after the strip',
         note: 'Delete on a focused tab or a middle click closes it. The plus stays in view while the tabs scroll.',
         render: () => {
-          let n = 3;
-          const [files, setFiles] = createSignal(['main.ts', 'kit.tsx', 'README.md']);
-          const [at, setAt] = createSignal('main.ts');
+          const nRef = useRef(3);
+          const [files, setFiles] = useState(['main.ts', 'kit.tsx', 'README.md']);
+          const [at, setAt] = useState('main.ts');
           const close = (id: string) => {
-            const list = files();
-            const i = list.indexOf(id);
-            const next = list.filter((f) => f !== id);
+            const i = files.indexOf(id);
+            const next = files.filter((f) => f !== id);
             setFiles(next);
-            if (id === at()) setAt(next[Math.min(i, next.length - 1)] ?? '');
+            if (id === at) setAt(next[Math.min(i, next.length - 1)] ?? '');
           };
           return (
             <Tabs
               label="Open files"
-              value={at()}
+              value={at}
               onChange={setAt}
               onClose={close}
-              tabs={files().map((f) => ({ id: f, label: f, icon: 'file-text', render: () => <Panel text={`Editing ${f}.`} /> }))}
+              tabs={files.map((f) => ({ id: f, label: f, icon: 'file-text', render: () => <Panel text={`Editing ${f}.`} /> }))}
               end={
                 <IconButton
                   icon="plus"
                   label="New file"
                   size="sm"
                   onClick={() => {
-                    const f = `untitled-${++n}.ts`;
-                    setFiles([...files(), f]);
+                    const f = `untitled-${++nRef.current}.ts`;
+                    setFiles([...files, f]);
                     setAt(f);
                   }}
                 />
@@ -111,7 +110,7 @@ export const TABS_PAGES: Record<'sparrow.tabs@1', Page> = {
         title: 'Right to left',
         note: 'The strip reads from the right: the arrow keys follow the reading direction, and the menu of hidden tabs sits at the left end.',
         render: () => (
-          <div dir="rtl" data-demo="rtl" style={{ width: '320px', 'max-width': '100%' }}>
+          <div dir="rtl" data-demo="rtl" style={{ width: '320px', maxWidth: '100%' }}>
             <Tabs label="Regions" tabs={REGIONS.slice(0, 8).map((r) => ({ id: r, label: r }))} />
           </div>
         ),

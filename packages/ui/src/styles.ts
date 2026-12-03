@@ -1,5 +1,4 @@
-// Crow's stylesheet: one CSS file per area, on Sparrow's tokens (--sp-*), in the kit's `components` layer. Each part
-// calls ensureCrowStyles() when it draws, so a page that uses a part gets the CSS once.
+// Crow's stylesheet in the kit's `components` layer. Parts call ensureCrowStyles() when they draw, so it is added once.
 
 import assistant from "./assistant/assistant.css" with { type: "text" }
 import board from "./board/board.css" with { type: "text" }

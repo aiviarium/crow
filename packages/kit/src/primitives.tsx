@@ -1,15 +1,13 @@
 /// <reference lib="dom" />
-// Primitives (docs/ui.md section 3): tooltips, avatars, identicons, counts, chips, dots, keys, truncation and
-// loading marks. Behaviour that ui-sdk ships (tooltip, avatar, progress) comes from it; these draw Sparrow's look.
+// Tooltips, avatars, identicons, counts, chips, dots, keys, truncation and loading marks.
 
-import { For, Show, createUniqueId } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import { Avatar as AvatarRoot, AvatarFallback, AvatarImage } from '@ui-sdk/solid/avatar';
-import { Progress as ProgressRoot, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from '@ui-sdk/solid/progress';
-import { Tooltip as TooltipRoot, TooltipContent, TooltipShortcut, TooltipTrigger } from '@ui-sdk/solid/tooltip';
-import { formatShortcut } from '@ui-sdk/solid/shortcuts';
+import { useId, useState, type CSSProperties, type ReactElement } from 'react';
+import { Avatar as AvatarBase } from '@base-ui/react/avatar';
+import { Progress as ProgressBase } from '@base-ui/react/progress';
+import { Tooltip as TooltipBase } from '@base-ui/react/tooltip';
+import { cx } from './common.js';
 import { def } from './def.js';
-import { phone, touchScreen } from './phone.js';
+import { usePhone, useTouchScreen } from './phone.js';
 import { Icon } from './kit.js';
 import type { Hue } from './types.js';
 
@@ -57,146 +55,216 @@ export function middleText(text: string, keep = 24): string {
   return `${text.slice(0, keep - tail)}…${text.slice(-tail)}`;
 }
 
+const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+const KEY_LABELS: Record<string, string> = {
+  up: '↑',
+  arrowup: '↑',
+  down: '↓',
+  arrowdown: '↓',
+  left: '←',
+  arrowleft: '←',
+  right: '→',
+  arrowright: '→',
+  enter: '↵',
+  return: '↵',
+  esc: 'Esc',
+  escape: 'Esc',
+  backspace: '⌫',
+  delete: 'Del',
+  del: 'Del',
+  space: 'Space',
+  tab: 'Tab',
+};
+
+/** Formats a shortcut like "mod+k" for the current platform ("⌘K" on Mac, "Ctrl+K" elsewhere). */
+export function formatShortcut(keys: string): string {
+  const mac = isMac();
+  const parts = keys.split('+').map((raw) => {
+    const k = raw.trim().toLowerCase();
+    if (k === 'mod') return mac ? '⌘' : 'Ctrl';
+    if (k === 'meta' || k === 'cmd' || k === 'command') return mac ? '⌘' : 'Meta';
+    if (k === 'ctrl' || k === 'control') return mac ? '⌃' : 'Ctrl';
+    if (k === 'alt' || k === 'option' || k === 'opt') return mac ? '⌥' : 'Alt';
+    if (k === 'shift') return mac ? '⇧' : 'Shift';
+    if (KEY_LABELS[k]) return KEY_LABELS[k];
+    return raw.trim().length === 1 ? raw.trim().toUpperCase() : raw.trim();
+  });
+  return mac ? parts.join('') : parts.join('+');
+}
+
 /** A press by a finger or pen, which has no hover to show a tooltip by. */
 const notMouse = (ev: unknown) => typeof PointerEvent !== 'undefined' && ev instanceof PointerEvent && ev.pointerType !== '' && ev.pointerType !== 'mouse';
 
 // A tooltip needs hover: none shows on a phone or a touch screen, or for a finger, where it would stay over the
 // content after a tap. The label stays the trigger's name.
-export const Tooltip = def('sparrow.tooltip@1', (p) => (
-  <TooltipRoot
-    delay={500}
-    closeDelay={80}
-    shortcut={p.shortcut}
-    type={p.type}
-    disabled={phone() || touchScreen()}
-    onOpenChange={(open: boolean, details: { event?: Event; cancel: () => void }) => {
-      if (open && notMouse(details.event)) details.cancel();
-    }}
-  >
-    <TooltipTrigger render={(t: Record<string, unknown>) => p.children(t)} />
-    <TooltipContent class="sp-ui sp-tooltip" data-part="tooltip" side={p.side ?? 'top'} sideOffset={6} collisionPadding={8}>
-      {p.content}
-      <Show when={p.shortcut}>
-        <TooltipShortcut class="sp-tooltip__keys" />
-      </Show>
-    </TooltipContent>
-  </TooltipRoot>
-));
+export const Tooltip = def('sparrow.tooltip@1', (p) => {
+  const isPhone = usePhone();
+  const isTouch = useTouchScreen();
+  return (
+    <TooltipBase.Root
+      disabled={isPhone || isTouch}
+      onOpenChange={(open, details) => {
+        if (open && notMouse(details.event)) details.cancel();
+      }}
+    >
+      <TooltipBase.Trigger
+        delay={500}
+        closeDelay={80}
+        render={(props) =>
+          p.children({
+            ...props,
+            ...(p.shortcut ? { 'aria-keyshortcuts': p.shortcut } : {}),
+          }) as ReactElement
+        }
+      />
+      <TooltipBase.Portal keepMounted>
+        <TooltipBase.Positioner side={p.side ?? 'top'} sideOffset={6} collisionPadding={8}>
+          <TooltipBase.Popup className="sp-ui sp-tooltip" data-part="tooltip">
+            {p.content}
+            {p.shortcut ? <span className="sp-tooltip__keys">{formatShortcut(p.shortcut)}</span> : null}
+          </TooltipBase.Popup>
+        </TooltipBase.Positioner>
+      </TooltipBase.Portal>
+    </TooltipBase.Root>
+  );
+});
 
-export const InfoTip = def('sparrow.info-tip@1', (p) => (
+export const InfoTip = def('sparrow.info-tip@1', (p) => {
   // A press opens it too, so a touch screen can read it.
-  <TooltipRoot delay={200} toggleable type="description">
-    <TooltipTrigger
-      render={(t: Record<string, unknown>) => (
-        <button {...t} type="button" class="sp-info-tip" data-part="info-tip" aria-label={p.label ?? 'More information'}>
-          <Icon name="info" size="sm" />
-        </button>
-      )}
-    />
-    <TooltipContent class="sp-ui sp-tooltip sp-tooltip--wide" side="top" sideOffset={6} collisionPadding={8}>
-      {p.children}
-    </TooltipContent>
-  </TooltipRoot>
-));
+  const [open, setOpen] = useState(false);
+  return (
+    <TooltipBase.Root open={open} onOpenChange={setOpen}>
+      <TooltipBase.Trigger
+        delay={200}
+        closeOnClick={false}
+        render={(props) => (
+          <button
+            {...props}
+            type="button"
+            className="sp-info-tip"
+            data-part="info-tip"
+            aria-label={p.label ?? 'More information'}
+            onClick={(ev) => {
+              props.onClick?.(ev);
+              setOpen((was) => !was);
+            }}
+          >
+            <Icon name="info" size="sm" />
+          </button>
+        )}
+      />
+      <TooltipBase.Portal>
+        <TooltipBase.Positioner side="top" sideOffset={6} collisionPadding={8}>
+          <TooltipBase.Popup className="sp-ui sp-tooltip sp-tooltip--wide">{p.children}</TooltipBase.Popup>
+        </TooltipBase.Positioner>
+      </TooltipBase.Portal>
+    </TooltipBase.Root>
+  );
+});
 
 export const Avatar = def('sparrow.avatar@1', (p) => (
-  <AvatarRoot
-    class={['sp-avatar', `sp-avatar--${p.size ?? 'md'}`, { 'sp-avatar--thing': p.kind === 'thing' }]}
+  <AvatarBase.Root
+    className={cx('sp-avatar', `sp-avatar--${p.size ?? 'md'}`, { 'sp-avatar--thing': p.kind === 'thing' })}
     data-part="avatar"
     data-size={p.size ?? 'md'}
     data-kind={p.kind ?? 'person'}
     data-hue={p.hue ?? hueOf(p.name)}
     role={p.decorative ? undefined : 'img'}
     aria-label={p.decorative ? undefined : p.name}
-    aria-hidden={p.decorative ? 'true' : undefined}
+    aria-hidden={p.decorative ? true : undefined}
   >
-    <Show when={p.src}>{(src) => <AvatarImage class="sp-avatar__img" src={src()} alt="" />}</Show>
-    <AvatarFallback class="sp-avatar__initials" delay={p.src ? 300 : undefined}>
+    {p.src ? <AvatarBase.Image className="sp-avatar__img" src={p.src} alt="" /> : null}
+    <AvatarBase.Fallback className="sp-avatar__initials" delay={p.src ? 300 : undefined}>
       {p.kind === 'thing' ? initialsOf(p.name).slice(0, 1) : initialsOf(p.name)}
-    </AvatarFallback>
-  </AvatarRoot>
+    </AvatarBase.Fallback>
+  </AvatarBase.Root>
 ));
 
 export const AvatarStack = def('sparrow.avatar-stack@1', (p) => {
-  const max = () => p.max ?? 4;
-  const shown = () => p.people.slice(0, p.people.length > max() ? max() - 1 : max());
-  const rest = () => p.people.length - shown().length;
+  const max = p.max ?? 4;
+  const shown = p.people.slice(0, p.people.length > max ? max - 1 : max);
+  const rest = p.people.length - shown.length;
   return (
-    <span class={['sp-avatar-stack', `sp-avatar-stack--${p.size ?? 'sm'}`]} data-part="avatar-stack" role="group" aria-label={p.people.map((x) => x.name).join(', ')}>
-      <For each={shown()}>{(x) => <Avatar name={x.name} src={x.src} size={p.size ?? 'sm'} decorative />}</For>
-      <Show when={rest() > 0}>
-        <span class={['sp-avatar', `sp-avatar--${p.size ?? 'sm'}`, 'sp-avatar--more']} aria-hidden="true">
-          +{rest()}
+    <span className={cx('sp-avatar-stack', `sp-avatar-stack--${p.size ?? 'sm'}`)} data-part="avatar-stack" role="group" aria-label={p.people.map((x) => x.name).join(', ')}>
+      {shown.map((x, i) => (
+        <Avatar key={`${x.name}-${i}`} name={x.name} src={x.src} size={p.size ?? 'sm'} decorative />
+      ))}
+      {rest > 0 ? (
+        <span className={cx('sp-avatar', `sp-avatar--${p.size ?? 'sm'}`, 'sp-avatar--more')} aria-hidden="true">
+          +{rest}
         </span>
-      </Show>
+      ) : null}
     </span>
   );
 });
 
 export const Identicon = def('sparrow.identicon@1', (p) => {
-  const drawn = () => identiconCells(p.seed);
+  const drawn = identiconCells(p.seed);
   return (
     <svg
-      class={['sp-identicon', { 'sp-identicon--md': p.size === 'md' }]}
+      className={cx('sp-identicon', { 'sp-identicon--md': p.size === 'md' })}
       data-part="identicon"
-      data-hue={drawn().hue}
+      data-hue={drawn.hue}
       viewBox="-1 -1 7 7"
       role={p.label ? 'img' : undefined}
       aria-label={p.label}
-      aria-hidden={p.label ? undefined : 'true'}
+      aria-hidden={p.label ? undefined : true}
     >
-      <For each={drawn().cells}>{(c) => <rect x={c[0]} y={c[1]} width="1" height="1" />}</For>
+      {drawn.cells.map((c, i) => (
+        <rect key={i} x={c[0]} y={c[1]} width="1" height="1" />
+      ))}
     </svg>
   );
 });
 
 export const Count = def('sparrow.count@1', (p) => {
-  const max = () => p.max ?? 99;
+  const max = p.max ?? 99;
   return (
-    <span class="sp-count" data-part="count" data-tone={p.tone ?? 'neutral'} aria-label={p.value > max() ? `More than ${max()}` : undefined}>
-      {p.value > max() ? `${max()}+` : String(p.value)}
+    <span className="sp-count" data-part="count" data-tone={p.tone ?? 'neutral'} aria-label={p.value > max ? `More than ${max}` : undefined}>
+      {p.value > max ? `${max}+` : String(p.value)}
     </span>
   );
 });
 
 export const Chip = def('sparrow.chip@1', (p) => {
-  const id = createUniqueId();
+  const id = useId();
   return (
-    <span class="sp-chip" data-part="chip" data-hue={p.hue} data-disabled={p.disabled ? '' : undefined}>
-      <Show when={p.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>
-      <span class="sp-chip__label" id={`${id}-l`}>
+    <span className="sp-chip" data-part="chip" data-hue={p.hue} data-disabled={p.disabled ? '' : undefined}>
+      {p.icon ? <Icon name={p.icon} size="sm" /> : null}
+      <span className="sp-chip__label" id={`${id}-l`}>
         {p.children}
       </span>
-      <Show when={p.onRemove}>
-        <button type="button" class="sp-chip__remove" id={`${id}-b`} aria-label="Remove" aria-labelledby={`${id}-b ${id}-l`} disabled={p.disabled} onClick={() => p.onRemove?.()}>
+      {p.onRemove ? (
+        <button type="button" className="sp-chip__remove" id={`${id}-b`} aria-label="Remove" aria-labelledby={`${id}-b ${id}-l`} disabled={p.disabled} onClick={() => p.onRemove?.()}>
           <Icon name="x" size="sm" />
         </button>
-      </Show>
+      ) : null}
     </span>
   );
 });
 
 export const StatusDot = def('sparrow.status-dot@1', (p) => (
   <span
-    class="sp-status-dot"
+    className="sp-status-dot"
     data-part="status-dot"
     data-tone={p.tone}
     data-pulse={p.pulse ? '' : undefined}
     role={p.label ? 'img' : undefined}
     aria-label={p.label}
-    aria-hidden={p.label ? undefined : 'true'}
+    aria-hidden={p.label ? undefined : true}
   />
 ));
 
 export const Kbd = def('sparrow.kbd@1', (p) => (
-  <kbd class="sp-kbd" data-part="kbd">
+  <kbd className="sp-kbd" data-part="kbd">
     {p.children ?? (p.keys ? formatShortcut(p.keys) : '')}
   </kbd>
 ));
 
 export const Truncate = def('sparrow.truncate@1', (p) => (
   <span
-    class={['sp-truncate', { 'sp-truncate--lines': (p.lines ?? 1) > 1, 'sp-mono': !!p.mono }]}
+    className={cx('sp-truncate', { 'sp-truncate--lines': (p.lines ?? 1) > 1, 'sp-mono': !!p.mono })}
     data-part="truncate"
     data-lines={p.lines && p.lines > 1 ? String(p.lines) : undefined}
     title={p.text}
@@ -206,38 +274,35 @@ export const Truncate = def('sparrow.truncate@1', (p) => (
 ));
 
 export const Skeleton = def('sparrow.skeleton@1', (p) => {
-  const style = (): JSX.CSSProperties | undefined =>
-    p.width || p.height ? { ...(p.width ? { '--skeleton-w': p.width } : {}), ...(p.height ? { '--skeleton-h': p.height } : {}) } : undefined;
-  return (
-    <Show
-      when={(p.shape ?? 'text') === 'text'}
-      fallback={<span class="sp-skeleton" data-part="skeleton" data-shape={p.shape} style={style()} aria-hidden="true" />}
-    >
-      <span class="sp-skeleton-lines" data-part="skeleton" data-shape="text" style={style()} aria-hidden="true">
-        <For each={Array.from({ length: p.lines ?? 1 }, (_, i) => i)}>{() => <span class="sp-skeleton" data-shape="text" />}</For>
-      </span>
-    </Show>
+  const style: CSSProperties | undefined =
+    p.width || p.height
+      ? ({ ...(p.width ? { '--skeleton-w': p.width } : {}), ...(p.height ? { '--skeleton-h': p.height } : {}) } as CSSProperties)
+      : undefined;
+  return (p.shape ?? 'text') === 'text' ? (
+    <span className="sp-skeleton-lines" data-part="skeleton" data-shape="text" style={style} aria-hidden="true">
+      {Array.from({ length: p.lines ?? 1 }, (_, i) => (
+        <span key={i} className="sp-skeleton" data-shape="text" />
+      ))}
+    </span>
+  ) : (
+    <span className="sp-skeleton" data-part="skeleton" data-shape={p.shape} style={style} aria-hidden="true" />
   );
 });
 
 export const Spinner = def('sparrow.spinner@1', (p) => (
-  <span class="sp-spin" data-part="spinner" data-size={p.size ?? 'md'} role="status" aria-label={p.label ?? 'Loading'} />
+  <span className="sp-spin" data-part="spinner" data-size={p.size ?? 'md'} role="status" aria-label={p.label ?? 'Loading'} />
 ));
 
 export const Progress = def('sparrow.progress@1', (p) => (
-  <ProgressRoot class="sp-progress" data-part="progress" data-tone={p.tone ?? 'neutral'} value={p.value} max={p.max ?? 100}>
-    <Show when={p.label || p.showValue}>
-      <div class="sp-progress__head">
-        <Show when={p.label}>
-          <ProgressLabel class="sp-progress__label">{p.label}</ProgressLabel>
-        </Show>
-        <Show when={p.showValue && p.value !== null}>
-          <ProgressValue class="sp-progress__value" />
-        </Show>
+  <ProgressBase.Root className="sp-progress" data-part="progress" data-tone={p.tone ?? 'neutral'} value={p.value} max={p.max ?? 100}>
+    {p.label || p.showValue ? (
+      <div className="sp-progress__head">
+        {p.label ? <ProgressBase.Label className="sp-progress__label">{p.label}</ProgressBase.Label> : null}
+        {p.showValue && p.value !== null ? <ProgressBase.Value className="sp-progress__value" /> : null}
       </div>
-    </Show>
-    <ProgressTrack class="sp-progress__track">
-      <ProgressIndicator class="sp-progress__bar" />
-    </ProgressTrack>
-  </ProgressRoot>
+    ) : null}
+    <ProgressBase.Track className="sp-progress__track">
+      <ProgressBase.Indicator className="sp-progress__bar" />
+    </ProgressBase.Track>
+  </ProgressBase.Root>
 ));

@@ -1,0 +1,778 @@
+// @vitest-environment happy-dom
+// The workbench layout: screens, the navigation, the head, the hubs in Settings and the pill.
+import { afterEach, describe, expect, it } from 'vitest';
+import { run, tick, type, until } from './react.js';
+import { forcePhone, mountShell, mountSwitcher, root } from '../src/hub-ui.js';
+import { FAKE_CONTEXT, machinesLayerDrawn, registerFakeHub } from '../src/playground/fake-hub.js';
+import { editors } from '../src/editor-area.js';
+import { emptyEditors } from '../src/editors.js';
+import { paneFor } from '../src/workbench.js';
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  run(() => {
+    root.nav.home();
+    cleanups.splice(0).forEach((c) => c());
+    forcePhone(null);
+    editors.set(emptyEditors());
+  });
+  document.body.innerHTML = '';
+  // What the workbench keeps on the device (the view shown, a hidden side bar) starts afresh in each test. Node 25's own
+  // localStorage, which shadows happy-dom's there, throws without a file and keeps nothing anyway.
+  try {
+    localStorage.clear();
+  } catch {}
+});
+
+const row = (el: ParentNode, label: string) =>
+  [...el.querySelectorAll<HTMLElement>('.sp-side__label')].find((s) => s.textContent?.trim() === label)?.closest('button') ?? undefined;
+const sideBar = (el: ParentNode) => el.querySelector<HTMLElement>('.sp-bench__side .sp-sidebar')!;
+/** A button on the activity bar, or the app bar's mark (home) over it. */
+const act = (el: ParentNode, label: string) =>
+  el.querySelector<HTMLButtonElement>(`.sp-bench__activity:not(.sp-bench__activity--right) [aria-label="${label}"], .sp-appbar__mark[aria-label="${label}"]`)!;
+const appBar = (el: ParentNode) => el.querySelector<HTMLElement>('.sp-bench [data-part="app-bar"]')!;
+const head = (el: ParentNode) => el.querySelector('.sp-bench__side .sp-bench__vhead')!;
+const crumb = (el: ParentNode, label: string) => [...head(el).querySelectorAll<HTMLButtonElement>('.sp-trail__link')].find((b) => b.textContent === label);
+/** Opens a pane's view options menu and picks an item. */
+async function viewOption(pane: ParentNode, label: string, item: string): Promise<void> {
+  run(() => pane.querySelector<HTMLButtonElement>(`[aria-label="${label} view options"], [aria-label="${label} actions"]`)!.click());
+  await tick();
+  const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((m) => m.textContent?.trim() === item).at(-1)!;
+  run(() => entry.click());
+  await tick();
+}
+const title = (el: HTMLElement) => el.querySelector('.sp-egroup[data-focused] .sp-egroup__bar h1')?.textContent;
+
+function mounted() {
+  const el = document.createElement('div');
+  document.body.append(el);
+  run(() => forcePhone(false));
+  const ws = run(() => mountShell(el, FAKE_CONTEXT, { layout: 'workbench' }));
+  cleanups.push(() => ws.dispose());
+  return { el, ws };
+}
+
+describe('workbench', () => {
+  it('starts on the first destination, and going home stays home, the root in the sidebar and the main view', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    expect(root.nav.location().stack.length).toBeGreaterThan(0);
+    run(() => root.nav.home());
+    await tick();
+    await tick();
+    expect(root.nav.location().stack).toEqual([]);
+    const home = el.querySelector('.sp-main [data-part="nav-level"][data-form="home"]');
+    expect(home).not.toBeNull();
+    expect(home!.textContent).toContain('Nodes & peers');
+    expect(row(el.querySelector('.sp-sidebar')!, 'Nodes & peers')).toBeDefined();
+  });
+
+  it('has a view per group on the activity bar, and Settings only on the gear', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const views = Array.from(el.querySelectorAll('.sp-bench__activity .sp-bench__act')).map((b) => b.getAttribute('aria-label'));
+    // A top-level collection in no group is a view of its own: Chats, Machines, Projects and Hosts.
+    expect(views).toEqual(['Chats', 'Machines', 'Projects', 'Hosts', 'Team', 'Settings']);
+    // Home is the app bar's mark, over the activity bar.
+    expect(act(el, 'Hub').className).toContain('sp-appbar__mark');
+    expect(row(sideBar(el), 'Nodes & peers')).toBeDefined();
+    // The hub's details are a page of Settings, not a screen of their own.
+    expect(row(sideBar(el), 'Overview')).toBeUndefined();
+    for (const v of ['Hub', 'Machines', 'Team']) {
+      if (act(el, v).getAttribute('aria-pressed') !== 'true') run(() => act(el, v).click());
+      await tick();
+      expect(row(sideBar(el), 'Settings')).toBeUndefined();
+    }
+    // Settings is a window over the workbench: the place under it stays.
+    const before = root.nav.location();
+    run(() => act(el, 'Settings').click());
+    await tick();
+    expect(root.nav.location()).toBe(before);
+    expect(act(el, 'Settings').getAttribute('aria-pressed')).toBe('true');
+    const win = () => document.querySelector<HTMLElement>('.sp-settings-win');
+    const labels = () => Array.from(win()!.querySelectorAll('.sp-side__label')).map((l) => l.textContent?.trim());
+    expect(labels()).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'About']);
+    expect(row(win()!, 'Appearance')!.getAttribute('aria-current')).toBe('page');
+    expect(win()!.querySelector('.sp-settings-win__name')?.textContent).toBe('Appearance');
+    // The search keeps the pages whose names or settings match.
+    const find = win()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    type(find, 'accent');
+    await tick();
+    expect(labels()).toEqual(['Appearance']);
+    type(find, '');
+    await tick();
+    expect(labels().length).toBe(5);
+    run(() => row(win()!, 'About')!.click());
+    await tick();
+    expect(win()!.querySelector('[data-screen="overview"]')).not.toBeNull();
+    expect(row(win()!, 'About')!.getAttribute('aria-current')).toBe('page');
+    expect(root.nav.location()).toBe(before);
+    // Any way into Settings opens the window at that page.
+    run(() => document.querySelector<HTMLButtonElement>('.sp-dialog [aria-label="Close"]')!.click());
+    await tick();
+    expect(win()).toBeNull();
+    run(() => root.nav.go('hub.hubs'));
+    await tick();
+    expect(row(win()!, 'Hubs')!.getAttribute('aria-current')).toBe('page');
+    expect(root.nav.location()).toBe(before);
+    // A move elsewhere closes it.
+    run(() => root.nav.home());
+    await tick();
+    expect(win()).toBeNull();
+  });
+
+  it('lists a top-level collection’s items as its view, goes into a thing of it, and back up the trail', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    run(() => act(el, 'Machines').click());
+    await tick();
+    // The list is the side bar, its actions in the head and its search behind an icon; the place shown stays.
+    expect(head(el).textContent).toContain('Machines');
+    expect(head(el).querySelector('[aria-label="New machine"]')).not.toBeNull();
+    expect(sideBar(el).querySelector('input[type="search"]')).toBeNull();
+    // Its layer has it read again after each draw; the head redraws for that, the layer doesn't.
+    expect(machinesLayerDrawn()).toBeLessThan(10);
+    expect(title(el)).toBe('Nodes & peers');
+    // Ctrl+F in the pane opens its search in the head's line; Escape clears it and gives the line back.
+    run(() => row(sideBar(el), 'build-01')!.focus());
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true })));
+    await tick();
+    const find = () => head(el).querySelector<HTMLInputElement>('input[type="search"]');
+    expect(find()).not.toBeNull();
+    type(find()!, 'gpu');
+    await tick();
+    expect(row(sideBar(el), 'build-01')).toBeUndefined();
+    run(() => find()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await tick();
+    expect(find()).toBeNull();
+    expect(row(sideBar(el), 'build-01')).toBeDefined();
+    // With focus on the page, the key goes to the pane last pressed in.
+    run(() => {
+      sideBar(el).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
+      sideBar(el).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
+    });
+    run(() => (document.activeElement as HTMLElement | null)?.blur());
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true })));
+    await tick();
+    expect(find()).not.toBeNull();
+    run(() => find()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await tick();
+    // Its table opens as a tab from the view options.
+    await viewOption(head(el), 'Machines', 'Open Machines as a tab');
+    expect(title(el)).toBe('Machines');
+    // A thing with pages of its own is gone into; its name in the trail goes back to the list.
+    run(() => row(sideBar(el), 'build-01')!.click());
+    await tick();
+    expect(head(el).textContent).toBe('Machines/build-01');
+    expect(row(sideBar(el), 'Console')).toBeDefined();
+    run(() => crumb(el, 'Machines')!.click());
+    await tick();
+    expect(row(sideBar(el), 'db-primary')).toBeDefined();
+  });
+
+  it('folds a collection’s items out under its row, opens the place without drilling, and goes up the trail without closing it', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    run(() => act(el, 'Team').click());
+    await tick();
+    const fold = (label: string) => sideBar(el).querySelector<HTMLButtonElement>(`.sp-side__twist[aria-label$="${label}"]`)!;
+    // Folded, until it is shown or folded out.
+    expect(fold('Groups').getAttribute('aria-expanded')).toBe('false');
+    expect(row(sideBar(el), 'Operations')).toBeUndefined();
+    run(() => fold('Groups').click());
+    await tick();
+    expect(row(sideBar(el), 'Operations')).toBeDefined();
+    expect(title(el)).toBe('Nodes & peers');
+    run(() => fold('Groups').click());
+    await tick();
+    expect(row(sideBar(el), 'Operations')).toBeUndefined();
+    // Opening it shows its table in the tab, keeps the side bar where it is and folds it out.
+    run(() => row(sideBar(el), 'Groups')!.click());
+    await tick();
+    expect(title(el)).toBe('Groups');
+    expect(head(el).textContent).toBe('Team');
+    expect(row(sideBar(el), 'People')).toBeDefined();
+    expect(fold('Groups').getAttribute('aria-expanded')).toBe('true');
+    // A thing with pages of its own is gone into; the view's name shows the view again, leaving the place open.
+    run(() => row(sideBar(el), 'Operations')!.click());
+    await tick();
+    expect(head(el).textContent).toBe('Team/Groups/Operations');
+    run(() => crumb(el, 'Team')!.click());
+    await tick();
+    expect(head(el).textContent).toBe('Team');
+    expect(row(sideBar(el), 'Operations')!.closest('.sp-side__row')!.hasAttribute('data-current')).toBe(true);
+  });
+
+  it('folds out a collection a subject holds beside its other entries, only when its items go somewhere', async () => {
+    registerFakeHub();
+    const c = root.contributions;
+    const undo = [
+      c.nodes.add({ kind: 'subject', id: 't.rook', label: 'Rook', icon: 'box', in: 'apps' }),
+      c.nodes.add({ kind: 'page', id: 't.rook.about', label: 'About', in: 't.rook', render: () => 'about' }),
+      c.nodes.add({
+        kind: 'collection',
+        id: 't.rook.boxes',
+        label: 'Boxes',
+        in: 't.rook',
+        show: 'own',
+        noun: 'box',
+        search: true,
+        items: (q) => [{ id: 'b1', label: 'Box one' }, { id: 'b2', label: 'Box two' }].filter((b) => !q.text || b.label.toLowerCase().includes(q.text.toLowerCase())).map((b) => ({ ...b, ref: { kind: 't.box', ...b } })),
+      }),
+    ];
+    cleanups.push(() => undo.forEach((u) => u()));
+    const { el } = mounted();
+    await tick();
+    run(() => act(el, 'Apps').click());
+    await tick();
+    run(() => row(sideBar(el), 'Rook')!.click());
+    await tick();
+    expect(head(el).textContent).toBe('Apps/Rook');
+    expect(row(sideBar(el), 'About')).toBeDefined();
+    run(() => row(sideBar(el), 'Boxes')!.click());
+    await tick();
+    // A box has no page, so its items go nowhere: the row opens the list, and nothing folds out.
+    expect(head(el).textContent).toBe('Apps/Rook');
+    expect(row(sideBar(el), 'Boxes')!.getAttribute('aria-current')).toBe('page');
+    expect(row(sideBar(el), 'Boxes')!.closest('.sp-side__row')!.querySelector('.sp-side__twist')).toBeNull();
+    expect(row(sideBar(el), 'Box one')).toBeUndefined();
+    // With a page, they go somewhere: the subject's level stays, with the collection folded out in it.
+    undo.push(c.nodes.add({ kind: 'page', id: 't.box.about', for: 't.box', label: 'Box', render: () => 'box' }));
+    run(() => root.nav.go('nodes'));
+    await tick();
+    run(() => root.nav.go('t.rook'));
+    run(() => row(sideBar(el), 'Boxes')!.click());
+    await tick();
+    expect(row(sideBar(el), 'About')).toBeDefined();
+    expect(row(sideBar(el), 'Boxes')!.closest('.sp-side__row')!.querySelector('.sp-side__twist')).not.toBeNull();
+    expect(row(sideBar(el), 'Box one')).toBeDefined();
+    expect(row(sideBar(el), 'Box two')).toBeDefined();
+  });
+
+  it('puts the history in the app bar and what can be done here in the tab bar, with no trail over the page', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const bar = () => el.querySelector('.sp-egroup[data-focused] .sp-egroup__bar')!;
+    run(() => root.nav.go('machines'));
+    await tick();
+    expect(el.querySelector('[data-part="trail"], .sp-main__head')).toBeNull();
+    expect(el.querySelector('.sp-area [aria-label="Back"], .sp-area [aria-label="Commands"]')).toBeNull();
+    expect(appBar(el).querySelector('[aria-label="Back"]')).not.toBeNull();
+    expect(head(el).querySelector('[aria-label="Back"]')).toBeNull();
+    expect(bar().querySelector('[aria-label="Back"]')).toBeNull();
+    expect(bar().querySelector('[data-part="stepper"], [aria-label="Refresh"]')).toBeNull();
+    expect(bar().textContent).not.toContain('Switch hub');
+    expect(appBar(el).querySelector('[aria-label="Immersive layout"]')).not.toBeNull();
+
+    // People, Groups and Grants are the Team view.
+    run(() => act(el, 'Team').click());
+    await tick();
+    run(() => row(sideBar(el), 'Groups')!.click());
+    await tick();
+    expect(title(el)).toBe('Groups');
+
+    // A group drills in; back returns to Groups, forward to the group.
+    run(() => root.nav.open({ kind: 'group', id: 'ops', label: 'Operations' }));
+    await tick();
+    expect(root.nav.location().stack.at(-1)?.ref?.id).toBe('ops');
+    run(() => (appBar(el).querySelector('[aria-label="Back"]') as HTMLButtonElement).click());
+    await tick();
+    expect(title(el)).toBe('Groups');
+    run(() => (appBar(el).querySelector('[aria-label="Forward"]') as HTMLButtonElement).click());
+    await tick();
+    expect(root.nav.location().stack.at(-1)?.ref?.id).toBe('ops');
+    // With the side bar hidden, the history stays in the app bar.
+    run(() => act(el, 'Team').click());
+    await tick();
+    expect(el.querySelector('.sp-sidebar')).toBeNull();
+    expect(appBar(el).querySelector('[aria-label="Back"]')).not.toBeNull();
+  });
+
+  it('cuts a workspace by purpose: its home and lists on the activity bar, what runs and sets it up on the right rail', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const left = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act'));
+    const rail = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.sp-bench__activity--right .sp-bench__act'));
+    const named = (list: HTMLButtonElement[], label: string) => list.find((b) => b.getAttribute('aria-label') === label)!;
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
+    // The app bar has the way here; the side bar's head names what it lists, once the workspace's side bar is up.
+    await until(() => expect(head(el).textContent).toBe('Sessions'));
+    expect(appBar(el).querySelector('nav[aria-label="Where this is"]')?.textContent).toBe('/Hosts/atelier');
+    // Home and the foot stay; the middle of the activity bar is the workspace's local navigation, what there is to
+    // browse. It only changes the side bar.
+    expect(left().map((b) => b.getAttribute('aria-label'))).toEqual(['Sessions', 'Settings']);
+    expect(named(left(), 'Sessions').getAttribute('aria-pressed')).toBe('true');
+    expect(row(sideBar(el), 'shell')).toBeDefined();
+    expect(sideBar(el).querySelector('.sp-side__heading')).toBeNull();
+    // Its icon again hides the side bar and shows it.
+    run(() => named(left(), 'Sessions').click());
+    await tick();
+    expect(el.querySelector('.sp-bench__side')).toBeNull();
+    run(() => named(left(), 'Sessions').click());
+    await tick();
+    expect(row(sideBar(el), 'shell')).toBeDefined();
+    // The right rail's top is the local side bar, the home page first, in the module's order; its foot the local
+    // actions: a desktop, which can't be drawn in a side bar, then what sets it up.
+    expect(rail().map((b) => b.getAttribute('aria-label'))).toEqual(['Overview', 'Logs', 'Units', 'Remote desktop', 'Settings']);
+    // It shows the first that is not the home page until one is picked.
+    expect(named(rail(), 'Logs').getAttribute('aria-pressed')).toBe('true');
+    run(() => named(rail(), 'Overview').click());
+    await tick();
+    expect(root.nav.current()?.page).toBeUndefined();
+    expect(named(rail(), 'Overview').getAttribute('aria-pressed')).toBe('true');
+    run(() => named(rail(), 'Logs').click());
+    await tick();
+    expect(named(rail(), 'Logs').getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('.sp-bench__right')!.textContent).toContain('No logs yet');
+    await viewOption(el.querySelector('.sp-bench__right')!, 'Logs', 'Open Logs as a tab');
+    expect(root.nav.current()?.page).toBe('host.logs');
+    run(() => named(rail(), 'Remote desktop').click());
+    await tick();
+    expect(root.nav.current()?.page).toBe('host.desktop');
+    expect(named(rail(), 'Remote desktop').getAttribute('aria-current')).toBe('page');
+    // A page that is one surface fills its group, without the page margins; others keep them.
+    expect(el.querySelector('.sp-egroup[data-focused] .sp-egroup__body')!.hasAttribute('data-fill')).toBe(true);
+    run(() => named(rail(), 'Settings').click());
+    await tick();
+    expect(root.nav.current()?.page).toBe('host.settings');
+    expect(el.querySelector('.sp-egroup[data-focused] .sp-egroup__body')!.hasAttribute('data-fill')).toBe(false);
+    // The app bar's trail leads out to the list it came from, and the views come back.
+    run(() => [...appBar(el).querySelectorAll<HTMLButtonElement>('.sp-trail__link')].find((b) => b.textContent === 'Hosts')!.click());
+    await tick();
+    expect(row(sideBar(el), 'basement-nas')).toBeDefined();
+    expect(left().map((b) => b.getAttribute('aria-label'))).toContain('Team');
+  });
+
+  it('opens Settings over a workspace: the workspace keeps its place, rails and tabs', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const tabs = () => Array.from(el.querySelectorAll('.sp-egroup[data-focused] .sp-egroup__tabs .sp-etab__label')).map((t) => t.textContent);
+    const left = () => Array.from(el.querySelectorAll('.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act')).map((b) => b.getAttribute('aria-label'));
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
+    await tick();
+    expect(tabs()).toEqual(['atelier']);
+    run(() => act(el, 'Settings').click());
+    await tick();
+    expect(document.querySelector('.sp-settings-win')).not.toBeNull();
+    expect(root.nav.workspace()?.title).toBe('atelier');
+    expect(tabs()).toEqual(['atelier']);
+    expect(left()).toEqual(['Sessions', 'Settings']);
+    expect(appBar(el).querySelector('nav[aria-label="Where this is"]')?.textContent).toBe('/Hosts/atelier');
+    // Closing it leaves the workspace as it was.
+    // to the workspace as it was.
+    run(() => document.querySelector<HTMLButtonElement>('.sp-dialog [aria-label="Close"]')!.click());
+    await tick();
+    expect(document.querySelector('.sp-settings-win')).toBeNull();
+    expect(tabs()).toEqual(['atelier']);
+    expect(root.nav.workspace()?.title).toBe('atelier');
+  });
+
+  it('leaves a workspace from Home, back to the hub’s own places and tabs', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const left = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act')).map((b) => b.getAttribute('aria-label'));
+    run(() => root.nav.go('machines'));
+    await tick();
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
+    await tick();
+    expect(left()).toContain('Sessions');
+    run(() => act(el, 'Hub').click());
+    await tick();
+    expect(root.nav.workspace()).toBeUndefined();
+    expect(left()).toContain('Team');
+    expect(left()).not.toContain('Sessions');
+    expect(act(el, 'Hub').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps a workspace whose last tab closes, showing its home, and leaves its tabs behind when it is left', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const tabs = () => Array.from(el.querySelectorAll('.sp-egroup[data-focused] .sp-egroup__tabs .sp-etab__label')).map((t) => t.textContent);
+    const left = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act')).map((b) => b.getAttribute('aria-label'));
+    run(() => root.nav.go('machines'));
+    await tick();
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
+    await tick();
+    expect(tabs()).toEqual(['atelier']);
+    run(() => el.querySelector<HTMLButtonElement>('.sp-etab__btn[aria-label="Close atelier"]')!.click());
+    await tick();
+    await tick();
+    // Still in the host: its rails stay, no tab, and the editors show its home.
+    expect(root.nav.workspace()?.title).toBe('atelier');
+    expect(left()).toContain('Sessions');
+    expect(tabs()).toEqual(['New tab']);
+    expect(el.querySelector('.sp-egroup[data-focused] [data-part="nav-level"][data-form="home"]')).not.toBeNull();
+    // A place of it opened from there gets a tab again.
+    run(() => el.querySelector<HTMLButtonElement>('.sp-bench__activity--right [aria-label="Settings"]')!.click());
+    await tick();
+    expect(tabs()).toEqual(['Settings']);
+    // Leaving it leaves its tabs with it.
+    run(() => root.nav.go('machines'));
+    await tick();
+    expect(tabs()).not.toContain('Settings');
+    expect(tabs()).not.toContain('atelier');
+  });
+
+  it('keeps tabs per workspace, so one host never shows another’s', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const tabs = () => Array.from(el.querySelectorAll('.sp-egroup[data-focused] .sp-egroup__tabs .sp-etab__label')).map((t) => t.textContent);
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
+    await tick();
+    run(() => root.nav.setPage('host.logs'));
+    await tick();
+    expect(tabs()).toEqual(['Logs']);
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h2', label: 'basement-nas' }));
+    await tick();
+    expect(tabs()).toEqual(['basement-nas']);
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }, { page: 'host.settings' }));
+    await tick();
+    expect(tabs()).toEqual(['Settings']);
+    // Out of every workspace, the tabs are the hub's own again.
+    run(() => root.nav.go('machines'));
+    await tick();
+    expect(tabs()).not.toContain('Settings');
+    expect(tabs()).not.toContain('basement-nas');
+  });
+
+  it('lists the scope’s tools in the right side bar, opens their items there, and leaves them off the left', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const rail = () => Array.from(el.querySelectorAll('.sp-bench__activity--right .sp-bench__act')).map((b) => b.getAttribute('aria-label'));
+    const right = () => el.querySelector<HTMLElement>('.sp-bench__right');
+    // The views are global, on the left only: no menu moves them, and the right rail has nothing at the root.
+    expect(rail()).toEqual([]);
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
+    await tick();
+    // In a host, its units open beside it: they are on the right rail, not in the left side bar, before its places.
+    expect(rail()).toEqual(['Overview', 'Logs', 'Units', 'Remote desktop', 'Settings']);
+    expect(row(sideBar(el), 'Units')).toBeUndefined();
+    expect(right()!.closest('.sp-bench__frame')).toBe(el.querySelector('.sp-egroup')!.closest('.sp-bench__frame'));
+    run(() => el.querySelector<HTMLButtonElement>('.sp-bench__activity--right [aria-label="Units"]')!.click());
+    await tick();
+    expect(right()!.querySelector('.sp-bench__vtitle')?.textContent).toBe('Units');
+    run(() => right()!.querySelector<HTMLButtonElement>('[aria-label="Search Units"]')!.click());
+    await tick();
+    type(right()!.querySelector<HTMLInputElement>('input[type="search"]')!, 'cups');
+    await tick();
+    expect(row(right()!, 'nginx.service')).toBeUndefined();
+    run(() => row(right()!, 'cups.service')!.click());
+    await tick();
+    // The unit opens in the panel, in the same side bar, and goes back to the list.
+    expect(root.nav.panel()).toBe('playground.unit');
+    expect(rail()).toEqual(['Overview', 'Logs', 'Units', 'Remote desktop', 'Settings']);
+    expect(right()!.querySelector('.sp-bench__vtitle')?.textContent).toBe('cups.service');
+    expect(right()!.textContent).toContain('h1');
+    run(() => right()!.querySelector<HTMLButtonElement>('[aria-label="Back to Units"]')!.click());
+    await tick();
+    expect(root.nav.panel()).toBeUndefined();
+    expect(row(right()!, 'cups.service')).toBeDefined();
+    // Ctrl+Alt+B and the rail's icon hide and show it.
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, altKey: true, cancelable: true })));
+    await tick();
+    expect(right()).toBeNull();
+    expect(rail()).toEqual(['Overview', 'Logs', 'Units', 'Remote desktop', 'Settings']);
+    run(() => el.querySelector<HTMLButtonElement>('.sp-bench__activity--right [aria-label="Units"]')!.click());
+    await tick();
+    expect(right()).not.toBeNull();
+    // Out of the host, its tools go.
+    run(() => root.nav.go('machines'));
+    await tick();
+    expect(rail()).toEqual([]);
+    expect(right()).toBeNull();
+  });
+
+  it('shows the hub and its status, and switches hubs only in Settings', async () => {
+    const { el } = mounted();
+    await tick();
+    expect(el.querySelector('.sp-sidebar__hub')).toBeNull();
+    // A connection that is up says nothing; the hub is named in Settings.
+    expect(appBar(el).querySelector('.sp-dot')).toBeNull();
+    expect(appBar(el).textContent).not.toContain('Playground');
+    expect(el.querySelector('nav[aria-label="Hubs"]')).toBeNull();
+    expect(el.textContent).not.toContain('Connect a hub');
+    // Ctrl+Shift+K does not switch hubs.
+    const ev = new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, cancelable: true });
+    run(() => window.dispatchEvent(ev));
+    await tick();
+    expect(ev.defaultPrevented).toBe(false);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    run(() => act(el, 'Settings').click());
+    await tick();
+    const win = document.querySelector<HTMLElement>('.sp-settings-win')!;
+    run(() => row(win, 'Hubs')!.click());
+    await tick();
+    await tick();
+    const hubs = win.querySelector('[data-screen="settings"]')!;
+    expect(hubs.textContent).toContain('cloud');
+    expect(win.textContent).toContain('Add a hub');
+  });
+
+  it('opens the palette with Ctrl+K and goes where it is told', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true })));
+    await tick();
+    const input = document.querySelector<HTMLInputElement>('.sp-palette__input')!;
+    expect(input).not.toBeNull();
+    type(input, 'nodes');
+    await tick();
+    run(() => (document.querySelector('.sp-palette__item') as HTMLElement).click());
+    await tick();
+    expect(title(el)).toBe('Nodes & peers');
+    expect(document.querySelector('.sp-palette__input')).toBeNull();
+  });
+
+  it('opens a panel from Ctrl+Shift+P beside the place, about the thing shown', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    run(() => root.nav.go('machines'));
+    await tick();
+    run(() => root.nav.open({ kind: 'machine', id: 'm1', label: 'build-01' }));
+    await tick();
+    const ev = new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, cancelable: true });
+    run(() => window.dispatchEvent(ev));
+    await tick();
+    expect(ev.defaultPrevented).toBe(true);
+    const input = document.querySelector<HTMLInputElement>('.sp-palette__input')!;
+    expect(input).not.toBeNull();
+    type(input, '>Notes');
+    await tick();
+    run(() => [...document.querySelectorAll<HTMLElement>('.sp-palette__item')].find((i) => i.textContent?.includes('Notes'))!.click());
+    await tick();
+    // A panel has a region of its own, outside the editors.
+    expect(el.querySelector('.sp-egroup [data-panel]')).toBeNull();
+    expect(el.querySelector('.sp-bench__region .sp-bench__aux')?.textContent).toContain('About build-01');
+    expect(el.querySelector('.sp-bench__activity--right [aria-pressed="true"]')?.getAttribute('aria-label')).toBe('Notes');
+    run(() => root.nav.closePanel());
+    run(() => root.nav.go('nodes'));
+    await tick();
+  });
+
+  it('shows the pill, and the shell over the app with Ctrl+.', async () => {
+    const stop = run(() => mountSwitcher(FAKE_CONTEXT, { name: 'Notes' }));
+    cleanups.push(stop);
+    await tick();
+    const pill = document.querySelector<HTMLButtonElement>('.sp-fab')!;
+    expect(pill.textContent).toContain('Crow');
+    run(() => pill.click());
+    await tick();
+    expect(pill.hidden).toBe(true);
+    expect(document.querySelector('.sp-tabout .sp-imm')).not.toBeNull();
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true })));
+    await tick();
+    expect(pill.hidden).toBe(false);
+  });
+});
+
+describe('workbench editor groups', () => {
+  const strip = (el: ParentNode) => Array.from(el.querySelectorAll<HTMLElement>('.sp-egroup__tabs [role="tab"]'));
+  const tab = (el: ParentNode, label: string) => strip(el).find((t) => t.textContent?.trim() === label);
+  const groups = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>('.sp-egroup'));
+  // The menu open now: one that is closing may still be in the page.
+  const menuItem = (label: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-part="context-menu"][role="menu"]:not([data-ending-style]) [role="menuitem"]'))
+      .filter((i) => i.textContent?.trim() === label)
+      .at(-1);
+  const rightClick = (target: Element) =>
+    run(() => target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
+  const key = (init: KeyboardEventInit) => run(() => window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
+
+  async function twoKept() {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    for (const id of ['machines', 'nodes']) {
+      run(() => root.nav.go(id));
+      await tick();
+      run(() => strip(el).find((t) => t.getAttribute('aria-selected') === 'true')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    }
+    await tick();
+    return el;
+  }
+
+  it('pins a tab to the front and spares it from Close others', async () => {
+    const el = await twoKept();
+    rightClick(tab(el, 'Nodes & peers')!);
+    await tick();
+    run(() => menuItem('Pin')!.click());
+    await tick();
+    expect(strip(el)[0]!.closest('.sp-etab')!.hasAttribute('data-pinned')).toBe(true);
+    rightClick(tab(el, 'Machines')!);
+    await tick();
+    run(() => menuItem('Close others')!.click());
+    await tick();
+    expect(strip(el).length).toBe(2);
+  });
+  it('opens a tab’s menu on a right-click, and splits it off to the right', async () => {
+    const el = await twoKept();
+    rightClick(tab(el, 'Nodes & peers')!);
+    await tick();
+    expect(menuItem('Close others')).toBeDefined();
+    expect(menuItem('Pin')).toBeDefined();
+    run(() => menuItem('Split right')!.click());
+    await tick();
+    expect(groups(el).length).toBe(2);
+    // The new group has the copy, focused; the old one still has both.
+    expect(strip(groups(el)[1]!).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
+    expect(strip(groups(el)[0]!).length).toBe(2);
+    expect(groups(el)[1]!.hasAttribute('data-focused')).toBe(true);
+    expect(el.querySelectorAll('.sp-editors__line').length).toBe(1);
+  });
+
+  it('focuses a group on a pointer down in it, and moves the location to what it shows', async () => {
+    const el = await twoKept();
+    run(() => tab(el, 'Machines')!.click());
+    await tick();
+    key({ key: '\\', ctrlKey: true });
+    await tick();
+    expect(groups(el).length).toBe(2);
+    run(() => tab(groups(el)[0]!, 'Nodes & peers')!.click());
+    await tick();
+    expect(root.nav.location().stack[0]?.node).toBe('nodes');
+    run(() => groups(el)[1]!.querySelector('.sp-egroup__stage')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
+    await tick();
+    expect(root.nav.location().stack[0]?.node).toBe('machines');
+    expect(groups(el)[1]!.hasAttribute('data-focused')).toBe(true);
+    // The group not focused still shows what its tab is on.
+    expect(groups(el)[0]!.querySelector('.sp-etab[data-current]')?.textContent).toContain('Nodes & peers');
+    expect(groups(el)[0]!.querySelector('.sp-area')?.textContent).toContain('Linked hubs');
+  });
+
+  it('closes with Alt+W, steps with Alt+] and joins a group back into its neighbour', async () => {
+    const el = await twoKept();
+    key({ key: ']', code: 'BracketRight', altKey: true });
+    await tick();
+    expect(root.nav.location().stack[0]?.node).toBe('machines');
+    key({ key: 'w', code: 'KeyW', altKey: true });
+    await tick();
+    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
+    expect(root.nav.location().stack[0]?.node).toBe('nodes');
+    key({ key: '\\', ctrlKey: true });
+    await tick();
+    expect(groups(el).length).toBe(2);
+    await viewOption(groups(el)[1]!.querySelector('.sp-egroup__bar')!, 'More', 'Join with the neighbouring group');
+    expect(groups(el).length).toBe(1);
+    expect(strip(el).map((t) => t.textContent?.trim())).toEqual(['Nodes & peers']);
+  });
+
+
+
+  it('opens a place as a tab of its own: the + button, Alt+T, a middle-click, a Ctrl+click and the context menu', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const names = () => strip(el).map((t) => t.textContent?.trim());
+    const toList = async () => {
+      const c = crumb(el, 'Machines');
+      if (c) run(() => c.click());
+      await tick();
+    };
+    run(() => root.nav.go('machines'));
+    await tick();
+    expect(names()).toEqual(['Machines']);
+    // The + button: a new tab shows home, and what is opened from it gets its own tab; the preview stays.
+    run(() => el.querySelector<HTMLButtonElement>('.sp-egroup__new [aria-label="New tab"]')!.click());
+    await tick();
+    expect(names()).toEqual(['Machines', 'New tab']);
+    expect(root.nav.location().stack).toEqual([]);
+    run(() => act(el, 'Projects').click());
+    await tick();
+    run(() => row(sideBar(el), 'Website')!.click());
+    await tick();
+    expect(names()).toEqual(['Machines', 'Website']);
+    // Closing a new tab goes back to the tab it was opened from.
+    key({ key: 't', code: 'KeyT', altKey: true });
+    await tick();
+    expect(names()).toContain('New tab');
+    run(() => el.querySelector<HTMLButtonElement>('[aria-label="Close the new tab"]')!.click());
+    await tick();
+    expect(names()).toEqual(['Machines', 'Website']);
+    expect(root.nav.location().stack[0]?.node).toBe('projects');
+
+    // A middle-click on a row opens it in a new tab, keeping the others.
+    const keepAll = () => strip(el).filter((t) => t.closest('.sp-etab')!.hasAttribute('data-preview')).forEach((t) => t.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    run(keepAll);
+    run(() => act(el, 'Machines').click());
+    await tick();
+    await toList();
+    run(() => row(sideBar(el), 'db-primary')!.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })));
+    await tick();
+    expect(names()).toEqual(expect.arrayContaining(['Machines', 'Website', 'db-primary']));
+    // So does a Ctrl+click in the side bar.
+    await toList();
+    run(() => row(sideBar(el), 'staging-web')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+    await tick();
+    expect(names()).toContain('staging-web');
+    // The context menu opens a row to the side, in a group of its own.
+    await toList();
+    rightClick(row(sideBar(el), 'gpu-lab')!);
+    await tick();
+    expect(menuItem('Open in new tab')).toBeDefined();
+    run(() => menuItem('Open to the side')!.click());
+    await tick();
+    expect(groups(el).length).toBe(2);
+    expect(strip(groups(el)[1]!).map((t) => t.textContent?.trim())).toEqual(['gpu-lab']);
+  });
+
+  it('marks the side bar’s entries that drill into a level of their own, and folds collections out', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    run(() => root.nav.home());
+    await tick();
+    expect(row(sideBar(el), 'Nodes & peers')!.querySelector('.sp-side__drill')).toBeNull();
+    run(() => act(el, 'Team').click());
+    await tick();
+    // A collection folds out instead, with a toggle of its own.
+    expect(row(sideBar(el), 'Groups')!.querySelector('.sp-side__drill')).toBeNull();
+    expect(row(sideBar(el), 'Groups')!.closest('.sp-side__row')!.querySelector('.sp-side__twist')).not.toBeNull();
+  });
+});
+
+describe('the desktop app’s window', () => {
+  it('makes the app bar the title bar, with no window controls drawn over it', async () => {
+    (window as { sparrowElectron?: object }).sparrowElectron = {};
+    try {
+      registerFakeHub();
+      const { el } = mounted();
+      await tick();
+      expect(appBar(el).hasAttribute('data-window')).toBe(true);
+    } finally {
+      delete (window as { sparrowElectron?: object }).sparrowElectron;
+    }
+  });
+});
+
+describe('paneFor', () => {
+  it('takes the pane focus is in, else the one under the pointer, else the one last pressed in', () => {
+    document.body.innerHTML = '<aside class="sp-sidebar"><button id="a"></button></aside><section class="sp-egroup"><p id="b"></p></section><p id="out"></p>';
+    const [a, b, out] = ['a', 'b', 'out'].map((id) => document.getElementById(id)!);
+    expect(paneFor(a, b, null)?.className).toBe('sp-sidebar');
+    expect(paneFor(document.body, b, a)?.className).toBe('sp-egroup');
+    expect(paneFor(out, null, a)?.className).toBe('sp-sidebar');
+    expect(paneFor(out, out, null)).toBeUndefined();
+    document.body.innerHTML = '';
+  });
+});

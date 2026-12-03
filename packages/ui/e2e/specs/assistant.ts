@@ -1,8 +1,4 @@
-// The writing assistant on the playground's ProseMirror editor: select text, open it (Mod-J or the Assist button),
-// pick an action or type one, watch the answer stream in, then accept or discard it; with the keyboard alone; and as a
-// sheet on a phone.
-//
-// The playground serves ProseMirror (one shared copy) through its import map; Crow's bundle leaves it out.
+// The writing assistant on the playground's ProseMirror editor, which comes from the import map, not Crow's bundle.
 
 import { check, openPage, type Spec, type SpecContext } from "../spec"
 

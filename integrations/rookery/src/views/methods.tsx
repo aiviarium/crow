@@ -1,10 +1,9 @@
-// The methods of a facet, from its schema as the hub offers it: each one's label, and a dialog that draws its input
-// struct with SchemaForm, calls it and shows its output as it streams. A feature's actions are the methods of its
-// facet host.<id>.f.<plugin>.<feature>, so the host's actions page lists them with this.
+// A facet's methods from its schema, each with a dialog that draws its input with SchemaForm and streams its output.
+// A host's actions page uses it for its features' facets.
 
 import { schema } from "@aiviarium/sparrow"
 import { Button, Callout, CodeBlock, Dialog, Empty, Rows } from "@crow/kit"
-import { createSignal, For, Show, untrack } from "solid-js"
+import { useEffect, useRef, useState } from "react"
 import { atLeast } from "../format"
 import { describe } from "../rpc"
 import { type Facet, type FormSchema, formOf, withChoices } from "../schema"
@@ -71,28 +70,37 @@ async function collect(ctx: Ctx, facet: string, m: MethodInfo): Promise<string[]
 }
 
 /** One run of a method: its input form, then its output as it comes. */
-function RunMethod(p: { ctx: Ctx; facet: string; method: MethodInfo; all: MethodInfo[]; onClose: () => void }) {
-  const [form, setForm] = createSignal(untrack(() => p.method.form))
-  // A field whose choices name a method of the same facet offers that method's output lines.
-  for (const field of untrack(() => p.method.form?.fields ?? [])) {
-    const from = untrack(() => p.all.find((m) => m.name.endsWith(`.${field.choicesFrom}`)))
-    if (!field.choicesFrom || !from) continue
-    void (async () => {
-      try {
-        const lines = await collect(p.ctx, p.facet, from)
-        const f = form()
-        if (f) setForm(withChoices(f, { [field.key]: lines }))
-      } catch {
-        // Without its choices the field stays free text.
-      }
-    })()
-  }
-  const [out, setOut] = createSignal<string>()
-  const [error, setError] = createSignal<string>()
-  const [running, setRunning] = createSignal(false)
-  let cancel: (() => void) | undefined
+export function RunMethod(p: { ctx: Ctx; facet: string; method: MethodInfo; all: MethodInfo[]; onClose: () => void }) {
+  const [form, setForm] = useState<FormSchema | undefined>(() => p.method.form)
+  const [out, setOut] = useState<string | undefined>()
+  const [error, setError] = useState<string | undefined>()
+  const [running, setRunning] = useState(false)
+  const cancelRef = useRef<(() => void) | undefined>(undefined)
+
+  useEffect(() => {
+    let cancelled = false
+    // A field whose choices name a method of the same facet offers that method's output lines.
+    for (const field of p.method.form?.fields ?? []) {
+      const from = p.all.find((m) => m.name.endsWith(`.${field.choicesFrom}`))
+      if (!field.choicesFrom || !from) continue
+      void (async () => {
+        try {
+          const lines = await collect(p.ctx, p.facet, from)
+          if (!cancelled) setForm((f) => (f ? withChoices(f, { [field.key]: lines }) : f))
+        } catch {
+          // Without its choices the field stays free text.
+        }
+      })()
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [p.facet, p.method, p.all, p.ctx])
+
+  useEffect(() => () => cancelRef.current?.(), [])
+
   const close = () => {
-    cancel?.()
+    cancelRef.current?.()
     p.onClose()
   }
   const run = async (input: Record<string, unknown>) => {
@@ -101,7 +109,7 @@ function RunMethod(p: { ctx: Ctx; facet: string; method: MethodInfo; all: Method
     setRunning(true)
     const m = p.method
     const call = p.ctx.api.rpc.open(p.facet, m.name, m.unit ? null : input)
-    cancel = () => call.cancel()
+    cancelRef.current = () => call.cancel()
     const add = (s: string) => setOut((x) => (x ?? "") + s)
     try {
       if (m.output === "items") for await (const item of call) add(typeof item === "string" ? `${item}\n` : `${show(item)}\n`)
@@ -113,53 +121,56 @@ function RunMethod(p: { ctx: Ctx; facet: string; method: MethodInfo; all: Method
       setError(describe(e))
     } finally {
       setRunning(false)
-      cancel = undefined
+      cancelRef.current = undefined
     }
   }
   return (
     <Dialog open onClose={close} title={p.method.label} size="lg">
-      <Show when={p.method.confirm}>{(q) => <Callout tone="warn">{q()}</Callout>}</Show>
-      <Show when={form()} fallback={<Callout tone="warn">The input cannot be drawn</Callout>}>
-        {(f) => <SchemaForm schema={f()} submit={running() ? "Running…" : "Run"} onSubmit={run} />}
-      </Show>
-      <Show when={error()}>{(e) => <Callout tone="danger">{e()}</Callout>}</Show>
-      <Show when={out() !== undefined}>
-        <CodeBlock code={out() ?? ""} title="Output" lineNumbers={false} wrap maxHeight="50vh" />
-      </Show>
+      {p.method.confirm ? <Callout tone="warn">{p.method.confirm}</Callout> : null}
+      {form ? (
+        <SchemaForm schema={form} submit={running ? "Running…" : "Run"} onSubmit={run} />
+      ) : (
+        <Callout tone="warn">The input cannot be drawn</Callout>
+      )}
+      {error ? <Callout tone="danger">{error}</Callout> : null}
+      {out !== undefined ? <CodeBlock code={out} title="Output" lineNumbers={false} wrap maxHeight="50vh" /> : null}
     </Dialog>
   )
 }
 
 /** The methods of a facet the hub offers, each with a Run button that opens its form. */
 export function FacetMethods(p: { ctx: Ctx; facet: string; level?: "view" | "use" | "manage" }) {
-  const [running, setRunning] = createSignal<MethodInfo>()
-  const f = () => p.ctx.api.rpc.schema(p.facet)
+  const [running, setRunning] = useState<MethodInfo | undefined>()
+  const f = p.ctx.api.rpc.schema(p.facet)
+  if (!f) return <Empty title="Not offered" />
+  const all = methodsOf(f)
   return (
-    <Show when={f()} fallback={<Empty title="Not offered" />}>
-      {(facet) => (
-        <>
-          <Rows
-            items={methodsOf(facet()).map((m) => {
-              const blocked = p.level && !atLeast(p.level, m.level) ? `needs ${m.level}` : undefined
-              return {
-                id: m.name,
-                label: m.label,
-                sub: m.name,
-                end: (
-                  <Button size="sm" disabled={!!blocked} onClick={() => setRunning(m)}>
-                    Run
-                  </Button>
-                ),
-              }
-            })}
-          />
-          <For each={running() ? [running()!] : []}>
-            {(m) => (
-              <RunMethod ctx={p.ctx} facet={p.facet} method={m} all={methodsOf(f()!)} onClose={() => setRunning(undefined)} />
-            )}
-          </For>
-        </>
-      )}
-    </Show>
+    <>
+      <Rows
+        items={all.map((m) => {
+          const blocked = p.level && !atLeast(p.level, m.level) ? `needs ${m.level}` : undefined
+          return {
+            id: m.name,
+            label: m.label,
+            sub: m.name,
+            end: (
+              <Button size="sm" disabled={!!blocked} onClick={() => setRunning(m)}>
+                Run
+              </Button>
+            ),
+          }
+        })}
+      />
+      {running ? (
+        <RunMethod
+          key={running.name}
+          ctx={p.ctx}
+          facet={p.facet}
+          method={running}
+          all={all}
+          onClose={() => setRunning(undefined)}
+        />
+      ) : null}
+    </>
   )
 }

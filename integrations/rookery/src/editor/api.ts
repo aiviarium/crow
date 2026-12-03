@@ -1,5 +1,4 @@
-// What the console knows of the editor module without loading it: its id, its capability key, and the types of
-// what it offers. Only types cross over, so the console's bundle stays free of ProseMirror and Yjs.
+// Ids and types of the editor and collab modules, so the console can use them without bundling ProseMirror or Yjs.
 
 import type { Collab, yjs } from "./collab"
 import type { CollabBinding, createField } from "./field"
@@ -19,7 +18,7 @@ export interface EditorModule {
 export interface CollabModule {
   /** The binding a field's collab option takes. */
   bind(c: Collab): CollabBinding
-  /** Yjs and its awareness: documents and providers must use this copy, the one the binding uses. */
+  /** Yjs and its awareness. Documents and providers have to use this copy, the one the binding uses. */
   yjs: typeof yjs
 }
 

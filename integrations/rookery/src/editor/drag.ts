@@ -1,6 +1,4 @@
-// Moving blocks. A handle sits beside the block under the mouse, or beside the caret's block on a touch screen:
-// drag it, with the mouse or a finger, to move the block between the others. From the keyboard, Mod-Shift-Up and
-// Mod-Shift-Down move the caret's block, or its list item inside a list, one place up or down.
+// Moving blocks: a drag handle beside the hovered (or, on touch, the caret's) block, and Mod-Shift-Up/Down.
 
 import type { Node } from "prosemirror-model"
 import { type Command, NodeSelection, Plugin, type Selection, TextSelection, type Transaction } from "prosemirror-state"

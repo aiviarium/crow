@@ -1,56 +1,62 @@
 ---
 name: crow-kit
-description: Builds and changes Crow's UI kit (@crow/kit, packages/kit), its shells (@crow/shell, packages/shell) and the views web modules draw with it, in Solid 2 on ui-sdk. Covers the part registry (sparrow.*@1 parts, ui.part, ui.override, uiFor), which part to use for each thing a view shows, the navigation tree (pages, sections, subjects, collections, sets, panels), tokens and the token lint, the design rules, phones, Solid 2 pitfalls (cell, the deferred flush, async memos) and testing. Use whenever a change touches packages/kit or packages/shell, or a module draws UI through @crow/kit.
+description: Builds and changes Crow's UI kit (@crow/kit, packages/kit), its shells (@crow/shell, packages/shell) and the views web modules draw with it, in React 19 on Base UI. Covers the part registry (sparrow.*@1 parts, ui.part, ui.override, uiFor), which part to use for each thing a view shows, the navigation tree (pages, sections, subjects, collections, sets, panels), tokens and the token lint, the design rules, phones, React pitfalls (cells and useSyncExternalStore, keys, act in tests) and testing. Use whenever a change touches packages/kit or packages/shell, or a module draws UI through @crow/kit.
 ---
 
 # Build UI with Crow's kit
 
-Crow's kit (`@crow/kit`, taken over from Sparrow, which keeps only the protocol and the client) is a kit of named, overridable parts (`sparrow.*@1`) and a nav model. Web modules draw with the
+Crow's kit (`@crow/kit`) is a kit of named, overridable parts (`sparrow.*@1`) and a nav model. Web modules draw with the
 parts and contribute navigation nodes and panels; a shell decides how all of it looks and may replace any part. The
-behaviour of overlays and controls comes from ui-sdk, which has a skill of its own (`node_modules/@ui-sdk/core/skills/ui-sdk` after `bun install`).
+behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the palette is `cmdk`, split panes are
+`react-resizable-panels`. Everything is unstyled underneath and drawn with the kit's own `sp-*` classes and tokens.
 
 ## Read first
 
-- `docs/ui.md` is the contract: section 2 for parts and layers, section 3 for the kit's parts and their props,
-  section 4 for fields, section 5 for the navigation tree. Where the code and the spec differ, the spec
-  wins and the code is the bug.
+- `CLAUDE.md` at the repo root: the design philosophy and how to treat docs and comments. This skill adds the
+  kit's specifics; where it and the code disagree, check which is right and fix the other.
+- `docs/ui.md` describes the module contract: section 2 for parts and layers, section 4 for fields, section 5 for
+  the navigation tree. Part props are in `packages/kit/src/types.ts`.
 - `packages/kit/src/`: `parts.ts` (the registry), `kit.tsx` (the default for every part), `types.ts` (their props),
   `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the stage), `nav-parts.tsx` (the navigation parts), `menus.tsx` (context menus), `root.ts` (the
   page's one root and the handles), `cell.ts`.
-- The shells: `packages/shell/src/immersive.tsx` (Solid) and the console in `packages/shell/src/hub-ui.ts`, with
-  `settings.ts` and `sign-in.ts`. Their string templates are being ported to Solid parts; don't add new ones.
-- The styles: `packages/kit/src/sparrow-ui.css`, everything under `.sp-ui` with `sp-*` classes and `--sp-*` tokens.
-- `docs/plans/design-system.md` says where the kit is heading and where each part belongs (Sparrow, Rookery or Crow).
-- For ui-sdk, read `node_modules/@ui-sdk/solid/docs/llms.txt` (at the repository root) and then only the component pages you need.
+- The shell: `packages/shell/src/frame.tsx` (the frame, palette and layout switch) with the layouts `immersive.tsx` and `workbench.tsx` (its editor groups: the pure model `editors.ts`, drawn by `editor-area.tsx`; panel regions sized with `grip.tsx`), with the hub screens, settings and sign-in
+  beside them.
+- The styles: `packages/kit/src/styles/` (`00-layers.css` to `08-phone.css`, concatenated in that order by the build),
+  everything under `.sp-ui` with `sp-*` classes and `--sp-*` tokens.
+- For Base UI, import each component from its subpath (`@base-ui/react/dialog`) and read its docs at base-ui.com only
+  for the components you need. Popups that portal out need the `sp-ui` class, since the kit's CSS is scoped to it.
 
 ## Parts
 
-- **Every widget is a part.** A new one registers in `kit.tsx` with `def('sparrow.<name>@1', impl)`, gets its props
-  type in `packages/kit/src/types.ts` (added to `KitParts`), a row in `docs/ui.md` section 3, tests, and a playground page. A
+- **Widgets others reuse or restyle are parts.** A new kit part registers in `kit.tsx` with
+  `def('sparrow.<name>@1', impl)`, gets its props type in `packages/kit/src/types.ts` (added to `KitParts`), tests,
+  and a playground page. A
   module's own parts are `<namespace>.<name>@1`, registered with `ui.part(name, Default)`.
 - A module gets its handle with `uiFor(host)`, the client's own code with `shellUi()`. Everything a handle registers
   is removed when it is disposed.
 - `ui.override(name, (props, Next) => ...)` replaces a part; `Next` draws the layer below. Shell rank beats module
   rank beats the default; within a rank the latest wins. Overrides are live.
 - The props of a part are its contract. A change that breaks callers or overrides is a new major, `@2`.
-- **Use a part, don't build one.** If a part lacks something, add a prop or variant to the part, not a one-off in a
-  view or module.
+- **Prefer extending a part over a one-off.** If a part lacks something, add a prop or variant to it, so every view
+  gets it.
 
 | A view shows | Use |
 |---|---|
 | An action | `Button`; icon only: `IconButton` (its `label` is its name and tooltip) |
 | A record's or section's actions | `Actions`: one or two buttons and a "more" menu, destructive ones in the menu (section Record head actions) |
+| A page's own controls (a picker, refresh, view settings, a filter of what it shows) | `PageHead` with `title`, `actions` and `search` (docs/ui.md 3.7): the shell puts them in its head, primary ones as icons where there is room and the rest in the "more" menu; never a toolbar row or a path bar of the page's own |
+| A setting | `SettingRow`: the control at the row's end for a short list (a switch); with `stack`, a settings editor's row (`category`, the control under the text at a field's width, `meta` for its key and source, `modified` for a bar on its edge, `marks`, a `menu` that shows on hover) |
 | A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's `menu`, a node's `actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |
 | Nothing to show | `Empty`: a title, one short line at most, and the action that starts it |
 | A figure | `Stat` |
 | Facts about one thing | `Props` |
-| A list of things | `Rows`; with columns, sorting, selection or reordering: `Table` (give it `persist: "<namespace>.<view>"` so its sort and column widths are kept). Both are the one list system of docs/ui.md 3.5: keys, selection, virtual rows past 100, and `loading`/`error`/`empty` states; never a list of your own |
+| A list of things | `Rows`; with columns, sorting, selection or reordering: `Table` (give it `persist: "<namespace>.<view>"` so its sort and column widths are kept). Both are the one list system of docs/ui.md 3.5: keys, selection, virtual rows past 100, and `loading`/`error`/`empty` states; never a list of your own. A table in a narrow box (a side bar, a panel) draws as the list by itself: give its columns a `list` slot rather than a second view |
 | One value read-only | `Value` with the field's `FieldSpec` |
 | An input | `Field` around a field kind's control, or a whole `Form` from `fieldsFor(schema)` |
 | Sections of one thing, one at a time | `Tabs` (with panels, or the strip alone); a few modes of one view: `Segmented` |
-| A short task over the view | `Dialog`; a yes or no: `ui.confirm`; one value: `ui.prompt` |
+| A short task over the view | `Dialog`; a yes or no: `ui.confirm`; one value: `ui.prompt`; a window of its own (Settings) is `size: 'xl'`, its body laid out by its content |
 | A task in steps that takes the window | `Flow` with `createSteps` |
 | Feedback after an action | `ui.toast` |
 
@@ -92,20 +98,37 @@ to move between things.
 
 - Every node: `id`, `label`, `icon?`, `order?`, `in?` (a node id, or the root slots `"apps"` (default) and
   `"manage"`), or `for?` (a ref kind: a child of every thing of that kind, drawn with the thing as `target`), `group?`
-  (a heading among siblings), `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words
-  for something unusual).
-- **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (console
-  head, end of the immersive bar, palette); `layer` holds the dialogs they open.
+  (a heading among siblings), `purpose?` (what it is to its scope: `home`, `browse`, `operate`, `configure`),
+  `when?()` (listed only while true), `badge?()` (a count above zero, or a tone and words for something unusual).
+- **Purposes and workspaces.** Give the children of a thing that people work inside (a host, a project) a `purpose`:
+  its overview `home`, the lists and pages used there `browse`, running and watching it `operate`, setting it up
+  `configure`. A thing with a `browse` child is a workspace (`nav.workspace()`): in the workbench what it has to browse is
+  the local navigation in the middle of the activity bar (home, the app bar's mark above it, the search in the app bar and Settings below stay global) and
+  only changes the side bar, a page drawn there; its home, then what operates it, show in the right side bar from the
+  right rail's top; `fill` pages and `configure` open in the editors from its foot, and it keeps tabs of
+  its own; things gone into inside it get a page strip over the editor. Keep `group` too: the immersive renderer draws
+  groups and ignores purposes. Leave the hub's own places and plain lists without purposes: they stay SaaS-like. A root-level node that `configure`s is the app's own
+  (Settings): the workbench shows it in a window over the current workspace (`settings-dialog.tsx`), taking every move
+  into it with `nav.claim` so the location stays; `nav.levelOf(stack, i)` gives the level of a stack drawn apart like
+  that. The page's point menus are drawn over a modal dialog (`openMenu` lifts its host).
+- **page** `{ render, fill?, covers?, actions?, layer? }`: one destination. `actions` are drawn by the shell (workbench
+  head, end of the immersive bar, palette); `layer` holds the dialogs they open. On a node `for` a kind,
+  `actions(target)`, `ops.create(target)` and the `layer`'s `target` prop carry the thing, so a thing's page or
+  collection declares its actions too; a page never draws a heading with its own label or a button row of its own. A page with state of its own puts its controls in `PageHead`. A `fill` page (an editor, a terminal) fills its editor group to the edges.
 - **section**: a heading over its children, `fold?`. Usually just `group` on the children.
 - **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's screens are subjects in
   `"manage"` (`overview`, `nodes`, `access`, `settings`); add to one with `in: 'settings'` (`order` below 0 comes
-  before the screen's own page).
+  before the screen's own page). A module's pages in Settings go under `group: 'Hub'`, after This app's, and name what
+  they hold in `keywords` so the side bar's search and the palette find them.
+- **Icons**: every node has an icon of its own among its siblings and in its rail; never reuse one for two different
+  things side by side (Hosts, Mesh and Peers each get theirs). A Lucide icon the kit lacks goes in
+  `scripts/icons.mjs`, then `node scripts/gen-icons.mjs`.
 - **collection**: a list of things from data, with `noun`, `show: 'inline' | 'own'`, `items(q, target)`, and its
   query (`search`, `filters`: folders, facets, toggles; `sort`, `groupBy`), `columns`, `actions`, `bulk`,
   `groupActions`, `ops` (create, rename, pin, archive, remove with `restore` for Undo, reorder), `limit`, `layout`, and
   `page` to draw something other than the default body. `inline` lists the items in the navigation (chats, a host's
   sessions) and as a shelf at home; `own` is one entry that opens a page with the collection drawn by the shell
-  (a table in the console, tiles in immersive). Items are `{ id, label, icon?, avatar?, meta?, status?, unread?,
+  (the layout picks it with `formFor`: a table in the workbench, tiles in immersive; leave `layout` unset). Items are `{ id, label, icon?, avatar?, meta?, status?, unread?,
   pinned?, archived?, dirty?, ref?, open?, menu?, fields?, children? }`; one with a `ref` opens that thing.
 - **set**: the working set (open files, terminals), drawn as tabs or rows by the shell.
 - A **thing** (a ref opened from a collection) whose kind has more than one child is a level of its own; with one
@@ -115,22 +138,31 @@ to move between things.
 - Modules move only through `nav`: `go(id)`, `open(ref, { from?, page?, as? })` (`from` is the collection or node it
   is opened from, default what is shown), `setPage(id)`, `up`, `back`, `forward`, `openPanel`. They never touch the
   page URL or history, and never choose how a move is shown.
+- Both layouts draw their top bar with `sparrow.app-bar@1` (`mark`, `trail`, `center`, `end`; `window` when it is a
+  frameless desktop window's title bar). A shell restyles both bars by overriding it; there is no status bar, and status
+  items sit at the end of the workbench's app bar.
 - The shell draws the history arrows, the trail, the title, the level and the panels, and lists destinations,
   collection items and commands in its palette. A page never draws its own back button, title, trail, page switch
   or commands menu.
-- Both renderers draw one structure through `NavLevel`: the console's sidebar (`form="sidebar"`, `"drawer"` in a
-  sheet on a phone) lists the level's sections, rows and inline collections; immersive home (`"home"`) shows a shelf
+- Both layouts draw one structure through `NavLevel`: the workbench's side bar (`form="sidebar"`, `"drawer"` in a
+  sheet on a phone) lists the level's sections, rows and inline collections, one view per root group on its activity
+  bar (and one per top-level collection in no group, whose side bar is its list; don't group Machines-like
+  collections under the module that adds them), collections with a page of their own folding out under their rows (no drilling into a list); a collection
+  whose items open in a panel names it with `beside` and gives its items a `ref`, and is then a tool of its scope in
+  the right side bar, not a row on the left (don't open panels from an item's `open` for that); immersive home (`"home"`) shows a shelf
   per section and per inline collection; inside a subject or thing the level is a rail of icon tiles at the start edge
   (`"rail"`), each section a box that folds. A page's own tools in immersive go on its end rail through `ViewRail`
   and `RailButton`, and nothing else does.
+- Settings is only on the workbench's gear and in the immersive menu, never a row of a view. Don't add overview or
+  dashboard screens: the hub's details are Settings > About, and a module's word about itself is a page `in: "settings"`.
 - Hubs are listed, switched, added and removed only in Settings > Hubs. Don't add hub switchers or keys elsewhere;
   link to Settings (`open('settings')` in a screen, the palette's Hubs command).
 - Ids and part names are in the module's namespace: its facet name without a hub's peer prefix.
 
 ## Design rules
 
-The kit keeps its own look: a flat neutral dark, with the brand's lime as the accent, used sparingly. These rules
-hold in every part and view.
+The kit keeps its own look: a flat neutral dark, with the brand's lime as the accent, used sparingly. These are the
+defaults behind `CLAUDE.md`'s "quiet UI"; break one when a view is clearly better for it, and say why.
 
 - **Labels hold the meaning.** Text in a view is titles, labels and values. Leave out subtitles, paragraphs above
   lists and help text that repeats the label. An empty state has a title and at most one action.
@@ -145,10 +177,11 @@ hold in every part and view.
 - **The accent is for a few things:** the primary action, focus rings, checked controls and the live dot. Not for counts, tags, menu checks or selection.
 - **No hand-drawn icons.** Icons come from the Lucide set through `Icon` and the icon table. An icon-only control
   is an `IconButton` with a `label`.
-- **No hand-rolled behaviour.** Any `role=` that ui-sdk ships (listbox, menu, dialog, tablist, switch, slider,
-  radiogroup, toolbar, tree, combobox) is the ui-sdk component, drawn with `sp-*` classes.
-- **Style from state.** CSS targets `data-part`, `data-slot` and state attributes (`data-open`, `aria-selected`,
-  `data-highlighted`), never inline styles for state.
+- **No hand-rolled behaviour.** Any `role=` that Base UI ships (menu, dialog, tablist, switch, slider, radiogroup,
+  toolbar, combobox, select) is the Base UI component, drawn with `sp-*` classes. The tree and the list system are
+  the kit's own (`data.tsx`).
+- **Style from state.** CSS targets `data-part` and state attributes (Base UI's `data-open`, `data-highlighted`,
+  `data-checked`, plus `aria-selected`), never inline styles for state.
 - **Content swaps don't animate.** Things that appear (menus, dialogs, toasts) may fade; under reduced motion
   nothing moves.
 - **Comfortable by default.** Rows are 36px, 44px in lists and tables, with room around sections; the person's
@@ -164,7 +197,10 @@ hold in every part and view.
 - Text in the accent colour is `--sp-accent-text`; `--sp-accent` is for fills. Soft tints are
   `--sp-accent-soft` and `--sp-<tone>-soft`.
 - Themes are `data-theme="dark"` (default) and `data-theme="light"`. Check both.
-- Layers: `ui-sdk, reset, tokens, components, app, theme, user`. Kit CSS goes in `components`; shells and apps
+- Backgrounds use the layers, not the solid names: `--sp-layer-0` (ground) to `--sp-layer-3` (anything floating:
+  menus, dialogs, tooltips) and `--sp-layer-field`. They are opaque by default and let the backdrop through when the
+  person turns transparency on; check a new surface over the playground's Wallpaper backdrop at full transparency.
+- Layers: `base-ui, reset, tokens, components, app, theme, user`. Kit CSS goes in `components`; shells and apps
   restyle from `app` or later instead of fighting specificity.
 - `bun run lint:tokens` in `packages/kit/` and `packages/shell/` fails on literal colours, radii, font sizes and greys. CI runs it.
 
@@ -179,8 +215,8 @@ hold in every part and view.
 - `packages/kit/src/phone.ts`: `phone()` is true for windows up to 720px wide and short touch landscapes, and sets
   `data-phone` on `<html>`. The density and type tokens switch to `--sp-phone-*` values by themselves, so most
   parts need nothing.
-- Overlays use `sheetOr('popover' | 'dialog')` for ui-sdk's `presentation`, so they are bottom sheets on a phone.
-  ui-sdk positions sheets; style their look, never their position.
+- Overlays use `sheetOr('popover' | 'dialog')` to pick their presentation, so they are bottom sheets (Base UI's
+  `Drawer`) on a phone. Style a sheet's look, never its position.
 - Touch: `packages/kit/src/gestures.ts` has `longPress`, `edgeSwipe` (back) and the pure decisions `swipeBack`, `rowSwipe`,
   `lockDirection`. Test the decisions as functions.
 - On a phone: 44px hit areas, 16px text in fields, nothing revealed only by hover, and no tables squeezed to
@@ -194,31 +230,31 @@ hold in every part and view.
 - A module's own pages are parts named `<namespace>.playground.<page>@<major>`.
 - Use the phone frame and both themes before calling a part done.
 
-## Solid 2
+## React 19
 
-The kit is Solid 2 with `@solidjs/web`. These break views:
+The kit is React 19 with `react-dom/client`. What trips views up:
 
-- **Writes show after the flush.** A signal's write is visible only after the next microtask. Code outside a
-  reactive scope that must read its own write (registries, navigation) uses a `cell` from `packages/kit/src/cell.ts`, which
-  reads current at once and still tracks. Tests call `flush()` after a write before asserting.
-- `createEffect(compute, apply)` takes two functions: read in the first, write to the DOM in the second.
-- `onSettled` returns its cleanup. Don't call `onCleanup` inside it or inside a ref callback.
-- Don't destructure or spread `props`: reads stop updating. Use `omit` and `merge`.
-- Read a prop once on purpose with `untrack(() => props.x)`.
-- An async memo suspends whoever reads it; draw it inside `Loading` (and `Errored`) boundaries rather than with
-  hand-made loading flags.
-- `class` takes a string, an array or an object; `classList` is gone. ARIA booleans are the strings `"true"` and
-  `"false"`.
-- `<Show keyed>` when the child keeps running after the condition clears, as a closing popover does.
+- **Shared state lives in cells, not component state.** Registries, navigation and stores are driven from plain code
+  (a module's factory, an event handler) that must read its own write at once. Use a `cell` from
+  `packages/kit/src/cell.ts` (`get`/`peek`/`set`/`subscribe`) and read it in a component with `useCell(c)`; a store with
+  many cells notifies through a `StoreHub` and components read it with `useVersion(hub)`. Both sit on
+  `useSyncExternalStore`, so don't copy a cell into `useState`.
+- `key` is reserved by React, so list parts take `rowKey` (`<Table rowKey={(r) => r.id} />`).
+- Effects list their dependencies; a subscription returns its cleanup from `useEffect`. Don't read a ref's
+  `.current` during render.
+- Parts are plain components: overrides get `(props, Next)` and draw `<Next {...props} />`. Spreading props is fine.
+- Class names go through `cx(...)`; ARIA booleans can be real booleans.
+- `mount(el, () => <View />)` (in `area.tsx`) mounts a view with `createRoot` and returns the unmount.
 
 ## Testing
 
 - `bun run typecheck` and `bun run test` in `packages/kit/` and `packages/shell/` (vitest with happy-dom, on the sources: no build needed).
+  Tests set `globalThis.IS_REACT_ACT_ENVIRONMENT = true`, render with `createRoot` and wrap renders and updates in
+  `act(...)` from `react`.
 - Kit tests live in `packages/kit/test/kit.test.ts`. Find parts by role, `data-part` and accessible name, not by class.
   Each part gets a test that renders it and exercises its main interaction.
-- ui-sdk controls render hidden form inputs (`input[aria-hidden]`); leave them out when counting inputs.
-- Don't rebuild or commit `go/webclient/dist`: CI rebuilds it on main, and a pull request that changes it fails.
-  To see a change in the desktop app, `cd desktop-electron && npm run dev` (live, reloads on save).
+- Base UI controls can render hidden form inputs (`input[aria-hidden]`); leave them out when counting inputs.
+- To see a change in the desktop app, `cd desktop-electron && npm run dev` (live, reloads on save).
 - Browser tests: `bun run e2e` in `packages/shell/` (headless, against the
   playground). Put caret, selection, drag and sheet behaviour there, which happy-dom can't see.
 - Look at the change in a browser at desktop width and at 375x812 before calling it done.

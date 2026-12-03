@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The sign-in flow: its steps without drawing (createSignInFlow), and the view that draws them.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flush } from 'solid-js';
+import { run, tick, until } from './react.js';
 import type { Connections, HubContext } from '../src/hub-ui.js';
 import { createSignInFlow, openSignIn, type Step } from '../src/sign-in.js';
 import { formatFingerprint, keyIdOf } from '../src/trust.js';
@@ -135,31 +135,28 @@ describe('trust on link', () => {
 
 describe('sign-in view', () => {
   const closers: (() => void)[] = [];
-  afterEach(() => closers.splice(0).forEach((c) => c()));
+  afterEach(() => run(() => closers.splice(0).forEach((c) => c())));
   const ctx = (conn: Connections): HubContext => ({ session: null, status: 'connected', transport: 'WT', connections: conn });
 
   it('draws the address step with recent hubs, and closes on Escape', async () => {
-    closers.push(openSignIn(ctx(connections())));
-    await settle();
-    flush();
+    closers.push(run(() => openSignIn(ctx(connections()))));
+    await tick();
     const flowEl = document.querySelector('[data-part="flow"]') as HTMLElement;
     expect(flowEl.textContent).toContain('Connect to your workspace');
     expect(flowEl.textContent).toContain('cloud');
     expect(flowEl.querySelector('[data-step="address"]')).not.toBeNull();
-    flowEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    await settle();
-    flush();
-    await vi.waitFor(() => expect(document.querySelector('[data-part="flow"]')).toBeNull());
+    run(() => flowEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await tick();
+    await until(() => expect(document.querySelector('[data-part="flow"]')).toBeNull());
   });
 
   it('has no way out when required', async () => {
-    closers.push(openSignIn(ctx(connections()), { required: true }));
-    await settle();
-    flush();
+    closers.push(run(() => openSignIn(ctx(connections()), { required: true })));
+    await tick();
     const flowEl = document.querySelector('[data-part="flow"]') as HTMLElement;
     expect([...flowEl.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Close' || b.textContent?.trim() === 'Skip for now')).toBe(false);
-    flowEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    await settle();
+    run(() => flowEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await tick();
     expect(document.querySelector('[data-part="flow"]')).not.toBeNull();
   });
 });

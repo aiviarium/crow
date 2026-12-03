@@ -1,11 +1,8 @@
-// Builds the web client into dist/: the page (page/, its import map filled in), the integrations list, /lib from
-// the packages (lib.mjs) without source maps and type declarations, and the kit's playground at /playground. Build
-// the packages first (bun run build at the repository root). The desktop apps embed dist/, and a hub can serve it
-// as a static directory.
+// Builds the web client into dist/. Build the packages first (bun run build at the repository root).
 //
 //   node build.mjs              into dist/
 //   node build.mjs --out <dir>  into <dir> instead
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { importMap, integrationsModule, libTree, webDir, withImportMap } from './lib.mjs';
 
@@ -24,15 +21,23 @@ for (const [prefix, dir] of tree) {
   }
 }
 
+// The packages go into lib.next and take lib's place at the end, so a page served from `out` while it builds (the
+// desktop app's dev mode) finds the old files or the new ones, never none.
 mkdirSync(out, { recursive: true });
-rmSync(join(out, 'lib'), { recursive: true, force: true });
+const next = join(out, 'lib.next');
+rmSync(next, { recursive: true, force: true });
 const shipped = (src) => !src.endsWith('.map') && !src.endsWith('.d.ts');
 // Most specific first in libTree, so a directory inside another (the kit's runtime) is left out of its parent.
 const nested = new Set(tree.map(([, dir]) => dir));
 for (const [prefix, dir] of tree) {
   const inner = [...nested].filter((d) => d !== dir && d.startsWith(dir + '/'));
-  cpSync(dir, join(out, prefix), { recursive: true, filter: (src) => shipped(src) && !inner.some((d) => src === d || src.startsWith(d + '/')) });
+  cpSync(dir, join(next, prefix.replace(/^\/lib\//, '')), { recursive: true, filter: (src) => shipped(src) && !inner.some((d) => src === d || src.startsWith(d + '/')) });
 }
+
+rmSync(join(out, 'lib.old'), { recursive: true, force: true });
+if (existsSync(join(out, 'lib'))) renameSync(join(out, 'lib'), join(out, 'lib.old'));
+renameSync(next, join(out, 'lib'));
+rmSync(join(out, 'lib.old'), { recursive: true, force: true });
 
 const map = importMap();
 writeFileSync(join(out, 'index.html'), withImportMap(readFileSync(join(webDir, 'page', 'index.html'), 'utf8'), map));

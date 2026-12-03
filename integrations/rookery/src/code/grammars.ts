@@ -1,5 +1,4 @@
-// The languages the editor knows: each default extension registers its grammar and language configuration with
-// Monaco's services when it loads. Import this after the services have started.
+// Registers the default extensions' grammars and languages. Import it after the services have started.
 
 import "@codingame/monaco-vscode-css-default-extension"
 import "@codingame/monaco-vscode-go-default-extension"

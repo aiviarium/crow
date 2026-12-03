@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { Contributions, Nav, bindNavKeys, keyTaken, typingIn, decodeLocation, encodeLocation, type Entry, type Item, type Ref } from '../src/index.js';
+import { Contributions, Nav, bindNavKeys, keyTaken, matchEntries, typingIn, decodeLocation, encodeLocation, type Entry, type Item, type Ref } from '../src/index.js';
 
 const host = (id: string): Ref => ({ kind: 'acme.host', id });
 const job = (id: string): Ref => ({ kind: 'acme.job', id });
@@ -58,6 +58,40 @@ const shownId = (nav: Nav) => {
   const s = nav.shown();
   return s.kind === 'empty' ? undefined : s.node.id;
 };
+
+describe('places drawn apart from the location', () => {
+  it('lets a claim take moves to a place and leaves the location; a restore is never taken', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    const before = nav.location();
+    const taken: string[][] = [];
+    const drop = nav.claim((loc) => {
+      if (loc.stack[0]?.node !== 'acme.settings') return false;
+      taken.push(loc.stack.map((s) => s.page ?? s.node));
+      return true;
+    });
+    nav.go('acme.extra');
+    expect(taken).toEqual([['acme.extra']]);
+    expect(nav.location()).toBe(before);
+    // Its level is marked by the stack it is drawn at, and its entries open from there, through the claim.
+    const at = [{ node: 'acme.settings', page: 'acme.extra' }];
+    const level = nav.levelOf(at, 0);
+    const list = flat(level.entries);
+    expect(list.find((e) => e.id === 'acme.extra')).toMatchObject({ current: true });
+    expect(list.find((e) => e.id === 'acme.general')).toMatchObject({ current: false });
+    const general = list.find((e) => e.id === 'acme.general');
+    if (general?.kind === 'page') general.open();
+    expect(taken.at(-1)).toEqual(['acme.general']);
+    expect(nav.location()).toBe(before);
+    expect(nav.shownAt(at, 0)).toMatchObject({ kind: 'page', node: { id: 'acme.extra' } });
+    nav.restore({ stack: at });
+    expect(ids(nav)).toEqual(['acme.settings']);
+    drop();
+    nav.go('acme.hosts');
+    nav.go('acme.general');
+    expect(nav.location().stack[0]?.page).toBe('acme.general');
+  });
+});
 
 describe('the tree and the root level', () => {
   it('lists manage, then what the hub offers, then each group; a node whose parent is gone is in manage', () => {
@@ -207,6 +241,53 @@ describe('things', () => {
     expect(crumbs[2]!.noun).toBe('job');
     crumbs[1]!.go!();
     expect(ids(nav)).toEqual(['acme.hosts', 'a']);
+    // The trail of another place: none of it is current, and each crumb goes there.
+    const other = nav.location().stack;
+    nav.go('acme.hosts');
+    const away = nav.trail(other);
+    expect(away.map((c) => [c.label, c.current])).toEqual([['Hosts', false], ['host-a', false]]);
+    away[1]!.go!();
+    expect(ids(nav)).toEqual(['acme.hosts', 'a']);
+  });
+
+  it('hands a page or collection for a thing its thing: in its actions, its New and its layer', () => {
+    const { c, nav } = setup();
+    const seen: string[] = [];
+    const Layer = (p: { target?: Ref }) => (seen.push(`layer:${p.target?.id}`), null);
+    c.nodes.add({ kind: 'page', id: 'acme.host.memo', label: 'Memo', for: 'acme.host', render: () => null, layer: Layer, actions: (t) => [{ label: `Note on ${t?.id}`, run: () => {} }] });
+    c.nodes.add({
+      kind: 'collection',
+      id: 'acme.host.keys',
+      label: 'Keys',
+      for: 'acme.host',
+      noun: 'key',
+      show: 'own',
+      items: () => [],
+      actions: (t) => [{ label: `Rotate on ${t?.id}`, run: () => {} }],
+      ops: { create: (t) => seen.push(`create:${t?.id}`) },
+    });
+    nav.go('acme.hosts');
+    nav.open(host('b'));
+    nav.setPage('acme.host.memo');
+    expect(nav.actions().map((a) => a.label)).toEqual(['Note on b']);
+    expect(nav.layers().map((l) => [l.id, l.target?.id])).toEqual([['acme.host.memo', 'b']]);
+    nav.setPage('acme.host.keys');
+    const acts = nav.actions();
+    expect(acts.map((a) => a.label)).toEqual(['New key', 'Rotate on b']);
+    acts[0]!.run();
+    expect(seen).toEqual(['create:b']);
+  });
+
+  it('redraws its readers on refresh without moving', () => {
+    const { nav } = setup();
+    nav.go('acme.keys');
+    const before = nav.location();
+    const heard = vi.fn();
+    const off = nav.subscribe(heard);
+    nav.refresh();
+    off();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(nav.location()).toEqual(before);
   });
 
   it('offers the panels the page shown does not cover, and drills a panel', () => {
@@ -232,6 +313,47 @@ describe('things', () => {
     const side = nav.shownAt([nav.side()!], 0);
     expect(side.kind === 'page' && side.node.id).toBe('acme.host.overview');
     nav.closeSide();
+    expect(nav.side()).toBeUndefined();
+  });
+
+  it('drills into a collection item with pages of its own, and opens a one-page item beside the list', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    const hosts = nav.collection('acme.hosts')!;
+    expect(nav.hasPages(host('b'))).toBe(true);
+    hosts.open({ id: 'b', label: 'host-b', ref: host('b') }, { as: 'side' });
+    expect(nav.side()).toBeUndefined();
+    expect(ids(nav)).toEqual(['acme.hosts', 'b']);
+    nav.go('acme.keys');
+    const chats = nav.collection('acme.chats')!;
+    expect(nav.hasPages(chat('2'))).toBe(false);
+    chats.open(chats.items()[1]!, { as: 'side' });
+    expect(nav.side()?.ref?.id).toBe('2');
+    expect(chats.current()).toBe('2');
+  });
+
+  it('shows a thing opened beside the list with its pages, and opens it whole', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    nav.open(host('b'), { from: 'acme.hosts', as: 'side' });
+    expect(ids(nav)).toEqual(['acme.hosts']);
+    expect(nav.collection('acme.hosts')!.current()).toBe('b');
+    expect(nav.sidePages().map((p) => p.id)).toEqual(['acme.host.overview', 'acme.host.jobs', 'acme.host.files', 'acme.host.notes']);
+    expect(nav.sidePage()).toBe('acme.host.overview');
+    nav.setSidePage('acme.host.files');
+    const shown = nav.shownAt([nav.side()!], 0);
+    expect(shown.kind === 'page' && shown.node.id).toBe('acme.host.files');
+    nav.expandSide();
+    expect(nav.side()).toBeUndefined();
+    expect(ids(nav)).toEqual(['acme.hosts', 'b']);
+    expect(shownId(nav)).toBe('acme.host.files');
+  });
+
+  it('closes the side when the location moves elsewhere', () => {
+    const { nav } = setup();
+    nav.go('acme.hosts');
+    nav.open(host('a'), { from: 'acme.hosts', as: 'side' });
+    nav.go('acme.keys');
     expect(nav.side()).toBeUndefined();
   });
 });
@@ -533,5 +655,97 @@ describe('page keys in a field', () => {
     expect(shownId(nav)).toBe('acme.host.jobs');
     off();
     document.body.innerHTML = '';
+  });
+});
+
+describe('collections whose items open beside', () => {
+  it('opens an item in the panel it names, marks it while the panel shows it, and says which items go somewhere', () => {
+    const { c, nav } = setup();
+    c.nodes.add({
+      kind: 'collection',
+      id: 'acme.host.units',
+      label: 'Units',
+      for: 'acme.host',
+      noun: 'unit',
+      show: 'own',
+      beside: 'acme.details',
+      items: (_q, t) => ['x', 'y'].map((u) => ({ id: u, label: u, ref: { kind: 'acme.unit', id: `${t!.id}/${u}`, label: u } })),
+    });
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    const before = nav.location();
+    const units = nav.collection('acme.host.units', host('a'))!;
+    const y = units.items()[1]!;
+    // A unit has no page of its own, yet it goes somewhere: its collection's panel.
+    expect(units.leads(y)).toBe(true);
+    expect(nav.collection('acme.host.jobs', host('a'))!.leads({ id: 'n', label: 'n', ref: { kind: 'acme.none', id: 'n' } })).toBe(false);
+    units.open(y);
+    expect(nav.panel()).toBe('acme.details');
+    expect(nav.panelTarget()?.id).toBe('a/y');
+    expect(nav.location()).toEqual(before);
+    expect(units.current()).toBe('y');
+    nav.closePanel();
+    expect(units.current()).toBeUndefined();
+  });
+});
+
+describe('purposes and the workspace', () => {
+  it('passes a node purpose to its entry, and makes a thing with something to browse a workspace', () => {
+    const { c, nav } = setup();
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    // No node of a host is there to browse yet: no workspace.
+    expect(nav.workspace()).toBeUndefined();
+    c.nodes.add(page('acme.host.shell', 'Shell', { for: 'acme.host', purpose: 'browse', order: 5 }));
+    expect(entry(nav, 'acme.host.shell')).toMatchObject({ purpose: 'browse' });
+    expect(entry(nav, 'acme.host.notes')).not.toHaveProperty('purpose');
+    expect(nav.workspace()).toMatchObject({ key: 'acme.hosts/acme.host:a', depth: 1, title: 'host-a', icon: 'server', ref: { kind: 'acme.host', id: 'a' } });
+    // The root is never a workspace.
+    nav.home();
+    expect(nav.workspace()).toBeUndefined();
+  });
+
+  it('keeps the workspace while the location goes into a thing of it with pages of its own', () => {
+    const { c, nav } = setup();
+    c.nodes.add(page('acme.host.shell', 'Shell', { for: 'acme.host', purpose: 'browse' }));
+    c.nodes.add(page('acme.job.log', 'Log', { for: 'acme.job' }));
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    nav.setPage('acme.host.jobs');
+    nav.open(job('a1'));
+    expect(nav.level()).toMatchObject({ depth: 2, title: 'Job a1' });
+    const s = nav.workspace()!;
+    expect([s.depth, s.title]).toEqual([1, 'host-a']);
+    expect(flat(s.level.entries).some((e) => e.id === 'acme.host.shell')).toBe(true);
+  });
+
+  it('leaves out a browse node that is not listed', () => {
+    const { c, nav } = setup();
+    c.nodes.add(page('acme.host.shell', 'Shell', { for: 'acme.host', purpose: 'browse', when: () => false }));
+    nav.go('acme.hosts');
+    nav.open(host('a'));
+    expect(nav.workspace()).toBeUndefined();
+  });
+});
+
+describe('matchEntries', () => {
+  const page = (id: string, label: string, keywords?: string[]): Entry => ({ kind: 'page', id, label, current: false, within: false, open: () => {}, ...(keywords ? { keywords } : {}) });
+  const entries: Entry[] = [
+    { kind: 'section', id: 'group:This app', label: 'This app', fold: 'closed', current: false, entries: [page('a', 'Appearance', ['theme', 'accent']), page('h', 'Hubs')] },
+    page('about', 'About', ['version']),
+  ];
+  const labels = (es: Entry[]): string[] => es.flatMap((e) => (e.kind === 'section' ? [`[${e.label}]`, ...labels(e.entries)] : [e.label]));
+
+  it('keeps the places whose name or keywords hold every word, in their sections, opened', () => {
+    expect(labels(matchEntries(entries, 'accent'))).toEqual(['[This app]', 'Appearance']);
+    expect(labels(matchEntries(entries, 'VERSION'))).toEqual(['About']);
+    expect(labels(matchEntries(entries, 'theme hubs'))).toEqual([]);
+    const s = matchEntries(entries, 'hub')[0]!;
+    expect(s.kind === 'section' && s.fold).toBe('open');
+  });
+
+  it('keeps all of a section whose name matches, and everything for an empty search', () => {
+    expect(labels(matchEntries(entries, 'this app'))).toEqual(['[This app]', 'Appearance', 'Hubs']);
+    expect(matchEntries(entries, '  ')).toHaveLength(2);
   });
 });

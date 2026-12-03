@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as lucide from 'lucide';
+import { createRequire } from 'node:module';
 import { ALIASES, NAMES } from './icons.mjs';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'icon-data.ts');
@@ -21,7 +22,8 @@ for (const [alias, target] of Object.entries(ALIASES)) {
   if (svg[alias]) throw new Error(`alias ${alias} is also a Lucide name in NAMES`);
 }
 
-const version = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'lucide', 'package.json'), 'utf8')).version;
+// Where the package manager put it: next to the kit, or hoisted to the workspace's root.
+const version = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('lucide/package.json'), 'utf8')).version;
 const lines = Object.entries(svg).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
 const aliases = Object.entries(ALIASES).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
 writeFileSync(

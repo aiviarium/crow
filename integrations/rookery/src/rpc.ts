@@ -1,11 +1,10 @@
-// How the console calls Rookery: by facet and method name, through the session the client host holds. Facets
-// reached through a federating hub carry its peer prefix (`<peer>/rookery.hosts`, core 10.8); the console names
-// them without it and adds the prefix its own facet has.
+// Calls to Rookery by facet and method through the client host's session. Facets reached through a federating hub
+// carry its peer prefix (`<peer>/rookery.hosts`); the console names them without it and adds its own facet's prefix.
 
 import type { Facet } from "@aiviarium/sparrow"
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 
-/** Core status codes the console tells apart (core section 8). */
+/** Core status codes the console tells apart. */
 export const Code = {
   cancelled: 1,
   invalidArgument: 3,
@@ -69,7 +68,7 @@ export class RpcError extends Error {
   }
 }
 
-/** Every call gets a deadline, so a page never waits forever (implementer rules: nothing stalls). */
+/** The deadline every unary call gets, so a page doesn't wait forever. */
 export const DEFAULT_TIMEOUT_MS = 20_000
 
 export function asRpcError(e: unknown): RpcError {

@@ -2,8 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const isPhone = (name: string) => name.startsWith('mobile');
 
-/** Goes back to the immersive shell's home. */
+/** Goes back to the immersive shell's home: the first slash of the trail, or back on a phone. */
 const home = async (page: Page) => {
+  const slash = page.locator('.pg-shell .sp-imm__crumbs [aria-label="Go to Home"]');
+  if (await slash.isVisible()) await slash.click();
   const back = page.locator('.pg-shell .sp-imm__back');
   while (await back.isVisible()) await back.click();
 };
@@ -82,7 +84,8 @@ test('the immersive shell on a phone: no bottom bar, a back button, and room for
 test('the phone shell: the sidebar as a drawer, full-screen search, a panel as a sheet', async ({ page }, info) => {
   test.skip(!isPhone(info.project.name), 'phones only');
   await open(page, '#/shell/immersive');
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Crow menu' }).click();
+  await page.getByRole('menuitem', { name: 'Browse' }).click();
   const drawer = page.locator('[data-part="sheet"]');
   await expect(drawer.getByText('Nodes & peers')).toBeVisible();
   await drawer.locator('.sp-side__label', { hasText: 'Machines' }).click();
@@ -115,9 +118,9 @@ test('the theme and the accent change the parts', async ({ page }, info) => {
 });
 
 test('both shells run on the fake hub, and a phone gets the immersive one', async ({ page }, info) => {
-  await open(page, '#/shell/console');
+  await open(page, '#/shell/workbench');
   if (isPhone(info.project.name)) await expect(page.locator('.pg-shell .sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
-  else await expect(page.locator('.pg-shell .sp-side__label', { hasText: 'Machines' }).first()).toBeAttached();
+  else await expect(page.locator('.pg-shell .sp-side__label', { hasText: 'Nodes & peers' }).first()).toBeAttached();
   await open(page, '#/shell/immersive');
   // Both shells show the same location; home is a step back from it.
   await home(page);
@@ -181,7 +184,7 @@ test('a context menu opens on a right-click at the pointer, destructive actions 
   await page.locator('[data-page="sparrow.context-menu@1"] [data-part="menu"][data-trigger="context"]').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Machine actions' });
   await expect(menu).toBeVisible();
-  // ui-sdk keeps a context menu a popover by the finger, on a phone too.
+  // A context menu stays a popover by the finger, on a phone too.
   await expect(menu).toHaveAttribute('data-presentation', 'popover');
   await expect(menu.getByRole('menuitem')).toHaveText(['Open', 'Restart', 'Copy name', 'Delete']);
   await menu.getByRole('menuitem', { name: 'Restart' }).click();
@@ -254,7 +257,7 @@ test('the omnibox finds a place and opens it with Enter; Escape clears it', asyn
   await search.fill('Proj');
   const list = page.locator('.sp-imm-omni__results');
   await expect(list).toBeVisible();
-  await expect(page.locator('.sp-imm-omni__item[data-highlighted]')).toHaveCount(1);
+  await expect(page.locator('.sp-imm-omni__item[data-selected="true"]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(search).toHaveValue('');
   await expect(list).toBeHidden();

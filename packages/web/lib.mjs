@@ -4,7 +4,7 @@
 //   /lib/sparrow/            @aiviarium/sparrow (deps/sparrow)
 //   /lib/sparrow-client/     @aiviarium/sparrow-client (deps/sparrow): the Web Profile client and the hull
 //   /lib/crow/kit/           @crow/kit: the UI kit modules import as @crow/kit
-//   /lib/crow/runtime/       the shared runtime the kit builds: Solid 2, ui-sdk, xterm
+//   /lib/crow/runtime/       the shared runtime the kit builds: React 19, Base UI, cmdk, xterm
 //   /lib/crow/shell/         @crow/shell: the stock shells, the hub screens and the playground
 //   /lib/crow/integrations/<name>/   each integration in package.json's crow.integrations
 import { existsSync, readFileSync } from 'node:fs';
@@ -61,7 +61,7 @@ export function importMap() {
     '@crow/kit': '/lib/crow/kit/index.js',
     '@crow/kit/': '/lib/crow/kit/',
     '@crow/shell': '/lib/crow/shell/hub-ui.js',
-    // What hub modules built for Sparrow's old client import: the shell's entry, which carries the whole kit.
+    // Hub modules that import the client's UI subpath get the shell's entry, which carries the whole kit.
     '@aiviarium/sparrow-client/ui': '/lib/crow/shell/hub-ui.js',
   };
   for (const [spec, rel] of Object.entries(runtime)) imports[spec] = `/lib/crow/runtime/${rel.replace(/^\.\//, '')}`;

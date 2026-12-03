@@ -1,9 +1,7 @@
-// crow.effort-menu@1: the composer's effort picker, a four-step meter and the level's name that opens a menu of the
-// levels. crow.composer-choice@1 is the same for any other choice of the composer's bottom row (model, mode).
+// crow.effort-menu@1 and crow.composer-choice@1: pickers for the composer's bottom row.
 
-import { Icon } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { For } from "solid-js"
+import { cx, Icon } from "@crow/kit"
+import type { ReactNode } from "react"
 import { ChoiceMenu } from "../lib/choice-menu"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
@@ -18,10 +16,12 @@ export const EFFORTS: ReadonlyArray<{ id: EffortLevel; label: string; descriptio
 ]
 
 /** The meter: four bars, the first `level + 1` of them filled. */
-export function EffortBars(props: { level: number }): JSX.Element {
+export function EffortBars(props: { level: number }): ReactNode {
   return (
-    <span class="cr-effort__bars" aria-hidden="true">
-      <For each={[0, 1, 2, 3]}>{(i) => <i class={{ "cr-effort__bar--on": i <= props.level }} />}</For>
+    <span className="cr-effort__bars" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <i key={i} className={cx({ "cr-effort__bar--on": i <= props.level })} />
+      ))}
     </span>
   )
 }
@@ -34,15 +34,14 @@ export interface EffortMenuProps {
 
 export const EffortMenu = part<EffortMenuProps>("crow.effort-menu@1", (props) => {
   ensureCrowStyles()
-  const index = () =>
-    Math.max(
-      0,
-      EFFORTS.findIndex((e) => e.id === (props.value ?? "medium")),
-    )
+  const index = Math.max(
+    0,
+    EFFORTS.findIndex((e) => e.id === (props.value ?? "medium")),
+  )
   return (
     <ChoiceMenu
       label="Effort"
-      value={EFFORTS[index()]?.id}
+      value={EFFORTS[index]?.id}
       options={EFFORTS.map((e, i) => ({
         id: e.id,
         label: e.label,
@@ -54,12 +53,12 @@ export const EffortMenu = part<EffortMenuProps>("crow.effort-menu@1", (props) =>
         <button
           {...t}
           type="button"
-          class="sp-btn sp-btn--ghost sp-btn--sm cr-effort"
+          className="sp-btn sp-btn--ghost sp-btn--sm cr-effort"
           data-part="effort-menu"
-          aria-label={`Effort: ${EFFORTS[index()]?.label}`}
+          aria-label={`Effort: ${EFFORTS[index]?.label}`}
         >
-          <EffortBars level={index()} />
-          {EFFORTS[index()]?.label}
+          <EffortBars level={index} />
+          {EFFORTS[index]?.label}
         </button>
       )}
     />
@@ -83,22 +82,22 @@ export interface ComposerChoiceProps {
 
 export const ComposerChoice = part<ComposerChoiceProps>("crow.composer-choice@1", (props) => {
   ensureCrowStyles()
-  const current = () => props.options.find((o) => o.id === props.value) ?? props.options[0]
+  const current = props.options.find((o) => o.id === props.value) ?? props.options[0]
   return (
     <ChoiceMenu
       label={props.label}
-      value={current()?.id}
+      value={current?.id}
       options={props.options}
       onChange={(id) => props.onChange?.(id)}
       trigger={(t) => (
         <button
           {...t}
           type="button"
-          class="sp-btn sp-btn--ghost sp-btn--sm cr-choice-btn"
+          className="sp-btn sp-btn--ghost sp-btn--sm cr-choice-btn"
           data-part="composer-choice"
-          aria-label={`${props.label}: ${current()?.label ?? ""}`}
+          aria-label={`${props.label}: ${current?.label ?? ""}`}
         >
-          {current()?.label}
+          {current?.label}
           <Icon name="chevron-down" size="sm" />
         </button>
       )}

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // sparrow.terminal@1's emulator: xterm.js, behind a small interface so the part doesn't depend on which one runs.
-// A spike against ghostty-vt for wasm picked xterm.js: ghostty-web lacked mouse reporting, search, OSC 8 and correct
-// non-ASCII input. Loaded on first use, so pages without a terminal don't pay for it.
+// xterm.js over ghostty-web because the latter lacked mouse reporting, search, OSC 8 and correct non-ASCII input.
+// Loaded on first use, so pages without a terminal don't pay for it.
 
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';

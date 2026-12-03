@@ -1,13 +1,11 @@
-// Loading data into a view, on Solid 2's async computations: reading a Loaded suspends the nearest Loading boundary
-// until the value is there and throws to the nearest Errored one when it failed, so a view draws it inside both
-// (common.tsx's Loading does). value() reads it without waiting, for counts and records outside the views.
+// Loading data into a view on @crow/kit's StoreHub: Loading draws the loading state, the failure with a retry, or
+// the content.
 
-import { createSignal, flush, isPending, latest, NotReadyError, refresh, untrack } from "solid-js"
+import { cell, StoreHub, useVersion } from "@crow/kit"
+import { useEffect, useRef } from "react"
 import { describe } from "./rpc"
 
 export interface Loaded<T> {
-  /** The value. Until it is there the read suspends; after a failed load it throws the failure. */
-  (): T
   /** The value when it is there, without waiting: undefined while it first loads or after a failed load. */
   value: () => T | undefined
   /** Whether the first load is on its way. */
@@ -18,58 +16,85 @@ export interface Loaded<T> {
   reload: () => Promise<void>
   /** Sets the value without loading, after a change the view made itself. */
   set: (v: T) => void
+  /** Subscribes a React component to state transitions. */
+  subscribe: (listener: () => void) => () => void
+  /** Monotonic version for useSyncExternalStore. */
+  version: () => number
 }
 
-/** What a failed async read throws: Solid wraps the fetch's error. */
-const failure = (e: unknown) => describe((e as { cause?: unknown }).cause ?? e)
+/**
+ * Starts loading at once. A newer load wins over an older one still on its way. With `initial`, that is the value
+ * until the load is in, so a view kept from before draws at once.
+ */
+export function load<T>(fetch: () => Promise<T>, initial?: T): Loaded<T> {
+  const hub = new StoreHub()
+  const val = cell<T | undefined>(initial, hub.notify)
+  const err = cell<string | undefined>(undefined, hub.notify)
+  const wait = cell<boolean>(initial === undefined, hub.notify)
+  let seq = 0
+  let hasValue = initial !== undefined
 
-/** Starts loading at once. A newer load wins over an older one still on its way. */
-export function load<T>(fetch: () => Promise<T>): Loaded<T> {
-  let landed: Promise<void> = Promise.resolve()
-  const [data, setData] = createSignal<T>(async () => {
-    const p = fetch()
-    landed = p.then(
-      () => undefined,
-      () => undefined,
-    )
-    return p
-  })
-  return loaded(data, setData, () => {
-    // A quiet refresh: what is shown stays, and nothing waits for the new value, until it is in.
-    refresh(data)
-    flush()
-    // Asked for here, so the load starts even while nothing draws the value.
-    untrack(() => peek(data))
-    return landed
-  })
-}
-
-function peek<T>(data: () => T): { v?: T; error?: string; waiting?: boolean } {
-  try {
-    return { v: latest(data) }
-  } catch (e) {
-    return e instanceof NotReadyError ? { waiting: true } : { error: failure(e) }
-  }
-}
-
-/** A Loaded over an async signal of Solid's (one made with a function that returns a promise) and how to reload it. */
-export function loaded<T>(data: () => T, setData: (f: () => T) => unknown, reload: () => Promise<void>): Loaded<T> {
-  const read = (() => data()) as Loaded<T>
-  read.value = () => peek(data).v
-  read.error = () => peek(data).error
-  read.loading = () => {
-    const s = peek(data)
-    if (s.waiting) return true
-    if (s.error !== undefined) return false
+  const reload = async (): Promise<void> => {
+    const n = ++seq
+    if (!hasValue) wait.set(true)
     try {
-      return isPending(() => data())
-    } catch {
-      return false
+      const v = await fetch()
+      if (n !== seq) return
+      hasValue = true
+      err.set(undefined)
+      val.set(v)
+      wait.set(false)
+    } catch (e) {
+      if (n !== seq) return
+      hasValue = false
+      val.set(undefined)
+      err.set(describe(e))
+      wait.set(false)
     }
   }
-  read.reload = reload
-  read.set = (v) => setData(() => v)
-  return read
+  void reload()
+
+  return {
+    value: () => val.get(),
+    loading: () => wait.get(),
+    error: () => err.get(),
+    reload,
+    set: (v: T) => {
+      seq++
+      hasValue = true
+      err.set(undefined)
+      val.set(v)
+      wait.set(false)
+    },
+    subscribe: hub.subscribe,
+    version: hub.version,
+  }
+}
+
+/**
+ * Creates and subscribes to a Loaded store in a React component, reloading when `deps` change. `initial` is the value
+ * it starts with while the first load is on its way (see `load`).
+ */
+export function useLoad<T>(fetch: () => Promise<T>, deps: readonly unknown[] = [], initial?: T): Loaded<T> {
+  const fetchRef = useRef(fetch)
+  fetchRef.current = fetch
+  const storeRef = useRef<Loaded<T> | undefined>(undefined)
+  if (!storeRef.current) storeRef.current = load(() => fetchRef.current(), initial)
+  const store = storeRef.current
+  useVersion(store)
+
+  const prevDepsRef = useRef<readonly unknown[]>(deps)
+  // Runs after every render and compares the caller's deps itself, as useEffect would; fetch is read from a ref.
+  useEffect(() => {
+    const prev = prevDepsRef.current
+    const changed = prev.length !== deps.length || deps.some((d, i) => !Object.is(d, prev[i]))
+    if (changed) {
+      prevDepsRef.current = deps
+      void store.reload()
+    }
+  })
+
+  return store
 }
 
 /** Runs an action and says how it went, for buttons: the error as text, or undefined. */

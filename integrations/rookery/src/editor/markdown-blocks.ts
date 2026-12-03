@@ -1,7 +1,5 @@
-// Markdown for the blocks feature, as GitHub writes it and the documents read it (host/src/documents/markdown.ts):
-// callouts are alerts (> [!NOTE]), to-dos are - [ ] and - [x], tables are GitHub tables with the first row as the
-// header, and an image is a block of its own. markdown-it's tokens are rewritten into these before ProseMirror's
-// parser sees them.
+// Markdown for the blocks feature as GitHub writes it and Rookery's documents read it (host/src/documents/markdown.ts).
+// markdown-it's tokens are rewritten before ProseMirror's parser sees them.
 
 import type MarkdownIt from "markdown-it"
 import type { Token } from "markdown-it"

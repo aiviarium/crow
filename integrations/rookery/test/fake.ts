@@ -1,5 +1,4 @@
-// A fake of Rookery's facets for the console's tests: a small world (a host, people, groups, grants, the mesh,
-// jobs, plugins) that the handlers read and change, and a record of every call.
+// A fake of Rookery's facets: a small world the handlers read and change, and a record of every call.
 
 import type { TypeRef } from "@aiviarium/sparrow"
 import type {
@@ -102,7 +101,7 @@ export function hostFilesAsSchema(): Facet {
 }
 const t0 = new Date("2026-11-01T10:00:00Z")
 
-type Handler = (input: any) => unknown | Promise<unknown>
+type Handler = (input: unknown) => unknown | Promise<unknown>
 type Typed<I extends Iface, M extends MethodOf<I>> = (input: In<I, M>) => Out<I, M> | Promise<Out<I, M>>
 
 export interface World {
@@ -447,7 +446,7 @@ export class FakeRpc implements Rpc {
     if (!this.has(facet)) throw new RpcError(Code.unimplemented, `no facet ${facet}`)
     const h = this.handlers.get(`${facet.startsWith("host.") ? "host" : facet} ${method}`)
     if (!h) throw new RpcError(Code.unimplemented, `${facet} has no ${method}`)
-    // Cloned, as a codec would: a view must not see its own later changes to the world through a shared object.
+    // Cloned, as a codec would, so a view doesn't see its own later changes to the world through a shared object.
     return structuredClone(await h(input))
   }
 
@@ -1016,7 +1015,9 @@ export class FakeRpc implements Rpc {
           ? [{ path: "/srv/README.txt", kind: "file" as const, size: 6, mode: 0o644, modifiedAt: t0 }]
           : r.path === "/etc"
             ? [{ path: "/etc/hostname", kind: "file" as const, size: 6, mode: 0o644, modifiedAt: t0 }]
-            : [],
+            : r.path === "/"
+              ? [{ path: "/etc", kind: "directory" as const, size: 0, mode: 0o755, modifiedAt: t0 }]
+              : [],
     }))
   }
 }

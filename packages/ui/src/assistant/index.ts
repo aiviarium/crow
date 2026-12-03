@@ -1,6 +1,4 @@
-// The editor's writing assistant: its types, its parts (crow.writing-assistant@1 and the panel and suggestion inside
-// it), the logic they run on, and makeAssistantPlugin for a page that brings its own ProseMirror. The plugin made with
-// the host's ProseMirror is @crow/ui/editor-assistant (plugin.ts); this module imports no ProseMirror at run time.
+// The writing assistant. Imports no ProseMirror at run time; the plugin on the host's copy is @crow/ui/editor-assistant.
 
 export {
   type AssistantPluginOptions,

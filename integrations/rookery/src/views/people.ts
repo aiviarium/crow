@@ -1,5 +1,4 @@
-// People as a rich-text field's mention source: Users.search, mentioned as user://<hex id>, the URI the documents'
-// index and mention notifications read.
+// People as a rich-text field's mention source, mentioned as user://<hex id>, the URI the documents' index reads.
 
 import type { User } from "../api"
 import { avatarUrl } from "../avatar"

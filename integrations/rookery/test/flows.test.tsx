@@ -1,13 +1,12 @@
-// The console's flows (sparrow.flow@1) against the fake: adding a host over SSH and with an invite, invites.
+// The console's flows against the fake: adding a host over SSH and with an invite, and invites.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
-import { flush } from "solid-js"
 import { accessPlace } from "../src/views/access"
 import { hostsPlace, hostsStore } from "../src/views/hosts"
-import { meshPlace } from "../src/views/mesh"
+import { meshInvitesPlace } from "../src/views/mesh"
 import { InstallFlow } from "../src/views/plugins"
 import { FakeRpc } from "./fake"
-import { button, collected, type Drawn, draw, fill as fillNow, isOn, namedSwitch, text, until } from "./render"
+import { button, collected, type Drawn, draw, fill as fillNow, flush, isOn, namedSwitch, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -20,21 +19,18 @@ afterEach(() => {
   document.body.innerHTML = ""
 })
 
-// As a person types, then clicks: Solid has flushed in between.
+// As a person types, then clicks: React has drawn in between (fill and click run under act).
 const fill = (scope: ParentNode, label: string, value: string) => {
   fillNow(scope, label, value)
-  flush()
 }
 const flow = () => document.body.querySelector(".sp-flow") as HTMLElement
 const choose = (label: string) => {
   const c = [...flow().querySelectorAll(".sp-flow__choice")].find((b) => text(b).includes(label)) as HTMLButtonElement
   if (!c) throw new Error(`no choice ${label} in ${text(flow()).slice(0, 300)}`)
   c.click()
-  flush()
 }
 const radio = (label: string) => {
-  ;([...flow().querySelectorAll("[role=radio]")].find((b) => text(b) === label) as HTMLElement).click()
-  flush()
+  ;([...flow().querySelectorAll(".sp-segmented__item")].find((b) => text(b) === label) as HTMLElement).click()
 }
 
 async function openAddHost(fake = new FakeRpc()) {
@@ -85,7 +81,7 @@ group("add a host", () => {
     expect(text(flow())).toContain("has not seen this host before")
     expect(button(flow(), "Next").disabled).toBe(true)
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     expect(button(flow(), "Next").disabled).toBe(false)
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add it?"), "the review")
@@ -107,7 +103,7 @@ group("add a host", () => {
     expect(d.fake.called("Hosts.probe")[0]?.input).toMatchObject({ address: "203.0.113.7" })
     expect(() => button(flow(), "Open the host")).not.toThrow()
     button(flow(), "Close").click()
-    flush()
+    await flush()
     expect(document.body.querySelector(".sp-flow")).toBeNull()
   })
 
@@ -209,8 +205,7 @@ group("add a host, defaults", () => {
 group("invites", () => {
   test("a person's machine: the command, then waiting until it joins", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => meshPlace(c), {}, fake))
-    await until(() => text(d.el).includes("10.42.0.2"), "the mesh")
+    const d = keep(draw((c) => collected(c, meshInvitesPlace(c)), {}, fake))
     button(d.el, "Invite a machine").click()
     await until(() => !!flow() && text(flow()).includes("Who it is for"), "the flow")
     fill(flow(), "Who it is for", "Mo's laptop")
@@ -231,7 +226,7 @@ group("invites", () => {
 
   test("a person: who, their groups, then the link and their machine's invite", async () => {
     const fake = new FakeRpc()
-    const d = keep(draw((c) => accessPlace(c), {}, fake))
+    const d = keep(draw((c) => collected(c, accessPlace(c).people), {}, fake))
     await until(() => text(d.el).includes("eve@example.com"), "the accounts")
     button(d.el, "Add person").click()
     await until(() => !!flow() && text(flow()).includes("Who are they?"), "the flow")
@@ -244,7 +239,7 @@ group("invites", () => {
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("What may they do?"), "the access step")
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     button(flow(), "Add them").click()
     await until(() => text(flow()).includes("INVITE-LINK"), "the set-up link")
     const groups = fake.w.groups.map((g) => g.id)
@@ -258,7 +253,7 @@ group("invites", () => {
     await until(() => !!flow() && text(flow()).includes("Who it is for"), "the machine's invite")
     expect((flow().querySelector("#mesh-invite-who") as HTMLInputElement).value).toBe("Mo Example's machine")
     button(flow(), "Cancel").click()
-    // Closing reloads the accounts; Solid holds the frame until they are in.
+    // Closing reloads the accounts before the flow goes.
     await until(() => !document.body.querySelector(".sp-flow"), "the flow closed")
     await until(() => text(d.el).includes("mo@example.com"), "the new account listed")
   })
@@ -278,12 +273,12 @@ group("plugins", () => {
     )
     await until(() => !!flow() && text(flow()).includes("Which plugins?"), "the flow")
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     button(flow(), "Review").click()
     await until(() => text(flow()).includes("Choose a plugin."), "nothing chosen")
     await new Promise((r) => setTimeout(r, 0))
     ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    flush()
+    await flush()
     button(flow(), "Review").click()
     await until(() => text(flow()).includes("Install them?") && text(flow()).includes("What it may do"), "the review")
     expect(fake.called("Plugins.review")[0]?.input).toMatchObject({ plugins: ["caddy"] })
@@ -339,7 +334,7 @@ group("roll-out", () => {
     button(flow(), "Back").click()
     await until(() => text(flow()).includes("Which hosts?"), "back")
     ;(flow().querySelector("#rollout-host-00000000-0000-4000-8000-0000000000a1") as HTMLInputElement).click()
-    flush()
+    await flush()
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Apply 1 host?"), "the review of one")
     button(flow(), "Roll out").click()

@@ -1,7 +1,7 @@
-// Props of the sparrow.*@1 parts (docs/ui.md section 3).
+// Props of the sparrow.*@1 parts.
 
 import type { Appearance } from './appearance.js';
-import type { JSX } from '@solidjs/web';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { Facet } from '@aiviarium/sparrow';
 import type { FieldSpec } from './fields.js';
 import type { Item } from './collection.js';
@@ -16,7 +16,7 @@ export interface IconProps {
 }
 
 export interface ButtonProps {
-  children?: JSX.Element;
+  children?: ReactNode;
   icon?: string;
   variant?: Variant;
   size?: Size;
@@ -24,7 +24,7 @@ export interface ButtonProps {
   disabled?: boolean;
   type?: 'button' | 'submit';
   title?: string;
-  onClick?: (ev: MouseEvent) => void;
+  onClick?: (ev: ReactMouseEvent) => void;
 }
 
 export interface IconButtonProps {
@@ -36,7 +36,7 @@ export interface IconButtonProps {
   disabled?: boolean;
   /** A shortcut such as "mod+r", shown in the tooltip; it does not bind the keys. */
   shortcut?: string;
-  onClick?: (ev: MouseEvent) => void;
+  onClick?: (ev: ReactMouseEvent) => void;
 }
 
 export interface MenuProps {
@@ -51,8 +51,15 @@ export interface MenuProps {
    * Shift+F10 or the menu key on `children` opens it, by the pointer.
    */
   trigger?: 'button' | 'context';
-  /** With `trigger: "context"`, the item or area the menu belongs to. */
-  children?: JSX.Element;
+  /**
+   * With `trigger: "context"`, the item or area the menu belongs to. With a button, what the button shows in place of
+   * `icon`, such as an app's mark.
+   */
+  children?: ReactNode;
+  /** Classes for the trigger button, in place of the icon button's. */
+  className?: string;
+  /** Which edge of the button the menu lines up with. Default "center". */
+  align?: 'start' | 'center' | 'end';
 }
 
 /** An action of a record or a page, for `Actions`. */
@@ -64,7 +71,7 @@ export interface ActionItem extends MenuItem {
 }
 
 export interface ActionsProps {
-  /** In order. Danger actions always go in the overflow menu, last, behind a line. */
+  /** In order. Danger actions go in the overflow menu, last, behind a line. */
   items: ActionItem[];
   /** Names the overflow menu, as "atelier actions". Default "More actions". */
   label?: string;
@@ -74,78 +81,78 @@ export interface ActionsProps {
 }
 
 export interface BadgeProps {
-  children: JSX.Element;
+  children: ReactNode;
   tone?: Tone;
 }
 
 export interface StateProps {
   tone: Tone;
-  children: JSX.Element;
+  children: ReactNode;
 }
 
 export interface CalloutProps {
   tone?: Tone;
-  title?: JSX.Element;
-  children?: JSX.Element;
-  actions?: JSX.Element;
+  title?: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
 }
 
 export interface EmptyProps {
-  title: JSX.Element;
-  children?: JSX.Element;
+  title: ReactNode;
+  children?: ReactNode;
   icon?: string;
-  actions?: JSX.Element;
+  actions?: ReactNode;
 }
 
 export interface StatProps {
-  label: JSX.Element;
-  value: JSX.Element;
-  hint?: JSX.Element;
+  label: ReactNode;
+  value: ReactNode;
+  hint?: ReactNode;
   tone?: Tone;
 }
 
 export interface PropsItem {
-  label: JSX.Element;
-  value: JSX.Element;
+  label: ReactNode;
+  value: ReactNode;
   mono?: boolean;
   /** Text a copy button beside the value puts on the clipboard. */
   copy?: string;
   /** A line under the value. */
-  help?: JSX.Element;
+  help?: ReactNode;
 }
 
 export interface PropsProps {
   items: PropsItem[];
   /** Names the list, for a screen reader. */
   label?: string;
-  /** Labels above values, at any width. A phone always stacks them. */
+  /** Labels above values, at any width. A phone stacks them either way. */
   stacked?: boolean;
 }
 
 /** Why a list or table could not load its rows: drawn in place of them, with a Retry button when `retry` is given. */
 export interface ListError {
-  title: JSX.Element;
+  title: ReactNode;
   /** One line under the title: what failed, from where. */
-  detail?: JSX.Element;
+  detail?: ReactNode;
   retry?: () => void;
 }
 
 export interface RowItem {
   id: string;
   /** The row's title. */
-  label: JSX.Element;
+  label: ReactNode;
   /** The meta line under the title. */
-  sub?: JSX.Element;
+  sub?: ReactNode;
   /** The leading mark: an icon, */
   icon?: string;
   /** or a person or thing with a picture or initials, */
   avatar?: { name: string; src?: string };
   /** or anything else (a shell's own mark). */
-  lead?: JSX.Element;
+  lead?: ReactNode;
   /** A dot before the title. */
   tone?: Tone;
   /** The trailing state, before the menu: a State, a Badge, a value. */
-  end?: JSX.Element;
+  end?: ReactNode;
   onOpen?: () => void;
   menu?: MenuItem[];
   /** A heading drawn before the first row of each run of rows with the same group. */
@@ -160,7 +167,7 @@ export interface RowItem {
 export interface RowsProps {
   items: RowItem[];
   /** Shown while there are no rows (and it is not loading or failed). */
-  empty?: JSX.Element;
+  empty?: ReactNode;
   /** Names the list. */
   label?: string;
   /** Ids of the selected rows; with onSelect, each row gets a checkbox and the selection keys work. */
@@ -189,7 +196,7 @@ export interface ListRowProps extends RowItem {
   /** Set by the list: 0 on the row Tab lands on, -1 on the others. A row alone is a tab stop when it opens. */
   tabIndex?: 0 | -1;
   /** Set by the list: a click on the row, which returns true when the list took it as a selection gesture. */
-  onPress?: (e: MouseEvent) => boolean;
+  onPress?: (e: ReactMouseEvent) => boolean;
 }
 
 export interface Column<R> {
@@ -197,7 +204,7 @@ export interface Column<R> {
   title: string;
   spec?: FieldSpec;
   value?: (row: R) => unknown;
-  render?: (row: R) => JSX.Element;
+  render?: (row: R) => ReactNode;
   /**
    * Whether a press on the title sorts by it. Default: true when the column says what it sorts by (`compare`,
    * `sortValue`, `value` or `spec`) or shows its plain value (no `render`), unless the table has `sortable: false`.
@@ -215,7 +222,7 @@ export interface Column<R> {
   /** The narrowest it can be dragged to, in pixels. Default 48. */
   minWidth?: number;
   /**
-   * Where the list layout (a phone) shows it. Default: the first column is the title, an end-aligned last column
+   * Where the list layout (a phone, a narrow box) shows it. Default: the first column is the title, an end-aligned last column
    * the end, the rest meta.
    */
   list?: 'title' | 'meta' | 'end' | 'lead' | 'hide';
@@ -228,13 +235,15 @@ export interface Sort {
 
 export interface TableProps<R = any> {
   rows: readonly R[];
-  key: (row: R) => string;
+  rowKey?: (row: R) => string;
   columns: Column<R>[];
   /** Runs on a click on a row or Enter on it. */
   onOpen?: (row: R) => void;
   menu?: (row: R) => MenuItem[];
   selected?: string[];
   onSelect?: (keys: string[]) => void;
+  /** The key of the row that is open elsewhere, such as beside the table: it takes the selection fill. */
+  current?: string;
   /** The sort, controlled. Without it the table keeps its own (saved with `persist`). */
   sort?: Sort;
   /**
@@ -244,17 +253,14 @@ export interface TableProps<R = any> {
   onSort?: (sort: Sort | undefined) => void;
   /** Whether column titles sort. Default true; a column's own `sortable` wins. */
   sortable?: boolean;
-  /**
-   * Remembers the sort and the column widths across reloads under this id, through the nav store (docs/ui.md 3.5):
-   * one id per view, such as "rookery.machines".
-   */
+  /** Remembers the sort and column widths across reloads under this id, one per view, such as "rookery.machines". */
   persist?: string;
   /** Whether column edges can be dragged to resize them (desktop, with the head shown). Default true. */
   resizable?: boolean;
   /** Rows can be dragged (or moved with the arrow keys on their handle) into a new order, while no sort is active. */
   onReorder?: (keys: string[]) => void;
   /** Shown while there are no rows (and it is not loading or failed). */
-  empty?: JSX.Element;
+  empty?: ReactNode;
   /** Skeleton rows in place of the rows while they load. */
   loading?: boolean;
   /** The rows failed to load: shown in their place. */
@@ -264,9 +270,9 @@ export interface TableProps<R = any> {
   /** A search box in the table's head. The caller filters the rows. */
   search?: { value: string; onChange: (value: string) => void; placeholder?: string };
   /** Filters and pickers at the end of the head: a FilterBar's chips, a select. */
-  tools?: JSX.Element;
+  tools?: ReactNode;
   /** A line under the head, such as what the filters mean. */
-  note?: JSX.Element;
+  note?: ReactNode;
   /** A heading row before each run of rows with the same group, in the rows' order. */
   group?: (row: R) => string;
   /** Rows drawn faded: stopped, archived. */
@@ -277,10 +283,13 @@ export interface TableProps<R = any> {
   virtual?: boolean;
   /**
    * A scrolling box of its own this tall, with the head held at its top; without it a long table scrolls with the
-   * page and its head sticks to the top of whatever scrolls it.
+   * page, its head with it.
    */
   height?: string;
-  /** How a phone shows it: as a list (default), in the kit's list layout, or as the table. */
+  /**
+   * How a phone, or a box too narrow for the columns (a side bar, a panel, a narrow editor group; under
+   * `COLUMN_ROOM` pixels a column), shows it: as a list (default), in the kit's list layout, or as the table.
+   */
   phone?: 'list' | 'table';
 }
 
@@ -290,14 +299,14 @@ export interface ValueProps {
 }
 
 export interface FieldProps {
-  label: JSX.Element;
-  help?: JSX.Element;
-  error?: JSX.Element;
+  label: ReactNode;
+  help?: ReactNode;
+  error?: ReactNode;
   required?: boolean;
   for?: string;
   /** The control sits before its label, on one row, as for a switch. */
   inline?: boolean;
-  children: JSX.Element;
+  children: ReactNode;
 }
 
 export interface ControlProps<V = any> {
@@ -318,19 +327,20 @@ export interface FormProps {
   problems?: Record<string, string>;
   onChange?: (value: Record<string, unknown>) => void;
   /** More buttons beside the submit one. */
-  actions?: JSX.Element;
+  actions?: ReactNode;
   /** Shown when there are no fields. Default "It takes nothing." */
-  empty?: JSX.Element;
+  empty?: ReactNode;
 }
 
 export interface DialogProps {
   open: boolean;
   onClose: () => void;
-  title: JSX.Element;
-  description?: JSX.Element;
-  size?: 'sm' | 'md' | 'lg';
-  footer?: JSX.Element;
-  children?: JSX.Element;
+  title: ReactNode;
+  description?: ReactNode;
+  /** `xl` is a window of its own (Settings): a fixed height, and a body without padding that its content lays out. */
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  footer?: ReactNode;
+  children?: ReactNode;
 }
 
 export interface FlowStep {
@@ -344,27 +354,27 @@ export interface FlowProps {
   /** Leaves the flow: the close button and Esc. */
   onClose: () => void;
   /** The flow's name, in its bar. */
-  title: JSX.Element;
+  title: ReactNode;
   /** The steps, for the progress line; `step` is the current one's id. */
   steps?: FlowStep[];
   step?: string;
   /** This step's heading and text, above its content. */
-  heading?: JSX.Element;
-  description?: JSX.Element;
+  heading?: ReactNode;
+  description?: ReactNode;
   /** Goes a step back; without it there is no Back button. */
   onBack?: () => void;
-  /** The close button's label, default Cancel (Close once the work is done, say). */
+  /** The name of the close button, an X: default Cancel (Close once the work is done, say). */
   closeLabel?: string;
   /** The person has to finish: there is no close button and Esc does nothing. */
   required?: boolean;
   /** The step's buttons, under it. */
-  footer?: JSX.Element;
+  footer?: ReactNode;
   /**
    * How wide the step's column is: sm 400px, md 640px (default), lg 880px. full fills the window below the bar, for
    * a flow whose content is a surface of its own, such as a remote desktop or a map.
    */
   size?: 'sm' | 'md' | 'lg' | 'full';
-  children?: JSX.Element;
+  children?: ReactNode;
 }
 
 export interface ConfirmRequest {
@@ -415,9 +425,9 @@ export type Hue = 'sky' | 'teal' | 'mint' | 'amber' | 'ember' | 'rose' | 'orchid
 
 export interface TooltipProps {
   /** The hint: plain text, since a tooltip can't be focused. */
-  content: JSX.Element;
+  content: ReactNode;
   /** The trigger, drawn with the props it needs spread onto its element. */
-  children: (trigger: Record<string, unknown>) => JSX.Element;
+  children: (trigger: Record<string, unknown>) => ReactNode;
   /** A shortcut such as "mod+k", shown after the hint and set as the trigger's aria-keyshortcuts. */
   shortcut?: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
@@ -427,7 +437,7 @@ export interface TooltipProps {
 
 export interface InfoTipProps {
   /** What the tip says. */
-  children: JSX.Element;
+  children: ReactNode;
   /** The button's name. Default "More information". */
   label?: string;
 }
@@ -471,7 +481,7 @@ export interface CountProps {
 }
 
 export interface ChipProps {
-  children: JSX.Element;
+  children: ReactNode;
   icon?: string;
   hue?: Hue;
   /** Draws a remove button; the chip's text names it ("Remove ci"). */
@@ -491,7 +501,7 @@ export interface KbdProps {
   /** A shortcut such as "mod+k" or "shift+?", drawn for this platform (⌘K on a Mac, Ctrl+K elsewhere). */
   keys?: string;
   /** Text drawn as it is, instead of `keys`. */
-  children?: JSX.Element;
+  children?: ReactNode;
 }
 
 export interface TruncateProps {
@@ -523,7 +533,7 @@ export interface ProgressProps {
   /** How far; null while it is under way but how far is unknown. */
   value: number | null;
   max?: number;
-  label?: JSX.Element;
+  label?: ReactNode;
   /** Shows the value as a percentage next to the label. */
   showValue?: boolean;
   tone?: Tone;
@@ -600,7 +610,7 @@ export interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   /** Text after the switch; the same in both states. Without it, a Field's label or aria names it. */
-  label?: JSX.Element;
+  label?: ReactNode;
   disabled?: boolean;
   readOnly?: boolean;
 }
@@ -609,7 +619,7 @@ export interface CheckboxProps {
   id?: string;
   checked: boolean | 'mixed';
   onChange: (checked: boolean) => void;
-  label?: JSX.Element;
+  label?: ReactNode;
   /** Names it when there is no visible label, as in a table's select column. */
   ariaLabel?: string;
   disabled?: boolean;
@@ -710,10 +720,10 @@ export interface InlineFieldProps {
 
 export interface PopoverProps {
   /** Draws the trigger with these props spread on it, as a tooltip's does. */
-  trigger: (props: Record<string, unknown>) => JSX.Element;
-  children: JSX.Element;
+  trigger: (props: Record<string, unknown>) => ReactNode;
+  children: ReactNode;
   /** Names the popover, at its top. */
-  title?: JSX.Element;
+  title?: ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -721,9 +731,9 @@ export interface PopoverProps {
 
 export interface HoverCardProps {
   /** Draws the trigger (usually a link) with these props spread on it. */
-  trigger: (props: Record<string, unknown>) => JSX.Element;
+  trigger: (props: Record<string, unknown>) => ReactNode;
   /** A preview: nothing in it can be reached only from here. */
-  children: JSX.Element;
+  children: ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
   /** Milliseconds before it opens. Default 500. */
   delay?: number;
@@ -732,7 +742,7 @@ export interface HoverCardProps {
 export interface ContextMenuProps {
   items: MenuItem[];
   /** The area a right-click, a long press, Shift+F10 or the menu key opens it on. */
-  children: JSX.Element;
+  children: ReactNode;
   /** Names the menu. Default "Actions". */
   label?: string;
 }
@@ -740,14 +750,14 @@ export interface ContextMenuProps {
 export interface SheetProps {
   open: boolean;
   onClose: () => void;
-  title: JSX.Element;
-  description?: JSX.Element;
+  title: ReactNode;
+  description?: ReactNode;
   /** The edge it comes from. Default bottom. */
   side?: 'bottom' | 'start' | 'end';
   /** Where it can rest: fractions of the screen, pixels, or "content". The first is where it opens. */
   snapPoints?: (number | `${number}px` | `${number}rem` | `${number}%` | 'content')[];
-  children?: JSX.Element;
-  footer?: JSX.Element;
+  children?: ReactNode;
+  footer?: ReactNode;
 }
 
 // ---------- data (kit/data.tsx) ----------
@@ -768,7 +778,9 @@ export interface FilterBarProps {
   /** A search box first in the bar. */
   search?: { value: string; onChange: (value: string) => void; placeholder?: string };
   /** At the end of the bar: a sort or a view switch. */
-  end?: JSX.Element;
+  end?: ReactNode;
+  /** All the filters behind one Filters button, its popover a section per filter: for a narrow place (a pane's head). */
+  compact?: boolean;
 }
 
 export interface SelectionBarProps {
@@ -835,7 +847,9 @@ export interface NavLevelProps {
   /** Names the navigation. */
   label?: string;
   /** Drawn between the level's header and its entries. */
-  header?: JSX.Element;
+  header?: ReactNode;
+  /** Draws the level's head: its way up, its title and its switcher. Default true; a shell that draws them on a line of its own sets false. */
+  scope?: boolean;
   /** Runs after an entry or item is picked: a drawer closes. */
   onPick?: () => void;
 }
@@ -843,11 +857,11 @@ export interface NavLevelProps {
 export interface NavSectionProps {
   entry: SectionEntry;
   form: NavForm;
-  /** Its entries are hidden. A section holding the current entry never folds. */
+  /** Its entries are hidden. A section holding the current entry stays open. */
   folded?: boolean;
   /** Without it the heading does not fold. */
   onFold?: (folded: boolean) => void;
-  children?: JSX.Element;
+  children?: ReactNode;
 }
 
 export interface NavEntryProps {
@@ -862,6 +876,16 @@ export interface NavCollectionProps {
   entry: CollectionEntry;
   form: NavForm;
   onPick?: () => void;
+  /**
+   * The whole of a pane that names it and holds its actions itself, such as the workbench's right side bar: no
+   * heading, its search always there, and every item.
+   */
+  bare?: boolean;
+  /**
+   * Draws its search and folders (default). A pane that holds the query in its own head (a search behind an icon,
+   * the view options in a menu: `queryMenu`) sets false.
+   */
+  query?: boolean;
 }
 
 export interface NavItemProps {
@@ -888,11 +912,15 @@ export interface CollectionProps {
   label?: string;
   /** Where a table keeps its sort and column widths. Default the collection's id. */
   persist?: string;
+  /** False leaves out its search and filters, for a shell that draws them elsewhere with CollectionQuery. */
+  query?: boolean;
+  /** "side" opens an item beside the collection, which stays in view, instead of in its place. */
+  openAs?: 'side';
 }
 
 export interface CollectionQueryProps {
   state: CollectionState;
-  /** A bar over a page, or a compact one in a narrow column. */
+  /** A bar over a page, or a compact one in a narrow column (a pane's head): its filters behind one Filters button. */
   form: 'bar' | 'compact';
 }
 
@@ -916,7 +944,7 @@ export interface TabItem {
   /** Greyed out: arrow keys still reach it, but it can't be chosen. */
   disabled?: boolean;
   /** Draws the tab's panel. When any tab has one, the part draws the chosen tab's panel under the strip. */
-  render?: () => JSX.Element;
+  render?: () => ReactNode;
 }
 
 export interface TabsProps {
@@ -946,10 +974,36 @@ export interface TabsProps {
    */
   menu?: (tab: TabItem) => MenuItem[];
   /** Content after the strip that stays in view while the tabs scroll, such as a button that adds a tab. */
-  end?: JSX.Element;
+  end?: ReactNode;
 }
 
 // ---------- shell parts (kit/shell.tsx) ----------
+
+/**
+ * The bar across the top of a shell: the app's mark, where the person is, and the shell's own controls. A layout
+ * fills its slots; a shell that overrides the part restyles every layout's bar at once.
+ */
+export interface AppBarProps {
+  /** The app's mark, at the start: home and the app's menu. */
+  mark?: ReactNode;
+  /** Before the mark: a phone's way back. */
+  lead?: ReactNode;
+  /** After the mark: the history arrows and the way here. */
+  trail?: ReactNode;
+  /** The middle, on the window's centre line: a title, or the search. Drawn in the bar's grid, so it may span rows. */
+  center?: ReactNode;
+  /** The end: actions, status and the shell's controls. */
+  end?: ReactNode;
+  /** `md` (default) is the immersive bar's height; `sm` is a dense layout's. */
+  size?: 'sm' | 'md';
+  /**
+   * The bar is the window's title bar (a desktop app without a frame): it drags the window, and keeps clear of the
+   * window's own controls.
+   */
+  window?: boolean;
+  label?: string;
+  className?: string;
+}
 
 export interface PaletteCommand {
   /** Unique across the palette's sections. */
@@ -987,8 +1041,8 @@ export interface CommandPaletteProps {
 export type SplitSize = number | `${number}%` | `${number}px` | `${number}rem`;
 
 export interface SplitProps {
-  first: JSX.Element;
-  second: JSX.Element;
+  first: ReactNode;
+  second: ReactNode;
   /** Keeps the sizes on the device under this name. */
   id?: string;
   orientation?: 'horizontal' | 'vertical';
@@ -1038,7 +1092,7 @@ export interface CodeBlockProps {
   /** A copy button in the bar. Default true. */
   copy?: boolean;
   /** More buttons in the bar. */
-  actions?: JSX.Element;
+  actions?: ReactNode;
   /** No bar: the code alone. */
   bare?: boolean;
   /** Wrap long lines instead of scrolling sideways. */
@@ -1063,7 +1117,7 @@ export interface LogViewerProps {
   /** Oldest first. */
   entries: readonly LogEntry[];
   /** In the head. Default "Output". */
-  title?: JSX.Element;
+  title?: ReactNode;
   /** Names the log. Default "Log". */
   label?: string;
   /** Keep the newest line in view while the reader is at the bottom. Default true. */
@@ -1075,9 +1129,9 @@ export interface LogViewerProps {
   /** A copy button for the whole log. Default true. */
   copy?: boolean;
   /** More buttons in the head. */
-  actions?: JSX.Element;
+  actions?: ReactNode;
   /** Shown while there are no lines. Default "No output yet." */
-  empty?: JSX.Element;
+  empty?: ReactNode;
   /** The scrolling box's height. Default 320px. */
   height?: string;
   /** No head and no edge. */
@@ -1112,13 +1166,13 @@ export type WidgetHue = 'accent' | 'ok' | 'warn' | 'danger' | 'info';
 
 export interface WidgetProps {
   /** What it shows: "CPU", "Deploy". A word or two. */
-  title?: JSX.Element;
+  title?: ReactNode;
   /** A large figure in the widget's hue, for a reading: 48 with unit "req/s". */
-  figure?: JSX.Element;
+  figure?: ReactNode;
   /** At the end of the head: a value, an ETA, a state. */
-  value?: JSX.Element;
+  value?: ReactNode;
   /** After the figure, or after the value when there is no figure. */
-  unit?: JSX.Element;
+  unit?: ReactNode;
   /** Default accent. */
   hue?: WidgetHue;
   /** row: one line; sm: the head and a slim live part; md (default); lg: a larger figure and the detail. */
@@ -1126,15 +1180,15 @@ export interface WidgetProps {
   /** Labels spread under the live part, like an axis: ["-1h", "now"]. */
   axis?: string[];
   /** One line of context under it. */
-  caption?: JSX.Element;
+  caption?: ReactNode;
   /** Detail at the bottom, at lg. */
-  foot?: JSX.Element;
+  foot?: ReactNode;
   /** Names the widget when the title is not text or there is none. */
   label?: string;
   /** Makes the whole widget a button. */
   onOpen?: () => void;
   /** The live part: a sparkline, a gauge, a ring, meters, an uptime strip, a progress bar. */
-  children?: JSX.Element;
+  children?: ReactNode;
 }
 
 export interface SparklineProps {
@@ -1203,7 +1257,7 @@ export interface SchemaFormProps {
   submit?: string;
   /** Problems by field key, such as a check's (problemsAt turns Sparrow problems into these). */
   problems?: Record<string, string>;
-  actions?: JSX.Element;
+  actions?: ReactNode;
 }
 
 export interface RowEditorProps {
@@ -1222,22 +1276,36 @@ export interface RowEditorProps {
   /** Problems by "<index>.<key>". */
   problems?: Record<string, string>;
   /** Shown while there are no rows. */
-  empty?: JSX.Element;
+  empty?: ReactNode;
   /** At most this many rows. */
   max?: number;
   readOnly?: boolean;
 }
 
 export interface SettingRowProps {
-  label: JSX.Element;
+  label: ReactNode;
+  /** The group it belongs to, before the label as "Category: Label", as a settings editor names a setting. */
+  category?: ReactNode;
   /** What it does, under the label. */
-  description?: JSX.Element;
+  description?: ReactNode;
   /** The control's id, so the label names it. */
   for?: string;
   /** The control: a switch, a select, a button. */
-  children: JSX.Element;
+  children: ReactNode;
   /** Marks a setting that destroys or cannot be undone. */
   danger?: boolean;
+  /** The control under the text, at the width of a field, as in a settings editor; else it sits at the row's end. */
+  stack?: boolean;
+  /** Set here, away from where it would come from: a bar on its edge says so. */
+  modified?: boolean;
+  /** Shown faint: it can't be set here. */
+  dim?: boolean;
+  /** Small badges after the label: locked, needs a restart. */
+  marks?: ReactNode;
+  /** A line under the control: its key, where its value comes from. */
+  meta?: ReactNode;
+  /** Its actions (reset, copy its key) behind a button that shows on hover and focus, and always on a touch screen. */
+  menu?: readonly MenuItem[];
 }
 
 // sparrow.terminal@1 (kit/terminal.tsx; the stream follows herdr core's attach, kit/terminal-stream.ts).
@@ -1255,7 +1323,7 @@ export interface TerminalStream {
   onResize?(fn: (cols: number, rows: number) => void): () => void;
   /**
    * Input for the program. automatic is true for replies the emulator made to the program's queries (cursor
-   * position, device attributes, colours), which hc sends as AUTOMATIC_INPUT, so they never count as typing.
+   * position, device attributes, colours), which hc sends as AUTOMATIC_INPUT so they don't count as typing.
    */
   input(bytes: Uint8Array, automatic: boolean): void;
   /** n bytes from onData are drawn: the provider may send that much more (hc's CREDIT). */
@@ -1325,6 +1393,7 @@ export interface KitParts {
   'sparrow.collection-query@1': CollectionQueryProps;
   'sparrow.history-arrows@1': HistoryArrowsProps;
   'sparrow.tabs@1': TabsProps;
+  'sparrow.app-bar@1': AppBarProps;
   'sparrow.command-palette@1': CommandPaletteProps;
   'sparrow.split@1': SplitProps;
   'sparrow.appearance-settings@1': AppearanceSettingsProps;

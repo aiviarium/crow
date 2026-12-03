@@ -2,30 +2,37 @@
 // The phone shell: the immersive renderer at phone size, with its drawer, full-screen search, panels as sheets and
 // pushed screens.
 import { afterEach, describe, expect, it } from 'vitest';
-import { flush } from 'solid-js';
+import { run, tick, type } from './react.js';
 import { forcePhone, mountShell, root } from '../src/hub-ui.js';
 import { FAKE_CONTEXT, registerFakeHub } from '../src/playground/fake-hub.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
-  cleanups.splice(0).forEach((c) => c());
-  forcePhone(null);
+  run(() => {
+    cleanups.splice(0).forEach((c) => c());
+    forcePhone(null);
+  });
   document.body.innerHTML = '';
 });
-const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
-};
+/** Opens the app's menu, behind its mark, and picks an item. */
+async function appMenu(el: HTMLElement, item: string): Promise<void> {
+  run(() => el.querySelector<HTMLButtonElement>('.sp-imm__logo')!.click());
+  await tick();
+  const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((m) => m.textContent?.trim() === item)!;
+  run(() => entry.click());
+  await tick();
+}
 const byText = (sel: string, text: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.textContent?.trim() === text);
 
 async function phoneShell(): Promise<HTMLElement> {
   registerFakeHub();
-  root.nav.home();
-  forcePhone(true);
   const el = document.createElement('div');
   document.body.append(el);
-  const shell = mountShell(el, FAKE_CONTEXT, { mode: 'console' });
+  const shell = run(() => {
+    root.nav.home();
+    forcePhone(true);
+    return mountShell(el, FAKE_CONTEXT, { layout: 'workbench' });
+  });
   cleanups.push(() => shell.dispose());
   await tick();
   return el;
@@ -39,15 +46,14 @@ describe('phone shell', () => {
     expect(el.querySelector('.sp-imm__top [aria-label="Search"]')).not.toBeNull();
   });
 
-  it('opens the sidebar as a drawer from the menu button, and closes it on a pick', async () => {
+  it('opens the sidebar as a drawer from the app menu, and closes it on a pick', async () => {
     const el = await phoneShell();
-    el.querySelector<HTMLButtonElement>('.sp-imm__icon[aria-label="Menu"]')!.click();
-    await tick();
-    const drawer = document.querySelector('[data-part="sheet"][data-side="left"]')!;
+    await appMenu(el, 'Browse');
+    const drawer = document.querySelector('[data-part="sheet"][data-side="start"]')!;
     expect(drawer).not.toBeNull();
     expect(drawer.textContent).toContain('Nodes & peers');
     const machines = [...drawer.querySelectorAll<HTMLElement>('.sp-side__label')].find((s) => s.textContent === 'Machines')!.closest('button')!;
-    machines.click();
+    run(() => machines.click());
     await tick();
     expect(root.nav.current()?.node).toBe('machines');
     expect(el.querySelector('[aria-label="Back"]')).not.toBeNull();
@@ -55,7 +61,7 @@ describe('phone shell', () => {
 
   it('searches in a screen of its own', async () => {
     const el = await phoneShell();
-    el.querySelector<HTMLButtonElement>('.sp-imm__top [aria-label="Search"]')!.click();
+    run(() => el.querySelector<HTMLButtonElement>('.sp-imm__top [aria-label="Search"]')!.click());
     await tick();
     expect(document.querySelector('[data-part="command-palette"][data-full]')).not.toBeNull();
     expect(byText('.sp-palette__cancel', 'Cancel')).toBeDefined();
@@ -64,36 +70,36 @@ describe('phone shell', () => {
 
   it('opens a panel from the palette as a sheet from the bottom, about the thing shown', async () => {
     const el = await phoneShell();
-    root.nav.go('machines');
-    root.nav.open({ kind: 'machine', id: 'm1', label: 'build-01' });
+    run(() => {
+      root.nav.go('machines');
+      root.nav.open({ kind: 'machine', id: 'm1', label: 'build-01' });
+    });
     await tick();
     // No panel buttons in the bar: panels open from actions and the palette.
     expect(el.querySelector('.sp-imm__top [aria-label="Notes"]')).toBeNull();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, cancelable: true }));
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', ctrlKey: true, shiftKey: true, cancelable: true })));
     await tick();
     const input = document.querySelector<HTMLInputElement>('.sp-palette__input')!;
     expect(input).not.toBeNull();
-    input.value = '>Notes';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    type(input, '>Notes');
     await tick();
-    byText('.sp-palette__label', 'Notes')!.closest<HTMLElement>('.sp-palette__item')!.click();
+    run(() => byText('.sp-palette__label', 'Notes')!.closest<HTMLElement>('.sp-palette__item')!.click());
     await tick();
     const sheet = document.querySelector('[data-part="sheet"][data-side="bottom"]');
     expect(sheet?.textContent).toContain('About build-01');
-    root.nav.closePanel();
+    run(() => root.nav.closePanel());
   });
 
   it('has no way to switch or add hubs but Settings', async () => {
     const el = await phoneShell();
-    // Back leads home, where the menu is.
-    for (let i = 0; i < 4 && !el.querySelector('.sp-imm__icon[aria-label="Menu"]'); i++) {
-      el.querySelector<HTMLButtonElement>('.sp-imm__back')?.click();
+    // Back leads home.
+    for (let i = 0; i < 4 && el.querySelector('.sp-imm__back'); i++) {
+      run(() => el.querySelector<HTMLButtonElement>('.sp-imm__back')?.click());
       await tick();
     }
     expect(el.textContent).not.toContain('Connect a hub');
     expect(el.querySelector('.sp-imm-chips')?.textContent ?? '').not.toContain('cloud');
-    el.querySelector<HTMLButtonElement>('.sp-imm__icon[aria-label="Menu"]')!.click();
-    await tick();
-    expect(document.querySelector('[data-part="sheet"][data-side="left"]')!.textContent).not.toContain('cloud');
+    await appMenu(el, 'Browse');
+    expect(document.querySelector('[data-part="sheet"][data-side="start"]')!.textContent).not.toContain('cloud');
   });
 });

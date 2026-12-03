@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { Avatar, root } from "@crow/kit"
-import { createSignal, flush } from "solid-js"
+import { Avatar, cell, root, useCell } from "@crow/kit"
+import { act } from "react"
 import { ApprovalCard, type ApprovalDecision, ChatMessage, Token, ToolStep, ToolSteps } from "../src"
 import { mount, press } from "./util"
 
@@ -74,10 +74,8 @@ describe("crow.tool-step@1 and crow.tool-steps@1", () => {
     expect(output.textContent).toBe("12 pass")
     expect(button.getAttribute("aria-controls")).toBe(output.parentElement?.id ?? "")
     press(button)
-    flush()
     expect(button.getAttribute("aria-expanded")).toBe("true")
     press(button)
-    flush()
     expect(button.getAttribute("aria-expanded")).toBe("false")
   })
 
@@ -91,17 +89,18 @@ describe("crow.tool-step@1 and crow.tool-steps@1", () => {
   })
 
   test("defaultOpen is read once: later data leaves the step as the person set it", () => {
-    const [status, setStatus] = createSignal<"error" | "ok">("error")
+    const status = cell<"error" | "ok">("error")
     const m = track(
-      mount(() => <ToolStep verb="Ran" arg="tests" status={status()} output="1 failed" defaultOpen={status() === "error"} />),
+      mount(() => {
+        const s = useCell(status)
+        return <ToolStep verb="Ran" arg="tests" status={s} output="1 failed" defaultOpen={s === "error"} />
+      }),
     )
     const button = one("[aria-expanded]", m.el)
     expect(button.getAttribute("aria-expanded")).toBe("true")
-    setStatus("ok")
-    flush()
+    act(() => status.set("ok"))
     expect(button.getAttribute("aria-expanded")).toBe("true")
     press(button)
-    flush()
     expect(button.getAttribute("aria-expanded")).toBe("false")
   })
 
@@ -151,15 +150,14 @@ describe("crow.approval-card@1", () => {
   })
 
   test("a decided card shows the outcome and no buttons", () => {
-    const [decision, setDecision] = createSignal<ApprovalDecision>("allowed")
-    const m = track(mount(() => <ApprovalCard summary="Run tests" decision={decision()} />))
+    const decision = cell<ApprovalDecision>("allowed")
+    const m = track(mount(() => <ApprovalCard summary="Run tests" decision={useCell(decision)} />))
     const card = one("[data-part=approval-card]", m.el)
     expect(card.dataset.decision).toBe("allowed")
     expect(one("[data-part=state]", card).dataset.tone).toBe("ok")
     expect(card.textContent).toContain("Allowed")
     expect(card.querySelector("button")).toBeNull()
-    setDecision("denied")
-    flush()
+    act(() => decision.set("denied"))
     expect(card.dataset.decision).toBe("denied")
     expect(card.textContent).toContain("Denied")
   })

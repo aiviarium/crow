@@ -1,15 +1,13 @@
-// Services (rookery.services@1) against a fake services facet: the list, the new-service flow, saving and deploying
-// a revision, rolling back, and a host's volumes.
+// Services against a fake services facet: the list, the new-service flow, deploys, rollbacks and a host's volumes.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
-import { flush } from "solid-js"
 import type { Revision, Service, ServiceSpec, Volume } from "../src/api"
 import { placeIds } from "../src/app"
-import { servicesPlace, servicesStore, serviceViews } from "../src/views/services"
+import { hostServicesPlace, serviceRevisionsPlace, servicesPlace, servicesStore, serviceViews } from "../src/views/services"
 import { formatArgs, generatedName, parseArgs, specChanges } from "../src/views/servicespec"
-import { hostVolumesView } from "../src/views/volumes"
+import { hostVolumesPlace } from "../src/views/volumes"
 import { FakeRpc, HOST_ID } from "./fake"
-import { button, collected, type Drawn, draw, fill as fillNow, NS, text, until } from "./render"
+import { button, collected, type Drawn, draw, fill as fillNow, fire, flush, NS, press, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -27,17 +25,30 @@ const SVC_ID = "5b0a6c1e-2f3d-4e5f-8a90-abcdefabcdef"
 
 const fill = (scope: ParentNode, label: string, value: string) => {
   fillNow(scope, label, value)
-  flush()
 }
 const flow = () => document.body.querySelector(".sp-flow") as HTMLElement
 const dialog = () => document.body.querySelector(".sp-dialog") as HTMLElement
 const radio = (scope: ParentNode, label: string) => {
-  const r = [...scope.querySelectorAll("[role=radio]")].find((b) => text(b) === label) as HTMLElement
+  const r = [...scope.querySelectorAll(".sp-segmented__item")].find((b) => text(b) === label) as HTMLElement
   if (!r) throw new Error(`no choice ${label}`)
   r.click()
-  flush()
 }
 const tick = () => new Promise((r) => setTimeout(r, 0))
+
+/** Opens the menu of the table row that shows `row`, and gives its item named `item`. */
+async function rowItem(el: HTMLElement, row: string, item: string) {
+  const tr = [...el.querySelectorAll("tr")].find((x) => text(x).includes(row))
+  const trigger = [...(tr?.querySelectorAll("button") ?? [])].find((x) => x.getAttribute("aria-label") === "Row actions")
+  if (!trigger) throw new Error(`no menu on the row ${row}`)
+  press(trigger as HTMLElement)
+  await until(() => document.body.querySelectorAll("[role=menuitem]").length > 0, "the menu")
+  const found = [...document.body.querySelectorAll("[role=menuitem]")].find((x) => text(x).trim() === item) as HTMLElement
+  if (!found) throw new Error(`no ${item} in the menu of ${row}`)
+  return found
+}
+
+/** The host the fakes give Docker. */
+const hostRef = { kind: `${NS}.host`, id: HOST_ID, label: "web-1" }
 
 const spec = (over: Partial<ServiceSpec> = {}): ServiceSpec => ({
   image: "nginx:1.27",
@@ -245,7 +256,7 @@ group("services", () => {
     await until(() => text(flow()).includes("web-1"), "the docker host")
     const choice = [...flow().querySelectorAll(".sp-flow__choice")].find((b) => text(b).includes("web-1")) as HTMLElement
     choice.click()
-    flush()
+    await flush()
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("What does it run?"), "the image step")
     button(flow(), "Next").click()
@@ -254,7 +265,7 @@ group("services", () => {
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add port"), "the ports step")
     button(flow(), "Add port").click()
-    flush()
+    await flush()
     fill(flow(), "Container port", "80")
     radio(flow(), "Public")
     expect(text(flow())).toContain("bypasses the host's firewall")
@@ -262,14 +273,14 @@ group("services", () => {
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add volume"), "the volumes step")
     button(flow(), "Add volume").click()
-    flush()
+    await flush()
     fill(flow(), "Volume name", "shop-data")
     fill(flow(), "Owner", "1000:1000")
     fill(flow(), "Target path", "/data")
     button(flow(), "Next").click()
     await until(() => text(flow()).includes("Add variable"), "the environment step")
     button(flow(), "Add a variable from a secret").click()
-    flush()
+    await flush()
     fill(flow(), "Name", "DB_PASSWORD")
     button(flow(), "New secret").click()
     await until(() => fake.called("Secrets.set").length === 1, "the secret set")
@@ -324,7 +335,7 @@ group("services", () => {
     button(d.el, "Save").click()
     await until(() => !!dialog(), "the offer")
     button(dialog(), "Later").click()
-    flush()
+    await flush()
     await tick()
     expect(fake.called("Deploys.deploy")).toHaveLength(0)
     expect(st.revisions).toHaveLength(4)
@@ -333,22 +344,47 @@ group("services", () => {
   test("revisions: an earlier one rolls back, a newer one deploys", async () => {
     const { fake, st } = servicesFake()
     withService(st)
-    const sv = (c: Parameters<typeof serviceViews>[0]) => serviceViews(c, placeIds(NS)).ServiceRevisions
-    const d = keep(draw(sv, { target }, fake))
+    const d = keep(draw((c) => collected(c, { noun: "revision", ...serviceRevisionsPlace(c) }, "table", target), {}, fake))
     await until(() => text(d.el).includes("r3"), "the revisions")
     expect(text(d.el)).toContain("deployed")
     expect(text(d.el)).toContain("image nginx:1.27")
-    button(d.el, "Deploy").click()
+    expect(text(d.el)).not.toContain("Revisions")
+    ;(await rowItem(d.el, "r3", "Deploy")).click()
     await until(() => !!dialog() && text(dialog()).includes("Deploy revision 3?"), "the deploy offer")
     button(dialog(), "Cancel").click()
-    flush()
+    await flush()
     await until(() => !dialog(), "the dialog gone")
-    button(d.el, "Roll back").click()
+    ;(await rowItem(d.el, "r1", "Roll back")).click()
     await until(() => !!dialog() && text(dialog()).includes("Roll back to revision 1?"), "the rollback offer")
     button(dialog(), "Roll back").click()
     await until(() => text(dialog()).includes("Revision 1 is deployed"), "the rollback")
     expect(fake.called("Deploys.rollback")[0]!.input).toEqual({ id: SVC_ID, revision: 1 })
     expect(fake.called("Deploys.deploy")).toHaveLength(0)
+  })
+
+  test("a host's services are the services on it, and New service makes one there", async () => {
+    const { fake, st } = servicesFake()
+    withService(st)
+    st.services.push({ ...st.services[0]!, id: "other", name: "elsewhere", host: "another-host" })
+    const d = keep(
+      draw((c) => collected(c, { noun: "service", ...hostServicesPlace(c, servicesStore(c)) }, "table", hostRef), {}, fake),
+    )
+    await until(() => text(d.el).includes("web"), "the host's services")
+    expect(text(d.el)).toContain("nginx:1.27")
+    expect(text(d.el)).not.toContain("elsewhere")
+    button(d.el, "New service").click()
+    await until(() => !!flow() && text(flow()).includes("pick its host"), "the flow")
+  })
+
+  test("a host without Docker offers no New service and says why it has none", async () => {
+    const { fake } = servicesFake()
+    const other = { kind: `${NS}.host`, id: "no-docker-host", label: "bare" }
+    const d = keep(
+      draw((c) => collected(c, { noun: "service", ...hostServicesPlace(c, servicesStore(c)) }, "table", other), {}, fake),
+    )
+    await until(() => text(d.el).includes("No Docker on this host"), "the empty state")
+    expect(d.el.querySelector("[data-part=callout]")).toBeNull()
+    expect([...d.el.querySelectorAll("button")].some((b) => text(b).trim() === "New service")).toBe(false)
   })
 
   test("the overview shows containers with health and copyable ports", async () => {
@@ -361,6 +397,25 @@ group("services", () => {
     expect(text(d.el)).toContain("100.64.0.7:8080/tcp")
     expect(text(d.el)).toContain("Revision 3 is not deployed.")
     button(d.el, "Copy 100.64.0.7:8080")
+  })
+
+  test("the terminal page draws no heading of its own and offers its shell through its actions", async () => {
+    const { fake, st } = servicesFake()
+    withService(st)
+    let term: ReturnType<typeof serviceViews>["terminal"] | undefined
+    const d = keep(
+      draw(
+        (c) => {
+          term = serviceViews(c, placeIds(NS)).terminal
+          return term.render
+        },
+        { target },
+        fake,
+      ),
+    )
+    await until(() => text(d.el).includes("No shell open"), "the page")
+    expect(d.el.querySelector(".sp-section__title")).toBeNull()
+    expect(term!.actions(target).map((a) => a.label)).toEqual(["Open a shell"])
   })
 })
 
@@ -379,8 +434,7 @@ group("volumes", () => {
 
   async function openRowMenu(el: HTMLElement, row: number) {
     const trigger = [...el.querySelectorAll("button")].filter((x) => x.getAttribute("aria-label") === "Row actions")[row]!
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-    trigger.click()
+    press(trigger)
     await until(() => document.body.querySelectorAll("[role=menuitem]").length > 0, "the menu")
     return [...document.body.querySelectorAll("[role=menuitem]")].find((x) => text(x).trim() === "Remove") as HTMLElement
   }
@@ -389,7 +443,7 @@ group("volumes", () => {
     const { fake, st } = servicesFake()
     withService(st)
     st.volumes.push(vol("data", { services: [SVC_ID], owner: "1000:1000", sizeBytes: 2048 }), vol("old"))
-    const d = keep(draw((c) => hostVolumesView(c), { target: { kind: `${NS}.host`, id: HOST_ID } }, fake))
+    const d = keep(draw((c) => collected(c, { noun: "volume", ...hostVolumesPlace(c) }, "table", hostRef), {}, fake))
     await until(() => text(d.el).includes("old"), "the volumes")
     expect(text(d.el)).toContain("web")
     expect(text(d.el)).toContain("1000:1000")
@@ -397,10 +451,10 @@ group("volumes", () => {
     expect(mountedRemove.getAttribute("aria-disabled") ?? mountedRemove.getAttribute("data-disabled")).toBeTruthy()
     mountedRemove.click()
     await tick()
-    flush()
+    await flush()
     expect(fake.called("Volumes.remove")).toHaveLength(0)
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
-    flush()
+    fire(document.body, new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    await flush()
     await tick()
     const free = await openRowMenu(d.el, 1)
     free.click()
@@ -411,7 +465,7 @@ group("volumes", () => {
   test("prune lists what goes before it removes", async () => {
     const { fake, st } = servicesFake()
     st.volumes.push(vol("data", { containers: ["c1"] }), vol("stale"))
-    const d = keep(draw((c) => hostVolumesView(c), { target: { kind: `${NS}.host`, id: HOST_ID } }, fake))
+    const d = keep(draw((c) => collected(c, { noun: "volume", ...hostVolumesPlace(c) }, "table", hostRef), {}, fake))
     let asked: { title: string; body?: string } | undefined
     Object.assign(d.ctx.ui, {
       confirm: async (o: { title: string; body?: string }) => {
@@ -420,13 +474,7 @@ group("volumes", () => {
       },
     })
     await until(() => text(d.el).includes("stale"), "the volumes")
-    const trigger = [...d.el.querySelectorAll("button")].find((x) => x.getAttribute("aria-label") === "Volume actions")!
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))
-    trigger.click()
-    await until(() => !!document.body.querySelector("[role=menuitem]"), "the menu")
-    ;(
-      [...document.body.querySelectorAll("[role=menuitem]")].find((x) => text(x).trim() === "Prune orphaned") as HTMLElement
-    ).click()
+    button(d.el, "Prune orphaned").click()
     await until(() => fake.called("Volumes.prune").length === 2, "the prune")
     expect(asked?.title).toBe("Remove 1 orphaned volume?")
     expect(asked?.body).toBe("stale")

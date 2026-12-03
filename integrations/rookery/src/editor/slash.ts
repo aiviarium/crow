@@ -1,5 +1,4 @@
-// The "/" menu: "/" at the start of a word lists the blocks the field can make, the words after it narrow the list,
-// and picking one turns the caret's block into it (or puts a table, rule or image after it).
+// The "/" menu of blocks the field can make.
 
 import { closeHistory } from "prosemirror-history"
 import type { Schema } from "prosemirror-model"

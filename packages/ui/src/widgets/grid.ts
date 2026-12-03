@@ -1,7 +1,4 @@
-// The pure part of the widget grid: items on a grid of columns and rows of cells, moved and resized without
-// overlapping. Moving or resizing an item pushes what is in its way down, and rows with nothing in them close up, so
-// a layout is always a dense stack like the ones in Notion or Grafana. Names carry "grid" because they are exported
-// from @crow/ui beside every other area's.
+// The widget grid's layout: items move and resize without overlapping, and empty rows close up.
 
 export interface GridItem {
   id: string

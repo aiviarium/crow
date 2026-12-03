@@ -1,10 +1,17 @@
-// A rich-text field in a view: it draws the kit's text area at once, then swaps in the editor when its lazy module
-// has loaded. Where the editor can't load, the text area stays, so the field always works.
+// A rich-text field: the kit's text area until the lazy editor module loads, and if it can't.
 
 import { longPress, type MenuItem, PointMenu, TextArea } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js"
-import type { Collab, Features, Field, FieldMenuItem, ImageSource, MentionSource } from "../editor/api"
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import type {
+  Collab,
+  CollabBinding,
+  EditorModule,
+  Features,
+  Field,
+  FieldMenuItem,
+  ImageSource,
+  MentionSource,
+} from "../editor/api"
 import type { Ctx } from "./common"
 
 export interface RichTextProps {
@@ -25,91 +32,133 @@ export interface RichTextProps {
   collab?: Collab
 }
 
-export function RichText(p: RichTextProps): JSX.Element {
-  const [field, setField] = createSignal<Field>()
-  const [failed, setFailed] = createSignal(false)
-  // The value this field last showed or reported, so a value that is only our own change echoed back is left alone.
-  let shown = p.value
-  let mount: HTMLDivElement | undefined
-  let gone = false
-  const [menuAt, setMenuAt] = createSignal<{ x: number; y: number; items: MenuItem[]; back?: HTMLElement | null }>()
+type MenuPoint = { x: number; y: number; items: MenuItem[]; back?: HTMLElement | null }
 
-  // The field's menu at a point, in the kit's menu; an entry with a group opens that group in its place.
-  const kitItems = (items: FieldMenuItem[], at: { x: number; y: number }, back: HTMLElement): MenuItem[] =>
-    items.map((m) => ({
-      label: m.items ? `${m.label}…` : m.label,
-      ...(m.icon ? { icon: m.icon } : {}),
-      ...(m.danger ? { danger: true } : {}),
-      ...(m.disabled || (m.items && !m.items.length) ? { disabled: true } : {}),
-      run: m.items ? () => setMenuAt({ ...at, items: kitItems(m.items!, at, back), back }) : () => m.run?.(),
-    }))
-  const menuLabel = () => `${p.label} actions`
-  const openMenu = (f: Field, at: { x: number; y: number }) => {
-    const items = f.menu(at)
-    setMenuAt({ ...at, items: kitItems(items, at, f.view.dom), back: f.view.dom })
-  }
-  // The kit's menu opened at a point leaves focus where it was, which here is the text: keys would go on typing,
-  // and Escape and the arrows would never reach the menu. It takes focus once it is drawn.
-  createEffect(menuAt, (at) => {
-    if (!at) return
-    const doc = mount?.ownerDocument ?? document
+// The field's menu at a point, in the kit's menu; an entry with a group opens that group in its place.
+const kitItems = (
+  items: FieldMenuItem[],
+  at: { x: number; y: number },
+  back: HTMLElement,
+  open: (m: MenuPoint) => void,
+): MenuItem[] =>
+  items.map((m) => ({
+    label: m.items ? `${m.label}…` : m.label,
+    ...(m.icon ? { icon: m.icon } : {}),
+    ...(m.danger ? { danger: true } : {}),
+    ...(m.disabled || (m.items && !m.items.length) ? { disabled: true } : {}),
+    run: m.items ? () => open({ ...at, items: kitItems(m.items!, at, back, open), back }) : () => m.run?.(),
+  }))
+
+export function RichText(p: RichTextProps): ReactNode {
+  // Made again when the features change: the schema and the plugins are the field's from its start.
+  return <RichTextField key={JSON.stringify(p.features ?? {})} {...p} />
+}
+
+function RichTextField(p: RichTextProps): ReactNode {
+  const [field, setField] = useState<Field | undefined>()
+  const [failed, setFailed] = useState(false)
+  const [menuAt, setMenuAt] = useState<MenuPoint | undefined>()
+  // The value this field last showed or reported, so a value that is only our own change echoed back is left alone.
+  const shownRef = useRef(p.value)
+  const mountRef = useRef<HTMLDivElement>(null)
+  const fieldRef = useRef<Field | undefined>(undefined)
+  const menuAtRef = useRef<MenuPoint | undefined>(menuAt)
+  menuAtRef.current = menuAt
+  const onChangeRef = useRef(p.onChange)
+  onChangeRef.current = p.onChange
+
+  const menuLabel = `${p.label} actions`
+
+  // The kit's menu opened at a point leaves focus in the text, where keys would go on typing and Escape and the arrows
+  // wouldn't reach the menu. It takes focus once it is drawn.
+  useEffect(() => {
+    if (!menuAt) return
+    const doc = mountRef.current?.ownerDocument ?? document
     let tries = 0
+    let raf = 0
+    let attachedEl: HTMLElement | undefined
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopPropagation()
+      setMenuAt(undefined)
+    }
     const focus = () => {
-      const el = [...doc.querySelectorAll<HTMLElement>("[role=menu]")].find((m) => m.getAttribute("aria-label") === menuLabel())
+      const el = [...doc.querySelectorAll<HTMLElement>("[role=menu]")].find((m) => m.getAttribute("aria-label") === menuLabel)
       if (el) {
         el.focus()
         // Escape closes the menu and nothing else: the shell around would also take it as "go back".
-        el.addEventListener("keydown", (e) => {
-          if (e.key !== "Escape") return
-          e.preventDefault()
-          e.stopPropagation()
-          setMenuAt(undefined)
-        })
-      } else if (tries++ < 10) requestAnimationFrame(focus)
+        attachedEl = el
+        el.addEventListener("keydown", onEsc)
+      } else if (tries++ < 10) {
+        raf = requestAnimationFrame(focus)
+      }
     }
-    requestAnimationFrame(focus)
-  })
+    raf = requestAnimationFrame(focus)
+    return () => {
+      cancelAnimationFrame(raf)
+      attachedEl?.removeEventListener("keydown", onEsc)
+    }
+  }, [menuAt, menuLabel])
 
-  onSettled(() => {
-    if (!p.ctx.editor || !mount) {
+  // What the field is made with: the latest props when it is made. The effects below keep the value and readOnly up
+  // to date after; the features remake it (RichText's key), and so does another shared document (the effect's deps).
+  const make = useEffectEvent((m: EditorModule, at: HTMLElement, collab?: CollabBinding) =>
+    m.createField(at, {
+      value: shownRef.current,
+      label: p.label,
+      placeholder: p.placeholder,
+      readOnly: p.readOnly,
+      features: p.features,
+      mentions: p.mentions,
+      images: p.images,
+      collab,
+      onChange: (v) => {
+        shownRef.current = v
+        onChangeRef.current?.(v)
+      },
+    }),
+  )
+  // The modules and the shared document as the field is made; the field is remade for another document only.
+  const sources = useEffectEvent(() => ({ loadEditor: p.ctx.editor, loadCollab: p.ctx.collab, shared: p.collab }))
+  const fragment = p.collab?.fragment
+
+  useEffect(() => {
+    const { loadEditor, loadCollab, shared } = sources()
+    const atEl = mountRef.current
+    if (!loadEditor || !atEl) {
       setFailed(true)
       return
     }
-    const collab = p.collab ? (p.ctx.collab?.() ?? Promise.reject(new Error("no collab module"))) : Promise.resolve(undefined)
-    Promise.all([p.ctx.editor(), collab])
+    let gone = false
+    let cleanupField = () => {}
+    const openMenu = (f: Field, at: { x: number; y: number }) => {
+      const items = f.menu(at)
+      setMenuAt({ ...at, items: kitItems(items, at, f.view.dom, setMenuAt), back: f.view.dom })
+    }
+    const collab = fragment ? (loadCollab?.() ?? Promise.reject(new Error("no collab module"))) : Promise.resolve(undefined)
+    Promise.all([loadEditor(), collab])
       .then(([m, c]) => {
-        if (gone || !mount) return
-        const f = m.createField(mount, {
-          value: shown,
-          label: p.label,
-          placeholder: p.placeholder,
-          readOnly: p.readOnly,
-          features: p.features,
-          mentions: p.mentions,
-          images: p.images,
-          collab: c && p.collab ? c.bind(p.collab) : undefined,
-          onChange: (v) => {
-            shown = v
-            p.onChange?.(v)
-          },
-        })
+        if (gone || !mountRef.current) return
+        const f = make(m, mountRef.current, c && shared && fragment ? c.bind({ ...shared, fragment }) : undefined)
+        fieldRef.current = f
         setField(() => f)
-        // A right-click or a long press opens the field's menu, never the browser's.
+        // A right-click or a long press opens the field's menu in place of the browser's.
         const onMenu = (e: MouseEvent) => {
           e.preventDefault()
-          if (!menuAt()) openMenu(f, { x: e.clientX, y: e.clientY })
+          if (!menuAtRef.current) openMenu(f, { x: e.clientX, y: e.clientY })
         }
         f.view.dom.addEventListener("contextmenu", onMenu)
         // Until the menu has taken focus, Escape in the text closes it too.
         const onEscape = (e: KeyboardEvent) => {
-          if (e.key !== "Escape" || !menuAt()) return
+          if (e.key !== "Escape" || !menuAtRef.current) return
           e.preventDefault()
           e.stopPropagation()
           setMenuAt(undefined)
         }
         f.view.dom.addEventListener("keydown", onEscape)
         const unPress = longPress(f.view.dom, (at) => openMenu(f, at))
-        onCleanupField = () => {
+        cleanupField = () => {
           f.view.dom.removeEventListener("contextmenu", onMenu)
           f.view.dom.removeEventListener("keydown", onEscape)
           unPress()
@@ -118,51 +167,46 @@ export function RichText(p: RichTextProps): JSX.Element {
       .catch(() => {
         if (!gone) setFailed(true)
       })
-  })
-  let onCleanupField = () => {}
-  onCleanup(() => {
-    gone = true
-    onCleanupField()
-    field()?.destroy()
-  })
+    return () => {
+      gone = true
+      cleanupField()
+      fieldRef.current?.destroy()
+      fieldRef.current = undefined
+      setField(undefined)
+    }
+  }, [fragment])
 
-  createEffect(
-    () => [field(), p.value] as const,
-    ([f, v]) => {
-      // A shared document's content is the document's: a value from the view never replaces it.
-      if (!f || v === shown || p.collab) return
-      shown = v
-      f.setValue(v)
-    },
-  )
-  createEffect(
-    () => [field(), !!p.readOnly] as const,
-    ([f, r]) => f?.setReadOnly(r),
-  )
+  useEffect(() => {
+    // A shared document's content is the document's: a value from the view doesn't replace it.
+    if (!field || p.value === shownRef.current || p.collab) return
+    shownRef.current = p.value
+    field.setValue(p.value)
+  }, [field, p.value, p.collab])
+
+  const readOnly = !!p.readOnly
+  useEffect(() => {
+    field?.setReadOnly(readOnly)
+  }, [field, readOnly])
 
   return (
-    <div class="rk-richtext" data-richtext={field() ? "ready" : failed() ? "plain" : "loading"}>
-      <div
-        ref={(el: HTMLDivElement) => {
-          mount = el
-        }}
-      />
+    <div className="rk-richtext" data-richtext={field ? "ready" : failed ? "plain" : "loading"}>
+      <div ref={mountRef} />
       {/* A menu of its own for each opening, so a group opened from it doesn't wait on its closing. */}
-      <Show when={menuAt()} keyed>
-        {(at) => <PointMenu at={at} onClose={() => setMenuAt((cur) => (cur === at ? undefined : cur))} label={menuLabel()} />}
-      </Show>
-      <Show when={!field()}>
+      {menuAt ? (
+        <PointMenu at={menuAt} onClose={() => setMenuAt((cur) => (cur === menuAt ? undefined : cur))} label={menuLabel} />
+      ) : null}
+      {!field ? (
         <TextArea
           label={p.label}
           placeholder={p.placeholder}
-          readOnly={p.readOnly || !failed()}
+          readOnly={p.readOnly || !failed}
           value={p.value}
           onChange={(v) => {
-            shown = v
-            p.onChange?.(shown)
+            shownRef.current = v
+            p.onChange?.(v)
           }}
         />
-      </Show>
+      ) : null}
     </div>
   )
 }

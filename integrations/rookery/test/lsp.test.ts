@@ -1,6 +1,4 @@
-// The console's side of language servers: LSP frames in a byte stream, the channel over a call, which server and
-// workspace a file gets, and one server shared by the editors of a workspace. The editor on the other end of the
-// channel is in e2e/code.ts, and a real gopls through rookeryd in e2e/console.ts.
+// The console's side of language servers. The editor end is in e2e/code.ts, a real gopls in e2e/console.ts.
 
 import { expect, describe as group, test } from "bun:test"
 import type { LspServer } from "../src/api"

@@ -1,10 +1,8 @@
 /// <reference lib="dom" />
-// An in-memory hub for the playground: a context the shells accept, and sample navigation nodes (collections with
-// their things' pages, subjects, an inline collection of chats), so both shells run with no hub. Nothing leaves the page; calls to the hub's own facets fail the way an empty hub's do.
+// An in-memory hub for the playground, with sample navigation nodes, so both shells run with no hub.
 
-import { createSignal } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import { Actions, Button, Callout, Empty, Props, RailButton, Rows, State, ViewRail, root, shellUi, type ActionItem, type Item, type Tone } from '@crow/kit';
+import { useEffect, type ReactNode } from 'react';
+import { Actions, Button, Callout, Empty, Props, RailButton, Rows, State, ViewRail, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
 import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
 import type { AdminConfig } from '../settings.js';
@@ -156,7 +154,7 @@ const HOSTS = [
 const HOST_TONE: Record<string, Tone> = { online: 'ok', offline: 'danger' };
 
 /**
- * Hosts, after Rookery's: a collection whose hosts have pages in three groups, a record head with four actions, a
+ * Hosts: a collection whose hosts have pages in three groups, a record head with four actions, a
  * remote desktop that fills the stage and puts its own tools on the page rail, and an inline collection of sessions.
  */
 function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => () => void): void {
@@ -200,21 +198,22 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     kind: 'page',
     id: 'host.overview',
     group: 'Use',
+    purpose: 'home',
     for: 'host',
     label: 'Overview',
     icon: 'activity',
     order: 0,
     render: (p) => {
-      const h = () => host(p.target!.id);
+      const h = host(p.target.id);
       return (
-        <HostHead name={h()?.name ?? p.target!.id} actions={hostActions(h()?.name ?? p.target!.id)}>
+        <HostHead name={h?.name ?? p.target.id} actions={hostActions(h?.name ?? p.target.id)}>
           <Props
             items={[
-              { label: 'Id', value: h()?.id ?? '', mono: true },
-              { label: 'State', value: <State tone={HOST_TONE[h()?.state ?? ''] ?? 'neutral'}>{h()?.state}</State> },
-              { label: 'Type', value: h()?.type ?? '' },
-              { label: 'Overlay address', value: h()?.address ?? '', mono: true },
-              { label: 'rookeryd', value: h()?.rookeryd ?? '' },
+              { label: 'Id', value: h?.id ?? '', mono: true },
+              { label: 'State', value: <State tone={HOST_TONE[h?.state ?? ''] ?? 'neutral'}>{h?.state}</State> },
+              { label: 'Type', value: h?.type ?? '' },
+              { label: 'Overlay address', value: h?.address ?? '', mono: true },
+              { label: 'rookeryd', value: h?.rookeryd ?? '' },
             ]}
           />
         </HostHead>
@@ -225,22 +224,23 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     kind: 'page',
     id: 'host.desktop',
     group: 'Use',
+    purpose: 'browse',
     for: 'host',
     label: 'Remote desktop',
     icon: 'monitor',
     order: 1,
     fill: true,
     render: (p) => (
-      <div class="pg-desktop" data-testid="remote-desktop">
+      <div className="pg-desktop" data-testid="remote-desktop">
         <ViewRail>
           <RailButton icon="keyboard" label="Send keys" onClick={say('Ctrl+Alt+Del sent')} />
           <RailButton icon="clipboard" label="Clipboard" onClick={say('Clipboard sent')} />
         </ViewRail>
-        <span>{p.target?.label ?? p.target?.id}</span>
+        <span>{p.target.label ?? p.target.id}</span>
       </div>
     ),
   });
-  const [sessions, setSessions] = createSignal<Record<string, string[]>>({ h1: ['shell', 'logs -f'] });
+  const sessions = cell<Record<string, string[]>>({ h1: ['shell', 'logs -f'] });
   ui.node({
     kind: 'collection',
     id: 'host.sessions',
@@ -248,33 +248,76 @@ function registerHosts(ui: ReturnType<typeof shellUi>, say: (title: string) => (
     label: 'Sessions',
     icon: 'terminal',
     group: 'Use',
+    purpose: 'browse',
     order: 2,
     noun: 'session',
     show: 'inline',
-    items: (_q, t) => (sessions()[t!.id] ?? []).map((name, i) => ({ id: `${t!.id}-${i}`, label: name, icon: 'terminal', ref: { kind: 'session', id: `${t!.id}-${i}`, label: name } })),
+    items: (_q, t) => (sessions.peek()[t!.id] ?? []).map((name, i) => ({ id: `${t!.id}-${i}`, label: name, icon: 'terminal', ref: { kind: 'session', id: `${t!.id}-${i}`, label: name } })),
     ops: {
       create: () => {
-        const at = ui.nav.location().stack.find((x) => x.ref?.kind === 'host')?.ref?.id ?? 'h1';
-        setSessions({ ...sessions(), [at]: [...(sessions()[at] ?? []), `shell ${(sessions()[at]?.length ?? 0) + 1}`] });
+        const hostRef = ui.nav.location().stack.find((x) => x.ref?.kind === 'host')?.ref;
+        const at = hostRef?.id ?? 'h1';
+        const cur = sessions.peek();
+        sessions.set({ ...cur, [at]: [...(cur[at] ?? []), `shell ${(cur[at]?.length ?? 0) + 1}`] });
+        if (hostRef) ui.nav.collection('host.sessions', hostRef)?.setQuery({});
       },
     },
   });
-  ui.node({ kind: 'page', id: 'session.main', for: 'session', label: 'Session', icon: 'terminal', render: (p) => <div class="pg-desktop">{p.target?.label}</div> });
-  ui.node({ kind: 'page', id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', group: 'Run', order: 3, render: () => <Empty icon="file" title="No logs yet" /> });
-  ui.node({ kind: 'page', id: 'host.settings', for: 'host', label: 'Settings', icon: 'sliders', group: 'Set up', order: 4, render: (p) => <Props items={[{ label: 'Name', value: p.target?.label ?? p.target?.id ?? '' }]} /> });
+  ui.node({ kind: 'page', id: 'session.main', for: 'session', label: 'Session', icon: 'terminal', render: (p) => <div className="pg-desktop">{p.target.label}</div> });
+  ui.node({ kind: 'page', id: 'host.logs', for: 'host', label: 'Logs', icon: 'file', group: 'Run', purpose: 'operate', order: 3, render: () => <Empty icon="file" title="No logs yet" /> });
+  // A host's units open in the unit panel beside the place: a tool of the host, in the workbench's right side bar.
+  const UNITS = [
+    ['nginx.service', 'active (running)', 'ok'],
+    ['backup.timer', 'active (waiting)', 'ok'],
+    ['cups.service', 'failed (failed)', 'danger'],
+  ] as const;
+  ui.node({
+    kind: 'collection',
+    id: 'host.units',
+    for: 'host',
+    label: 'Units',
+    icon: 'list',
+    group: 'Run',
+    order: 3.5,
+    noun: 'unit',
+    show: 'own',
+    beside: 'playground.unit',
+    search: { placeholder: 'Find a unit' },
+    filters: [
+      { kind: 'facet', id: 'state', label: 'State', field: 'state' },
+      { kind: 'facet', id: 'type', label: 'Type', field: 'type' },
+    ],
+    items: (q, t) =>
+      UNITS.filter(([name]) => !q.text || name.includes(q.text)).map(([name, meta, tone]) => ({
+        id: name,
+        label: name,
+        icon: 'list',
+        meta,
+        fields: { state: meta.split(' ')[0]!, type: name.split('.').at(-1)! },
+        ...(tone === 'danger' ? { status: { tone: 'danger' as const, label: 'failed' } } : {}),
+        ref: { kind: 'unit', id: `${t!.id}/${name}`, label: name },
+      })),
+  });
+  ui.panel({
+    id: 'playground.unit',
+    label: 'Unit',
+    icon: 'list',
+    render: (p) => <Props items={[{ label: 'Unit', value: p.target?.label ?? '' }, { label: 'Host', value: p.target?.id.split('/')[0] ?? '' }]} />,
+  });
+  ui.node({ kind: 'page', id: 'host.settings', for: 'host', label: 'Settings', icon: 'sliders', group: 'Set up', purpose: 'configure', order: 4, render: (p) => <Props items={[{ label: 'Name', value: p.target.label ?? p.target.id ?? '' }]} /> });
 }
 
-/** A record's head: its title, one action as a button and the rest in the menu beside it (sparrow.actions@1). */
-function HostHead(p: { name: string; actions: ActionItem[]; children: JSX.Element }): JSX.Element {
+/** A record's head: its title, one action as a button and the rest in the menu beside it. */
+function HostHead(p: { name: string; actions: ActionItem[]; children: ReactNode }): ReactNode {
   return (
-    <section class="sp-section">
-      <div class="sp-section__head">
-        <h2 class="sp-section__title">{p.name}</h2>
-        <div class="sp-section__end">
+    <section className="sp-section">
+      <div className="sp-section__head">
+        <h2 className="sp-section__title">{p.name}</h2>
+        <div className="sp-section__end">
           <Actions items={p.actions} label={`${p.name} actions`} />
         </div>
       </div>
-      <div class="sp-card">{p.children}</div>
+      <div className="sp-card">{p.children}</div>
     </section>
   );
 }
@@ -283,7 +326,7 @@ function HostHead(p: { name: string; actions: ActionItem[]; children: JSX.Elemen
 function registerChats(ui: ReturnType<typeof shellUi>): void {
   type Chat = { id: string; label: string; day: string; unread?: number; pinned?: boolean; archived?: boolean; working?: boolean };
   let next = 7;
-  const [chats, setChats] = createSignal<Chat[]>([
+  const chats = cell<Chat[]>([
     { id: 'c1', label: 'Release notes for 0.32', day: 'Today', unread: 2, working: true },
     { id: 'c2', label: 'Why is the mesh slow', day: 'Today', pinned: true },
     { id: 'c3', label: 'Draft the storage plan', day: 'Yesterday' },
@@ -291,7 +334,11 @@ function registerChats(ui: ReturnType<typeof shellUi>): void {
     { id: 'c5', label: 'Backup schedule', day: 'Last week' },
     { id: 'c6', label: 'Old migration', day: 'Last week', archived: true },
   ]);
-  const patch = (ids: string[], p: Partial<Chat>): void => void setChats(chats().map((c) => (ids.includes(c.id) ? { ...c, ...p } : c)));
+  const refresh = () => ui.nav.collection('chats')?.setQuery({});
+  const patch = (ids: string[], p: Partial<Chat>): void => {
+    chats.set(chats.peek().map((c) => (ids.includes(c.id) ? { ...c, ...p } : c)));
+    refresh();
+  };
   let removed: Chat[] = [];
   ui.node({
     kind: 'collection',
@@ -304,7 +351,7 @@ function registerChats(ui: ReturnType<typeof shellUi>): void {
     search: { placeholder: 'Find a chat' },
     limit: 5,
     items: () =>
-      chats().map((c) => ({
+      chats.peek().map((c) => ({
         id: c.id,
         label: c.label,
         icon: 'message-square',
@@ -324,17 +371,22 @@ function registerChats(ui: ReturnType<typeof shellUi>): void {
     ops: {
       create: () => {
         const c = { id: `c${next++}`, label: 'New chat', day: 'Today' };
-        setChats([c, ...chats()]);
+        chats.set([c, ...chats.peek()]);
         ui.nav.open({ kind: 'chat', id: c.id, label: c.label }, { from: 'chats' });
+        refresh();
       },
       rename: (it, label) => patch([it.id], { label }),
       pin: (it, on) => patch([it.id], { pinned: on }),
       archive: (items, on) => patch(items.map((i) => i.id), { archived: on }),
       remove: (items) => {
-        removed = chats().filter((c) => items.some((i) => i.id === c.id));
-        setChats(chats().filter((c) => !removed.includes(c)));
+        removed = chats.peek().filter((c) => items.some((i) => i.id === c.id));
+        chats.set(chats.peek().filter((c) => !removed.includes(c)));
+        refresh();
       },
-      restore: () => void setChats([...removed, ...chats()]),
+      restore: () => {
+        chats.set([...removed, ...chats.peek()]);
+        refresh();
+      },
     },
   });
   ui.node({
@@ -343,18 +395,29 @@ function registerChats(ui: ReturnType<typeof shellUi>): void {
     for: 'chat',
     label: 'Chat',
     icon: 'message-square',
-    render: (p) => <Callout title={p.target?.label ?? 'Chat'}>A chat would be drawn here.</Callout>,
+    render: (p) => <Callout title={p.target.label ?? 'Chat'}>A chat would be drawn here.</Callout>,
   });
 }
 
 let registered = false;
 
 /** Registers the sample nodes once per page. */
+/** The Machines list's layer: it has its collection read again after every draw, as Rookery's layers do. */
+let machinesLayerDraws = 0;
+export const machinesLayerDrawn = (): number => machinesLayerDraws;
+function MachinesLayer(): null {
+  machinesLayerDraws++;
+  useEffect(() => {
+    root.nav.collection('machines')?.refresh();
+  });
+  return null;
+}
+
 export function registerFakeHub(): void {
   if (registered) return;
   registered = true;
   const ui = shellUi('playground-hub');
-  const [machines, setMachines] = createSignal(MACHINES);
+  const machines = cell(MACHINES);
   const say = (title: string) => () => ui.toast({ title });
   const machineMenu = (name: string) => [{ label: 'Restart', icon: 'refresh', run: say(`Restarting ${name}`) }];
 
@@ -369,7 +432,7 @@ export function registerFakeHub(): void {
     show: 'own',
     search: true,
     items: (): Item[] =>
-      machines().map((m) => ({
+      machines.peek().map((m) => ({
         id: m.id,
         label: m.name,
         icon: 'server',
@@ -389,6 +452,9 @@ export function registerFakeHub(): void {
       { key: 'created', label: 'Created' },
     ],
     groupBy: [{ id: 'state', label: 'State', by: (it) => String(it.fields?.state ?? '') }],
+    // As a module's layer may: it tells its collection to read again after every draw, which a shell must not answer
+    // by drawing the layer again.
+    layer: MachinesLayer,
     columns: [
       { key: 'name', title: 'Name', value: (m) => m.label },
       { key: 'state', title: 'State', render: (m) => <State tone={m.status?.tone ?? 'neutral'}>{m.meta}</State> },
@@ -398,23 +464,27 @@ export function registerFakeHub(): void {
     bulk: () => [{ label: 'Restart', icon: 'refresh', run: (items) => ui.toast({ title: `Restarting ${items.length} machines` }) }],
     ops: {
       create: say('The playground makes no machines'),
-      remove: (items) => void setMachines(machines().filter((m) => !items.some((i) => i.id === m.id))),
+      remove: (items) => {
+        machines.set(machines.peek().filter((m) => !items.some((i) => i.id === m.id)));
+        ui.nav.collection('machines')?.setQuery({});
+      },
     },
   });
+  function MachineDetails(p: { target: Ref }): ReactNode {
+    const m = useCell(machines).find((x) => x.id === p.target.id);
+    return m ? (
+      <Props items={[{ label: 'Name', value: m.name }, { label: 'State', value: <State tone={TONE[m.state] ?? 'neutral'}>{m.state}</State> }, { label: 'CPU', value: `${m.cpu} cores` }, { label: 'Created', value: m.created }]} />
+    ) : (
+      <Empty title="Gone" />
+    );
+  }
   ui.node({
     kind: 'page',
     id: 'machine-details',
     for: 'machine',
     label: 'Details',
     icon: 'info',
-    render: (p) => {
-      const m = () => machines().find((x) => x.id === p.target!.id);
-      return m() ? (
-        <Props items={[{ label: 'Name', value: m()!.name }, { label: 'State', value: <State tone={TONE[m()!.state] ?? 'neutral'}>{m()!.state}</State> }, { label: 'CPU', value: `${m()!.cpu} cores` }, { label: 'Created', value: m()!.created }]} />
-      ) : (
-        <Empty title="Gone" />
-      );
-    },
+    render: MachineDetails,
   });
   ui.node({
     kind: 'page',
@@ -422,7 +492,7 @@ export function registerFakeHub(): void {
     for: 'machine',
     label: 'Console',
     icon: 'terminal',
-    render: (p) => <Callout title={`Console of ${p.target?.label ?? p.target?.id}`}>The playground has no machines to attach to.</Callout>,
+    render: (p) => <Callout title={`Console of ${p.target.label ?? p.target.id}`}>The playground has no machines to attach to.</Callout>,
   });
 
   ui.node({
@@ -433,7 +503,6 @@ export function registerFakeHub(): void {
     order: 2,
     noun: 'project',
     show: 'own',
-    layout: 'list',
     items: () => PROJECTS.map((p) => ({ id: p.id, label: p.name, icon: 'folder', meta: `${p.machines} machines`, ref: { kind: 'project', id: p.id, label: p.name } })),
   });
   ui.node({
@@ -443,8 +512,8 @@ export function registerFakeHub(): void {
     label: 'Overview',
     icon: 'overview',
     render: (p) => {
-      const pr = PROJECTS.find((x) => x.id === p.target!.id);
-      return <Props items={[{ label: 'Name', value: pr?.name ?? p.target!.id }, { label: 'Owner', value: pr?.owner ?? '' }, { label: 'Updated', value: pr?.updated ?? '' }]} />;
+      const pr = PROJECTS.find((x) => x.id === p.target.id);
+      return <Props items={[{ label: 'Name', value: pr?.name ?? p.target.id }, { label: 'Owner', value: pr?.owner ?? '' }, { label: 'Updated', value: pr?.updated ?? '' }]} />;
     },
   });
 
@@ -487,8 +556,8 @@ export function registerFakeHub(): void {
     icon: 'users',
     order: 1,
     render: (p) => {
-      const g = () => GROUPS.find((x) => x.id === p.target!.id);
-      return <Rows items={(g()?.members ?? []).map((m) => ({ id: m, label: PEOPLE.find((x) => x.id === m)?.name ?? m, icon: 'user' }))} empty={<Empty title="No members" />} />;
+      const g = GROUPS.find((x) => x.id === p.target.id);
+      return <Rows items={(g?.members ?? []).map((m) => ({ id: m, label: PEOPLE.find((x) => x.id === m)?.name ?? m, icon: 'user' }))} empty={<Empty title="No members" />} />;
     },
   });
   ui.node({
@@ -498,7 +567,7 @@ export function registerFakeHub(): void {
     label: 'Settings',
     icon: 'sliders',
     order: 2,
-    render: (p) => <Props items={[{ label: 'Name', value: p.target?.label ?? p.target?.id ?? '' }, { label: 'About', value: GROUPS.find((x) => x.id === p.target?.id)?.about ?? '' }]} />,
+    render: (p) => <Props items={[{ label: 'Name', value: p.target.label ?? p.target.id ?? '' }, { label: 'About', value: GROUPS.find((x) => x.id === p.target.id)?.about ?? '' }]} />,
   });
 
   registerHosts(ui, say);

@@ -1,7 +1,5 @@
-// A picker that opens on a trigger character typed at the start of a word, such as "@" for people or "/" for
-// blocks: it lists what matches the text typed after it, and picking an item replaces that text. The keys work
-// as in a combobox (arrows, Enter or Tab, Escape), a tap or click picks, and on a phone the list is a sheet at
-// the bottom of the screen, above the keyboard. Mentions and the block menu are both built on it.
+// A picker opened by a trigger character at the start of a word ("@", "/"); on a phone the list is a sheet above the
+// keyboard. Mentions and the block menu use it.
 
 import { closeHistory } from "prosemirror-history"
 import { type EditorState, Plugin, PluginKey } from "prosemirror-state"
@@ -221,8 +219,8 @@ class PickerView<I extends SuggestItem> {
     this.render()
   }
 
-  /** Picks the selected item; while a search is out, waits for it and picks its first match, so the key never
-   * reaches the field as a new line. */
+  /** Picks the selected item; while a search is out, waits for it and picks its first match, so the key doesn't
+   * reach the field as a new line. */
   pickSelected(): boolean {
     if (this.loading) {
       this.pickWhenLoaded = this.seq

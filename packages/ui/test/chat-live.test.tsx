@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { root } from "@crow/kit"
-import { createSignal, flush } from "solid-js"
+import { cell, root, useCell } from "@crow/kit"
+import { act } from "react"
 import { ContextWidget, compactCount, drawnParts, RateWidget, sharePercent } from "../src"
 import { mount } from "./util"
 
@@ -58,24 +58,21 @@ describe("crow.context-widget@1", () => {
   ]
   test("is a ring at row, one bar at sm, a legend at md and the full account at lg", () => {
     expect(root.parts.list().some((l) => l.name === "crow.context-widget@1")).toBe(true)
-    const [size, setSize] = createSignal<"row" | "sm" | "md" | "lg">("row")
-    const m = mount(() => <ContextWidget size={size()} used={124_000} total={200_000} parts={parts} />)
+    const size = cell<"row" | "sm" | "md" | "lg">("row")
+    const m = mount(() => <ContextWidget size={useCell(size)} used={124_000} total={200_000} parts={parts} />)
     mounted.push(m)
     const widget = () => one("[data-part=widget]", m.el)
     expect(widget().dataset.size).toBe("row")
     expect(one("[data-part=ring]", m.el).getAttribute("aria-valuenow")).toBe("62")
     expect(one(".sp-widget__value", m.el).textContent).toBe("62%")
-    setSize("sm")
-    flush()
+    act(() => size.set("sm"))
     expect(widget().dataset.size).toBe("sm")
     expect(one("[data-part=context-segments]", m.el).dataset.labels).toBe("none")
     expect(one("[data-part=context-segments]", m.el).getAttribute("aria-label")).toBe("Context: System 9k, Chat 115k, Free 76k")
-    setSize("md")
-    flush()
+    act(() => size.set("md"))
     expect(one(".sp-widget__value", m.el).textContent).toBe("124k / 200k")
     expect(texts(".cr-segments__key", m.el)).toEqual(["System 9k", "Chat 115k", "Free 76k"])
-    setSize("lg")
-    flush()
+    act(() => size.set("lg"))
     expect(one(".sp-widget__figure", m.el).textContent).toBe("62%")
     expect(texts(".cr-segments__name", m.el)).toEqual(["System", "Chat", "Free"])
     expect(texts(".cr-segments__share", m.el)).toEqual(["5%", "58%", "38%"])
@@ -99,20 +96,20 @@ describe("crow.rate-widget@1", () => {
     { label: "Peak", value: "82" },
   ]
   test("is one line at row, the rate over the wave at md, and adds the readings at lg", () => {
-    const [size, setSize] = createSignal<"row" | "md" | "lg" | undefined>("row")
-    const m = mount(() => <RateWidget size={size()} title="Output" value="48" unit="tok/s" values={values} stats={stats} />)
+    const size = cell<"row" | "md" | "lg" | undefined>("row")
+    const m = mount(() => (
+      <RateWidget size={useCell(size)} title="Output" value="48" unit="tok/s" values={values} stats={stats} />
+    ))
     mounted.push(m)
     expect(one("[data-part=widget]", m.el).getAttribute("aria-label")).toBe("Output")
     expect(m.el.querySelectorAll(".sp-spark__bar")).toHaveLength(12)
     expect(one(".sp-widget__value", m.el).textContent).toBe("48tok/s")
-    setSize(undefined)
-    flush()
+    act(() => size.set(undefined))
     expect(one("[data-part=widget]", m.el).dataset.size).toBe("md")
     expect(m.el.querySelectorAll(".sp-spark__bar")).toHaveLength(30)
     expect(one(".sp-widget__value", m.el).textContent).toBe("p50 41")
     expect(m.el.querySelector(".cr-live__stats")).toBeNull()
-    setSize("lg")
-    flush()
+    act(() => size.set("lg"))
     expect(one(".sp-widget__eyebrow", m.el).textContent).toBe("Output")
     expect(texts(".cr-live__stats dt", m.el)).toEqual(["p50", "Peak"])
   })

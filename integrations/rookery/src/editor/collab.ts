@@ -1,7 +1,4 @@
-// Editing together, through Yjs: a field given a Y.XmlFragment shows it and writes to it, so every field on the
-// same shared document sees each other's changes, and with an awareness, each other's carets. Undo then takes
-// back only this person's own changes. The transport (a provider) is the caller's: the field only needs the
-// fragment. Yjs comes from this module (EditorModule.yjs), so the fragment and the field share one copy of it.
+// Editing a shared Yjs document. Yjs comes from this module so the fragment and the field share one copy.
 
 import { keymap } from "prosemirror-keymap"
 import type { Plugin } from "prosemirror-state"

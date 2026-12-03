@@ -1,5 +1,4 @@
-// The code editor's key edits as pure functions of the text and the selection: Tab and Shift+Tab indent and outdent,
-// Enter keeps the line's indentation. crow.code-editor@1 applies the edit through the browser so undo keeps it.
+// The code editor's key edits as pure functions of the text and the selection.
 
 /** Replace `from`..`to` with `insert`, then select `selStart`..`selEnd` (offsets in the new text). */
 export interface TextEdit {

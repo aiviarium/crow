@@ -1,13 +1,11 @@
-// The code editor in headless Chromium, from the module as it ships (dist/code.js: run
-// make web-bundle first): open a file, type, highlighting, the theme from Sparrow's tokens in dark and light, and
-// the keys the shell owns, which Monaco must leave to the window's bubble-phase listener (docs/ui.md 5.14).
+// The code editor from the built dist/code.js in headless Chromium: typing, highlighting, the theme, the shell's keys.
 //
-// bun e2e/code.ts [--shots]   (from web/; make web-code-e2e). PLAYWRIGHT_CHROMIUM names Chromium.
+// bun e2e/code.ts [--shots], after bun run build. PLAYWRIGHT_CHROMIUM names Chromium.
 
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, type Page } from "playwright-core"
-import { webDir } from "../tools/solid"
+import { webDir } from "../tools/shared"
 
 const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })
@@ -267,6 +265,60 @@ const cases: Case[] = [
         (want) => getComputedStyle(document.querySelector(".monaco-editor-background")!).backgroundColor === want,
         await css(p, "var(--sp-surface)"),
       )
+    },
+  },
+  {
+    name: "nothing in the editor is drawn light in the dark theme: sticky lines, their hover, the sliders",
+    async run(p) {
+      // A long nested file, scrolled so its sticky lines show, with the pointer over them.
+      const nested = `export const data = ${JSON.stringify(
+        { a: { b: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`key${i}`, { value: i, on: i % 2 === 0 }])) } },
+        null,
+        2,
+      )}`
+      await p.evaluate(async (text) => {
+        const el = document.createElement("div")
+        el.id = "long"
+        el.style.cssText = "position:fixed;top:16px;left:16px;right:16px;z-index:1;height:360px;border:1px solid var(--sp-line)"
+        document.body.append(el)
+        const ed = await (window as any).__module.createEditor(el, { value: text, language: "typescript", label: "Long" })
+        ;(window as any).__long = ed
+      }, nested)
+      await p.locator("#long .view-lines").waitFor()
+      // Without focusing it: focus moving from one editor to another makes VS Code read the other's file.
+      const box = (await p.locator("#long .view-lines").boundingBox())!
+      await p.mouse.move(box.x + 200, box.y + 150)
+      for (let i = 0; i < 12; i++) await p.mouse.wheel(0, 400)
+      await p.locator("#long .sticky-widget").first().waitFor({ timeout: 10000 })
+      const sticky = await p.locator("#long .sticky-widget .sticky-line-content").first().boundingBox()
+      if (sticky) await p.mouse.move(sticky.x + 40, sticky.y + sticky.height / 2)
+      await p.waitForTimeout(400)
+      if (shots) await p.screenshot({ path: join(out, "code-dark-widgets.png") })
+      // Light and grey, as a light base theme's colours are; the accent is fine.
+      const light = await p.evaluate(() => {
+        const lum = (c: string) => {
+          const m = /rgba?\(([^)]+)\)/.exec(c)
+          if (!m) return { l: 0, a: 0 }
+          const [r, g, b, a] = m[1]!.split(/[\s,/]+/).map(Number)
+          const grey = Math.max(r!, g!, b!) - Math.min(r!, g!, b!) < 24
+          return { l: grey ? (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255 : 0, a: a ?? 1 }
+        }
+        const out: string[] = []
+        for (const el of document.querySelectorAll<HTMLElement>("#long *, .monaco-hover, .context-view *")) {
+          const r = el.getBoundingClientRect()
+          if (r.width < 2 || r.height < 2) continue
+          const cs = getComputedStyle(el)
+          if (cs.visibility === "hidden" || cs.display === "none") continue
+          const { l, a } = lum(cs.backgroundColor)
+          if (l > 0.55 && a > 0.25) out.push(`${el.className || el.tagName} ${cs.backgroundColor}`)
+        }
+        return [...new Set(out)]
+      })
+      await p.evaluate(() => {
+        ;(window as any).__long.destroy()
+        document.getElementById("long")!.remove()
+      })
+      expect(light.length === 0, `drawn light in the dark theme: ${light.join("; ")}`)
     },
   },
   {

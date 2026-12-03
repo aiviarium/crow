@@ -1,12 +1,7 @@
-// The DOM side of the composer: a contenteditable holds text nodes and atomic chips, and everything the composer
-// knows about it goes through the helpers here. The value is a list of segments; the DOM is read back into segments
-// after every edit, and drawn from them again only when they changed from outside.
-//
-// "Flat" positions count a chip as one character and every text character as one, so a caret is a single number
-// whatever the DOM looks like (`flatText` gives the matching string, with `CHIP` where a chip stands). Triggers,
-// picks, history and ui-sdk's trigger menu all work on flat positions.
+// The composer's contenteditable: text nodes and atomic chips, read back into segments after every edit.
+// "Flat" positions count a chip as one character (`CHIP` in `flatText`), so a caret is a single number.
 
-/** What stands for a chip in `flatText`: U+FFFC, as ui-sdk's editors read a token. Not whitespace, so it ends no word. */
+/** What stands for a chip in `flatText`: U+FFFC. Not whitespace, so it ends no word. */
 export const CHIP = "\uFFFC"
 
 export type TriggerChar = "/" | "@" | "$"
@@ -79,7 +74,7 @@ export function flatOfSegments(value: readonly ComposerSegment[]): string {
 
 /**
  * The edit that turns flat text `before` into `after`: the range it replaced (in `before`'s offsets) and what it put
- * there. The shortest such edit, found from the common start and end, as ui-sdk's trigger menu wants it reported.
+ * there: the shortest such edit, found from the common start and end.
  */
 export function flatEdit(before: string, after: string): { range: { start: number; end: number }; inserted: string } {
   let start = 0
@@ -127,8 +122,8 @@ export function renderSegments(root: HTMLElement, value: readonly ComposerSegmen
   const nodes: Node[] = []
   for (const seg of normalizeSegments(value))
     nodes.push(seg.type === "text" ? doc.createTextNode(seg.text) : renderChip(seg, doc, art))
-  // A line break at the very end only shows as a new line when something follows it, so the field always ends with
-  // a placeholder break. It is never part of the value.
+  // A trailing line break only shows as a new line when something follows it, so the field ends with a placeholder
+  // break that is not part of the value.
   const end = doc.createElement("br")
   end.setAttribute("data-trailing", "")
   nodes.push(end)
@@ -171,8 +166,8 @@ const BLOCK = new Set(["DIV", "P", "LI", "PRE", "BLOCKQUOTE"])
 
 /**
  * Reads the editor back into a value. Text nodes are text, chips are chips, and anything the browser wraps lines in
- * (`<div>`) is read as a line break before it. A `<br>` is never a newline: the composer takes every line break itself
- * as a character in the text, and the browser adds a break only as a placeholder in an empty field.
+ * (`<div>`) is read as a line break before it. A `<br>` is not a newline: the composer inserts line breaks as text,
+ * so a `<br>` is only the browser's placeholder in an empty field.
  */
 export function readSegments(root: HTMLElement): ComposerValue {
   const out: ComposerSegment[] = []

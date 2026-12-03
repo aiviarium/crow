@@ -1,26 +1,36 @@
 /// <reference lib="dom" />
-// Data (docs/ui.md section 3): the table, lists of rows, property lists, the filter and selection bars and the tree.
-// Lists and tables are one system (docs/ui.md 3.5): the same rows model, list layout, keys, selection, virtual
-// window and states, from kit/lists.ts and kit/virtual.ts. The table sorts on any column (saved per view), resizes
-// its columns, holds its head at the top, and lays itself out as the list on a phone.
+// The table, lists of rows, property lists, the filter and selection bars and the tree. Lists and tables share one
+// rows model, list layout, keys and selection (lists.ts, virtual.ts).
 
-import { For, Show, createEffect, createMemo, createSignal, untrack } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import { Toolbar, ToolbarButton } from '@ui-sdk/solid/toolbar';
-import { Tree as TreeRoot, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, visibleTreeRows } from '@ui-sdk/solid/tree';
-import { cell } from './cell.js';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import { Toolbar } from '@base-ui/react/toolbar';
+import { cx } from './common.js';
 import { Checkbox, SearchField } from './controls.js';
 import { def } from './def.js';
 import { Button, Callout, DOT, Icon, IconButton, Menu, Value, ordered, textOf } from './kit.js';
-import { MIN_COLUMN, canSort, cellValue, listSlots, nextSort, resizeWidth, rowKeys, sortRows, type RowKeys } from './lists.js';
+import { MIN_COLUMN, canSort, tooNarrow, cellValue, listSlots, nextSort, resizeWidth, rowKeys, sortRows, type RowKeys } from './lists.js';
 import type { MenuItem } from './nav.js';
 import { itemMenu } from './menus.js';
 import { Popover } from './overlays.js';
-import { phone } from './phone.js';
+import { usePhone } from './phone.js';
 import { Avatar, Count, Skeleton } from './primitives.js';
 import { root } from './root.js';
 import type { Column, ListError, RowItem, Sort, TreeNode } from './types.js';
-import { windowed, type Windowed } from './virtual.js';
+import { useWindowed, type Windowed } from './virtual.js';
 
 // ---------- helpers ----------
 
@@ -75,12 +85,12 @@ function itemsOf<R>(rows: readonly R[], group?: (row: R) => string): Item<R>[] {
 // ---------- the rows model every list layout and table shares ----------
 
 interface EngineOptions<R> {
-  items: () => Item<R>[];
+  items: Item<R>[];
   key: (row: R) => string;
   text?: (row: R) => string;
-  virtual: () => boolean;
-  selectable: () => boolean;
-  selected: () => readonly string[] | undefined;
+  virtual: boolean;
+  selectable: boolean;
+  selected: readonly string[] | undefined;
   onSelect: (keys: string[]) => void;
   open: (row: R) => boolean;
   opens: (row: R) => boolean;
@@ -89,93 +99,130 @@ interface EngineOptions<R> {
 }
 
 interface Engine<R> {
-  rows: () => R[];
-  virtual: () => boolean;
+  rows: R[];
+  virtual: boolean;
   /** A row's entry by key: the row, its place among the rows from 1, and its index among the drawn items. */
   entry: (key: string) => { row: R; pos: number; at: number } | undefined;
-  count: () => number;
+  count: number;
   win: Windowed;
-  shown: () => { it: Item<R>; i: number }[];
+  shown: { it: Item<R>; i: number }[];
   keys: RowKeys;
   itemKey: (x: { it: Item<R>; i: number }) => string;
   /** The element the rows are drawn in (the tbody, the list), and the list's own element for keys and focus. */
-  setAnchor: (el: HTMLElement) => void;
-  setContainer: (el: HTMLElement) => void;
+  setAnchor: (el: HTMLElement | null) => void;
+  setContainer: (el: HTMLElement | null) => void;
   /** A scrolling box of its own, for a list or table with a height. */
-  setBox: (el: HTMLElement) => void;
+  setBox: (el: HTMLElement | null) => void;
 }
 
-function listEngine<R>(o: EngineOptions<R>): Engine<R> {
-  const rows = createMemo(() => {
+function useListEngine<R>(o: EngineOptions<R>): Engine<R> {
+  const optRef = useRef(o);
+  optRef.current = o;
+
+  const rows = useMemo(() => {
     const out: R[] = [];
-    for (const it of o.items()) if (it.row !== undefined) out.push(it.row);
+    for (const it of o.items) if (it.row !== undefined) out.push(it.row);
     return out;
-  });
-  const keys = createMemo(() => rows().map(o.key));
-  const entries = createMemo(() => {
+  }, [o.items]);
+
+  const { keys, entries } = useMemo(() => {
+    const ks: string[] = [];
     const m = new Map<string, { row: R; pos: number; at: number }>();
     let pos = 0;
-    o.items().forEach((it, at) => {
-      if (it.row !== undefined) m.set(o.key(it.row), { row: it.row, pos: ++pos, at });
+    o.items.forEach((it, at) => {
+      if (it.row !== undefined) {
+        const k = optRef.current.key(it.row);
+        ks.push(k);
+        m.set(k, { row: it.row, pos: ++pos, at });
+      }
     });
-    return m;
+    return { keys: ks, entries: m };
+  }, [o.items]);
+
+  const keysRef = useRef(keys);
+  keysRef.current = keys;
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+
+  const win = useWindowed(() => optRef.current.items.length, {
+    on: () => optRef.current.virtual,
+    isGroup: (i) => optRef.current.items[i]?.row === undefined,
   });
-  const win = windowed(() => o.items().length, { on: o.virtual, isGroup: (i) => o.items()[i]?.row === undefined });
-  const [anchor, setAnchor] = createSignal<HTMLElement | undefined>(undefined);
-  const [box, setBox] = createSignal<HTMLElement | undefined>(undefined);
-  let container: HTMLElement | undefined;
-  const entry = (k: string) => entries().get(k);
-  const ctl = rowKeys({
-    keys,
-    text: o.text ? (k) => (entry(k) ? o.text!(entry(k)!.row) : '') : undefined,
-    selectable: o.selectable,
-    selected: o.selected,
-    onSelect: (ks) => o.onSelect(ks),
-    open: (k) => (entry(k) ? o.open(entry(k)!.row) : false),
-    opens: (k) => (entry(k) ? o.opens(entry(k)!.row) : false),
-    reveal: (k) => {
-      const e = entry(k);
-      if (e && o.virtual()) win.reveal(e.at, o.pad?.() ?? 0);
-    },
-    rowEl: (k) => container?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(k)}"]`),
-    container: () => container,
-    page: () => win.page(),
-  });
-  const shown = createMemo(() => {
-    const r = win.range();
-    const its = o.items();
+
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [boxEl, setBoxEl] = useState<HTMLElement | null>(null);
+  const containerRef = useRef<HTMLElement | undefined>(undefined);
+
+  const ctlRef = useRef<RowKeys | undefined>(undefined);
+  if (!ctlRef.current) {
+    ctlRef.current = rowKeys({
+      keys: () => keysRef.current,
+      text: o.text
+        ? (k) => {
+            const e = entriesRef.current.get(k);
+            return e ? optRef.current.text!(e.row) : '';
+          }
+        : undefined,
+      selectable: () => optRef.current.selectable,
+      selected: () => optRef.current.selected,
+      onSelect: (ks) => optRef.current.onSelect(ks),
+      open: (k) => {
+        const e = entriesRef.current.get(k);
+        return e ? optRef.current.open(e.row) : false;
+      },
+      opens: (k) => {
+        const e = entriesRef.current.get(k);
+        return e ? optRef.current.opens(e.row) : false;
+      },
+      reveal: (k) => {
+        const e = entriesRef.current.get(k);
+        if (e && optRef.current.virtual) win.reveal(e.at, optRef.current.pad?.() ?? 0);
+      },
+      rowEl: (k) => containerRef.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(k)}"]`),
+      container: () => containerRef.current,
+      page: () => win.page(),
+    });
+  }
+  const ctl = ctlRef.current;
+  useSyncExternalStore(ctl.subscribe, ctl.version, ctl.version);
+
+  const range = win.range();
+  const shown = useMemo(() => {
     const out: { it: Item<R>; i: number }[] = [];
-    for (let i = r.start; i < r.end && i < its.length; i++) out.push({ it: its[i]!, i });
+    for (let i = range.start; i < range.end && i < o.items.length; i++) out.push({ it: o.items[i]!, i });
     return out;
-  });
-  createEffect(
-    () => [anchor(), o.virtual(), box()] as const,
-    ([a, on, b]) => {
-      if (!a || !on) return;
-      const off = win.attach(b, a);
-      queueMicrotask(() => {
-        win.measure(a.querySelector('[data-row-key]'));
-        win.measure(a.querySelector('[data-group]'), true);
-      });
-      return off;
-    },
-  );
-  createEffect(
-    () => win.range(),
-    () => ctl.keepFocus(),
-  );
+  }, [range.start, range.end, o.items]);
+
+  useEffect(() => {
+    if (!anchorEl || !o.virtual) return;
+    const off = win.attach(boxEl ?? undefined, anchorEl);
+    queueMicrotask(() => {
+      win.measure(anchorEl.querySelector('[data-row-key]'));
+      win.measure(anchorEl.querySelector('[data-group]'), true);
+    });
+    return off;
+  }, [anchorEl, o.virtual, boxEl, win]);
+
+  useEffect(() => {
+    ctl.keepFocus();
+  }, [range.start, range.end, ctl]);
+
+  const setContainer = useCallback((el: HTMLElement | null) => {
+    containerRef.current = el ?? undefined;
+  }, []);
+
   return {
     rows,
     virtual: o.virtual,
-    entry,
-    count: () => keys().length,
+    entry: (k) => entries.get(k),
+    count: keys.length,
     win,
     shown,
     keys: ctl,
-    itemKey: (x) => (x.it.row !== undefined ? `r:${o.key(x.it.row)}` : `g:${x.i}:${x.it.group}`),
-    setAnchor: (el) => setAnchor(el),
-    setContainer: (el) => (container = el),
-    setBox: (el) => setBox(el),
+    itemKey: (x) => (x.it.row !== undefined ? `r:${optRef.current.key(x.it.row)}` : `g:${x.i}:${x.it.group}`),
+    setAnchor: setAnchorEl,
+    setContainer,
+    setBox: setBoxEl,
   };
 }
 
@@ -183,9 +230,9 @@ function listEngine<R>(o: EngineOptions<R>): Engine<R> {
 
 const SKELETON_ROWS = [0, 1, 2, 3, 4];
 
-function ListFailed(q: { error: ListError }): JSX.Element {
+function ListFailed(q: { error: ListError }): ReactNode {
   return (
-    <div class="sp-list-state" data-state="error">
+    <div className="sp-list-state" data-state="error">
       <Callout
         tone="danger"
         title={q.error.title}
@@ -203,21 +250,19 @@ function ListFailed(q: { error: ListError }): JSX.Element {
   );
 }
 
-function ListLoading(q: { plain?: boolean }): JSX.Element {
+function ListLoading(q: { plain?: boolean }): ReactNode {
   return (
-    <div class={['sp-list sp-list-state', { 'sp-list--plain': !!q.plain }]} data-state="loading" aria-busy="true" aria-label="Loading">
-      <For each={SKELETON_ROWS}>
-        {() => (
-          <div class="sp-list__row sp-list__row--skeleton" aria-hidden="true">
-            <span class="sp-list__lead">
-              <Skeleton shape="circle" width="20px" height="20px" />
-            </span>
-            <div class="sp-list__text">
-              <Skeleton lines={2} />
-            </div>
+    <div className={cx('sp-list sp-list-state', { 'sp-list--plain': !!q.plain })} data-state="loading" aria-busy="true" aria-label="Loading">
+      {SKELETON_ROWS.map((k) => (
+        <div key={k} className="sp-list__row sp-list__row--skeleton" aria-hidden="true">
+          <span className="sp-list__lead">
+            <Skeleton shape="circle" width="20px" height="20px" />
+          </span>
+          <div className="sp-list__text">
+            <Skeleton lines={2} />
           </div>
-        )}
-      </For>
+        </div>
+      ))}
     </div>
   );
 }
@@ -230,81 +275,105 @@ interface ListLayoutProps<R> {
   label?: string;
   plain?: boolean;
   height?: string;
-  draw: (row: () => R, key: string) => JSX.Element;
+  draw: (row: R, key: string) => ReactNode;
 }
 
-/** The kit's one list layout: Rows draws it, and so does a table on a phone (docs/ui.md 3.5). */
-function ListLayout<R>(q: ListLayoutProps<R>): JSX.Element {
-  const range = () => q.eng.win.range();
+/** The kit's list layout: Rows draws it, and so does a table on a phone. */
+function ListLayout<R>(q: ListLayoutProps<R>): ReactNode {
+  const range = q.eng.win.range();
+  const listRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      q.eng.setContainer(el);
+      q.eng.setAnchor(el);
+    },
+    [q.eng.setContainer, q.eng.setAnchor],
+  );
   const list = (
     <div
-      class={['sp-list', { 'sp-list--plain': !!q.plain }]}
+      className={cx('sp-list', { 'sp-list--plain': !!q.plain })}
       data-part={q.part}
       data-layout="list"
-      data-virtual={q.eng.virtual() ? '' : undefined}
+      data-virtual={q.eng.virtual ? '' : undefined}
       role="list"
       aria-label={q.label}
-      tabindex="-1"
-      ref={(el: HTMLElement) => {
-        q.eng.setContainer(el);
-        q.eng.setAnchor(el);
-      }}
+      tabIndex={-1}
+      ref={listRef}
       onKeyDown={(e) => q.eng.keys.onKeyDown(e)}
-      onFocusIn={(e) => q.eng.keys.onFocusIn(e)}
+      onFocus={(e) => q.eng.keys.onFocusIn(e)}
     >
-      <Show when={range().before > 0}>
-        <div class="sp-list__spacer" aria-hidden="true" style={{ height: `${range().before}px` }} />
-      </Show>
-      <For each={q.eng.shown()} keyed={q.eng.itemKey}>
-        {(x) => (
-          <Show
-            when={x().it.row !== undefined}
-            fallback={
-              <div class="sp-list__group" data-group="" role="presentation">
-                {x().it.group}
-              </div>
-            }
-          >
-            {q.draw(() => x().it.row!, untrack(() => q.eng.itemKey(x()).slice(2)))}
-          </Show>
-        )}
-      </For>
-      <Show when={range().after > 0}>
-        <div class="sp-list__spacer" aria-hidden="true" style={{ height: `${range().after}px` }} />
-      </Show>
+      {range.before > 0 && <div className="sp-list__spacer" aria-hidden="true" style={{ height: `${range.before}px` }} />}
+      {q.eng.shown.map((x) => {
+        const k = q.eng.itemKey(x);
+        if (x.it.row === undefined) {
+          return (
+            <div key={k} className="sp-list__group" data-group="" role="presentation">
+              {x.it.group}
+            </div>
+          );
+        }
+        return q.draw(x.it.row, k.slice(2));
+      })}
+      {range.after > 0 && <div className="sp-list__spacer" aria-hidden="true" style={{ height: `${range.after}px` }} />}
     </div>
   );
-  return (
-    <Show when={q.height} fallback={list}>
-      <div class="sp-table-scroll" data-layout="list" style={{ height: q.height }} ref={(el: HTMLElement) => q.eng.setBox(el)}>
+  if (q.height) {
+    return (
+      <div className="sp-table-scroll" data-layout="list" style={{ height: q.height }} ref={q.eng.setBox}>
         {list}
       </div>
-    </Show>
-  );
+    );
+  }
+  return list;
 }
 
 // ---------- table ----------
 
+/**
+ * Whether the box a table is drawn in is too narrow for its columns, read from a probe drawn in it (the table's own
+ * element changes between the table and the list, its box does not).
+ */
+function useNarrow(columns: number): [boolean, ReactNode] {
+  const [width, setWidth] = useState(0);
+  const ref = useCallback((el: HTMLSpanElement | null) => {
+    const box = el?.parentElement;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setWidth(Math.round(box.getBoundingClientRect().width)));
+    ro.observe(box);
+    setWidth(Math.round(box.getBoundingClientRect().width));
+    return () => ro.disconnect();
+  }, []);
+  return [tooNarrow(width, columns), <span key="probe" className="sp-table__probe" hidden ref={ref} />];
+}
+
 export const Table = def('sparrow.table@1', (p) => {
-  const saved = untrack(() => (p.persist ? root.nav.listPrefs(p.persist) : {}));
-  const ownSort = cell<Sort | undefined>(saved.sort ?? undefined);
-  const widths = cell<Readonly<Record<string, number>>>(saved.widths ?? {});
-  const sort = () => p.sort ?? ownSort.get();
+  const rowKey = p.rowKey ?? ((r: any) => String(r?.id ?? ''));
+  const [ownSort, setOwnSort] = useState<Sort | undefined>(() => (p.persist ? (root.nav.listPrefs(p.persist).sort ?? undefined) : undefined));
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>(() => (p.persist ? (root.nav.listPrefs(p.persist).widths ?? {}) : {}));
+  const widthsRef = useRef(widths);
+  widthsRef.current = widths;
+
+  const sort = p.sort ?? ownSort;
   const sortable = (col: Column<any>) => p.head !== false && (col.sortable ?? (p.sortable !== false && canSort(col)));
-  const rows = createMemo(() => (p.onSort ? p.rows : sortRows(p.rows, p.columns, sort())));
-  const items = createMemo(() => itemsOf(rows(), p.group));
-  const slots = createMemo(() => listSlots(p.columns));
-  const titleCol = () => p.columns[slots().indexOf('title')] ?? p.columns[0];
-  const asList = () => phone() && p.phone !== 'table';
-  const virtual = () => p.virtual ?? items().length > VIRTUAL_FROM;
-  let head: HTMLTableSectionElement | undefined;
-  const eng = listEngine<any>({
+  const rows = useMemo(() => (p.onSort ? p.rows : sortRows(p.rows, p.columns, sort)), [p.onSort, p.rows, p.columns, sort]);
+  const items = useMemo(() => itemsOf(rows, p.group), [rows, p.group]);
+  const slots = useMemo(() => listSlots(p.columns), [p.columns]);
+  const titleCol = p.columns[slots.indexOf('title')] ?? p.columns[0];
+  const onPhone = usePhone();
+  // A box too narrow for the columns (a side bar, a panel, a narrow editor group) draws the list too, flush with it.
+  const [narrow, probe] = useNarrow(p.columns.length);
+  const asList = (onPhone || narrow) && p.phone !== 'table';
+  const virtual = p.virtual ?? items.length > VIRTUAL_FROM;
+
+  const headRef = useRef<HTMLTableSectionElement>(null);
+  const bodyRef = useRef<HTMLTableSectionElement | null>(null);
+
+  const eng = useListEngine<any>({
     items,
-    key: (r) => p.key(r),
-    text: (r) => (titleCol() ? textOf(cellValue(titleCol()!, r)) : ''),
+    key: (r) => rowKey(r),
+    text: (r) => (titleCol ? textOf(cellValue(titleCol, r)) : ''),
     virtual,
-    selectable: () => !!p.onSelect,
-    selected: () => p.selected,
+    selectable: !!p.onSelect,
+    selected: p.selected,
     onSelect: (ks) => p.onSelect?.(ks),
     open: (r) => {
       if (!p.onOpen) return false;
@@ -312,76 +381,84 @@ export const Table = def('sparrow.table@1', (p) => {
       return true;
     },
     opens: () => !!p.onOpen,
-    pad: () => (asList() || p.head === false ? 0 : (head?.getBoundingClientRect().height ?? 0)),
+    pad: () => (asList || p.head === false ? 0 : (headRef.current?.getBoundingClientRect().height ?? 0)),
   });
+
   const save = (prefs: { sort?: Sort | null; widths?: Record<string, number> }) => {
     if (p.persist) root.nav.setListPrefs(p.persist, prefs);
   };
   const sortBy = (key: string) => {
-    const next = nextSort(sort(), key);
+    const next = nextSort(sort, key);
     save({ sort: next ?? null });
     if (p.onSort) p.onSort(next);
-    else ownSort.set(next);
+    else setOwnSort(next);
   };
 
-  // Reordering: a handle per row while no sort or group is active. The drop target is read in the drop handler, so
-  // it lives in a cell (reads are immediate) rather than a signal.
-  const reorderable = () => !!p.onReorder && !sort() && !p.group;
-  const dragging = cell<string | undefined>(undefined);
-  const dropAt = cell<{ key: string; after: boolean } | undefined>(undefined);
-  let body: HTMLTableSectionElement | undefined;
-  const keys = () => p.rows.map((r) => p.key(r));
+  // Reordering: a handle per row while no sort or group is active.
+  const reorderable = !!p.onReorder && !sort && !p.group;
+  const [dragging, setDragging] = useState<string | undefined>(undefined);
+  const draggingRef = useRef<string | undefined>(undefined);
+  const [dropAt, setDropAt] = useState<{ key: string; after: boolean } | undefined>(undefined);
+  const dropAtRef = useRef<{ key: string; after: boolean } | undefined>(undefined);
+
+  const keys = p.rows.map((r) => rowKey(r));
   const moveTo = (key: string, target: string, after: boolean) => {
-    const next = moveKey(keys(), key, target, after);
-    if (next.some((k, i) => k !== keys()[i])) p.onReorder?.(next);
+    const next = moveKey(keys, key, target, after);
+    if (next.some((k, i) => k !== keys[i])) p.onReorder?.(next);
   };
   const endDrag = () => {
-    dragging.set(undefined);
-    dropAt.set(undefined);
+    draggingRef.current = undefined;
+    dropAtRef.current = undefined;
+    setDragging(undefined);
+    setDropAt(undefined);
   };
-  const onHandleKey = (ev: KeyboardEvent, key: string) => {
+  const onHandleKey = (ev: ReactKeyboardEvent<HTMLButtonElement>, key: string) => {
     if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
     ev.preventDefault();
-    const ks = keys();
-    const i = ks.indexOf(key);
+    const i = keys.indexOf(key);
     const j = ev.key === 'ArrowUp' ? i - 1 : i + 1;
-    if (j < 0 || j >= ks.length) return;
-    moveTo(key, ks[j]!, ev.key === 'ArrowDown');
+    if (j < 0 || j >= keys.length) return;
+    moveTo(key, keys[j]!, ev.key === 'ArrowDown');
     // The row's node moves, which can drop focus; put it back on the handle once it has.
-    setTimeout(() => body?.querySelector<HTMLElement>(`tr[data-key="${CSS.escape(key)}"] .sp-table__grip`)?.focus(), 0);
+    setTimeout(() => bodyRef.current?.querySelector<HTMLElement>(`tr[data-key="${CSS.escape(key)}"] .sp-table__grip`)?.focus(), 0);
   };
 
   // Column widths: dragged (or moved with the arrow keys) on the edge of a column's title. The first resize fixes
   // every column at its drawn width, so the others stay put; the last column takes up the rest.
-  const lastKey = () => p.columns[p.columns.length - 1]?.key;
-  const resizable = (col: Column<any>) => p.resizable !== false && p.head !== false && col.resizable !== false && col.key !== lastKey() && !phone();
-  const fixed = () => Object.keys(widths.get()).length > 0;
+  const lastKey = p.columns[p.columns.length - 1]?.key;
+  const resizable = (col: Column<any>) => p.resizable !== false && p.head !== false && col.resizable !== false && col.key !== lastKey && !onPhone;
+  const fixed = Object.keys(widths).length > 0;
   const widthOf = (col: Column<any>): string | undefined => {
-    const w = widths.get()[col.key];
-    if (fixed() && col.key === lastKey()) return undefined;
+    const w = widths[col.key];
+    if (fixed && col.key === lastKey) return undefined;
     return w ? `${w}px` : col.width;
   };
   const frozen = (table: HTMLElement): Record<string, number> => {
-    const ws = { ...widths.peek() };
+    const ws = { ...widthsRef.current };
     if (Object.keys(ws).length) return ws;
     table.querySelectorAll<HTMLElement>('thead th[data-col]').forEach((th) => {
       const k = th.dataset.col!;
       const w = Math.round(th.getBoundingClientRect().width);
-      if (k !== lastKey() && w > 0) ws[k] = w;
+      if (k !== lastKey && w > 0) ws[k] = w;
     });
     return ws;
   };
   const spare = (table: HTMLElement): number => {
-    const last = table.querySelector<HTMLElement>(`thead th[data-col="${CSS.escape(lastKey() ?? '')}"]`);
+    const last = table.querySelector<HTMLElement>(`thead th[data-col="${CSS.escape(lastKey ?? '')}"]`);
     return last ? Math.max(0, last.getBoundingClientRect().width - MIN_COLUMN) : 0;
   };
   // In a box of its own the table may grow wider and scroll; on the page a column grows only into the last one's room.
   const maxWidth = (table: HTMLElement, start: number): number | undefined => (table.closest('.sp-table-scroll') ? undefined : Math.max(start, start + spare(table)));
-  const startResize = (ev: PointerEvent, col: Column<any>) => {
+  const resetWidths = () => {
+    widthsRef.current = {};
+    setWidths({});
+    save({ widths: {} });
+  };
+  const startResize = (ev: ReactPointerEvent<HTMLSpanElement>, col: Column<any>) => {
     if (ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
-    const handle = ev.currentTarget as HTMLElement;
+    const handle = ev.currentTarget;
     const th = handle.closest('th')!;
     const table = th.closest('table')!;
     const base = frozen(table);
@@ -391,20 +468,24 @@ export const Table = def('sparrow.table@1', (p) => {
     const rtl = getComputedStyle(table).direction === 'rtl';
     handle.setPointerCapture?.(ev.pointerId);
     handle.dataset.dragging = '';
-    const move = (e: PointerEvent) => widths.set({ ...base, [col.key]: resizeWidth(start, e.clientX - x0, { min: col.minWidth, max, rtl }) });
+    const move = (e: PointerEvent) => {
+      const next = { ...base, [col.key]: resizeWidth(start, e.clientX - x0, { min: col.minWidth, max, rtl }) };
+      widthsRef.current = next;
+      setWidths(next);
+    };
     const up = () => {
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', up);
       handle.removeEventListener('pointercancel', up);
       delete handle.dataset.dragging;
-      save({ widths: { ...widths.peek() } });
+      save({ widths: { ...widthsRef.current } });
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', up);
   };
-  const resizeKey = (ev: KeyboardEvent, col: Column<any>) => {
-    const th = (ev.currentTarget as HTMLElement).closest('th')!;
+  const resizeKey = (ev: ReactKeyboardEvent<HTMLSpanElement>, col: Column<any>) => {
+    const th = ev.currentTarget.closest('th')!;
     const table = th.closest('table')!;
     let step = 0;
     if (ev.key === 'ArrowLeft') step = -1;
@@ -414,157 +495,93 @@ export const Table = def('sparrow.table@1', (p) => {
       ev.preventDefault();
       const base = frozen(table);
       const start = th.getBoundingClientRect().width;
-      const next = resizeWidth(start, step * (ev.shiftKey ? 64 : 16), { min: col.minWidth, max: maxWidth(table, start) });
-      widths.set({ ...base, [col.key]: next });
-      save({ widths: { ...widths.peek() } });
+      const nextWidth = resizeWidth(start, step * (ev.shiftKey ? 64 : 16), { min: col.minWidth, max: maxWidth(table, start) });
+      const next = { ...base, [col.key]: nextWidth };
+      widthsRef.current = next;
+      setWidths(next);
+      save({ widths: { ...next } });
     } else if (ev.key === 'Enter' || ev.key === 'Delete' || ev.key === 'Backspace') {
       ev.preventDefault();
       resetWidths();
     }
   };
-  // The columns' own widths again, all of them: one width alone is only half of a snapshot.
-  const resetWidths = () => {
-    widths.set({});
-    save({ widths: {} });
+
+  const chrome = !!(p.search || p.tools || p.note);
+  const extra = (reorderable ? 1 : 0) + (p.onSelect ? 1 : 0);
+  const span = p.columns.length + extra + (p.menu ? 1 : 0);
+  const rowIndexBase = p.head === false ? 1 : 2;
+
+  const cellContent = (col: Column<any>, row: any): ReactNode => {
+    if (col.render) return <>{col.render(row)}</>;
+    if (col.spec) return <Value spec={col.spec} value={cellValue(col, row)} />;
+    return textOf(cellValue(col, row));
   };
 
-  const chrome = () => !!(p.search || p.tools || p.note);
-  const extra = () => (reorderable() ? 1 : 0) + (p.onSelect ? 1 : 0);
-  const span = () => p.columns.length + extra() + (p.menu ? 1 : 0);
-  const rowIndexBase = () => (p.head === false ? 1 : 2);
-
-  const cellContent = (col: Column<any>, row: any): JSX.Element => (
-    <Show when={col.render} fallback={<Show when={col.spec} fallback={textOf(cellValue(col, row))}>{(spec) => <Value spec={spec()} value={cellValue(col, row)} />}</Show>}>
-      {(render) => <>{render()(row)}</>}
-    </Show>
-  );
-
-  const colgroup = () => (
-    <colgroup>
-      <Show when={reorderable()}>
-        <col class="sp-table__col-drag" />
-      </Show>
-      <Show when={p.onSelect}>
-        <col class="sp-table__col-check" />
-      </Show>
-      <For each={p.columns}>{(col) => <col data-col={col.key} style={widthOf(col) ? { width: widthOf(col) } : undefined} />}</For>
-      <Show when={p.menu}>
-        <col class="sp-table__col-menu" />
-      </Show>
-    </colgroup>
-  );
-
-  const thead = () => (
-    <thead hidden={p.head === false} ref={head}>
-      <tr aria-rowindex={1}>
-        <Show when={reorderable()}>
-          <th class="sp-table__drag" aria-label="Order" />
-        </Show>
-        <Show when={p.onSelect}>
-          <th class="sp-table__check">
-            <Checkbox ariaLabel="Select all" checked={eng.keys.all()} onChange={() => eng.keys.toggleAll()} />
-          </th>
-        </Show>
-        <For each={p.columns}>
-          {(col) => (
-            <th
-              data-col={col.key}
-              class={{ 'sp-table__end': col.align === 'end' }}
-              aria-sort={sort()?.key === col.key ? (sort()!.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-            >
-              <Show when={sortable(col)} fallback={<span class="sp-table__title">{col.title}</span>}>
-                <button type="button" class="sp-table__sort" onClick={() => sortBy(col.key)}>
-                  <span class="sp-table__title">{col.title}</span>
-                  <Show when={sort()?.key === col.key}>
-                    <Icon name={sort()!.dir === 'asc' ? 'arrow-up' : 'arrow-down'} size="sm" />
-                  </Show>
-                </button>
-              </Show>
-              <Show when={resizable(col)}>
-                <span
-                  class="sp-table__resize"
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={`Resize ${col.title}`}
-                  aria-valuenow={widths.get()[col.key]}
-                  aria-valuemin={col.minWidth ?? MIN_COLUMN}
-                  tabindex="0"
-                  title="Drag to resize; double-click to put the widths back"
-                  onPointerDown={(ev) => startResize(ev, col)}
-                  onKeyDown={(ev) => resizeKey(ev, col)}
-                  onDblClick={(ev) => {
-                    ev.stopPropagation();
-                    resetWidths();
-                  }}
-                  onClick={(ev) => ev.stopPropagation()}
-                />
-              </Show>
-            </th>
-          )}
-        </For>
-        <Show when={p.menu}>
-          <th class="sp-actions" aria-label="Actions" />
-        </Show>
-      </tr>
-    </thead>
-  );
-
-  const rowEl = (row: () => any, at: () => number): JSX.Element => {
-    const key = () => p.key(row());
-    const selected = () => eng.keys.isSelected(key());
+  const renderRow = (row: any, at: number): ReactNode => {
+    const key = rowKey(row);
+    const selected = eng.keys.isSelected(key);
     return (
       <tr
-        data-key={key()}
-        data-row-key={key()}
-        aria-rowindex={at() + rowIndexBase()}
-        aria-selected={p.onSelect ? (selected() ? 'true' : 'false') : undefined}
-        tabindex={eng.keys.tabIndex(key())}
-        data-selected={selected() ? '' : undefined}
-        data-dim={p.dim?.(row()) ? '' : undefined}
-        data-dragging={dragging.get() === key() ? '' : undefined}
-        class={{
+        key={`r:${key}`}
+        data-key={key}
+        data-row-key={key}
+        aria-rowindex={at + rowIndexBase}
+        aria-selected={p.onSelect ? (selected ? 'true' : 'false') : undefined}
+        aria-current={p.current === key ? 'true' : undefined}
+        tabIndex={eng.keys.tabIndex(key)}
+        data-selected={selected ? '' : undefined}
+        data-dim={p.dim?.(row) ? '' : undefined}
+        data-dragging={dragging === key ? '' : undefined}
+        className={cx({
           'sp-table__row--open': !!p.onOpen,
-          'sp-table__row--selected': selected(),
-          'sp-table__row--dragging': dragging.get() === key(),
-          'sp-table__row--drop-before': dropAt.get()?.key === key() && !dropAt.get()!.after,
-          'sp-table__row--drop-after': dropAt.get()?.key === key() && dropAt.get()!.after,
-        }}
+          'sp-table__row--selected': selected,
+          'sp-table__row--current': p.current === key,
+          'sp-table__row--dragging': dragging === key,
+          'sp-table__row--drop-before': dropAt?.key === key && !dropAt.after,
+          'sp-table__row--drop-after': dropAt?.key === key && dropAt.after,
+        })}
         onClick={(ev) => {
-          if (eng.keys.press(key(), ev)) return;
-          p.onOpen?.(row());
+          if (eng.keys.press(key, ev)) return;
+          p.onOpen?.(row);
         }}
-        ref={itemMenu(() => p.menu?.(row()) ?? [], { label: 'Row actions' })}
-        onDragOver={(ev) => {
-          const from = dragging.peek();
+        ref={(el) => {
+          if (el) itemMenu(() => p.menu?.(row) ?? [], { label: 'Row actions' })(el);
+        }}
+        onDragOver={(ev: ReactDragEvent<HTMLTableRowElement>) => {
+          const from = draggingRef.current;
           if (!from) return;
           ev.preventDefault();
           const box = ev.currentTarget.getBoundingClientRect();
-          const at_ = { key: key(), after: ev.clientY > box.top + box.height / 2 };
-          const cur = dropAt.peek();
-          if (cur?.key !== at_.key || cur.after !== at_.after) dropAt.set(at_);
+          const nextDrop = { key, after: ev.clientY > box.top + box.height / 2 };
+          const cur = dropAtRef.current;
+          if (cur?.key !== nextDrop.key || cur.after !== nextDrop.after) {
+            dropAtRef.current = nextDrop;
+            setDropAt(nextDrop);
+          }
         }}
-        onDrop={(ev) => {
+        onDrop={(ev: ReactDragEvent<HTMLTableRowElement>) => {
           ev.preventDefault();
-          const from = dragging.peek();
-          const to = dropAt.peek();
+          const from = draggingRef.current;
+          const to = dropAtRef.current;
           endDrag();
           if (from && to) moveTo(from, to.key, to.after);
         }}
       >
-        <Show when={reorderable()}>
-          <td class="sp-table__drag" onClick={(ev) => ev.stopPropagation()}>
+        {reorderable && (
+          <td className="sp-table__drag" onClick={(ev) => ev.stopPropagation()}>
             <button
               type="button"
-              class="sp-table__grip"
-              draggable="true"
+              className="sp-table__grip"
+              draggable
               aria-label="Move row (arrow keys)"
               title="Drag to reorder"
-              onKeyDown={(ev) => onHandleKey(ev, key())}
+              onKeyDown={(ev) => onHandleKey(ev, key)}
               onDragStart={(ev) => {
-                dragging.set(key());
+                draggingRef.current = key;
+                setDragging(key);
                 if (ev.dataTransfer) {
                   ev.dataTransfer.effectAllowed = 'move';
-                  ev.dataTransfer.setData('text/plain', key());
+                  ev.dataTransfer.setData('text/plain', key);
                   const tr = ev.currentTarget.closest('tr');
                   if (tr) ev.dataTransfer.setDragImage(tr, 16, 16);
                 }
@@ -574,192 +591,247 @@ export const Table = def('sparrow.table@1', (p) => {
               <Icon name="grip" size="sm" />
             </button>
           </td>
-        </Show>
-        <Show when={p.onSelect}>
-          <td class="sp-table__check" onClick={(ev) => ev.stopPropagation()}>
-            <Checkbox ariaLabel="Select row" checked={selected()} onChange={() => eng.keys.toggle(key())} />
+        )}
+        {p.onSelect && (
+          <td className="sp-table__check" onClick={(ev) => ev.stopPropagation()}>
+            <Checkbox ariaLabel="Select row" checked={selected} onChange={() => eng.keys.toggle(key)} />
           </td>
-        </Show>
-        <For each={p.columns}>{(col) => <td class={{ 'sp-table__end': col.align === 'end' }}>{cellContent(col, row())}</td>}</For>
-        <Show when={p.menu}>
-          {(menu) => (
-            <td class="sp-actions" onClick={(ev) => ev.stopPropagation()}>
-              <Menu items={menu()(row())} label="Row actions" />
-            </td>
-          )}
-        </Show>
+        )}
+        {p.columns.map((col) => (
+          <td key={col.key} className={cx({ 'sp-table__end': col.align === 'end' })}>
+            {cellContent(col, row)}
+          </td>
+        ))}
+        {p.menu && (
+          <td className="sp-actions" onClick={(ev) => ev.stopPropagation()}>
+            <Menu items={p.menu(row)} label="Row actions" />
+          </td>
+        )}
       </tr>
     );
   };
 
-  const skeletonRows = () => (
-    <For each={SKELETON_ROWS}>
-      {() => (
-        <tr class="sp-table__skeleton" aria-hidden="true">
-          <td colspan={span()}>
-            <Skeleton />
-          </td>
-        </tr>
-      )}
-    </For>
+  const setBodyRef = useCallback(
+    (el: HTMLTableSectionElement | null) => {
+      bodyRef.current = el;
+      eng.setAnchor(el);
+    },
+    [eng.setAnchor],
   );
 
-  const table = () => (
+  const range = eng.win.range();
+
+  const tableEl = (
     <table
-      class="sp-table"
+      className="sp-table"
       data-part="table"
-      data-virtual={virtual() ? '' : undefined}
-      data-fixed={fixed() ? '' : undefined}
-      aria-label={chrome() ? undefined : p.label}
-      aria-rowcount={p.loading ? undefined : items().length + rowIndexBase() - 1}
+      data-virtual={virtual ? '' : undefined}
+      data-fixed={fixed ? '' : undefined}
+      aria-label={chrome ? undefined : p.label}
+      aria-rowcount={p.loading ? undefined : items.length + rowIndexBase - 1}
       aria-busy={p.loading ? 'true' : undefined}
-      tabindex="-1"
-      ref={(el: HTMLElement) => eng.setContainer(el)}
+      tabIndex={-1}
+      ref={eng.setContainer}
       onKeyDown={(e) => eng.keys.onKeyDown(e)}
-      onFocusIn={(e) => eng.keys.onFocusIn(e)}
+      onFocus={(e) => eng.keys.onFocusIn(e)}
     >
-      {colgroup()}
-      {thead()}
-      <tbody
-        ref={(el: HTMLTableSectionElement) => {
-          body = el;
-          eng.setAnchor(el);
-        }}
-      >
-        <Show when={!p.loading} fallback={skeletonRows()}>
-          <Show when={eng.win.range().before > 0}>
-            <tr class="sp-table__spacer" aria-hidden="true">
-              <td colspan={span()} style={{ height: `${eng.win.range().before}px` }} />
+      <colgroup>
+        {reorderable && <col className="sp-table__col-drag" />}
+        {p.onSelect && <col className="sp-table__col-check" />}
+        {p.columns.map((col) => {
+          const w = widthOf(col);
+          return <col key={col.key} data-col={col.key} style={w ? { width: w } : undefined} />;
+        })}
+        {p.menu && <col className="sp-table__col-menu" />}
+      </colgroup>
+      <thead hidden={p.head === false} ref={headRef}>
+        <tr aria-rowindex={1}>
+          {reorderable && <th className="sp-table__drag" aria-label="Order" />}
+          {p.onSelect && (
+            <th className="sp-table__check">
+              <Checkbox ariaLabel="Select all" checked={eng.keys.all()} onChange={() => eng.keys.toggleAll()} />
+            </th>
+          )}
+          {p.columns.map((col) => (
+            <th
+              key={col.key}
+              data-col={col.key}
+              className={cx({ 'sp-table__end': col.align === 'end' })}
+              aria-sort={sort?.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+            >
+              {sortable(col) ? (
+                <button type="button" className="sp-table__sort" onClick={() => sortBy(col.key)}>
+                  <span className="sp-table__title">{col.title}</span>
+                  {sort?.key === col.key && <Icon name={sort.dir === 'asc' ? 'arrow-up' : 'arrow-down'} size="sm" />}
+                </button>
+              ) : (
+                <span className="sp-table__title">{col.title}</span>
+              )}
+              {resizable(col) && (
+                <span
+                  className="sp-table__resize"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={`Resize ${col.title}`}
+                  aria-valuenow={widths[col.key]}
+                  aria-valuemin={col.minWidth ?? MIN_COLUMN}
+                  tabIndex={0}
+                  title="Drag to resize; double-click to put the widths back"
+                  onPointerDown={(ev) => startResize(ev, col)}
+                  onKeyDown={(ev) => resizeKey(ev, col)}
+                  onDoubleClick={(ev) => {
+                    ev.stopPropagation();
+                    resetWidths();
+                  }}
+                  onClick={(ev) => ev.stopPropagation()}
+                />
+              )}
+            </th>
+          ))}
+          {p.menu && <th className="sp-actions" aria-label="Actions" />}
+        </tr>
+      </thead>
+      <tbody ref={setBodyRef}>
+        {p.loading ? (
+          SKELETON_ROWS.map((k) => (
+            <tr key={k} className="sp-table__skeleton" aria-hidden="true">
+              <td colSpan={span}>
+                <Skeleton />
+              </td>
             </tr>
-          </Show>
-          <For each={eng.shown()} keyed={eng.itemKey}>
-            {(x) => (
-              <Show
-                when={x().it.row !== undefined}
-                fallback={
-                  <tr class="sp-table__group" data-group="" aria-rowindex={x().i + rowIndexBase()}>
-                    <th colspan={span()} scope="colgroup">
-                      {x().it.group}
+          ))
+        ) : (
+          <>
+            {range.before > 0 && (
+              <tr className="sp-table__spacer" aria-hidden="true">
+                <td colSpan={span} style={{ height: `${range.before}px` }} />
+              </tr>
+            )}
+            {eng.shown.map((x) => {
+              if (x.it.row === undefined) {
+                return (
+                  <tr key={eng.itemKey(x)} className="sp-table__group" data-group="" aria-rowindex={x.i + rowIndexBase}>
+                    <th colSpan={span} scope="colgroup">
+                      {x.it.group}
                     </th>
                   </tr>
-                }
-              >
-                {rowEl(
-                  () => x().it.row,
-                  () => x().i,
-                )}
-              </Show>
+                );
+              }
+              return renderRow(x.it.row, x.i);
+            })}
+            {range.after > 0 && (
+              <tr className="sp-table__spacer" aria-hidden="true">
+                <td colSpan={span} style={{ height: `${range.after}px` }} />
+              </tr>
             )}
-          </For>
-          <Show when={eng.win.range().after > 0}>
-            <tr class="sp-table__spacer" aria-hidden="true">
-              <td colspan={span()} style={{ height: `${eng.win.range().after}px` }} />
-            </tr>
-          </Show>
-        </Show>
+          </>
+        )}
       </tbody>
     </table>
   );
 
   // The list layout has no column titles: its sort is a menu over it, the same choices as pressing a title.
-  const sortItems = (): MenuItem[] =>
-    p.columns
-      .filter((c) => sortable(c) && c.title)
-      .map((c) => ({
-        label: c.title,
-        icon: sort()?.key === c.key ? (sort()!.dir === 'asc' ? 'arrow-up' : 'arrow-down') : undefined,
-        run: () => sortBy(c.key),
-      }));
-  const sortLabel = () => {
-    const s = sort();
-    const col = s && p.columns.find((c) => c.key === s.key);
-    return col ? `${col.title}, ${s!.dir === 'asc' ? 'ascending' : 'descending'}` : 'Own order';
-  };
+  const sortItems: MenuItem[] = p.columns
+    .filter((c) => sortable(c) && c.title)
+    .map((c) => ({
+      label: c.title,
+      icon: sort?.key === c.key ? (sort.dir === 'asc' ? 'arrow-up' : 'arrow-down') : undefined,
+      run: () => sortBy(c.key),
+    }));
+  const sortCol = sort && p.columns.find((c) => c.key === sort.key);
+  const sortLabel = sortCol ? `${sortCol.title}, ${sort!.dir === 'asc' ? 'ascending' : 'descending'}` : 'Own order';
 
   // On a phone: the kit's list layout, with each column in its slot (Column.list): the title, meta under it, the
   // end, or the leading mark.
-  const colsIn = (slot: string) => p.columns.filter((_, i) => slots()[i] === slot);
-  const listRow = (row: () => any, key: string): JSX.Element => {
-    const title = () => colsIn('title')[0];
-    const lead = () => colsIn('lead')[0];
-    const end = () => colsIn('end')[0];
-    const metas = () => colsIn('meta');
+  const colsIn = (slot: string) => p.columns.filter((_, i) => slots[i] === slot);
+  const listRow = (row: any, key: string): ReactNode => {
+    const title = colsIn('title')[0];
+    const lead = colsIn('lead')[0];
+    const end = colsIn('end')[0];
+    const metas = colsIn('meta');
     return (
       <ListRow
+        key={key}
         id={key}
-        label={title() ? cellContent(title()!, row()) : ''}
+        label={title ? cellContent(title, row) : ''}
         sub={
-          metas().length ? (
-            <span class="sp-table-list__sub">
-              <For each={metas()}>
-                {(c) => (
-                  <span class="sp-table-list__cell" data-key={c.key}>
-                    {cellContent(c, row())}
-                  </span>
-                )}
-              </For>
+          metas.length > 0 ? (
+            <span className="sp-table-list__sub">
+              {metas.map((c) => (
+                <span key={c.key} className="sp-table-list__cell" data-key={c.key}>
+                  {cellContent(c, row)}
+                </span>
+              ))}
             </span>
           ) : undefined
         }
-        lead={lead() ? cellContent(lead()!, row()) : undefined}
-        end={end() ? cellContent(end()!, row()) : undefined}
-        menu={p.menu?.(row())}
-        dim={!!p.dim?.(row())}
+        lead={lead ? cellContent(lead, row) : undefined}
+        end={end ? cellContent(end, row) : undefined}
+        menu={p.menu?.(row)}
+        dim={!!p.dim?.(row)}
         selectable={!!p.onSelect}
         selected={eng.keys.isSelected(key)}
         onSelectChange={() => eng.keys.toggle(key)}
-        onOpen={p.onOpen ? () => p.onOpen!(row()) : undefined}
+        onOpen={p.onOpen ? () => p.onOpen!(row) : undefined}
         pos={eng.entry(key)?.pos}
-        setsize={eng.count()}
+        setsize={eng.count}
         tabIndex={eng.keys.tabIndex(key)}
         onPress={(e) => eng.keys.press(key, e)}
       />
     );
   };
 
-  const rowsView = () => (
-    <Show when={asList()} fallback={<Show when={p.height} fallback={table()}>
-      <div class="sp-table-scroll" style={{ height: p.height }} ref={(el: HTMLElement) => eng.setBox(el)}>
-        {table()}
-      </div>
-    </Show>}>
-      <Show when={!p.loading} fallback={<ListLoading />}>
-        <Show when={sortItems().length && p.rows.length > 1}>
-          <div class="sp-list-sort" data-slot="sort">
-            <Menu icon="arrow-down-up" label="Sort" items={sortItems()} />
-            <span class="sp-list-sort__label">{sortLabel()}</span>
+  const rowsView = asList ? (
+    p.loading ? (
+      <ListLoading />
+    ) : (
+      <>
+        {/* In a narrow box (a side bar) the sort is the pane's view options, not a line of the list's own. */}
+        {sortItems.length > 0 && p.rows.length > 1 && !(narrow && !onPhone) && (
+          <div className="sp-list-sort" data-slot="sort">
+            <Menu icon="arrow-down-up" label="Sort" items={sortItems} />
+            <span className="sp-list-sort__label">{sortLabel}</span>
           </div>
-        </Show>
-        <ListLayout eng={eng} part="table" label={chrome() ? undefined : p.label} height={p.height} draw={listRow} />
-      </Show>
-    </Show>
+        )}
+        <ListLayout eng={eng} part="table" label={chrome ? undefined : p.label} height={p.height} plain={narrow && !onPhone} draw={listRow} />
+      </>
+    )
+  ) : p.height ? (
+    <div className="sp-table-scroll" style={{ height: p.height }} ref={eng.setBox}>
+      {tableEl}
+    </div>
+  ) : (
+    tableEl
   );
 
-  const body_ = () => (
-    <Show when={!p.error} fallback={<ListFailed error={p.error!} />}>
-      <Show when={p.loading || p.rows.length > 0} fallback={<Show when={chrome()} fallback={p.empty}><div class="sp-table-box__empty">{p.empty}</div></Show>}>
-        {rowsView()}
-      </Show>
-    </Show>
+  const body = p.error ? (
+    <ListFailed error={p.error} />
+  ) : p.loading || p.rows.length > 0 ? (
+    rowsView
+  ) : chrome ? (
+    <div className="sp-table-box__empty">{p.empty}</div>
+  ) : (
+    p.empty
   );
 
+  if (!chrome) {
+    return (
+      <>
+        {probe}
+        {body}
+      </>
+    );
+  }
   return (
-    <Show when={chrome()} fallback={body_()}>
-      <section class="sp-table-box" data-part="data-table" aria-label={p.label}>
-        <div class="sp-table-box__head">
-          <Show when={p.search}>
-            {(s) => <SearchField value={s().value} onChange={s().onChange} label={s().placeholder ?? 'Search'} placeholder={s().placeholder} />}
-          </Show>
-          <Show when={p.tools}>
-            <div class="sp-table-box__tools">{p.tools}</div>
-          </Show>
-        </div>
-        <Show when={p.note}>
-          <div class="sp-table-box__note">{p.note}</div>
-        </Show>
-        {body_()}
-      </section>
-    </Show>
+    <section className="sp-table-box" data-part="data-table" aria-label={p.label}>
+      {probe}
+      <div className="sp-table-box__head">
+        {p.search && <SearchField value={p.search.value} onChange={p.search.onChange} label={p.search.placeholder ?? 'Search'} placeholder={p.search.placeholder} />}
+        {p.tools && <div className="sp-table-box__tools">{p.tools}</div>}
+      </div>
+      {p.note && <div className="sp-table-box__note">{p.note}</div>}
+      {body}
+    </section>
   );
 });
 
@@ -769,12 +841,25 @@ export const DataTable = Table;
 // ---------- lists of rows ----------
 
 export const ListRow = def('sparrow.list-row@1', (p) => {
-  const name = () => (typeof p.label === 'string' ? p.label : (p.text ?? p.id));
-  const opens = () => !!p.onOpen && !p.disabled;
-  const hasLead = () => !!(p.lead || p.avatar || p.icon);
+  const name = typeof p.label === 'string' ? p.label : (p.text ?? p.id);
+  const opens = !!p.onOpen && !p.disabled;
+  const hasLead = !!(p.lead || p.avatar || p.icon);
+  const menuRef = useRef(p.menu);
+  menuRef.current = p.menu;
+  const disabledRef = useRef(p.disabled);
+  disabledRef.current = p.disabled;
+  const nameRef = useRef(name);
+  nameRef.current = name;
+
+  const attachMenu = useCallback((el: HTMLDivElement | null) => {
+    if (el) {
+      itemMenu(() => (disabledRef.current ? [] : (menuRef.current ?? [])), { label: () => `Actions for ${nameRef.current}` })(el);
+    }
+  }, []);
+
   return (
     <div
-      class={['sp-list__row', { 'sp-list__row--open': opens() }]}
+      className={cx('sp-list__row', { 'sp-list__row--open': opens })}
       data-part="list-row"
       role="listitem"
       data-key={p.id}
@@ -782,62 +867,56 @@ export const ListRow = def('sparrow.list-row@1', (p) => {
       aria-posinset={p.pos}
       aria-setsize={p.setsize}
       aria-disabled={p.disabled ? 'true' : undefined}
-      tabindex={p.tabIndex ?? (opens() ? 0 : undefined)}
+      tabIndex={p.tabIndex ?? (opens ? 0 : undefined)}
       data-selected={p.selected ? '' : undefined}
       data-disabled={p.disabled ? '' : undefined}
       data-dim={p.dim ? '' : undefined}
-      ref={itemMenu(() => (p.disabled ? [] : (p.menu ?? [])), { label: `Actions for ${name()}` })}
+      ref={attachMenu}
       onClick={(ev) => {
         if (p.onPress?.(ev)) return;
-        if (opens()) p.onOpen!();
+        if (opens) p.onOpen!();
       }}
       onKeyDown={(ev) => {
         // A row in a list leaves its keys to the list; a row alone opens on Enter.
-        if (p.pos !== undefined || ev.target !== ev.currentTarget || ev.key !== 'Enter' || !opens()) return;
+        if (p.pos !== undefined || ev.target !== ev.currentTarget || ev.key !== 'Enter' || !opens) return;
         ev.preventDefault();
         p.onOpen!();
       }}
     >
-      <Show when={p.selectable}>
-        <span class="sp-list__check" onClick={(ev) => ev.stopPropagation()}>
-          <Checkbox ariaLabel={`Select ${name()}`} checked={!!p.selected} disabled={p.disabled} onChange={(on) => p.onSelectChange?.(!!on)} />
+      {p.selectable && (
+        <span className="sp-list__check" onClick={(ev) => ev.stopPropagation()}>
+          <Checkbox ariaLabel={`Select ${name}`} checked={!!p.selected} disabled={p.disabled} onChange={(on) => p.onSelectChange?.(!!on)} />
         </span>
-      </Show>
-      <Show when={hasLead()}>
-        <span class="sp-list__lead">
-          <Show when={p.lead} fallback={<Show when={p.avatar} fallback={<Icon name={p.icon!} />}>{(a) => <Avatar name={a().name} src={a().src} size="sm" decorative />}</Show>}>
-            {p.lead}
-          </Show>
+      )}
+      {hasLead && (
+        <span className="sp-list__lead">
+          {p.lead ? p.lead : p.avatar ? <Avatar name={p.avatar.name} src={p.avatar.src} size="sm" decorative /> : <Icon name={p.icon!} />}
         </span>
-      </Show>
-      <Show when={p.tone}>{(t) => <span class={['sp-dot', DOT[t()]]} />}</Show>
-      <div class="sp-list__text">
-        <div class="sp-list__name">{p.label}</div>
-        <Show when={p.sub}>
-          <div class="sp-list__sub">{p.sub}</div>
-        </Show>
+      )}
+      {p.tone && <span className={cx('sp-dot', DOT[p.tone])} />}
+      <div className="sp-list__text">
+        <div className="sp-list__name">{p.label}</div>
+        {p.sub && <div className="sp-list__sub">{p.sub}</div>}
       </div>
-      <Show when={p.end || p.menu?.length}>
-        <div class="sp-list__actions" onClick={(ev) => ev.stopPropagation()}>
+      {(p.end || (p.menu && p.menu.length > 0)) && (
+        <div className="sp-list__actions" onClick={(ev) => ev.stopPropagation()}>
           {p.end}
-          <Show when={p.menu?.length}>
-            <Menu items={p.menu!} label={`Actions for ${name()}`} />
-          </Show>
+          {p.menu && p.menu.length > 0 && <Menu items={p.menu} label={`Actions for ${name}`} />}
         </div>
-      </Show>
+      )}
     </div>
   );
 });
 
 export const Rows = def('sparrow.rows@1', (p) => {
-  const items = createMemo(() => itemsOf<RowItem>(p.items, (r) => r.group ?? ''));
-  const eng = listEngine<RowItem>({
+  const items = useMemo(() => itemsOf<RowItem>(p.items, (r) => r.group ?? ''), [p.items]);
+  const eng = useListEngine<RowItem>({
     items,
     key: (r) => r.id,
     text: (r) => (typeof r.label === 'string' ? r.label : (r.text ?? '')),
-    virtual: () => p.virtual ?? p.items.length > VIRTUAL_FROM,
-    selectable: () => !!p.onSelect,
-    selected: () => p.selected,
+    virtual: p.virtual ?? p.items.length > VIRTUAL_FROM,
+    selectable: !!p.onSelect,
+    selected: p.selected,
     onSelect: (ks) => p.onSelect?.(ks),
     open: (r) => {
       if (!r.onOpen || r.disabled) return false;
@@ -846,27 +925,23 @@ export const Rows = def('sparrow.rows@1', (p) => {
     },
     opens: (r) => !!r.onOpen && !r.disabled,
   });
-  const draw = (row: () => RowItem, key: string): JSX.Element => (
+  const draw = (row: RowItem, key: string): ReactNode => (
     <ListRow
-      {...row()}
+      key={key}
+      {...row}
       selectable={!!p.onSelect}
       selected={eng.keys.isSelected(key)}
       onSelectChange={() => eng.keys.toggle(key)}
       pos={eng.entry(key)?.pos}
-      setsize={eng.count()}
+      setsize={eng.count}
       tabIndex={eng.keys.tabIndex(key)}
       onPress={(e) => eng.keys.press(key, e)}
     />
   );
-  return (
-    <Show when={!p.error} fallback={<ListFailed error={p.error!} />}>
-      <Show when={!p.loading} fallback={<ListLoading plain={p.plain} />}>
-        <Show when={p.items.length > 0} fallback={p.empty}>
-          <ListLayout eng={eng} part="rows" label={p.label} plain={p.plain} height={p.height} draw={draw} />
-        </Show>
-      </Show>
-    </Show>
-  );
+  if (p.error) return <ListFailed error={p.error} />;
+  if (p.loading) return <ListLoading plain={p.plain} />;
+  if (p.items.length === 0) return p.empty ?? null;
+  return <ListLayout eng={eng} part="rows" label={p.label} plain={p.plain} height={p.height} draw={draw} />;
 });
 
 /** The kit's rows under the name other kits give them. */
@@ -875,23 +950,19 @@ export const RowList = Rows;
 // ---------- property list ----------
 
 export const Props = def('sparrow.props@1', (p) => (
-  <dl class={['sp-props', { 'sp-props--stacked': !!p.stacked }]} data-part="props" aria-label={p.label}>
-    <For each={p.items}>
-      {(item) => (
-        <div class="sp-props__item">
-          <dt>{item.label}</dt>
-          <dd class={{ 'sp-props__plain': !item.mono }}>
-            <span class="sp-props__value">{item.value}</span>
-            <Show when={item.copy !== undefined}>
-              <IconButton icon="copy" size="sm" label={`Copy ${typeof item.label === 'string' ? item.label : ''}`.trim()} onClick={() => void copyText(item.copy!)} />
-            </Show>
-            <Show when={item.help}>
-              <span class="sp-props__help">{item.help}</span>
-            </Show>
-          </dd>
-        </div>
-      )}
-    </For>
+  <dl className={cx('sp-props', { 'sp-props--stacked': !!p.stacked })} data-part="props" aria-label={p.label}>
+    {p.items.map((item, i) => (
+      <div key={i} className="sp-props__item">
+        <dt>{item.label}</dt>
+        <dd className={cx({ 'sp-props__plain': !item.mono })}>
+          <span className="sp-props__value">{item.value}</span>
+          {item.copy !== undefined && (
+            <IconButton icon="copy" size="sm" label={`Copy ${typeof item.label === 'string' ? item.label : ''}`.trim()} onClick={() => void copyText(item.copy!)} />
+          )}
+          {item.help && <span className="sp-props__help">{item.help}</span>}
+        </dd>
+      </div>
+    ))}
   </dl>
 ));
 
@@ -909,224 +980,574 @@ export const FilterBar = def('sparrow.filter-bar@1', (p) => {
     else set(f.key, cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
   };
   const labelOf = (f: (typeof p.filters)[number], v: string) => f.options.find((o) => o.value === v)?.label ?? v;
-  const active = () => p.filters.filter((f) => chosen(f.key).length > 0);
+  const active = p.filters.filter((f) => chosen(f.key).length > 0);
+  const options = (f: (typeof p.filters)[number]) => (
+    <div className="sp-filter-bar__options" role="group" aria-label={f.label}>
+      {f.options.map((o) => (
+        <Checkbox key={o.value} label={o.label ?? o.value} checked={chosen(f.key).includes(o.value)} disabled={o.disabled} onChange={() => flip(f, o.value)} />
+      ))}
+    </div>
+  );
+  const on = active.reduce((n, f) => n + chosen(f.key).length, 0);
   return (
-    <div class="sp-filter-bar" data-part="filter-bar">
-      <div class="sp-filter-bar__row">
-        <Show when={p.search}>{(s) => <SearchField value={s().value} onChange={s().onChange} label={s().placeholder ?? 'Search'} placeholder={s().placeholder} />}</Show>
-        <For each={p.filters}>
-          {(f) => (
-            <Popover
-              title={f.label}
-              trigger={(t) => (
-                <button {...t} type="button" class="sp-btn sp-btn--sm sp-filter-bar__pick" data-on={chosen(f.key).length ? '' : undefined}>
-                  <Icon name="filter" size="sm" />
-                  {f.label}
-                  <Show when={chosen(f.key).length}>
-                    <Count value={chosen(f.key).length} />
-                  </Show>
-                </button>
-              )}
-            >
-              <div class="sp-filter-bar__options" role="group" aria-label={f.label}>
-                <For each={f.options}>
-                  {(o) => <Checkbox label={o.label ?? o.value} checked={chosen(f.key).includes(o.value)} disabled={o.disabled} onChange={() => flip(f, o.value)} />}
-                </For>
-              </div>
-            </Popover>
-          )}
-        </For>
-        <Show when={p.end}>
-          <div class="sp-filter-bar__end">{p.end}</div>
-        </Show>
-      </div>
-      <Show when={active().length}>
-        <div class="sp-filter-bar__chips" aria-label="Filters on">
-          <For each={active()}>
-            {(f) => (
-              <For each={chosen(f.key)}>
-                {(v) => (
-                  <span class="sp-chip sp-filter-bar__chip">
-                    <span class="sp-filter-bar__key">{f.label}:</span> {labelOf(f, v)}
-                    <button type="button" class="sp-chip__remove" aria-label={`Remove ${f.label}: ${labelOf(f, v)}`} onClick={() => flip(f, v)}>
-                      <Icon name="x" size="sm" />
-                    </button>
-                  </span>
-                )}
-              </For>
+    <div className={cx('sp-filter-bar', { 'sp-filter-bar--compact': !!p.compact })} data-part="filter-bar">
+      <div className="sp-filter-bar__row">
+        {p.search && <SearchField value={p.search.value} onChange={p.search.onChange} label={p.search.placeholder ?? 'Search'} placeholder={p.search.placeholder} />}
+        {p.compact && p.filters.length > 0 && (
+          // One button for every filter: its popover has a section per filter, and the chips below say what is on.
+          <Popover
+            title="Filters"
+            trigger={(t) => (
+              <button
+                {...(t as ButtonHTMLAttributes<HTMLButtonElement>)}
+                type="button"
+                className="sp-icon-btn sp-icon-btn--sm sp-filter-bar__all"
+                data-variant={on ? 'default' : 'ghost'}
+                data-on={on ? '' : undefined}
+                aria-label={on ? `Filters, ${on} on` : 'Filters'}
+                data-tip="Filters"
+              >
+                <Icon name="list-filter" size="sm" />
+                {on > 0 && <Count value={on} />}
+              </button>
             )}
-          </For>
+          >
+            <div className="sp-filter-bar__sections">
+              {p.filters.map((f) => (
+                <section key={f.key} className="sp-filter-bar__section">
+                  <div className="sp-filter-bar__heading">{f.label}</div>
+                  {options(f)}
+                </section>
+              ))}
+              {on > 0 && (
+                <Button size="sm" variant="ghost" onClick={() => p.onChange({})}>
+                  Clear all
+                </Button>
+              )}
+            </div>
+          </Popover>
+        )}
+        {!p.compact && p.filters.map((f) => (
+          <Popover
+            key={f.key}
+            title={f.label}
+            trigger={(t) => (
+              <button
+                {...(t as ButtonHTMLAttributes<HTMLButtonElement>)}
+                type="button"
+                className="sp-btn sp-btn--sm sp-filter-bar__pick"
+                data-on={chosen(f.key).length ? '' : undefined}
+              >
+                <Icon name="filter" size="sm" />
+                {f.label}
+                {chosen(f.key).length > 0 && <Count value={chosen(f.key).length} />}
+              </button>
+            )}
+          >
+            {options(f)}
+          </Popover>
+        ))}
+        {p.end && <div className="sp-filter-bar__end">{p.end}</div>}
+      </div>
+      {active.length > 0 && (
+        <div className="sp-filter-bar__chips" aria-label="Filters on">
+          {active.flatMap((f) =>
+            chosen(f.key).map((v) => (
+              <span key={`${f.key}:${v}`} className="sp-chip sp-filter-bar__chip">
+                <span className="sp-filter-bar__key">{f.label}:</span> {labelOf(f, v)}
+                <button type="button" className="sp-chip__remove" aria-label={`Remove ${f.label}: ${labelOf(f, v)}`} onClick={() => flip(f, v)}>
+                  <Icon name="x" size="sm" />
+                </button>
+              </span>
+            )),
+          )}
           <Button size="sm" variant="ghost" onClick={() => p.onChange({})}>
             Clear all
           </Button>
         </div>
-      </Show>
+      )}
     </div>
   );
 });
 
 // ---------- selection bar ----------
 
-export const SelectionBar = def('sparrow.selection-bar@1', (p) => (
-  <Show when={p.count > 0}>
-    <div class="sp-selection-bar" data-part="selection-bar">
-      <Toolbar class="sp-selection-bar__inner" aria-label="Selection">
-        <span class="sp-selection-bar__count" aria-live="polite">
+export const SelectionBar = def('sparrow.selection-bar@1', (p) => {
+  if (p.count <= 0) return null;
+  return (
+    <div className="sp-selection-bar" data-part="selection-bar">
+      <Toolbar.Root className="sp-selection-bar__inner" aria-label="Selection">
+        <span className="sp-selection-bar__count" aria-live="polite">
           {p.count} {p.noun ? `${p.noun(p.count)} selected` : 'selected'}
         </span>
-        <For each={ordered(p.actions)}>
-          {(a) => (
-            <ToolbarButton
-              class={['sp-btn sp-btn--sm', { 'sp-btn--danger': !!a.danger }]}
-              disabled={a.disabled}
-              onClick={() => a.run()}
-            >
-              <Show when={a.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>
-              {a.label}
-            </ToolbarButton>
-          )}
-        </For>
-        <ToolbarButton class="sp-icon-btn sp-icon-btn--sm sp-selection-bar__clear" aria-label="Clear the selection" onClick={() => p.onClear()}>
+        {ordered(p.actions).map((a) => (
+          <Toolbar.Button
+            key={a.label}
+            type="button"
+            data-slot="toolbar-button"
+            className={cx('sp-btn sp-btn--sm', { 'sp-btn--danger': !!a.danger })}
+            disabled={a.disabled}
+            onClick={() => a.run()}
+          >
+            {a.icon && <Icon name={a.icon} size="sm" />}
+            {a.label}
+          </Toolbar.Button>
+        ))}
+        <Toolbar.Button
+          type="button"
+          data-slot="toolbar-button"
+          className="sp-icon-btn sp-icon-btn--sm sp-selection-bar__clear"
+          aria-label="Clear the selection"
+          onClick={() => p.onClear()}
+        >
           <Icon name="x" size="sm" />
-        </ToolbarButton>
-      </Toolbar>
+        </Toolbar.Button>
+      </Toolbar.Root>
     </div>
-  </Show>
-));
+  );
+});
 
 // ---------- tree ----------
 
-type TreeData = { value: string; label: string; disabled?: boolean; children?: TreeData[] };
+export interface TreeItemData {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  children?: TreeItemData[];
+}
+
+export interface TreeLike {
+  id?: string;
+  value?: unknown;
+  disabled?: boolean;
+  children?: readonly TreeLike[];
+}
+
+function treeIdOf(item: TreeLike): string {
+  if (typeof item.id === 'string') return item.id;
+  if (typeof item.value === 'string') return item.value;
+  return '';
+}
+
+export interface VisibleTreeRow<T extends TreeLike = TreeItemData> {
+  item: T;
+  index: number;
+  level: number;
+  posinset: number;
+  setsize: number;
+  parentValue: string | null;
+  hasChildren: boolean;
+  expanded: boolean;
+}
+
+/** Visible tree rows in pre-order given the currently expanded node ids. */
+export function visibleTreeRows<T extends TreeLike>(
+  items: readonly T[],
+  expanded: readonly string[],
+): VisibleTreeRow<T>[] {
+  const open = new Set(expanded);
+  const out: VisibleTreeRow<T>[] = [];
+  const walk = (list: readonly T[], level: number, parentValue: string | null) => {
+    list.forEach((item, idx) => {
+      const id = treeIdOf(item);
+      const hasChildren = item.children !== undefined;
+      const isExpanded = hasChildren && open.has(id);
+      const index = out.length;
+      out.push({
+        item,
+        index,
+        level,
+        posinset: idx + 1,
+        setsize: list.length,
+        parentValue,
+        hasChildren,
+        expanded: isExpanded,
+      });
+      if (isExpanded && item.children?.length) {
+        walk(item.children as readonly T[], level + 1, id);
+      }
+    });
+  };
+  walk(items, 1, null);
+  return out;
+}
+
+function ancestorsOf<T extends TreeLike>(items: readonly T[], targetId: string): string[] {
+  const path: string[] = [];
+  const find = (list: readonly T[]): boolean => {
+    for (const n of list) {
+      const id = treeIdOf(n);
+      if (id === targetId) return true;
+      if (n.children && find(n.children as readonly T[])) {
+        path.push(id);
+        return true;
+      }
+    }
+    return false;
+  };
+  find(items);
+  return path;
+}
+
+export interface UseTreeControlOptions<T extends TreeLike> {
+  items: readonly T[];
+  expanded?: readonly string[];
+  defaultExpanded?: readonly string[];
+  selected?: string | null;
+  current?: string;
+  onExpandedChange?: (ids: string[]) => void;
+  onSelect?: (id: string | null) => void;
+  onOpen?: (id: string) => void;
+  onLoad?: (id: string) => Promise<unknown>;
+  onHighlight?: (id: string, index: number) => void;
+}
+
+/** Shared WAI-ARIA tree state and keyboard navigation for `Tree` and `JsonView`. */
+export function useTreeControl<T extends TreeLike>(o: UseTreeControlOptions<T>) {
+  const [ownExpanded, setOwnExpanded] = useState<string[]>(() => {
+    if (o.defaultExpanded) return [...o.defaultExpanded];
+    if (o.current) return ancestorsOf(o.items, o.current);
+    return [];
+  });
+  const expanded = o.expanded ?? ownExpanded;
+  const expandedSet = useMemo(() => new Set(expanded), [expanded]);
+  const flat = useMemo(() => visibleTreeRows(o.items, expanded), [o.items, expanded]);
+
+  const idOf = treeIdOf;
+
+  const [activeId, setActiveId] = useState<string | undefined>(() => {
+    const first = flat[0];
+    return o.selected ?? o.current ?? (first ? idOf(first.item) : undefined);
+  });
+
+  useEffect(() => {
+    if (!o.current || o.expanded !== undefined) return;
+    const anc = ancestorsOf(o.items, o.current);
+    if (anc.length === 0) return;
+    setOwnExpanded((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const a of anc) {
+        if (!next.has(a)) {
+          next.add(a);
+          changed = true;
+        }
+      }
+      return changed ? [...next] : prev;
+    });
+  }, [o.current, o.items, o.expanded]);
+
+  const [loadingIds, setLoadingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const loadedRef = useRef<Set<string>>(new Set());
+  const treeRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleExpand = useCallback(
+    (id: string, hasChildren: boolean, childrenLen: number, force?: boolean) => {
+      if (!hasChildren) return;
+      const isOpen = expandedSet.has(id);
+      const nextOpen = force ?? !isOpen;
+      if (nextOpen === isOpen) return;
+      const next = nextOpen ? [...expanded, id] : expanded.filter((x) => x !== id);
+      if (o.expanded === undefined) setOwnExpanded(next);
+      o.onExpandedChange?.(next);
+      if (nextOpen && childrenLen === 0 && o.onLoad && !loadedRef.current.has(id)) {
+        loadedRef.current.add(id);
+        setLoadingIds((prev) => new Set([...prev, id]));
+        void o.onLoad(id).finally(() => {
+          setLoadingIds((prev) => {
+            const s = new Set(prev);
+            s.delete(id);
+            return s;
+          });
+        });
+      }
+    },
+    [expanded, expandedSet, o.expanded, o.onExpandedChange, o.onLoad],
+  );
+
+  const focusRow = useCallback(
+    (id: string, index: number) => {
+      setActiveId(id);
+      o.onHighlight?.(id, index);
+      const focusEl = () => treeRef.current?.querySelector<HTMLElement>(`[data-slot="tree-item"][data-value="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      focusEl();
+      requestAnimationFrame(focusEl);
+    },
+    [o.onHighlight],
+  );
+
+  const onKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLElement>) => {
+      if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (flat.length === 0) return;
+      const targetEl = (e.target as Element | null)?.closest<HTMLElement>('[data-slot="tree-item"]');
+      const curId = targetEl?.dataset.value ?? activeId;
+      let idx = flat.findIndex((r) => idOf(r.item) === curId);
+      if (idx < 0) idx = 0;
+      const cur = flat[idx]!;
+      const curItemId = idOf(cur.item);
+
+      switch (e.key) {
+        case 'ArrowDown':
+          if (idx + 1 < flat.length) {
+            e.preventDefault();
+            focusRow(idOf(flat[idx + 1]!.item), idx + 1);
+          }
+          break;
+        case 'ArrowUp':
+          if (idx > 0) {
+            e.preventDefault();
+            focusRow(idOf(flat[idx - 1]!.item), idx - 1);
+          }
+          break;
+        case 'Home':
+          e.preventDefault();
+          focusRow(idOf(flat[0]!.item), 0);
+          break;
+        case 'End':
+          e.preventDefault();
+          focusRow(idOf(flat[flat.length - 1]!.item), flat.length - 1);
+          break;
+        case 'ArrowRight':
+          if (cur.hasChildren && !cur.item.disabled) {
+            e.preventDefault();
+            if (!cur.expanded) toggleExpand(curItemId, true, cur.item.children?.length ?? 0, true);
+            else if (cur.item.children?.length && idx + 1 < flat.length) focusRow(idOf(flat[idx + 1]!.item), idx + 1);
+          }
+          break;
+        case 'ArrowLeft':
+          if (cur.hasChildren && cur.expanded) {
+            e.preventDefault();
+            toggleExpand(curItemId, true, cur.item.children?.length ?? 0, false);
+          } else if (cur.parentValue !== null) {
+            const pIdx = flat.findIndex((r) => idOf(r.item) === cur.parentValue);
+            if (pIdx >= 0) {
+              e.preventDefault();
+              focusRow(cur.parentValue, pIdx);
+            }
+          }
+          break;
+        case 'Enter':
+          if (!cur.item.disabled) {
+            e.preventDefault();
+            if (o.onOpen) o.onOpen(curItemId);
+            else if (cur.hasChildren) toggleExpand(curItemId, true, cur.item.children?.length ?? 0);
+          }
+          break;
+        case ' ':
+          if (!cur.item.disabled) {
+            e.preventDefault();
+            o.onSelect?.(curItemId);
+          }
+          break;
+      }
+    },
+    [flat, activeId, focusRow, toggleExpand, o.onOpen, o.onSelect],
+  );
+
+  const effectiveActive = flat.some((r) => idOf(r.item) === activeId) ? activeId : flat[0] ? idOf(flat[0].item) : undefined;
+
+  return {
+    expanded,
+    expandedSet,
+    flat,
+    activeId: effectiveActive,
+    setActiveId,
+    loadingIds,
+    treeRef,
+    toggleExpand,
+    onKeyDown,
+  };
+}
 
 export const Tree = def('sparrow.tree@1', (p) => {
-  const byId = createMemo(() => {
+  const byId = useMemo(() => {
     const m = new Map<string, TreeNode>();
-    const walk = (ns: TreeNode[]) => ns.forEach((n) => (m.set(n.id, n), n.children && walk(n.children)));
+    const walk = (ns: TreeNode[]) =>
+      ns.forEach((n) => {
+        m.set(n.id, n);
+        if (n.children) walk(n.children);
+      });
     walk(p.items);
     return m;
-  });
-  // A node's actions are the tree's context menu where the node is (docs/ui.md 3.4).
-  const nodeMenu = (target: Element): MenuItem[] => {
+  }, [p.items]);
+
+  const byIdRef = useRef(byId);
+  byIdRef.current = byId;
+  const menuFnRef = useRef(p.menu);
+  menuFnRef.current = p.menu;
+
+  // A node's actions are the tree's context menu where the node is.
+  const nodeMenu = useCallback((target: Element): MenuItem[] => {
     const id = target.closest<HTMLElement>('[data-slot="tree-item"]')?.dataset.value;
-    const node = id ? byId().get(id) : undefined;
-    return node && p.menu ? p.menu(node) : [];
-  };
-  const rowContent = (n: TreeNode): JSX.Element => (
-    <TreeItemLabel class="sp-tree__row">
-      <Show when={n.children !== undefined} fallback={<span class="sp-tree__spacer" />}>
-        <TreeItemIndicator class="sp-tree__indicator">
-          <Icon name="chevron-right" size="sm" />
-        </TreeItemIndicator>
-      </Show>
-      <Show when={n.icon}>{(i) => <Icon name={i()} size="sm" />}</Show>
-      <Show when={n.tone}>{(t) => <span class={['sp-dot', DOT[t()]]} />}</Show>
-      <span class="sp-tree__label">{n.label}</span>
-      <Show when={n.meta}>
-        <span class="sp-tree__meta">{n.meta}</span>
-      </Show>
-    </TreeItemLabel>
-  );
-  function Nodes(q: { nodes: TreeNode[] }): JSX.Element {
-    return (
-      <For each={q.nodes}>
-        {(n) => (
-          <TreeItem class="sp-tree__item" value={n.id} label={n.label} disabled={n.disabled} branch={n.children !== undefined} data-value={n.id}>
-            {rowContent(n)}
-            <Show when={n.children?.length}>
-              <TreeGroup class="sp-tree__group">
-                <Nodes nodes={n.children!} />
-              </TreeGroup>
-            </Show>
-          </TreeItem>
-        )}
-      </For>
-    );
-  }
-  const data = createMemo(() => {
-    const conv = (ns: TreeNode[]): TreeData[] => ns.map((n) => ({ value: n.id, label: n.label, disabled: n.disabled, children: n.children && conv(n.children) }));
-    return conv(p.items);
-  });
+    const node = id ? byIdRef.current.get(id) : undefined;
+    return node && menuFnRef.current ? menuFnRef.current(node) : [];
+  }, []);
 
-  // A long tree draws only the open nodes in view, flat, each placed at its row (docs/ui.md 3.5). The tree needs
-  // to know which branches are open to list them, so it keeps them itself while the caller does not.
-  const ownOpen = cell<string[]>(untrack(() => p.expanded ?? []));
-  const expanded = () => p.expanded ?? ownOpen.get();
-  const flat = createMemo(() => visibleTreeRows(data() as never, expanded()));
-  const virtual = () => p.virtual ?? flat().length > VIRTUAL_FROM;
-  const win = windowed(() => flat().length, { size: 32, on: virtual });
-  const [anchor, setAnchor] = createSignal<HTMLElement | undefined>(undefined);
-  const [box, setBox] = createSignal<HTMLElement | undefined>(undefined);
-  createEffect(
-    () => [anchor(), virtual(), box()] as const,
-    ([a, on, b]) => {
-      if (!a || !on) return;
-      const off = win.attach(b, a);
-      queueMicrotask(() => win.measure(a.querySelector('.sp-tree__row')));
-      return off;
+  const winRef = useRef<Windowed | undefined>(undefined);
+
+  const ctl = useTreeControl({
+    items: p.items,
+    expanded: p.expanded,
+    selected: p.selected,
+    current: p.current,
+    onExpandedChange: p.onExpandedChange,
+    onSelect: p.onSelect,
+    onOpen: p.onOpen,
+    onLoad: p.onLoad,
+    onHighlight: (_id, index) => {
+      if (virtual) winRef.current?.reveal(index);
     },
-  );
-  const shown = createMemo(() => {
-    const r = win.range();
-    return flat().slice(r.start, r.end);
   });
 
-  const tree = () => (
-    <TreeRoot
-      class="sp-tree"
-      data-part="tree"
-      data-virtual={virtual() ? '' : undefined}
-      aria-label={p.label}
-      items={data() as never}
-      value={p.selected === undefined ? undefined : p.selected}
-      onValueChange={(v: string | null) => p.onSelect?.(v)}
-      expanded={virtual() ? expanded() : p.expanded}
-      onExpandedChange={(ids: string[]) => {
-        ownOpen.set(ids);
-        p.onExpandedChange?.(ids);
-      }}
-      current={p.current}
-      onAction={p.onOpen ? (id: string) => p.onOpen!(id) : undefined}
-      loadChildren={p.onLoad ? (id: string) => p.onLoad!(id) : undefined}
-      onHighlight={(_v: string, d: { index: number }) => {
-        if (virtual()) win.reveal(d.index);
-      }}
-      style={virtual() ? { height: `${win.offsets()[flat().length] ?? 0}px` } : undefined}
-      ref={(el: HTMLElement) => {
-        itemMenu(nodeMenu)(el);
-        setAnchor(el);
+  const virtual = p.virtual ?? ctl.flat.length > VIRTUAL_FROM;
+  const win = useWindowed(() => ctl.flat.length, { size: 32, on: () => virtual });
+  winRef.current = win;
+
+  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
+  const [boxEl, setBoxEl] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!anchorEl || !virtual) return;
+    const off = win.attach(boxEl ?? undefined, anchorEl);
+    queueMicrotask(() => win.measure(anchorEl.querySelector('.sp-tree__row')));
+    return off;
+  }, [anchorEl, virtual, boxEl, win]);
+
+  const range = win.range();
+  const shown = useMemo(() => ctl.flat.slice(range.start, range.end), [ctl.flat, range.start, range.end]);
+
+  const attachTreeRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      ctl.treeRef.current = el;
+      setAnchorEl(el);
+      if (el) itemMenu(nodeMenu)(el);
+    },
+    [ctl.treeRef, nodeMenu],
+  );
+
+  const rowContent = (n: TreeNode, hasChildren: boolean): ReactNode => (
+    <div
+      className="sp-tree__row"
+      onClick={(e) => {
+        if (n.disabled) return;
+        ctl.setActiveId(n.id);
+        e.currentTarget.closest<HTMLElement>('[data-slot="tree-item"]')?.focus({ preventScroll: true });
+        p.onSelect?.(n.id);
+        const isCaret = !!(e.target as Element).closest('.sp-tree__caret');
+        if (hasChildren) {
+          if (isCaret || !p.onOpen) ctl.toggleExpand(n.id, true, n.children?.length ?? 0);
+          else p.onOpen(n.id);
+        } else if (!isCaret) {
+          p.onOpen?.(n.id);
+        }
       }}
     >
-      <Show when={virtual()} fallback={<Nodes nodes={p.items} />}>
-        <For each={shown()} keyed={(r: { item: { value: string } }) => r.item.value}>
-          {(r) => {
-            const node = () => byId().get(r().item.value);
+      {hasChildren ? (
+        <span className="sp-tree__indicator sp-tree__caret" aria-hidden="true">
+          <Icon name="chevron-right" size="sm" />
+        </span>
+      ) : (
+        <span className="sp-tree__spacer" aria-hidden="true" />
+      )}
+      {n.icon && <Icon name={n.icon} size="sm" />}
+      {n.tone && <span className={cx('sp-dot', DOT[n.tone])} />}
+      <span className="sp-tree__label">{n.label}</span>
+      {n.meta && <span className="sp-tree__meta">{n.meta}</span>}
+    </div>
+  );
+
+  const renderNodes = (nodes: TreeNode[], level: number): ReactNode =>
+    nodes.map((n, idx) => {
+      const hasChildren = n.children !== undefined;
+      const isExpanded = hasChildren && ctl.expandedSet.has(n.id);
+      const isSelected = p.selected === n.id;
+      const isHighlighted = ctl.activeId === n.id;
+      return (
+        <div
+          key={n.id}
+          className="sp-tree__item"
+          role="treeitem"
+          data-slot="tree-item"
+          data-value={n.id}
+          aria-level={level}
+          aria-posinset={idx + 1}
+          aria-setsize={nodes.length}
+          aria-expanded={hasChildren ? (isExpanded ? 'true' : 'false') : undefined}
+          aria-selected={isSelected ? 'true' : 'false'}
+          aria-disabled={n.disabled ? 'true' : undefined}
+          data-selected={isSelected ? '' : undefined}
+          data-highlighted={isHighlighted ? '' : undefined}
+          data-expanded={isExpanded ? '' : undefined}
+          data-current={p.current === n.id ? '' : undefined}
+          data-disabled={n.disabled ? '' : undefined}
+          data-loading={ctl.loadingIds.has(n.id) ? '' : undefined}
+          tabIndex={isHighlighted ? 0 : -1}
+          style={{ '--tree-level': level } as CSSProperties}
+        >
+          {rowContent(n, hasChildren)}
+          {n.children && n.children.length > 0 && isExpanded && (
+            <div className="sp-tree__group" role="group">
+              {renderNodes(n.children, level + 1)}
+            </div>
+          )}
+        </div>
+      );
+    });
+
+  const treeEl = (
+    <div
+      ref={attachTreeRef}
+      className="sp-tree"
+      role="tree"
+      data-part="tree"
+      data-virtual={virtual ? '' : undefined}
+      aria-label={p.label}
+      tabIndex={ctl.flat.length === 0 ? 0 : -1}
+      style={virtual ? { height: `${win.offsets()[ctl.flat.length] ?? 0}px` } : undefined}
+      onKeyDown={ctl.onKeyDown}
+    >
+      {virtual
+        ? shown.map((r) => {
+            const n = r.item;
+            const isSelected = p.selected === n.id;
+            const isHighlighted = ctl.activeId === n.id;
             return (
-              <Show when={node()}>
-                {(n) => (
-                  <TreeItem
-                    class="sp-tree__item"
-                    value={n().id}
-                    label={n().label}
-                    disabled={n().disabled}
-                    branch={n().children !== undefined}
-                    data-value={n().id}
-                    style={{ top: `${win.offsets()[r().index] ?? 0}px` }}
-                  >
-                    {rowContent(n())}
-                  </TreeItem>
-                )}
-              </Show>
+              <div
+                key={n.id}
+                className="sp-tree__item"
+                role="treeitem"
+                data-slot="tree-item"
+                data-value={n.id}
+                aria-level={r.level}
+                aria-posinset={r.posinset}
+                aria-setsize={r.setsize}
+                aria-expanded={r.hasChildren ? (r.expanded ? 'true' : 'false') : undefined}
+                aria-selected={isSelected ? 'true' : 'false'}
+                aria-disabled={n.disabled ? 'true' : undefined}
+                data-selected={isSelected ? '' : undefined}
+                data-highlighted={isHighlighted ? '' : undefined}
+                data-expanded={r.expanded ? '' : undefined}
+                data-current={p.current === n.id ? '' : undefined}
+                data-disabled={n.disabled ? '' : undefined}
+                data-loading={ctl.loadingIds.has(n.id) ? '' : undefined}
+                tabIndex={isHighlighted ? 0 : -1}
+                style={{ '--tree-level': r.level, top: `${win.offsets()[r.index] ?? 0}px` } as CSSProperties}
+              >
+                {rowContent(n, r.hasChildren)}
+              </div>
             );
-          }}
-        </For>
-      </Show>
-    </TreeRoot>
+          })
+        : renderNodes(p.items, 1)}
+    </div>
   );
-  return (
-    <Show when={p.height && virtual()} fallback={tree()}>
-      <div class="sp-table-scroll sp-tree-scroll" style={{ height: p.height }} ref={(el: HTMLElement) => setBox(el)}>
-        {tree()}
+
+  if (p.height && virtual) {
+    return (
+      <div className="sp-table-scroll sp-tree-scroll" style={{ height: p.height }} ref={setBoxEl}>
+        {treeEl}
       </div>
-    </Show>
-  );
+    );
+  }
+  return treeEl;
 });

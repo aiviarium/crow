@@ -1,12 +1,11 @@
-// The rich-text editor's pieces in happy-dom: the schema, plain text and Markdown in and out, the shortcuts and
-// keys, and the view's field. What only a real browser shows (caret, selection, composition, the clipboard) is in
-// e2e/editor.ts.
+// The rich-text editor in happy-dom; what only a real browser shows (caret, composition, clipboard) is in e2e/editor.ts.
 
 import { expect, describe as group, test } from "bun:test"
+import { cell, useCell } from "@crow/kit"
 import { DOMParser as PMDOMParser } from "prosemirror-model"
 import { TextSelection } from "prosemirror-state"
 import type { EditorView } from "prosemirror-view"
-import { flush } from "solid-js"
+import { act } from "react"
 import { Api } from "../src/api"
 import { type Collab, collabPlugins, yjs } from "../src/editor/collab"
 import { createField, type Features, pasteSlice } from "../src/editor/field"
@@ -17,7 +16,7 @@ import { blobImage, imageProblem } from "../src/views/images"
 import { peopleSource } from "../src/views/people"
 import { RichText } from "../src/views/richtext"
 import { FakeRpc } from "./fake"
-import { draw, until } from "./render"
+import { draw, flush, setValue, until } from "./render"
 
 const rich = buildSchema({ formatting: true })
 const plain = buildSchema()
@@ -27,7 +26,15 @@ function field(value = "", features: Features = {}, more: Parameters<typeof crea
   document.body.append(el)
   const changes: string[] = []
   const f = createField(el, { value, features, onChange: (v) => changes.push(v), ...more })
-  return { f, el, changes, done: () => (f.destroy(), el.remove()) }
+  return {
+    f,
+    el,
+    changes,
+    done: () => {
+      f.destroy()
+      el.remove()
+    },
+  }
 }
 
 /** Types text as the browser's input would reach ProseMirror: through handleTextInput, so input rules run. */
@@ -297,29 +304,28 @@ group("RichText in a view", () => {
     await until(() => d.el.querySelector("[data-richtext=plain]") !== null, "the plain fallback")
     const ta = d.el.querySelector("textarea")!
     expect(ta.readOnly).toBe(false)
-    ta.value = "hello"
-    ta.dispatchEvent(new Event("input", { bubbles: true }))
+    setValue(ta, "hello")
     expect(got).toBe("hello")
     d.dispose()
   })
 
   test("swaps in the editor once its module loads, and follows a new value", async () => {
     let got = ""
-    const [value, setValue] = (await import("solid-js")).createSignal("# Hi")
+    const value = cell("# Hi")
     const d = draw((ctx) => () => (
       <RichText
         ctx={{ ...ctx, editor: async () => ({ createField }) }}
         label="About"
-        value={value()}
+        value={useCell(value)}
         onChange={(v) => (got = v)}
         features={{ formatting: true, markdown: true }}
       />
     ))
     await until(() => d.el.querySelector(".rk-editor") !== null, "the editor")
-    flush()
+    await flush()
     expect(d.el.querySelector("textarea")).toBeNull()
     expect(d.el.querySelector(".rk-editor h1")?.textContent).toBe("Hi")
-    setValue("plain")
+    act(() => value.set("plain"))
     await until(() => d.el.querySelector(".rk-editor p")?.textContent === "plain", "the new value")
     expect(got).toBe("")
     d.dispose()

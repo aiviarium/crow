@@ -1,15 +1,9 @@
-// bun run playground: the kit's playground (packages/shell) with Crow's parts and pages loaded. It serves the /lib
-// tree of packages/web/lib.mjs, building the kit and the shell once if they have no build yet, plus
-// dist/crow-playground.js, imported before the playground mounts, and
-// ProseMirror (dist/pm) for the writing assistant's editor. Crow's pages
-// are listed under Modules. Rebuilds Crow's bundle when a source changes and reloads the page.
-// Options: --port <n> (default 7947), --no-watch.
+// bun run playground: the kit's playground with Crow's parts and pages, rebuilt on change. Options: --port <n>, --no-watch.
 
 import { existsSync, readFileSync, statSync, watch } from "node:fs"
 import { extname, join, normalize, sep } from "node:path"
 import { importMap, libTree, withImportMap } from "../../web/lib.mjs"
-import { bundle, bundleProsemirror, prosemirrorImports } from "./bundle"
-import { pkgDir } from "./solid"
+import { bundle, bundleProsemirror, pkgDir, prosemirrorImports } from "./bundle"
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",

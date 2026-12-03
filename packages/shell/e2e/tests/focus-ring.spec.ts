@@ -95,7 +95,7 @@ test('one focus ring: a text field in a dialog', async ({ page }) => {
 });
 
 test('one focus ring: the command palette', async ({ page }) => {
-  await open(page, '#/shell/console');
+  await open(page, '#/shell/workbench');
   await page.locator('.sp-ui').first().waitFor();
   await page.keyboard.press('ControlOrMeta+Shift+P');
   const input = page.locator('.sp-palette__input');

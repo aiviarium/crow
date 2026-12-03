@@ -11,13 +11,13 @@ types. Neither Sparrow nor Rookery knows about Crow.
 ## Layout
 
 ```
-packages/kit/          @crow/kit: the UI kit (parts, nav model, tokens, icons), Solid 2 on ui-sdk
+packages/kit/          @crow/kit: the UI kit (parts, nav model, tokens, icons), React 19 on Base UI
 packages/shell/        @crow/shell: the stock shells (console and immersive), sign-in, settings, the playground
 packages/ui/           @crow/ui: Crow's own parts (chat, composer, dictation, diffs, board, widgets)
 packages/web/          The page: runs Sparrow's hull, the shell and the integrations; built into dist/
 integrations/rookery/  @crow/rookery: the Rookery console, mounted for every rookery.console facet
 desktop-electron/      The desktop app: Electron with a TypeScript main process and a slim Go hub sidecar
-docs/                  ui.md (the UI contract for modules) and plans/
+docs/                  ui.md: the UI contract for modules
 deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install) and Rookery
                        (@rookery/api, and the dev hub the integration's browser tests run against)
 ```

@@ -1,0 +1,130 @@
+/* Phone overrides (:root[data-phone]): 44px hit targets, bottom sheets, and mobile shell/view layout. */
+
+@layer components {
+  /* ---------- Hit targets and form safety ---------- */
+  :root[data-phone] :where(.sp-ui) :where(.sp-btn, .sp-icon-btn, .sp-imm-act, .sp-tab, .sp-seg__item, .sp-imm__back, .sp-imm__icon, .sp-imm__logo, .sp-check) { position: relative; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-btn, .sp-icon-btn, .sp-imm-act, .sp-tab, .sp-seg__item, .sp-imm__back, .sp-imm__icon, .sp-imm__logo, .sp-check)::after { content: ""; position: absolute; inset: min(0px, calc(50% - var(--sp-phone-hit) / 2)); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-info-tip, .sp-chip__remove) { position: relative; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-info-tip, .sp-chip__remove)::after { content: ""; position: absolute; inset: calc(50% - var(--sp-phone-hit) / 2); }
+  :root[data-phone] :where(.sp-ui) :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"]) { font-size: var(--sp-phone-fs-input); }
+  :root[data-phone] :where(.sp-ui) :where(button, a, .sp-list__row) { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; touch-action: manipulation; }
+
+  /* ---------- Controls ---------- */
+  :root[data-phone] :where(.sp-ui) :where(.sp-switch) { width: 44px; height: 26px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-switch__thumb) { top: 2px; left: 2px; width: 20px; height: 20px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-switch[data-checked] .sp-switch__thumb) { transform: translateX(18px); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-checkbox, .sp-radio) { width: 20px; height: 20px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-segmented__item) { height: var(--sp-phone-control); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-slider__thumb) { width: 22px; height: 22px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-slider__control) { height: var(--sp-phone-hit); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-calendar__day, .sp-calendar__weekday) { width: 40px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-calendar__day) { height: 40px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-input__btn) { width: 32px; height: 32px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-switch, .sp-checkbox, .sp-radio, .sp-input__btn, .sp-slider__thumb) { position: relative; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-switch, .sp-checkbox, .sp-radio, .sp-input__btn, .sp-slider__thumb)::after { content: ""; position: absolute; inset: min(0px, calc(50% - var(--sp-phone-hit) / 2)); }
+
+  /* ---------- Narrow sections, tables, lists, props, tree, json, forms ---------- */
+  :root[data-phone] :where(.sp-ui) :where(.sp-section__head) { flex-wrap: wrap; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-section__end) { flex-wrap: wrap; }
+  :root[data-phone] :where(.sp-ui) :where(:has(> .sp-table)) { overflow-x: auto; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-table td) { min-width: 96px; overflow-wrap: normal; word-break: normal; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-table td:empty, .sp-table .sp-actions, .sp-table__check, .sp-table__drag) { min-width: 0; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-list__row) { min-height: var(--sp-phone-row); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-props) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-props dt) { padding-bottom: 0; border-bottom: 0; font-size: var(--sp-phone-fs-caption); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-props dd) { padding-top: 2px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-selection-bar) { position: sticky; top: auto; bottom: calc(8px + var(--sp-safe-bottom)); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-tree__row) { height: var(--sp-phone-row); padding-left: calc(8px + (var(--tree-level, 1) - 1) * 20px); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-json__row) { height: var(--sp-row-sm); }
+
+  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__head) { display: none; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__list) { gap: 10px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__row) { position: relative; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-1); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__card-head) { display: flex; align-items: center; min-height: var(--sp-control); padding-right: 40px; font-size: var(--sp-fs-small); font-weight: 600; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__cell .sp-field__label) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__remove) { position: absolute; top: 12px; right: 8px; height: var(--sp-control); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-setting-row) { flex-wrap: wrap; gap: 8px 16px; padding: 12px var(--sp-phone-gutter); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-setting-row__control) { max-width: 100%; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-setting-row__control:not(:has(.sp-switch))) { flex-basis: 100%; }
+
+  /* ---------- Always-visible touch actions & disabled hover tips ---------- */
+  :root[data-phone] :where(.sp-ui) :where(.sp-immersive__forget, .sp-nav__action) { opacity: 1; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-imm-tab[data-tip])::after { content: none; }
+  :root[data-phone] :where(.sp-ui) :where([data-menu]) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+  /* ---------- Overlays and bottom sheets ---------- */
+  :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="popover"] { min-width: 220px; }
+  :root[data-phone] :where(.sp-ui.sp-menu)[data-presentation="popover"] :where(.sp-menu__item) { height: var(--sp-phone-control); padding: 0 12px; font-size: var(--sp-phone-fs-body); }
+
+  :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"] { --sheet-backdrop: var(--sp-scrim); width: auto; min-width: 0; max-width: none; max-height: calc(var(--visual-viewport-height, 100dvh) - var(--sp-safe-top) - 24px); margin: 0; padding: 0 0 var(--sp-safe-bottom); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; background: var(--sp-layer-3); box-shadow: var(--sp-shadow); }
+  /* A sheet sits on the bottom edge, full width, whatever the overlay it presents would do; a swipe moves it down. */
+  :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"] { position: fixed; inset: auto 0 0 0; z-index: 2147483000; display: flex; flex-direction: column; box-sizing: border-box; transform: translateY(var(--drawer-swipe-movement-y, 0px)); transition: opacity 150ms ease-out, transform 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+  :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"]:is([data-starting-style], [data-ending-style]) { opacity: 1; transform: translateY(100%); }
+  :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"][data-swiping] { transition: none; }
+  :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar)[data-presentation="sheet"]::before { content: ""; display: block; flex: none; width: 36px; height: 5px; margin: 8px auto 4px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] { padding: 0 8px calc(8px + var(--sp-safe-bottom)); overflow: auto; }
+  :where(.sp-ui.sp-calendar)[data-presentation="sheet"] { padding: 0 12px calc(12px + var(--sp-safe-bottom)); }
+  :where(.sp-ui.sp-calendar)[data-presentation="sheet"] :where(.sp-calendar__grid) { margin: 0 auto; }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]) { box-sizing: border-box; width: 100%; height: var(--sp-phone-control); margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-field); color: var(--sp-text); font: inherit; font-size: var(--sp-phone-fs-input); outline: none; }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]:focus) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(.sp-menu__item) { height: var(--sp-phone-row); padding: 0 12px; border-radius: var(--sp-radius-md); font-size: var(--sp-phone-fs-body); }
+  :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot) { padding-bottom: 16px; }
+  :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot > .sp-btn) { flex: 1; height: var(--sp-control-lg); }
+
+  :root[data-phone] :where(.sp-ui) :where(.sp-sheet__foot > .sp-btn) { flex: 1; height: var(--sp-control-lg); }
+  :where(.sp-ui.sp-pop)[data-presentation="sheet"] { width: auto; min-width: 0; max-width: none; padding: 0 16px calc(16px + var(--sp-safe-bottom)); border-radius: var(--sp-radius-2xl) var(--sp-radius-2xl) 0 0; --sheet-backdrop: var(--sp-scrim); }
+  :where(.sp-ui.sp-pop)[data-presentation="sheet"]::before { content: ""; display: block; width: 36px; height: 5px; margin: 8px auto 8px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); }
+
+  /* ---------- Navigation and tabs on a phone ---------- */
+  :root[data-phone] :where(.sp-ui) :where(.sp-nav-set__close) { width: 32px; height: 32px; opacity: 1; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-trail[data-part="trail"] .sp-trail__list) { display: none; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-trail[data-part="trail"]) :where(.sp-trail__back) { display: inline-flex; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-trail[data-part="trail"]) :where(.sp-trail__title) { display: block; flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-side__open) { height: var(--sp-phone-row); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-side__menu) { display: inline-flex; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-tabset__tab) { height: var(--sp-phone-hit); padding: 0 14px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-tabset__close) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); margin-inline-end: 0; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-tabset__more .sp-icon-btn) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-palette__item) { height: var(--sp-phone-row); }
+
+  /* ---------- The phone shell (immersive.tsx on a phone) ---------- */
+  :where(.sp-ui) :where(.sp-imm__back, .sp-imm__icon) { display: grid; place-items: center; width: var(--sp-phone-control); height: var(--sp-phone-control); margin-left: -6px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: var(--sp-text); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-appbar) { grid-template-rows: 1fr; height: calc(var(--sp-phone-bar) + var(--sp-safe-top)); padding: var(--sp-safe-top) calc(var(--sp-phone-gutter) + var(--sp-safe-right)) 0 calc(var(--sp-phone-gutter) + var(--sp-safe-left)); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__crumbs) { display: none; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__back + .sp-imm__logo, .sp-imm__icon + .sp-imm__logo) { display: none; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__line) { max-width: 60vw; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) b { font-size: var(--sp-phone-fs-bar-title); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) span { font-size: var(--sp-phone-fs-caption); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage) { padding: 8px calc(var(--sp-phone-gutter) + var(--sp-safe-right)) var(--sp-safe-bottom) calc(var(--sp-phone-gutter) + var(--sp-safe-left)); scrollbar-gutter: auto; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage--fill) { padding: 0; }
+  :where(.sp-ui) :where(.sp-imm__stage--swiping) > .sp-imm__in { transform: translateX(var(--imm-swipe, 0px)); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-home) { gap: 22px; padding-top: 2vh; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero__mark) { width: 40px; height: 40px; margin-bottom: 4px; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero) h1 { font-size: var(--sp-phone-fs-large-title); line-height: 32px; font-weight: 700; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero) p { flex-wrap: wrap; justify-content: center; font-size: var(--sp-phone-fs-secondary); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tiles) { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; gap: 4px 0; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile) { flex: 0 0 25%; width: 25%; min-width: 0; padding: 10px 2px 8px; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile) > .sp-imm-mark { width: 48px; height: 48px; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__label) { font-size: var(--sp-phone-fs-secondary); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__sub) { display: none; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-omni__box) { height: var(--sp-input-lg); }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-col) { padding-top: 0; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-view) { padding: 12px var(--sp-phone-gutter) 24px; }
+
+  /* Drawer, pushed screens, panels and hub screens on a phone */
+  :where(.sp-ui) :where(.sp-imm-drawer) { width: min(300px, 80vw); padding: 4px 0 calc(16px + var(--sp-safe-bottom, 0px)); }
+  :where(.sp-ui) :where(.sp-imm__panel) { margin-left: 0; }
+  :where(.sp-ui) :where(.sp-imm__panel[aria-pressed="true"]) { background: var(--sp-accent-soft); color: var(--sp-accent-text); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-imm__in[data-dir="push"]) { animation: sp-imm-push 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-imm__in[data-dir="pop"]) { animation: sp-imm-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-imm-col, .sp-imm-col--wide) { width: 100%; padding-top: 0; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-imm-sheet) { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-phone] :where(.sp-ui) :where(.sp-imm__in[data-dir]) { animation: none; }
+    :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"] { transition: none; }
+  }
+}
+
+@keyframes sp-imm-push { from { transform: translateX(32%); opacity: 0; } }
+@keyframes sp-imm-pop { from { transform: translateX(-24%); opacity: 0; } }

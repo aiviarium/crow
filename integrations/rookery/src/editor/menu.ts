@@ -1,6 +1,4 @@
-// The field's own menu, for a right-click or a long press: the clipboard and select all, formatting for a
-// selection, turning the block at the caret into another kind, and a table's rows and columns. The view draws it
-// with the kit's menu; this only says what is in it.
+// What the field's right-click and long-press menu holds; the view draws it with the kit's menu.
 
 import { lift, selectAll, setBlockType, toggleMark, wrapIn } from "prosemirror-commands"
 import type { MarkType, Schema } from "prosemirror-model"

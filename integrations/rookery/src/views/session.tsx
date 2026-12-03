@@ -1,16 +1,14 @@
-// A host's sessions: its terminals, listed live, a terminal joined through Sessions.attach and drawn with
-// sparrow.terminal@1, coding agents started with a task, and a process's output.
+// A host's sessions: terminals, coding agents started with a task, and a process's output.
 
-import type { ActionItem, Ref, TerminalStream, Tone } from "@crow/kit"
-import { Actions, Badge, Callout, Dialog, Empty, Form, Terminal as KitTerminal, LogViewer, State, Table } from "@crow/kit"
+import type { ActionItem, MenuItem, Ref, TerminalStream, Tone } from "@crow/kit"
+import { Callout, Dialog, Form, Terminal as KitTerminal, LogViewer, State, StoreHub, useVersion } from "@crow/kit"
 import type { host } from "@rookery/api"
-import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
-import type { Session, SessionEvent, TerminalsStatus, TerminalTemplate } from "../api"
-import { ago } from "../format"
-import { load } from "../load"
+import { useEffect, useState } from "react"
+import type { Api, Session, SessionEvent, TerminalTemplate } from "../api"
+import { useLoad } from "../load"
 import { type Call, Code, describe } from "../rpc"
 import { sessionStream } from "../terminal"
-import { type Ctx, Page, Section, useAction } from "./common"
+import { type Ctx, createAction, Page, type useAction } from "./common"
 
 type Attached = host.Attached
 type Host = ReturnType<Ctx["api"]["host"]>
@@ -30,55 +28,112 @@ export function sessionState(s: Session): { tone: Tone; word: string } {
 }
 
 /** The labels a person set, as key=value. */
-const labelsOf = (s: Session) => Object.entries(s.labels ?? {}).map(([k, v]) => (v ? `${k}=${v}` : k))
+export const labelsOf = (s: Session) => Object.entries(s.labels ?? {}).map(([k, v]) => (v ? `${k}=${v}` : k))
 
-/** A host's sessions, live: Sessions.watch's snapshot and changes, started again when it ends. */
-export function watchSessions(h: Host) {
-  const [list, setList] = createSignal<Session[]>()
-  const [error, setError] = createSignal<string>()
-  let call: Call | undefined
+/**
+ * Watches a host's sessions: Sessions.watch's snapshot and changes, started again when it ends, or a listing now and
+ * then from a rookeryd without it. The result stops it.
+ */
+function watchSessions(api: Api, host: string, show: (list: Session[]) => void, failed: (error: string) => void): () => void {
+  const h = api.host(host)
   let stopped = false
+  let current: Call | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   const byId = new Map<string, Session>()
-  const show = () => setList([...byId.values()].sort((a, b) => +new Date(b.startedAt) - +new Date(a.startedAt)))
+  const list = () => show([...byId.values()].sort((a, b) => +new Date(b.startedAt) - +new Date(a.startedAt)))
   const poll = async () => {
-    // A rookeryd without Sessions.watch is listed now and then instead.
     try {
       byId.clear()
       for (const s of await h.sessions(false)) byId.set(s.id, s)
-      show()
-      setError(undefined)
+      if (stopped) return
+      list()
     } catch (e) {
-      setError(describe(e))
+      if (stopped) return
+      failed(describe(e))
     }
     if (!stopped) retry = setTimeout(() => void poll(), 5_000)
   }
   const watch = async () => {
     if (stopped) return
     const c = h.watch()
-    call = c
+    current = c
     try {
       for await (const ev of c as AsyncIterable<SessionEvent>) {
+        if (stopped) return
         if (ev.kind === "snapshot") byId.clear()
         for (const s of ev.sessions) byId.set(s.id, s)
         if (ev.removed) byId.delete(ev.removed)
-        setError(undefined)
-        show()
+        list()
       }
     } catch (e) {
       const code = (e as { code?: number }).code
       if (code === Code.unimplemented) return void poll()
-      if (!stopped && call === c) setError(describe(e))
+      if (!stopped && current === c) failed(describe(e))
     }
-    if (!stopped && call === c) retry = setTimeout(() => void watch(), SESSIONS_RETRY_MS)
+    if (!stopped && current === c) retry = setTimeout(() => void watch(), SESSIONS_RETRY_MS)
   }
   void watch()
-  onCleanup(() => {
+  return () => {
     stopped = true
     if (retry) clearTimeout(retry)
-    call?.cancel()
-  })
-  return { list, error, reload: () => call?.cancel() }
+    current?.cancel()
+  }
+}
+
+/** The sessions of the hosts something shows: one watch per host, shared by everything that shows it. */
+function makeSessionsStore(api: Api) {
+  const hub = new StoreHub()
+  const hosts = new Map<string, { n: number; list?: Session[]; error?: string; stop?: () => void }>()
+  return {
+    list: (host: string) => hosts.get(host)?.list,
+    error: (host: string) => hosts.get(host)?.error,
+    /** Watches a host's sessions until the result is called. */
+    watch(host: string): () => void {
+      const w = hosts.get(host) ?? { n: 0 }
+      hosts.set(host, w)
+      if (w.n++ === 0)
+        w.stop = watchSessions(
+          api,
+          host,
+          (list) => {
+            w.list = list
+            w.error = undefined
+            hub.notify()
+          },
+          (error) => {
+            w.error = error
+            hub.notify()
+          },
+        )
+      return () => {
+        if (--w.n > 0) return
+        w.stop?.()
+        hosts.delete(host)
+      }
+    },
+    subscribe: hub.subscribe,
+    version: hub.version,
+  }
+}
+
+const sessionStores = new WeakMap<Api, ReturnType<typeof makeSessionsStore>>()
+
+/** The console's sessions of each host, for an Api. */
+export function hostSessions(api: Api) {
+  let s = sessionStores.get(api)
+  if (!s) {
+    s = makeSessionsStore(api)
+    sessionStores.set(api, s)
+  }
+  return s
+}
+
+/** A host's sessions, live, while the component is drawn. */
+export function useWatchSessions(api: Api, host: string) {
+  const store = hostSessions(api)
+  useVersion(store)
+  useEffect(() => store.watch(host), [store, host])
+  return { list: () => store.list(host), error: () => store.error(host) }
 }
 
 /** Picks a file and resolves with it, or undefined. */
@@ -96,7 +151,7 @@ export function sessionActions(
   ctx: Ctx,
   h: Host,
   s: Session,
-  act: ReturnType<typeof useAction>,
+  act: { busy: () => boolean; run: ReturnType<typeof useAction>["run"] },
   o: { open?: () => void; openBeside?: () => void; closed?: () => void; head?: boolean } = {},
 ): ActionItem[] {
   const live = s.state === "running"
@@ -225,10 +280,10 @@ function agentOptions(templates: TerminalTemplate[]) {
 /** Starts a coding agent with its task in a lasting terminal. */
 export function StartAgent(p: { ctx: Ctx; host: string; open: boolean; onClose: () => void; started: (s: Session) => void }) {
   const h = p.ctx.api.host(p.host)
-  const templates = load(() => h.terminals.templates().catch(() => [] as TerminalTemplate[]))
+  const templates = useLoad(() => h.terminals.templates().catch(() => [] as TerminalTemplate[]), [p.host])
   return (
     <Dialog open={p.open} onClose={p.onClose} title="Start an agent">
-      <Show when={p.open}>
+      {p.open ? (
         <Form
           fields={[
             { key: "agent", kind: "enum", title: "Agent", required: true, options: agentOptions(templates.value() ?? []) },
@@ -248,80 +303,8 @@ export function StartAgent(p: { ctx: Ctx; host: string; open: boolean; onClose: 
             p.started(s)
           }}
         />
-      </Show>
+      ) : null}
     </Dialog>
-  )
-}
-
-/** A host's terminals and processes, live, with what can be done to each. */
-export function HostTerminals(p: { ctx: Ctx; host: string; manage: boolean; open: (s: Session, as?: "push" | "side") => void }) {
-  const ctx = p.ctx
-  const h = ctx.api.host(p.host)
-  const sessions = watchSessions(h)
-  const status = load<TerminalsStatus | undefined>(() => h.terminals.status().catch(() => undefined))
-  const act = useAction(ctx)
-  const [starting, setStarting] = createSignal(false)
-  const lasting = () => status.value()?.available === true
-  const open = (root: boolean) =>
-    act.run("Opening a terminal", async () => {
-      const size = { cols: 120, rows: 32 }
-      const s = root ? await h.openAs({ account: "root", size, title: "root" }) : await h.open({ kind: "terminal", size })
-      p.open(s)
-    })
-  const head = (): ActionItem[] => [
-    { label: "New terminal", icon: "plus", primary: true, busy: act.busy(), run: () => void open(false) },
-    ...(lasting() ? [{ label: "Start an agent", icon: "bot", primary: true, run: () => setStarting(true) }] : []),
-    ...(p.manage ? [{ label: "Root terminal", icon: "shield", run: () => void open(true) }] : []),
-  ]
-  return (
-    <Section title="Terminals" end={<Actions label="Terminal actions" items={head()} />}>
-      <Show when={status.value()?.problem}>{(m) => <Callout tone="warn" title={m()} />}</Show>
-      <Show when={(status.value()?.missing.length ?? 0) > 0}>
-        <Callout
-          tone="warn"
-          title={`Terminal core ${status.value()?.version ?? ""} lacks ${status.value()?.missing.join(", ")}`}
-        />
-      </Show>
-      <Show when={sessions.error()}>{(e) => <Callout tone="warn" title={e()} />}</Show>
-      <Table
-        rows={sessions.list() ?? []}
-        loading={!sessions.list() && !sessions.error()}
-        key={(s: Session) => s.id}
-        persist="rookery.console.host.terminals"
-        onOpen={(s: Session) => p.open(s)}
-        columns={[
-          {
-            key: "title",
-            title: "Terminal",
-            value: sessionTitle,
-            render: (s: Session) => (
-              <span class="rk-row rk-row--tight">
-                <span>{sessionTitle(s)}</span>
-                <Show when={s.account === "root"}>
-                  <Badge tone="warn">root</Badge>
-                </Show>
-                <For each={labelsOf(s)}>{(l) => <Badge>{l}</Badge>}</For>
-              </span>
-            ),
-          },
-          {
-            key: "state",
-            title: "State",
-            sortValue: (s: Session) => sessionState(s).word,
-            render: (s: Session) => <State tone={sessionState(s).tone}>{sessionState(s).word}</State>,
-          },
-          {
-            key: "startedAt",
-            title: "Started",
-            value: (s: Session) => ago(s.startedAt),
-            sortValue: (s: Session) => +new Date(s.startedAt),
-          },
-        ]}
-        menu={(s: Session) => sessionActions(ctx, h, s, act, { open: () => p.open(s), openBeside: () => p.open(s, "side") })}
-        empty={<Empty title="No terminals" />}
-      />
-      <StartAgent ctx={ctx} host={p.host} open={starting()} onClose={() => setStarting(false)} started={(s) => p.open(s)} />
-    </Section>
   )
 }
 
@@ -332,34 +315,38 @@ export function HostTerminals(p: { ctx: Ctx; host: string; manage: boolean; open
  * again.
  */
 export function Terminal(p: { ctx: Ctx; host: string; session: string; lasting?: boolean; readOnly?: boolean }) {
-  const h = p.ctx.api.host(p.host)
-  const [joined, setJoined] = createSignal<{ stream: TerminalStream; call: Call; n: number }>()
-  let stopped = false
-  let n = 0
-  const join = () => {
-    if (stopped) return
-    const call = h.join(p.session, { readOnly: p.readOnly })
-    const stream = sessionStream(call, {
-      observe: p.readOnly,
-      resize: p.lasting ? undefined : (cols, rows) => void h.resize(p.session, { cols, rows }).catch(() => {}),
-    })
-    stream.onClose?.(async () => {
+  const api = p.ctx.api
+  const { host, session, readOnly, lasting } = p
+  const [joined, setJoined] = useState<{ stream: TerminalStream; call: Call; n: number }>()
+  useEffect(() => {
+    const h = api.host(host)
+    let stopped = false
+    let n = 0
+    let current: Call | undefined
+    const join = () => {
       if (stopped) return
-      const s = await h.session(p.session).catch(() => undefined)
-      if (s?.state === "running" && !stopped) setTimeout(join, SESSIONS_RETRY_MS)
-    })
-    setJoined({ stream, call, n: ++n })
-  }
-  join()
-  onCleanup(() => {
-    stopped = true
-    joined()?.call.cancel()
-  })
+      const call = h.join(session, { readOnly })
+      current = call
+      const stream = sessionStream(call, {
+        observe: readOnly,
+        resize: lasting ? undefined : (cols, rows) => void h.resize(session, { cols, rows }).catch(() => {}),
+      })
+      stream.onClose?.(async () => {
+        if (stopped) return
+        const s = await h.session(session).catch(() => undefined)
+        if (s?.state === "running" && !stopped) setTimeout(join, SESSIONS_RETRY_MS)
+      })
+      setJoined({ stream, call, n: ++n })
+    }
+    join()
+    return () => {
+      stopped = true
+      current?.cancel()
+    }
+  }, [api, host, session, readOnly, lasting])
   return (
-    <div class="rk-term-pane" data-terminal={p.session}>
-      <Show when={joined()} keyed>
-        {(j) => <KitTerminal label="Terminal" stream={j.stream} autoFocus />}
-      </Show>
+    <div className="rk-term-pane" data-terminal={p.session}>
+      {joined ? <KitTerminal key={joined.n} label="Terminal" stream={joined.stream} autoFocus /> : null}
     </div>
   )
 }
@@ -373,107 +360,108 @@ export const OUTPUT_RETRY_MS = 1_000
  * once the program has ended, the rest of the transcript is read once.
  */
 export function ProcessOutput(p: { ctx: Ctx; host: string; session: Session }) {
-  const h = p.ctx.api.host(p.host)
-  const [text, setText] = createSignal("")
-  const [error, setError] = createSignal<string>()
-  const dec = new TextDecoder()
-  let at = 0
-  let call: Call | undefined
-  let stopped = false
-  const add = (b: Uint8Array, last = false) => {
-    const t = dec.decode(b, { stream: !last })
-    if (t) setText((x) => x + t)
-  }
-  const follow = async () => {
-    for (let fails = 0; !stopped && fails < 10; ) {
-      const c = h.attach(p.session.id, at)
-      call = c
-      try {
-        const res = (await c.result()) as Attached
-        at = res.offset
-        for await (const chunk of c.byteChunks(res.output)) {
+  const api = p.ctx.api
+  const host = p.host
+  const id = p.session.id
+  const [text, setText] = useState("")
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    const h = api.host(host)
+    setText("")
+    setError(undefined)
+    const dec = new TextDecoder()
+    let at = 0
+    let call: Call | undefined
+    let stopped = false
+    const add = (b: Uint8Array, last = false) => {
+      const t = dec.decode(b, { stream: !last })
+      if (t && !stopped) setText((x) => x + t)
+    }
+    const follow = async () => {
+      for (let fails = 0; !stopped && fails < 10; ) {
+        const c = h.attach(id, at)
+        call = c
+        try {
+          const res = (await c.result()) as Attached
+          at = res.offset
+          for await (const chunk of c.byteChunks(res.output)) {
+            if (stopped) return
+            at += chunk.length
+            add(chunk)
+          }
           if (stopped) return
-          at += chunk.length
-          add(chunk)
+          setError(undefined)
+          const s = await h.session(id)
+          if (s.state !== "running") {
+            const rest = await h.output(id, at)
+            add(rest.data, true)
+            return
+          }
+        } catch (e) {
+          if (stopped) return
+          fails++
+          setError(describe(e))
+          await new Promise((ok) => setTimeout(ok, OUTPUT_RETRY_MS))
         }
-        if (stopped) return
-        setError(undefined)
-        const s = await h.session(p.session.id)
-        if (s.state !== "running") {
-          const rest = await h.output(p.session.id, at)
-          add(rest.data, true)
-          return
-        }
-      } catch (e) {
-        if (stopped) return
-        fails++
-        setError(describe(e))
-        await new Promise((ok) => setTimeout(ok, OUTPUT_RETRY_MS))
       }
     }
-  }
-  void follow()
-  onCleanup(() => {
-    stopped = true
-    call?.cancel()
-  })
+    void follow()
+    return () => {
+      stopped = true
+      call?.cancel()
+    }
+  }, [api, host, id])
   return (
     <>
-      <Show when={error()}>{(e) => <Callout tone="warn">{e()}</Callout>}</Show>
+      {error ? <Callout tone="warn">{error}</Callout> : null}
       <LogViewer
         label="Output"
-        entries={(text().replace(/\n$/, "") || undefined)?.split("\n").map((t, id) => ({ id, text: t })) ?? []}
+        entries={(text.replace(/\n$/, "") || undefined)?.split("\n").map((t, id) => ({ id, text: t })) ?? []}
         height="70vh"
       />
     </>
   )
 }
 
-export function sessionView(ctx: Ctx) {
-  return function SessionView(p: { target: Ref }) {
-    const host = p.target.params?.host ?? ""
+/**
+ * A session's page: the terminal or the process's output. What can be done to the session is the node's actions,
+ * which the shell draws, from the host's sessions the page watches.
+ */
+export function sessionPage(ctx: Ctx) {
+  const act = createAction(ctx)
+  const store = hostSessions(ctx.api)
+  const hostOf = (t?: Ref) => t?.params?.host ?? ""
+  const actions = (t?: Ref): MenuItem[] => {
+    const info = t ? store.list(hostOf(t))?.find((s) => s.id === t.id) : undefined
+    return t && info ? sessionActions(ctx, ctx.api.host(hostOf(t)), info, act, { head: true, closed: () => ctx.ui.nav.up() }) : []
+  }
+  function SessionView(p: { target: Ref }) {
+    const host = hostOf(p.target)
     const id = p.target.id
     const h = ctx.api.host(host)
-    const act = useAction(ctx)
     // The session as the watch has it, so its state and labels stay current.
-    const sessions = watchSessions(h)
-    const first = load(() => h.session(id))
-    const info = () => sessions.list()?.find((s) => s.id === id) ?? first.value()
-    const shape = createMemo(() => {
-      const s = info()
-      return s && (s.kind === "process" ? "process" : s.lasting ? "lasting" : "terminal")
-    })
+    const sessions = useWatchSessions(ctx.api, host)
+    const first = useLoad(() => h.session(id), [host, id])
+    const info = sessions.list()?.find((s) => s.id === id) ?? first.value()
+    const shape = info && (info.kind === "process" ? "process" : info.lasting ? "lasting" : "terminal")
+    const firstErr = first.error()
     return (
       <Page label="Session">
-        <div class="rk-term-view">
-          <Section
-            title={(info() && sessionTitle(info()!)) || p.target.label || "Session"}
-            sub={<Show when={info()}>{(s) => <State tone={sessionState(s()).tone}>{sessionState(s()).word}</State>}</Show>}
-            end={
-              <Show when={info()}>
-                {(s) => (
-                  <Actions
-                    label="Session actions"
-                    items={sessionActions(ctx, h, s(), act, { head: true, closed: () => ctx.ui.nav.up() })}
-                  />
-                )}
-              </Show>
-            }
-          >
-            <Show when={first.error()}>{(e) => <Callout tone="warn" title={describe(e())} />}</Show>
-            {/* Drawn again only when what draws it changes, not on every change the watch brings. */}
-            <Show when={shape()} keyed>
-              {(k) =>
-                k === "process" ? (
-                  <ProcessOutput ctx={ctx} host={host} session={untrack(info)!} />
-                ) : (
-                  <Terminal ctx={ctx} host={host} session={id} lasting={k === "lasting"} />
-                )
-              }
-            </Show>
-          </Section>
+        <div className="rk-term-view">
+          {/* The terminal fills the page: its state shows only when it says more than that it runs (an agent waiting, ended). */}
+          {info && sessionState(info).word !== "running" ? (
+            <State tone={sessionState(info).tone}>{sessionState(info).word}</State>
+          ) : null}
+          {firstErr ? <Callout tone="warn" title={describe(firstErr)} /> : null}
+          {/* Drawn again only when what draws it changes, not on every change the watch brings. */}
+          {shape === "process" ? (
+            <ProcessOutput key={`process:${host}:${id}`} ctx={ctx} host={host} session={info!} />
+          ) : shape ? (
+            <Terminal key={`${shape}:${host}:${id}`} ctx={ctx} host={host} session={id} lasting={shape === "lasting"} />
+          ) : null}
         </div>
       </Page>
     )
   }
+  return { render: SessionView, actions }
 }

@@ -1,5 +1,4 @@
-// The editor's document schema, built from the features a field turns on: a plain field has paragraphs and line
-// breaks only, so pasted formatting it can't hold is dropped rather than kept out of sight.
+// The schema for a field's features. A plain field has only paragraphs and breaks, so pasted formatting is dropped.
 
 import { type MarkSpec, type NodeSpec, Schema } from "prosemirror-model"
 import { tableNodes } from "prosemirror-tables"
@@ -192,7 +191,7 @@ const blocks: Record<string, NodeSpec> = {
   },
 }
 
-/** Whether a link may be followed: web and mail addresses and relative ones, never script. */
+/** Whether a link may be followed: web, mail and relative addresses, not scripts. */
 export function safeHref(href: string): boolean {
   const h = href.trim()
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h)

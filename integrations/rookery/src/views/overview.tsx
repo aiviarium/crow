@@ -1,32 +1,42 @@
-// The console's start page: hosts with problems first, jobs running and failed, from rookery.console.
+// The console's start page: hosts with problems first, then running and failed jobs.
 
-import { Badge, Button, Empty, Rows, Stat, State } from "@crow/kit"
-import { onCleanup, Show } from "solid-js"
+import { Badge, Empty, Rows, Stat, State } from "@crow/kit"
+import { useEffect, useSyncExternalStore } from "react"
 import type { HostSummary, JobRef } from "../api"
 import { ago, hostTone } from "../format"
-import { load } from "../load"
+import { useLoad } from "../load"
 import { type Ctx, kinds, Loading, Missing, Page, Section } from "./common"
 import type { hubName } from "./hubname"
 
 /** How often the start page reads the overview again. */
 export const OVERVIEW_EVERY_MS = 10_000
 
+function HubNameSection(p: { hub: ReturnType<typeof hubName> }) {
+  const name = useSyncExternalStore(p.hub.subscribe, p.hub.peek, p.hub.peek)
+  return (
+    <Section title="Name">
+      <div className={name ? undefined : "sp-muted"}>{name || "Not named"}</div>
+    </Section>
+  )
+}
+
 export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string }, hub?: ReturnType<typeof hubName>) {
   const k = kinds(ctx.ns)
   const openHost = (h: HostSummary) => ctx.ui.nav.open({ kind: k.host, id: h.id, label: h.name }, { from: places.hosts })
   const openJob = (j: JobRef) => ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind }, { from: places.jobs })
-  return function Overview() {
-    if (!ctx.api.has("rookery.console")) return <Missing facet="rookery.console" what="Rookery's views" />
-    const data = load(() => ctx.api.console.overview())
-    hub?.refresh()
-    const timer = setInterval(() => void data.reload(), OVERVIEW_EVERY_MS)
-    onCleanup(() => clearInterval(timer))
+  function OverviewInner() {
+    const data = useLoad(() => ctx.api.console.overview(), [])
+    useEffect(() => {
+      hub?.refresh()
+      const timer = setInterval(() => void data.reload(), OVERVIEW_EVERY_MS)
+      return () => clearInterval(timer)
+    }, [data])
     return (
       <Page label="Rookery overview">
         <Loading data={data} what="the overview">
           {(o) => (
             <>
-              <div class="sp-stats">
+              <div className="sp-stats">
                 <Stat label="Online" value={String(o.hostCounts.online ?? 0)} tone="ok" />
                 <Stat
                   label="Offline"
@@ -37,14 +47,7 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
                 <Stat label="Jobs running" value={String(o.running.length)} />
                 <Stat label="Failed today" value={String(o.failed.length)} tone={o.failed.length > 0 ? "warn" : undefined} />
               </div>
-              <Section
-                title="Hosts"
-                end={
-                  <Button size="sm" onClick={() => ctx.ui.nav.go(places.hosts)}>
-                    All hosts
-                  </Button>
-                }
-              >
+              <Section title="Hosts">
                 <Rows
                   items={o.hosts.map((h) => ({
                     id: h.id,
@@ -56,7 +59,7 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
                   empty={<Empty icon="nodes" title="No hosts yet" />}
                 />
               </Section>
-              <Show when={o.running.length + o.failed.length > 0}>
+              {o.running.length + o.failed.length > 0 ? (
                 <Section title="Jobs">
                   <Rows
                     items={[...o.running, ...o.failed].map((j, i) => ({
@@ -68,23 +71,16 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
                     }))}
                   />
                 </Section>
-              </Show>
+              ) : null}
             </>
           )}
         </Loading>
-        <Show when={hub && ctx.api.has("rookery.settings")}>
-          <Section
-            title="Name"
-            end={
-              <Button size="sm" onClick={() => void hub?.rename()}>
-                Rename
-              </Button>
-            }
-          >
-            <div class={hub?.name() ? undefined : "sp-muted"}>{hub?.name() || "Not named"}</div>
-          </Section>
-        </Show>
+        {hub && ctx.api.has("rookery.settings") ? <HubNameSection hub={hub} /> : null}
       </Page>
     )
+  }
+  return function Overview() {
+    if (!ctx.api.has("rookery.console")) return <Missing facet="rookery.console" what="Rookery's views" />
+    return <OverviewInner />
   }
 }

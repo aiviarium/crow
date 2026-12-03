@@ -6,19 +6,22 @@ import {
   Badge,
   Callout,
   type Column,
+  cell,
   type Filter,
   type Item,
   type MenuItem,
   Props,
   State,
+  StoreHub,
+  useVersion,
 } from "@crow/kit"
-import { createSignal, Show } from "solid-js"
+import { useEffect, useState } from "react"
 import type { HostEvent, HostInfo, Release } from "../api"
 import { ago, atLeast, byProblems, hostTone, labelsText, parseLabels, when } from "../format"
-import { type Loaded, loaded } from "../load"
-import type { Call } from "../rpc"
+import type { Loaded } from "../load"
+import { type Call, describe } from "../rpc"
 import { AddHostFlow } from "./addhost"
-import { type Ctx, jobStarted, kinds, Section, useAction } from "./common"
+import { type Ctx, createAction, jobStarted, kinds, Section, useAction, useNotifyCollection } from "./common"
 import { RolloutFlow } from "./rollout"
 
 /** How long the watch waits before it starts again after it ended or failed. */
@@ -29,16 +32,16 @@ export const HOSTS_RETRY_MS = 3_000
  * they are and then each change. It starts on the first reload and starts again when it ends or fails.
  */
 export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) => HostInfo | undefined; stop: () => void } {
-  // The first full list settles the signal; later changes write it.
-  let settle: { ok: (v: HostInfo[]) => void; fail: (e: unknown) => void } | undefined
-  const first = new Promise<HostInfo[]>((ok, fail) => {
-    settle = { ok, fail }
-  })
-  const [data, setData] = createSignal<HostInfo[]>(() => first)
+  const hub = new StoreHub()
+  const val = cell<HostInfo[] | undefined>(undefined, hub.notify)
+  const err = cell<string | undefined>(undefined, hub.notify)
+  const wait = cell(true, hub.notify)
+  let first = true
   const show = (v: HostInfo[]) => {
-    if (settle) settle.ok(v)
-    else setData(() => v)
-    settle = undefined
+    first = false
+    err.set(undefined)
+    val.set(v)
+    wait.set(false)
   }
   let call: Call | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -62,9 +65,10 @@ export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) 
       }
     } catch (e) {
       // Before the first list the view says why; after it, the last list stays while the watch starts again.
-      if (call === c && settle) {
-        settle.fail(e)
-        settle = undefined
+      if (call === c && first) {
+        first = false
+        err.set(describe(e))
+        wait.set(false)
       }
     }
     if (call !== c) return
@@ -72,14 +76,20 @@ export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) 
     if (!stopped) retry = setTimeout(() => void watch(), HOSTS_RETRY_MS)
   }
   const off = ctx.api.rpc.onChange(() => void watch())
-  const store = loaded(data, setData, async () => {
-    if (retry) clearTimeout(retry)
-    retry = undefined
-    await Promise.resolve()
-    void watch()
-  })
-  return Object.assign(store, {
-    byId: (id: string) => store.value()?.find((h) => h.id === id),
+  return {
+    value: () => val.get(),
+    loading: () => wait.get(),
+    error: () => err.get(),
+    reload: async () => {
+      if (retry) clearTimeout(retry)
+      retry = undefined
+      await Promise.resolve()
+      void watch()
+    },
+    set: (v: HostInfo[]) => show(v),
+    subscribe: hub.subscribe,
+    version: hub.version,
+    byId: (id: string) => val.get()?.find((h) => h.id === id),
     stop: () => {
       stopped = true
       off()
@@ -87,7 +97,7 @@ export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) 
       call?.cancel()
       call = undefined
     },
-  })
+  }
 }
 
 /** rookeryd's version on a host, and whether it is another build than the server's. */
@@ -97,24 +107,24 @@ export const rookerydText = (h: HostInfo) => (h.version ? `${h.version}${h.behin
 export const updatable = (h: HostInfo) => h.state === "online" && atLeast(h.level, "manage")
 
 /** Starts updating hosts' rookeryd; no ids: every online host the caller manages that is out of date. */
-export function updateRookeryd(ctx: Ctx, act: ReturnType<typeof useAction>, hosts: HostInfo[], what: string) {
+export function updateRookeryd(ctx: Ctx, act: ReturnType<typeof createAction>, hosts: HostInfo[], what: string) {
   return act.run("Updating rookeryd", async () =>
     jobStarted(ctx, what, await ctx.api.hosts.updateRookeryd(hosts.map((h) => h.id))),
   )
 }
 
 /**
- * The hosts as a navigation collection (docs/ui.md 5.3): its items with their columns and filters, its actions, and
- * the layer their dialogs live in. The shell draws the list, its search and filters, and the actions.
+ * The hosts as a navigation collection: its items with their columns and filters, its actions, and the layer their
+ * dialogs live in.
  */
 export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
   const k = kinds(ctx.ns)
-  const [adding, setAdding] = createSignal(false)
-  const [rollingOut, setRollingOut] = createSignal(false)
-  const [release, setRelease] = createSignal<Release | undefined>()
-  const rowAct = useAction(ctx)
-  const act = useAction(ctx)
-  const auto = useAction(ctx)
+  const addingCell = cell(false)
+  const rollingOutCell = cell(false)
+  const releaseCell = cell<Release | undefined>(undefined)
+  const rowAct = createAction(ctx)
+  const act = createAction(ctx)
+  const auto = createAction(ctx)
   const has = () => ctx.api.has("rookery.hosts")
   /** What can be done to a host from its row, besides opening it. */
   const menu = (h: HostInfo) =>
@@ -131,15 +141,15 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
   const toggleAuto = (on: boolean) =>
     auto.run(
       "Changing updates",
-      async () => setRelease(await ctx.api.release.setAutoUpdate(on)),
+      async () => releaseCell.set(await ctx.api.release.setAutoUpdate(on)),
       on ? "Hosts update as they link" : "Hosts no longer update as they link",
     )
   const actions = (): MenuItem[] => {
     if (!has()) return []
-    const r = release()
+    const r = releaseCell.get()
     return [
-      { label: "Add host", icon: "plus", primary: true, run: () => setAdding(true) },
-      { label: "Roll out", icon: "refresh", run: () => setRollingOut(true) },
+      { label: "Add host", icon: "plus", primary: true, run: () => addingCell.set(true) },
+      { label: "Roll out", icon: "refresh", run: () => rollingOutCell.set(true) },
       ...(behind().length
         ? [
             {
@@ -196,10 +206,7 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
       sortValue: (it) => field(it, "version"),
       render: (it) => (
         <span>
-          {field(it, "version")}{" "}
-          <Show when={it.fields?.behind}>
-            <Badge tone="warn">out of date</Badge>
-          </Show>
+          {field(it, "version")} {it.fields?.behind ? <Badge tone="warn">out of date</Badge> : null}
         </span>
       ),
     },
@@ -214,19 +221,38 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
     return e ? { title: "Could not load the hosts", detail: e, retry: () => void store.reload() } : undefined
   }
   function Layer() {
+    const ver = useVersion(store)
+    const [adding, setAdding] = useState(() => addingCell.peek())
+    const [rollingOut, setRollingOut] = useState(() => rollingOutCell.peek())
+    const [release, setRelease] = useState(() => releaseCell.peek())
+
+    useEffect(() => addingCell.subscribe(() => setAdding(addingCell.peek())), [])
+    useEffect(() => rollingOutCell.subscribe(() => setRollingOut(rollingOutCell.peek())), [])
+    useEffect(() => releaseCell.subscribe(() => setRelease(releaseCell.peek())), [])
+
     // Drawn while the hosts are shown: the watch runs, and the release says whether hosts update as they link.
-    if (has()) void store.reload()
-    if (ctx.api.has("rookery.release")) ctx.api.release.current().then(setRelease, () => setRelease(undefined))
+    useEffect(() => {
+      if (has()) void store.reload()
+      if (ctx.api.has("rookery.release")) {
+        ctx.api.release.current().then(
+          (r) => releaseCell.set(r),
+          () => releaseCell.set(undefined),
+        )
+      }
+    }, [])
+
+    useNotifyCollection(ctx, Layer, [ver, release])
+
     return (
       <>
         <AddHostFlow
           ctx={ctx}
-          open={adding()}
-          onClose={() => setAdding(false)}
+          open={adding}
+          onClose={() => addingCell.set(false)}
           onAdded={() => void store.reload()}
           taken={() => (store.value() ?? []).map((h) => h.name)}
         />
-        <RolloutFlow ctx={ctx} open={rollingOut()} hosts={store.value() ?? []} onClose={() => setRollingOut(false)} />
+        <RolloutFlow ctx={ctx} open={rollingOut} hosts={store.value() ?? []} onClose={() => rollingOutCell.set(false)} />
       </>
     )
   }
@@ -236,7 +262,7 @@ export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
 /** A host's record: what Rookery knows of it, and what can be done to the record. */
 export function HostRecord(p: { ctx: Ctx; host: HostInfo; onChanged: () => void; onRemoved: () => void }) {
   const act = useAction(p.ctx)
-  const manage = () => atLeast(p.host.level, "manage")
+  const manage = atLeast(p.host.level, "manage")
   const rename = async () => {
     const name = await p.ctx.ui.prompt<string>({
       title: `Rename ${p.host.name}`,
@@ -273,7 +299,7 @@ export function HostRecord(p: { ctx: Ctx; host: HostInfo; onChanged: () => void;
   const apply = () => act.run("Applying", () => p.ctx.api.hosts.apply(p.host.id), `Applying ${p.host.name}`)
   const update = () => updateRookeryd(p.ctx, act, [p.host], `Updating rookeryd on ${p.host.name}`)
   // The one button is what the host needs, when it needs something; the rest are in the menu.
-  const actions = (): ActionItem[] => [
+  const actions: ActionItem[] = [
     ...(updatable(p.host) && (p.host.behind || !p.host.build)
       ? [{ label: "Update rookeryd", icon: "download", busy: act.busy(), run: () => void update() }]
       : []),
@@ -286,19 +312,13 @@ export function HostRecord(p: { ctx: Ctx; host: HostInfo; onChanged: () => void;
     <Section
       title="Host"
       sub={<State tone={hostTone(p.host.state)}>{p.host.state}</State>}
-      end={
-        <Show when={manage()}>
-          <Actions label={`${p.host.name} actions`} max={1} items={actions()} />
-        </Show>
-      }
+      end={manage ? <Actions label={`${p.host.name} actions`} max={1} items={actions} /> : null}
     >
-      <Show when={p.host.problem}>
-        {(pr) => (
-          <Callout tone="warn" title={pr().message}>
-            {pr().fix}
-          </Callout>
-        )}
-      </Show>
+      {p.host.problem ? (
+        <Callout tone="warn" title={p.host.problem.message}>
+          {p.host.problem.fix}
+        </Callout>
+      ) : null}
       <Props
         items={[
           { label: "Id", value: p.host.id, mono: true },

@@ -1,9 +1,7 @@
-// Choosing a host's plugin features: one picker for a profile and for a machine being made. It lists the
-// installed plugins' features for the host type, with what each does and needs, finds them by text, and draws
-// each chosen feature's config from its Config struct with SchemaForm. Nobody types an id.
+// Picking a host's plugin features, for a profile or a new machine, with each feature's config as a SchemaForm.
 
-import { Badge, Callout, Control, Empty, problemsAt, Switch, Table } from "@crow/kit"
-import { createMemo, createSignal, Show } from "solid-js"
+import { Badge, Callout, Control, Empty, problemsAt, StoreHub, Switch, Table, useVersion } from "@crow/kit"
+import { useMemo, useRef, useState } from "react"
 import type { Catalogue, FeatureUse, HostType, PluginInfo, Problem } from "../api"
 import { decodeFacet, type FormSchema, formOf } from "../schema"
 import { fromValueMap, toValueMap } from "../value"
@@ -54,6 +52,8 @@ export interface FeatureDraft {
    * that nobody has touched since.
    */
   recommend: (type: HostType) => void
+  subscribe: (listener: () => void) => () => void
+  version: () => number
 }
 
 /** Whether a feature is on by default for a host type. */
@@ -61,20 +61,19 @@ export const recommendedFor = (f: FeatureInfo | undefined, type: HostType) =>
   !!f && f.types.includes(type) && (f.recommended ?? []).includes(type)
 
 export function featureDraft(catalogue: Catalogue, initial: readonly FeatureUse[] = [], changed?: () => void): FeatureDraft {
+  const hub = new StoreHub()
   let next = 0
   const values = new Map<number, Record<string, unknown>>()
-  // cur is what entries will be once Solid flushes, for the writes that follow in the same tick.
   let cur: Entry[] = initial.map((u) => {
     const key = next++
     values.set(key, fromValueMap(u.config))
     return { key, feature: u.feature }
   })
-  const [entries, setEntries] = createSignal<Entry[]>(cur)
   const put = (l: Entry[]) => {
     cur = l
-    setEntries(l)
+    hub.notify()
   }
-  const has = (feature: string) => entries().some((e) => e.feature === feature)
+  const has = (feature: string) => cur.some((e) => e.feature === feature)
   // The features recommend switched on that nobody has touched since.
   const auto = new Set<string>()
   const keyOf = (feature: string) => cur.find((e) => e.feature === feature)?.key
@@ -111,7 +110,7 @@ export function featureDraft(catalogue: Catalogue, initial: readonly FeatureUse[
     if (e) auto.delete(e.feature)
   }
   return {
-    entries,
+    entries: () => cur,
     config: (key) => values.get(key),
     setConfig: (key, v) => {
       touch(key)
@@ -147,6 +146,8 @@ export function featureDraft(catalogue: Catalogue, initial: readonly FeatureUse[
       }
       for (const f of catalogue.features) if (recommendedFor(f, type)) for (const x of add(f.feature)) auto.add(x)
     },
+    subscribe: hub.subscribe,
+    version: hub.version,
   }
 }
 
@@ -168,39 +169,38 @@ export interface FeaturePickerProps {
  * switched on, each after the ones it needs.
  */
 export function FeaturePicker(p: FeaturePickerProps) {
-  const [query, setQuery] = createSignal("")
-  const [onlyOn, setOnlyOn] = createSignal(false)
-  const forms = new Map<string, FormSchema | undefined>()
+  useVersion(p.draft)
+  const [query, setQuery] = useState("")
+  const [onlyOn, setOnlyOn] = useState(false)
+  const formsRef = useRef(new Map<string, FormSchema | undefined>())
   const formFor = (feature: string) => {
-    if (!forms.has(feature)) forms.set(feature, featureForm(p.catalogue, p.plugins, feature))
-    return forms.get(feature)
+    if (!formsRef.current.has(feature)) formsRef.current.set(feature, featureForm(p.catalogue, p.plugins, feature))
+    return formsRef.current.get(feature)
   }
   const info = (feature: string) => p.catalogue.features.find((f) => f.feature === feature)
   const label = (feature: string) => info(feature)?.label ?? feature
   const pluginLabel = (id: string) => p.plugins.find((x) => x.id === id)?.label ?? id
-  const entryOf = (feature: string) => p.draft.entries().find((e) => e.feature === feature)
-  const indexOf = (feature: string) => p.draft.entries().findIndex((e) => e.feature === feature)
+  const entries = p.draft.entries()
+  const entryOf = (feature: string) => entries.find((e) => e.feature === feature)
+  const indexOf = (feature: string) => entries.findIndex((e) => e.feature === feature)
   const neededBy = (feature: string) =>
-    p.draft
-      .entries()
-      .filter((e) => info(e.feature)?.requires.includes(feature))
-      .map((e) => label(e.feature))
+    entries.filter((e) => info(e.feature)?.requires.includes(feature)).map((e) => label(e.feature))
   const missing = (feature: string) => (info(feature)?.requires ?? []).filter((r) => !p.draft.has(r))
-  const forType = createMemo(() => p.catalogue.features.filter((f) => f.types.includes(p.type)))
+  const forType = useMemo(() => p.catalogue.features.filter((f) => f.types.includes(p.type)), [p.catalogue, p.type])
   // Chosen features this type doesn't offer (another type's, or a plugin no longer installed) stay listed, to remove.
-  const strays = createMemo(() => p.draft.entries().filter((e) => !forType().some((f) => f.feature === e.feature)))
-  const groups = createMemo(() => {
-    const q = query().trim().toLowerCase()
+  const strays = entries.filter((e) => !forType.some((f) => f.feature === e.feature))
+  const groups = (() => {
+    const q = query.trim().toLowerCase()
     const out: { plugin: string; features: FeatureInfo[] }[] = []
-    for (const f of forType()) {
+    for (const f of forType) {
       if (!matches(f, pluginLabel(f.plugin), q)) continue
-      if (onlyOn() && !p.draft.has(f.feature)) continue
+      if (onlyOn && !p.draft.has(f.feature)) continue
       const g = out.find((x) => x.plugin === f.plugin)
       if (g) g.features.push(f)
       else out.push({ plugin: f.plugin, features: [f] })
     }
     return out
-  })
+  })()
   const at = (i: number) => problemsAt(p.problems ?? [], ["features", String(i), "config"]).byField
   const featureProblem = (i: number) =>
     (p.problems ?? []).find((x) => x.path[0] === "features" && x.path[1] === String(i) && x.path[2] === "feature")?.message
@@ -213,88 +213,82 @@ export function FeaturePicker(p: FeaturePickerProps) {
   }
   const settings = (feature: string) => {
     const e = entryOf(feature)!
-    const i = () => indexOf(feature)
+    const i = indexOf(feature)
     const form = formFor(feature)
+    const fp = featureProblem(i)
+    const miss = missing(feature)
     return (
-      <div class="sp-option__body">
-        <Show when={featureProblem(i())}>{(m) => <Callout tone="danger">{m()}</Callout>}</Show>
-        <Show when={missing(feature).length}>
-          <Callout tone="warn">Needs {missing(feature).map(label).join(", ")}</Callout>
-        </Show>
-        <Show
-          when={form}
-          fallback={
-            <Show when={!info(feature)}>
-              <Badge tone="warn">not installed</Badge>
-            </Show>
-          }
-        >
-          {(f) => (
-            <Show when={f().fields.length}>
-              <SchemaForm
-                schema={f()}
-                value={p.draft.config(e.key)}
-                problems={at(i())}
-                onChange={(v) => p.draft.setConfig(e.key, v)}
-              />
-            </Show>
-          )}
-        </Show>
+      <div className="sp-option__body">
+        {fp ? <Callout tone="danger">{fp}</Callout> : null}
+        {miss.length > 0 ? <Callout tone="warn">Needs {miss.map(label).join(", ")}</Callout> : null}
+        {form ? (
+          form.fields.length > 0 ? (
+            <SchemaForm
+              key={e.key}
+              schema={form}
+              value={p.draft.config(e.key)}
+              problems={at(i)}
+              onChange={(v) => p.draft.setConfig(e.key, v)}
+            />
+          ) : null
+        ) : !info(feature) ? (
+          <Badge tone="warn">not installed</Badge>
+        ) : null}
       </div>
     )
   }
   const body = (feature: string, f: FeatureInfo | undefined, tag: string, group: string) => {
-    const on = () => p.draft.has(feature)
+    const on = p.draft.has(feature)
     return (
-      <div class="rk-stack rk-stack--tight rk-grow">
-        <div class="rk-strong">
-          <span class="sp-muted rk-plain">{group} › </span>
-          {label(feature)} <span class="sp-option__tag">{tag}</span>
-          <Show when={recommendedFor(f, p.type)}>
-            {" "}
-            <Badge tone="ok">recommended</Badge>
-          </Show>
+      <div className="rk-stack rk-stack--tight rk-grow">
+        <div className="rk-strong">
+          <span className="sp-muted rk-plain">{group} › </span>
+          {label(feature)} <span className="sp-option__tag">{tag}</span>
+          {recommendedFor(f, p.type) ? (
+            <>
+              {" "}
+              <Badge tone="ok">recommended</Badge>
+            </>
+          ) : null}
         </div>
-        <Show when={f?.description}>
-          <div class="sp-small sp-muted">{f!.description}</div>
-        </Show>
-        <Show when={on()}>{settings(feature)}</Show>
+        {f?.description ? <div className="sp-small sp-muted">{f.description}</div> : null}
+        {on ? settings(feature) : null}
       </div>
     )
   }
   const use = (feature: string) => {
-    const on = () => p.draft.has(feature)
-    const by = () => neededBy(feature)
+    const on = p.draft.has(feature)
+    const by = neededBy(feature)
     return (
-      <span title={on() && by().length ? `Needed by ${by().join(", ")}` : undefined}>
+      <span title={on && by.length ? `Needed by ${by.join(", ")}` : undefined}>
         <Switch
-          checked={on()}
-          disabled={on() && by().length > 0}
+          checked={on}
+          disabled={on && by.length > 0}
           onChange={(v) => toggle(feature, v)}
-          label={<span class="sp-sr-only">Use {label(feature)}</span>}
+          label={<span className="sp-sr-only">Use {label(feature)}</span>}
         />
       </span>
     )
   }
   type Item = { feature: string; f: FeatureInfo | undefined; tag: string; group: string }
-  const items = (): Item[] => [
-    ...strays().map((e) => ({
+  const items: Item[] = [
+    ...strays.map((e) => ({
       feature: e.feature,
       f: info(e.feature),
       tag: e.feature.split("/")[1] ?? "",
       group: `Not offered for a ${p.type} · ${pluginLabel(e.feature.split("/")[0]!)}`,
     })),
-    ...groups().flatMap((g) =>
+    ...groups.flatMap((g) =>
       g.features.map((f) => ({ feature: f.feature, f, tag: f.feature.split("/")[1] ?? "", group: pluginLabel(g.plugin) })),
     ),
   ]
   return (
-    <div class="rk-features">
+    <div className="rk-features">
       <Table
         label="Features"
-        rows={items()}
-        key={(r) => r.feature}
-        search={{ value: query(), onChange: setQuery, placeholder: "Find a feature" }}
+        rows={items}
+        rowKey={(r) => r.feature}
+        search={{ value: query, onChange: setQuery, placeholder: "Find a feature" }}
         tools={
           <Control
             id="rk-features-show"
@@ -305,14 +299,14 @@ export function FeaturePicker(p: FeaturePickerProps) {
               segmented: true,
               options: [
                 { value: "all", label: "All" },
-                { value: "on", label: `On · ${p.draft.entries().length}` },
+                { value: "on", label: `On · ${entries.length}` },
               ],
             }}
-            value={onlyOn() ? "on" : "all"}
+            value={onlyOn ? "on" : "all"}
             onChange={(v) => setOnlyOn(v === "on")}
           />
         }
-        empty={<Empty icon="search" title={query() || onlyOn() ? "Nothing matches" : `No features for a ${p.type}`} />}
+        empty={<Empty icon="search" title={query || onlyOn ? "Nothing matches" : `No features for a ${p.type}`} />}
         columns={[
           { key: "feature", title: "Feature", render: (r) => body(r.feature, r.f, r.tag, r.group) },
           { key: "use", title: "Use", width: "64px", align: "end", render: (r) => use(r.feature) },

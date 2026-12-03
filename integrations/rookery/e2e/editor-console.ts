@@ -1,19 +1,14 @@
-// The rich-text editor where people use it: a project's About in the Rookery console, inside Crow's shell, against
-// Rookery's dev hub on Postgres (e2e/devhub.ts). Real key events in Chromium and WebKit, at desktop size and as a phone: deleting
-// at a word, a line, across blocks, a range and everything; undo, redo and paste; tables (Tab, rows, getting below
-// one, deleting one); the shell's own keys (Mod-B must not swap the renderer under the editor); and the field's kit
-// menu on a right-click or a long press, with its formatting, "Turn into" and table entries.
+// The rich-text editor in a project's About, inside Crow's shell against Rookery's dev hub, in Chromium and WebKit.
 //
-// bun e2e/editor-console.ts [--shots] [--only=chromium|webkit]   (from integrations/rookery, after bun run build)
-// ROOKERY_TEST_POSTGRES is the database webdev keeps projects in (make pg-up in Rookery). WEBDEV=path runs a built
-// webdev.
-// WEBKIT_LIBS as for e2e/editor.ts.
+// bun e2e/editor-console.ts [--shots] [--only=chromium|webkit], after bun run build.
+// ROOKERY_TEST_POSTGRES is the database webdev keeps projects in; WEBDEV=path runs a built webdev; WEBKIT_LIBS as for
+// e2e/editor.ts.
 
 import { spawn } from "node:child_process"
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { type BrowserContextOptions, type BrowserType, chromium, type Locator, type Page, webkit } from "playwright-core"
-import { webDir } from "../tools/solid"
+import { webDir } from "../tools/shared"
 import { build, hostFor, type Info, start } from "./devhub"
 
 const out = join(webDir, "e2e", "out")
@@ -108,6 +103,11 @@ async function run(t: Target, info: Info, webkitPath: string | undefined) {
     )
     // Projects from the console's sidebar, or from the immersive home's apps on a phone.
     const side = page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: /^Projects$/ }) }).first()
+    // The console opens on the hub's Overview: go up to the screens, where Projects is.
+    const up = page.locator(".sp-side__up")
+    const projects = side.or(page.getByText("Projects", { exact: true }).first()).first()
+    await up.or(projects).first().waitFor()
+    if (!(await projects.isVisible()) && (await up.isVisible())) await up.click()
     await side
       .or(page.getByText("Projects", { exact: true }).first())
       .first()
@@ -115,7 +115,15 @@ async function run(t: Target, info: Info, webkitPath: string | undefined) {
     if (await side.isVisible()) await side.click()
     else await page.getByText("Projects", { exact: true }).first().click()
     const name = `About ${tag} ${Date.now() % 100000}`
-    await page.getByRole("button", { name: "New project" }).first().click()
+    // A phone's head keeps the action in its menu once there are projects (the database outlives a run).
+    const add = page.getByRole("button", { name: "New project" }).first()
+    const more = page.getByRole("button", { name: "Projects actions" }).first()
+    await add.or(more).first().waitFor()
+    if (await add.isVisible()) await add.click()
+    else {
+      await more.click()
+      await page.getByRole("menuitem", { name: "New project" }).click()
+    }
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name)
     await page.getByRole("button", { name: "Make it" }).click()
     // The new project opens on its page, or shows up in the list to open.

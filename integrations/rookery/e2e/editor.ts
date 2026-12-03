@@ -1,16 +1,12 @@
-// The rich-text editor in real browsers: Chromium and WebKit, each at desktop size and as a 375x812 phone. It checks
-// what happy-dom can't: typing, the caret and selection, composition input (IME), paste and copy, undo, and the
-// Markdown shortcuts, against e2e/editor-page.ts served from this process.
+// The rich-text editor in Chromium and WebKit, desktop and phone: what happy-dom can't check (caret, IME, paste, undo).
 //
-// bun e2e/editor.ts [--shots] [--only=chromium|webkit]   (from web/; make web-editor-e2e)
-// PLAYWRIGHT_CHROMIUM names Chromium. WEBKIT_LIBS is a directory of libraries Playwright's WebKit needs and the
-// system lacks (on a distribution Playwright doesn't build for), put first on its library path.
+// bun e2e/editor.ts [--shots] [--only=chromium|webkit]. PLAYWRIGHT_CHROMIUM names Chromium. WEBKIT_LIBS is a
+// directory of libraries Playwright's WebKit needs and the system lacks, put first on its library path.
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { type Browser, type BrowserContextOptions, type BrowserType, chromium, type Page, webkit } from "playwright-core"
-import { sharedProsemirror } from "../tools/shared"
-import { solidTsx, webDir } from "../tools/solid"
+import { sharedProsemirror, webDir } from "../tools/shared"
 
 const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })
@@ -18,7 +14,7 @@ const shots = process.argv.includes("--shots")
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7)
 
 // The page: the editor module's code bundled with its harness, on the kit's dark tokens.
-const built = await Bun.build({ entrypoints: [join(webDir, "e2e", "editor-page.ts")], target: "browser", plugins: [solidTsx()] })
+const built = await Bun.build({ entrypoints: [join(webDir, "e2e", "editor-page.ts")], target: "browser" })
 if (!built.success) {
   for (const l of built.logs) console.error(l)
   process.exit(1)
@@ -30,7 +26,7 @@ const collabBuilt = await Bun.build({
   target: "browser",
   format: "esm",
   external: ["@aiviarium/sparrow-client"],
-  plugins: [solidTsx(), sharedProsemirror()],
+  plugins: [sharedProsemirror()],
 })
 if (!collabBuilt.success) {
   for (const l of collabBuilt.logs) console.error(l)

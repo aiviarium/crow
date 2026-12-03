@@ -1,6 +1,5 @@
-// Images for a rich-text field: a file the person chooses, pastes or drops is kept as a blob, written as
-// /blobs/<id> as the documents write it, and drawn from a blob: URL read through Blobs.read. An image by address
-// stays for one already on the web or the hub, and is all there is where the hub keeps no blobs.
+// Images for a rich-text field: chosen, pasted or dropped files are kept as blobs (/blobs/<id>) and drawn from blob:
+// URLs. Images by address remain for hubs that keep no blobs.
 
 import type { Api } from "../api"
 import type { ImageChoice, ImageSource } from "../editor/api"

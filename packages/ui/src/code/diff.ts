@@ -1,5 +1,4 @@
-// Line and word diffing (Myers), unified patch parsing, and the row model crow.diff-view@1 draws: hunks of lines
-// with the unchanged runs between them folded, side-by-side rows, and line keys for selecting lines.
+// Line and word diffing (Myers), unified patch parsing, and the row model crow.diff-view@1 draws.
 
 export interface DiffSegment {
   text: string

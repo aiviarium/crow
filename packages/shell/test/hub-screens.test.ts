@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// The hub's own screens as components (hub-screens.tsx), through the mountScreen entry points older callers use.
+// The hub's own screens, through the mountScreen entry points.
 import { describe, expect, it, vi } from 'vitest';
-import { flush } from 'solid-js';
+import { run, settled, type, until } from './react.js';
 import { renderOverview, renderSecrets, type HubContext, type HubSession } from '../src/hub-ui.js';
 import { unmountScreen } from '../src/hub-screens.js';
 
@@ -26,15 +26,15 @@ describe('hub screens', () => {
   it('draws the overview, and loads again in place when drawn again', async () => {
     const el = document.createElement('div');
     const c = ctx(session([]));
-    await renderOverview(el, c);
+    await settled(() => renderOverview(el, c));
     expect(el.querySelector('[data-screen="overview"]')).not.toBeNull();
     expect(el.textContent).toContain('sparrow.web');
     expect(el.textContent).toContain('user:ada');
     expect(el.textContent).toContain('1 rejected');
     const first = el.firstElementChild;
-    await renderOverview(el, c);
+    await settled(() => renderOverview(el, c));
     expect(el.firstElementChild).toBe(first);
-    unmountScreen(el);
+    run(() => unmountScreen(el));
     expect(el.textContent).toBe('');
   });
 
@@ -42,18 +42,15 @@ describe('hub screens', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const sess = session(['peer-eu']);
-    await renderSecrets(el, ctx(sess));
+    await settled(() => renderSecrets(el, ctx(sess)));
     expect([...el.querySelectorAll('tbody .sp-mono')].map((n) => n.textContent)).toEqual(['peer-eu']);
     const [name, value] = [...el.querySelectorAll('input')] as HTMLInputElement[];
-    name!.value = 'peer-us';
-    name!.dispatchEvent(new Event('input', { bubbles: true }));
-    value!.value = 's3cret';
-    value!.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
-    el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await vi.waitFor(() => expect([...el.querySelectorAll('tbody .sp-mono')].map((n) => n.textContent)).toEqual(['peer-eu', 'peer-us']));
+    type(name!, 'peer-us');
+    type(value!, 's3cret');
+    run(() => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await until(() => expect([...el.querySelectorAll('tbody .sp-mono')].map((n) => n.textContent)).toEqual(['peer-eu', 'peer-us']));
     expect(sess.call).toHaveBeenCalledWith('sparrow.hub.admin', 'setSecret', { name: 'peer-us', value: new TextEncoder().encode('s3cret') });
-    unmountScreen(el);
+    run(() => unmountScreen(el));
     el.remove();
   });
 });

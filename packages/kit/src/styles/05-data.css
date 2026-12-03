@@ -1,0 +1,200 @@
+/* Data presentation: cards, sections, property lists, tables, lists, stats, empty states, filter/selection bars, and trees. */
+
+@layer components {
+  :where(.sp-ui) :where(.sp-card) { overflow: hidden; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-1); }
+  :where(.sp-ui) :where(.sp-section) { display: flex; flex-direction: column; gap: 12px; }
+  :where(.sp-ui) :where(.sp-section__head) { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+  :where(.sp-ui) :where(.sp-section__title) { font-size: var(--sp-fs-body); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-section__sub) { overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-label); text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-section__end) { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  @media (max-width: 560px) {
+    :where(.sp-ui) :where(.sp-section__sub) { display: none; }
+  }
+
+  :where(.sp-ui) :where(.sp-acts) { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-chips) { display: flex; flex-wrap: wrap; gap: 4px; }
+
+  :where(.sp-ui) :where(.sp-stats) { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  :where(.sp-ui) :where(.sp-stat) { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-1); }
+  :where(.sp-ui) :where(.sp-stat__label) { color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  :where(.sp-ui) :where(.sp-stat__value) { display: flex; align-items: center; gap: 8px; font-size: var(--sp-fs-figure); font-weight: 600; line-height: 24px; font-variant-numeric: tabular-nums; }
+  :where(.sp-ui) :where(.sp-stat__hint) { color: var(--sp-text-3); font-size: var(--sp-fs-meta); }
+  :where(.sp-ui) :where(.sp-stat--ok .sp-stat__value) { color: var(--sp-ok); }
+  :where(.sp-ui) :where(.sp-stat--warn .sp-stat__value) { color: var(--sp-warn); }
+  :where(.sp-ui) :where(.sp-stat--danger .sp-stat__value) { color: var(--sp-danger); }
+
+  :where(.sp-ui) :where(.sp-empty) { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 24px; text-align: center; }
+  :where(.sp-ui) :where(.sp-empty > img) { width: 36px; height: 36px; margin-bottom: 6px; opacity: 0.85; }
+  :where(.sp-ui) :where(.sp-empty > .sp-icon) { width: 28px; height: 28px; margin-bottom: 6px; color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-empty__title) { font-weight: 600; }
+  :where(.sp-ui) :where(.sp-empty__text) { max-width: 440px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
+  :where(.sp-ui) :where(.sp-empty__actions) { display: flex; flex: none; gap: 6px; margin-top: 8px; }
+
+  :where(.sp-ui) :where(.sp-inline-form) { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-bottom: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-inline-form > .sp-input) { flex: 1; min-width: 140px; }
+  :where(.sp-ui) :where(.sp-pad) { padding: 12px; }
+  /* The views stack their sections with this gap; a shell's own container can change it. */
+  :where(.sp-ui) :where(.sp-view-stack) { display: flex; flex-direction: column; gap: 32px; }
+
+  /* ---------- Property lists ---------- */
+  :where(.sp-ui) :where(.sp-props) { display: grid; grid-template-columns: minmax(120px, 168px) minmax(0, 1fr); }
+  :where(.sp-ui) :where(.sp-props__item) { display: contents; }
+  :where(.sp-ui) :where(.sp-props dt, .sp-props dd) { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--sp-line); font-size: var(--sp-fs-small); line-height: 20px; }
+  :where(.sp-ui) :where(.sp-props dt) { color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-props dd) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-family: var(--sp-mono); font-size: var(--sp-fs-label); word-break: break-all; }
+  :where(.sp-ui) :where(.sp-props dd.sp-props__plain) { font-family: inherit; font-size: var(--sp-fs-small); word-break: normal; }
+  :where(.sp-ui) :where(.sp-props__item:last-child > dt, .sp-props__item:last-child > dd) { border-bottom: 0; }
+  :where(.sp-ui) :where(.sp-props__value) { min-width: 0; }
+  :where(.sp-ui) :where(.sp-props dd > .sp-icon-btn) { margin: -4px 0; }
+  :where(.sp-ui) :where(.sp-props__help) { flex-basis: 100%; color: var(--sp-text-3); font-family: var(--sp-font); font-size: var(--sp-fs-meta); }
+  :where(.sp-ui) :where(.sp-props--stacked) { grid-template-columns: minmax(0, 1fr); }
+  :where(.sp-ui) :where(.sp-props--stacked dt) { padding-bottom: 0; border-bottom: 0; font-size: var(--sp-fs-caption); }
+  :where(.sp-ui) :where(.sp-props--stacked dd) { padding-top: 2px; }
+
+  /* ---------- Tables ---------- */
+  :where(.sp-ui) :where(.sp-table) { width: 100%; border-collapse: collapse; font-size: var(--sp-fs-small); }
+  :where(.sp-ui) :where(.sp-table th) { height: var(--sp-row); padding: 0 14px; border-bottom: 1px solid var(--sp-line); background: var(--sp-fill-faint); color: var(--sp-text-3); font-size: var(--sp-fs-caption); font-weight: 500; text-align: left; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-table td) { height: var(--sp-row-lg); padding: 8px 14px; border-bottom: 1px solid var(--sp-line); vertical-align: middle; overflow-wrap: anywhere; }
+  :where(.sp-ui) :where(.sp-table tr:last-child td) { border-bottom: 0; }
+  :where(.sp-ui) :where(.sp-table tbody tr:hover td) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-table .sp-actions) { text-align: right; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-table--edit td) { padding: 4px 6px; }
+  :where(.sp-ui) :where(.sp-table--edit td:last-child) { padding-right: 8px; }
+  :where(.sp-ui) :where(.sp-table--edit tbody tr:hover td) { background: transparent; }
+  :where(.sp-ui) :where(.sp-table--edit select.sp-input) { min-width: 104px; }
+  :where(.sp-ui) :where(.sp-table__sort) { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  :where(.sp-ui) :where(.sp-table__sort:hover) { color: var(--sp-text); }
+  :where(.sp-ui) :where(.sp-table .sp-table__check) { width: 32px; padding-right: 0; }
+  :where(.sp-ui) :where(.sp-table .sp-table__end) { text-align: right; }
+  :where(.sp-ui) :where(.sp-table__row--open) { cursor: pointer; }
+  :where(.sp-ui) :where(.sp-table__row--selected td, .sp-table__row--current td) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-table .sp-table__drag) { width: 24px; padding: 0 0 0 6px; }
+  :where(.sp-ui) :where(.sp-table__grip) { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 24px; padding: 0; border: 0; border-radius: var(--sp-radius-xs); background: none; color: var(--sp-text-4); cursor: grab; outline: none; }
+  :where(.sp-ui) :where(.sp-table__grip:hover) { color: var(--sp-text-2, var(--sp-text)); background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-table__grip:focus-visible) { color: var(--sp-text); box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-table__grip:active) { cursor: grabbing; }
+  :where(.sp-ui) :where(.sp-table__row--dragging td) { opacity: 0.4; }
+  :where(.sp-ui) :where(.sp-table__row--drop-before td) { box-shadow: inset 0 2px 0 var(--sp-accent-text); }
+  :where(.sp-ui) :where(.sp-table__row--drop-after td) { box-shadow: inset 0 -2px 0 var(--sp-accent-text); }
+
+  :where(.sp-ui) :where(.sp-table-box) { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-table-box__head) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  :where(.sp-ui) :where(.sp-table-box__head > .sp-search, .sp-table-box__head > [data-part="search-field"]) { flex: 0 1 260px; min-width: 160px; }
+  :where(.sp-ui) :where(.sp-table-box__tools) { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-table-box__note) { color: var(--sp-text-3); font-size: var(--sp-fs-meta); }
+  :where(.sp-ui) :where(.sp-table-box__empty) { padding: 24px 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); }
+  :where(.sp-ui) :where(.sp-table thead[hidden]) { display: none; }
+  :where(.sp-ui) :where(.sp-table__group > th) { height: var(--sp-row-sm); padding: 0 12px; border-bottom: 1px solid var(--sp-line); background: var(--sp-fill-faint); color: var(--sp-text-2); font-size: var(--sp-fs-caption); font-weight: 600; text-align: left; }
+  :where(.sp-ui) :where(.sp-table tr[data-dim] td) { color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-table__spacer td) { padding: 0; border: 0; }
+  :where(.sp-ui) :where(.sp-table__spacer:hover td) { background: none; }
+  /* A table with a height scrolls in its own box, with its head held at the top. */
+  :where(.sp-ui) :where(.sp-table-scroll) { overflow: auto; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); overscroll-behavior: contain; }
+  :where(.sp-ui) :where(.sp-table[data-virtual] td) { white-space: nowrap; overflow-wrap: normal; }
+
+  /* Lists and tables share these. */
+  :where(.sp-ui) :where(.sp-table thead th) { border-bottom: 0; background-color: var(--sp-layer-1); background-image: linear-gradient(var(--sp-fill-faint), var(--sp-fill-faint)); box-shadow: inset 0 -1px 0 var(--sp-line); }
+  /* The head is held only in a table's own scroll box, flush with its top; on a page or in a side bar it scrolls away with the rows, never floating over them. */
+  :where(.sp-ui) :where(.sp-table-scroll > .sp-table > thead th) { position: sticky; top: 0; z-index: 1; }
+  :where(.sp-ui) :where(.sp-table[data-fixed]) { table-layout: fixed; }
+  :where(.sp-ui) :where(.sp-table[data-fixed] th, .sp-table[data-fixed] td) { overflow: hidden; text-overflow: ellipsis; }
+  :where(.sp-ui) :where(.sp-table__col-drag) { width: 30px; }
+  :where(.sp-ui) :where(.sp-table__col-check) { width: 40px; }
+  :where(.sp-ui) :where(.sp-table__col-menu) { width: 44px; }
+  :where(.sp-ui) :where(.sp-table__title) { overflow: hidden; text-overflow: ellipsis; }
+  :where(.sp-ui) :where(.sp-table:focus, .sp-list:focus) { outline: none; box-shadow: none; }
+  :where(.sp-ui) :where(.sp-table tbody tr[data-row-key]) { scroll-margin-top: var(--sp-row); }
+  :where(.sp-ui) :where(.sp-table tbody tr[data-row-key]:focus-visible) { outline: 2px solid var(--sp-accent-text); outline-offset: -2px; box-shadow: none; }
+  :where(.sp-ui) :where(.sp-table tbody tr[data-selected]:hover td) { background: var(--sp-active); }
+  /* A column's edge: drag it, or focus it and use the arrow keys; a double click or Enter puts it back. */
+  :where(.sp-ui) :where(.sp-table__resize) { position: absolute; top: 0; bottom: 0; inset-inline-end: 0; z-index: 2; width: 10px; cursor: col-resize; touch-action: none; }
+  :where(.sp-ui) :where(.sp-table__resize)::after { content: ""; position: absolute; top: 25%; bottom: 25%; inset-inline-end: 0; width: 2px; border-radius: var(--sp-radius-xs); background: transparent; }
+  :where(.sp-ui) :where(.sp-table thead th:hover .sp-table__resize)::after { background: var(--sp-line-strong); }
+  :where(.sp-ui) :where(.sp-table__resize:hover, .sp-table__resize[data-dragging], .sp-table__resize:focus-visible)::after { background: var(--sp-accent-text); }
+  :where(.sp-ui) :where(.sp-table__resize:focus-visible) { outline: none; box-shadow: none; }
+  :where(.sp-ui) :where(.sp-table__skeleton td) { padding: 9px 12px; }
+
+  /* ---------- Lists ---------- */
+  :where(.sp-ui) :where(.sp-list) { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); }
+  :where(.sp-ui) :where(.sp-list__row) { display: flex; align-items: center; gap: 12px; min-height: var(--sp-row-lg); padding: 10px 14px; border-bottom: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-list__row:last-child) { border-bottom: 0; }
+  :where(.sp-ui) :where(.sp-list__row:hover) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-list__text) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  :where(.sp-ui) :where(.sp-list__name) { display: flex; align-items: center; gap: 6px; font-size: var(--sp-fs-small); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-list__sub) { overflow: hidden; color: var(--sp-text-3); font-weight: 400; font-size: var(--sp-fs-caption); line-height: 16px; font-family: var(--sp-mono); text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-list__actions) { display: flex; flex: none; align-items: center; gap: 4px; }
+  :where(.sp-ui) :where(.sp-card > .sp-list) { border: 0; border-radius: 0; }
+  :where(.sp-ui) :where(.sp-card > .sp-list .sp-list__row) { padding: 8px 12px 8px 10px; gap: 10px; }
+  :where(.sp-ui) :where(.sp-list__row--open) { cursor: pointer; }
+  :where(.sp-ui) :where(.sp-list__open) { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  :where(.sp-ui) :where(.sp-list__open:focus-visible) { border-radius: var(--sp-radius-xs); outline: none; box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-list__group) { padding: 6px 12px; border-bottom: 1px solid var(--sp-line); background: var(--sp-fill-faint); color: var(--sp-text-2); font-size: var(--sp-fs-caption); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-list__check) { display: inline-flex; flex: none; }
+  :where(.sp-ui) :where(.sp-list__row[data-selected]) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-list__row[data-dim]) { color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-list__row[data-disabled]) { opacity: 0.55; }
+  :where(.sp-ui) :where(.sp-table-list__sub) { display: flex; flex-wrap: wrap; gap: 2px 10px; font-family: var(--sp-font); white-space: normal; }
+  :where(.sp-ui) :where(.sp-table-list__cell) { min-width: 0; }
+  :where(.sp-ui) :where(.sp-list__spacer) { flex: none; }
+  :where(.sp-ui) :where(.sp-table-scroll[data-layout="list"] > .sp-list) { overflow: visible; border: 0; border-radius: 0; }
+  :where(.sp-ui) :where(.sp-table-scroll[data-layout="list"] .sp-table-list__sub) { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-list__lead) { display: inline-grid; flex: none; place-items: center; min-width: 20px; color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-list__row[tabindex]) { outline: none; }
+  :where(.sp-ui) :where(.sp-list__row:focus-visible) { box-shadow: inset 0 0 0 2px var(--sp-accent-text); }
+  :where(.sp-ui) :where(.sp-list__row[data-selected]:hover) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-list__row--skeleton) { min-height: var(--sp-row); }
+  :where(.sp-ui) :where(.sp-list__row--skeleton .sp-list__text) { gap: 4px; max-width: 320px; }
+  :where(.sp-ui) :where(.sp-list[data-layout="list"]) { overflow: clip; }
+  :where(.sp-ui) :where(.sp-list[data-layout="list"] .sp-list__name) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-list[data-virtual] .sp-table-list__sub) { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-list--plain) { gap: 2px; overflow: visible; border: 0; border-radius: 0; }
+  :where(.sp-ui) :where(.sp-list--plain > .sp-list__row) { border-bottom: 0; border-radius: var(--sp-radius-lg); }
+  :where(.sp-ui) :where(.sp-list--plain > .sp-list__group) { border-bottom: 0; background: none; }
+  :where(.sp-ui) :where(.sp-list-state[data-state="error"]) { min-width: 0; }
+  :where(.sp-ui) :where(.sp-list-sort) { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); }
+
+  /* ---------- Filter bar & selection bar ---------- */
+  :where(.sp-ui) :where(.sp-filter-bar) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-filter-bar__row) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  :where(.sp-ui) :where(.sp-filter-bar__row > [data-part="search-field"]) { flex: 0 1 240px; min-width: 160px; }
+  :where(.sp-ui) :where(.sp-filter-bar__pick) { gap: 6px; }
+  :where(.sp-ui) :where(.sp-filter-bar__pick[data-on]) { border-color: var(--sp-line-strong); color: var(--sp-text); }
+  :where(.sp-ui) :where(.sp-filter-bar__end) { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  :where(.sp-ui) :where(.sp-filter-bar__options) { display: flex; flex-direction: column; gap: 8px; min-width: 160px; }
+  :where(.sp-ui) :where(.sp-filter-bar__chips) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  :where(.sp-ui) :where(.sp-filter-bar__key) { color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-filter-bar__all) { position: relative; flex: none; gap: 2px; width: auto; min-width: var(--sp-control-sm); padding-inline: 4px; }
+  :where(.sp-ui) :where(.sp-filter-bar__sections) { display: flex; flex-direction: column; gap: 12px; min-width: 180px; max-height: min(420px, 60vh); overflow-y: auto; }
+  :where(.sp-ui) :where(.sp-filter-bar__section) { display: flex; flex-direction: column; gap: 6px; }
+  :where(.sp-ui) :where(.sp-filter-bar__heading) { color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+  :where(.sp-ui) :where(.sp-filter-bar--compact .sp-filter-bar__row) { flex-wrap: nowrap; }
+  :where(.sp-ui) :where(.sp-filter-bar--compact .sp-filter-bar__row > [data-part="search-field"]) { flex: 1 1 auto; min-width: 0; }
+
+  :where(.sp-ui) :where(.sp-selection-bar) { position: sticky; top: 0; z-index: 2; }
+  :where(.sp-ui) :where(.sp-selection-bar__inner) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: var(--sp-control-lg); padding: 4px 6px 4px 12px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-3); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+  :where(.sp-ui) :where(.sp-selection-bar__count) { margin-right: auto; font-size: var(--sp-fs-small); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-selection-bar__clear) { display: inline-grid; place-items: center; border: 0; background: none; color: var(--sp-text-3); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-selection-bar [data-slot="toolbar-button"]:focus-visible) { outline: none; box-shadow: var(--sp-focus); }
+
+  /* ---------- Tree ---------- */
+  :where(.sp-ui) :where(.sp-tree) { margin: 0; padding: 2px; list-style: none; font-size: var(--sp-fs-small); outline: none; }
+  :where(.sp-ui) :where(.sp-tree[data-virtual]) { position: relative; box-sizing: content-box; }
+  :where(.sp-ui) :where(.sp-tree[data-virtual] .sp-tree__item) { position: absolute; right: 2px; left: 2px; }
+  :where(.sp-ui) :where(.sp-tree-scroll) { border: 0; }
+  :where(.sp-ui) :where(.sp-tree__group) { margin: 0; padding: 0; list-style: none; }
+  :where(.sp-ui) :where(.sp-tree__item) { outline: none; }
+  :where(.sp-ui) :where(.sp-tree__row) { display: flex; align-items: center; gap: 6px; height: var(--sp-row); padding: 0 8px 0 calc(4px + (var(--tree-level, 1) - 1) * 16px); border-radius: var(--sp-radius); color: var(--sp-text-2); cursor: pointer; user-select: none; }
+  :where(.sp-ui) :where(.sp-tree__row:hover) { background: var(--sp-hover); color: var(--sp-text); }
+  :where(.sp-ui) :where(.sp-tree__item[data-selected] > .sp-tree__row) { background: var(--sp-active); color: var(--sp-text); }
+  :where(.sp-ui) :where(.sp-tree__item[data-current] > .sp-tree__row) { color: var(--sp-accent-text); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-tree__item:focus-visible > .sp-tree__row) { box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-tree__item[data-disabled] > .sp-tree__row) { opacity: 0.55; cursor: default; }
+  :where(.sp-ui) :where(.sp-tree__indicator, .sp-tree__spacer) { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-tree__indicator > .sp-icon) { transition: transform 120ms ease-out; }
+  :where(.sp-ui) :where(.sp-tree__item[data-expanded] > .sp-tree__row .sp-tree__indicator > .sp-icon) { transform: rotate(90deg); }
+  :where(.sp-ui) :where(.sp-tree__item[data-loading] > .sp-tree__row .sp-tree__indicator) { opacity: 0.5; }
+  :where(.sp-ui) :where(.sp-tree__label) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-tree__meta) { flex: none; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; }
+  /* The focused tree item rings its own row, not the whole branch under it (beats the [tabindex] ring). */
+  :where(.sp-ui) :where(.sp-tree__item:focus-visible) { box-shadow: none; }
+}

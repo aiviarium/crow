@@ -1,4 +1,4 @@
-// Copying text to the clipboard: the async API where the page may use it, else the old way through a selection.
+// Copying text: the async clipboard API where the page may use it, else through a selection.
 
 export async function copyText(text: string): Promise<boolean> {
   try {

@@ -1,7 +1,8 @@
 // The step machine of a flow (sparrow.flow@1): which step it is on, going on once a step's check passes, back,
 // the work a step starts with its busy state and error, and what Flow needs to draw the progress line.
 
-import { createMemo, createSignal } from 'solid-js';
+import { useRef, useSyncExternalStore } from 'react';
+import { StoreHub, cell } from './cell.js';
 import type { FlowStep } from './types.js';
 
 export interface StepsOptions<S extends string> {
@@ -42,29 +43,32 @@ export interface Steps<S extends string> {
   setError: (e: string | undefined) => void;
   /** Back to the first step, with no error. */
   reset: () => void;
+  subscribe: (listener: () => void) => () => void;
+  version: () => number;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** A flow's steps. Call it in a component or a root: it makes signals. */
+/** A flow's steps state machine. Use `useSteps(...)` in React components to subscribe to changes. */
 export function createSteps<S extends string>(o: StepsOptions<S>): Steps<S> {
+  const hub = new StoreHub();
   const first = () => o.steps()[0]!;
-  const [cur, setCur] = createSignal<string>(first());
-  const step = () => cur() as S;
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal<string | undefined>();
+  const cur = cell<string>(first(), hub.notify);
+  const step = () => cur.get() as S;
+  const busyCell = cell(false, hub.notify);
+  const errorCell = cell<string | undefined>(undefined, hub.notify);
   let running = false;
   const describe = o.describe ?? message;
   // A step that went from the list, after a choice, counts as the last one before it.
-  const index = createMemo(() => {
+  const index = () => {
     const l = o.steps();
     const i = l.indexOf(step());
     return i < 0 ? 0 : i;
-  });
+  };
   const isFinal = () => (o.final ?? []).includes(step());
   const go = (s: S) => {
-    setError(undefined);
-    setCur(s as string);
+    errorCell.set(undefined);
+    cur.set(s as string);
   };
   const by = (n: number) => {
     const l = o.steps();
@@ -75,16 +79,16 @@ export function createSteps<S extends string>(o: StepsOptions<S>): Steps<S> {
   const run = async <T>(work: () => Promise<T>): Promise<T | undefined> => {
     if (running) return undefined;
     running = true;
-    setBusy(true);
-    setError(undefined);
+    busyCell.set(true);
+    errorCell.set(undefined);
     try {
       return await work();
     } catch (e) {
-      setError(describe(e));
+      errorCell.set(describe(e));
       return undefined;
     } finally {
       running = false;
-      setBusy(false);
+      busyCell.set(false);
     }
   };
   return {
@@ -98,13 +102,13 @@ export function createSteps<S extends string>(o: StepsOptions<S>): Steps<S> {
     next: async (check) => {
       if (running) return false;
       const from = step();
-      setError(undefined);
+      errorCell.set(undefined);
       if (check) {
         let r: boolean | void | Promise<boolean | void>;
         try {
           r = check();
         } catch (e) {
-          setError(describe(e));
+          errorCell.set(describe(e));
           return false;
         }
         if (r instanceof Promise) {
@@ -125,13 +129,34 @@ export function createSteps<S extends string>(o: StepsOptions<S>): Steps<S> {
       if (!isFinal()) by(-1);
     },
     run,
-    busy,
-    error,
-    setError: (e) => setError(e),
+    busy: () => busyCell.get(),
+    error: () => errorCell.get(),
+    setError: (e) => errorCell.set(e),
     reset: () => {
       running = false;
-      setBusy(false);
+      busyCell.set(false);
       go(first());
     },
+    subscribe: hub.subscribe,
+    version: hub.version,
   };
+}
+
+/** Subscribes a React component to a `Steps` instance, or creates and subscribes to one from `StepsOptions`. */
+export function useSteps<S extends string>(input: Steps<S> | StepsOptions<S>): Steps<S> {
+  const isInstance = 'subscribe' in input;
+  const optsRef = useRef<StepsOptions<S> | undefined>(isInstance ? undefined : input);
+  if (!isInstance) optsRef.current = input;
+  const createdRef = useRef<Steps<S> | undefined>(undefined);
+  if (!isInstance && !createdRef.current) {
+    createdRef.current = createSteps<S>({
+      steps: () => optsRef.current!.steps(),
+      label: (s) => optsRef.current!.label(s),
+      final: input.final,
+      describe: input.describe ? (e) => optsRef.current!.describe!(e) : undefined,
+    });
+  }
+  const s = isInstance ? input : createdRef.current!;
+  useSyncExternalStore(s.subscribe, s.version, s.version);
+  return s;
 }

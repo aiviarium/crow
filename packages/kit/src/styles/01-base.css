@@ -1,0 +1,29 @@
+/* Reset and shared keyframes scoped to .sp-ui. */
+
+@layer reset {
+  :where(.sp-ui) {
+    color: var(--sp-text);
+    font-weight: 400; font-size: var(--sp-fs-body); line-height: var(--sp-lh-body); font-family: var(--sp-font);
+    -webkit-font-smoothing: antialiased;
+    color-scheme: var(--sp-scheme);
+  }
+  :where(.sp-ui) :where(*) { box-sizing: border-box; }
+  :where(.sp-ui)::selection, :where(.sp-ui) ::selection { background: var(--sp-selection); color: var(--sp-selection-text); }
+  :where(.sp-ui) :where(h1, h2, h3, p, dl, dd, form) { margin: 0; }
+  :where(.sp-ui) :where(button, input, textarea, select) { font: inherit; color: inherit; }
+  :where(.sp-ui) :where(button, a, input, textarea, [tabindex]):focus-visible { outline: none; box-shadow: var(--sp-focus); }
+  /* A box that holds a text entry (an input group, a combobox, tags, a time input, the palette's and the omnibox's
+     fields) draws the ring itself, on :focus-within. The input, text area or editable inside it draws none, or the field
+     shows two rings. A bare .sp-input is not inside a box and keeps its one ring. */
+  :where(.sp-ui) :where(.sp-input, .sp-palette__field, .sp-imm-omni__box) :is(input, textarea, [contenteditable]):not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"]) { outline: none; box-shadow: none; }
+  :where(.sp-ui) ::-webkit-scrollbar { width: 10px; height: 10px; }
+  :where(.sp-ui) ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: var(--sp-radius-full); background: var(--sp-line-strong) padding-box; }
+  :where(.sp-ui) [hidden], :where(.sp-ui) :where([hidden]) { display: none !important; }
+}
+
+@keyframes sp-breathe { from { opacity: 0.5; } to { opacity: 1; } }
+@keyframes sp-fade { from { opacity: 0; } }
+@keyframes sp-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+@keyframes sp-pulse { 50% { transform: scale(1.06); box-shadow: 0 0 0 12px color-mix(in srgb, var(--sp-accent) 6%, transparent); } }
+@keyframes sp-pop { from { transform: scale(0.6); opacity: 0; } }

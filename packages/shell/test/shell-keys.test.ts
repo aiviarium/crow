@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-// The shells' keys next to text fields and editors (docs/ui.md 5.14): a field keeps the keys it uses, a handler that
+// The shells' keys next to text fields and editors: a field keeps the keys it uses, a handler that
 // took a key keeps it, and Ctrl+Shift+P opens the palette from anywhere.
 import { afterEach, describe, expect, it } from 'vitest';
-import { flush } from 'solid-js';
+import { run, tick } from './react.js';
 import { forcePhone, mountShell, mountSwitcher } from '../src/hub-ui.js';
 import { FAKE_CONTEXT, registerFakeHub } from '../src/playground/fake-hub.js';
 import { root } from '@crow/kit/root.js';
@@ -10,23 +10,20 @@ import { APPEARANCE_DEFAULTS, applyAppearance } from '@crow/kit/appearance.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
-  cleanups.splice(0).forEach((c) => c());
-  forcePhone(null);
+  run(() => {
+    cleanups.splice(0).forEach((c) => c());
+    forcePhone(null);
+  });
   document.body.innerHTML = '';
 });
-const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
-};
 
 async function shell(mode: 'console' | 'immersive'): Promise<HTMLElement> {
   registerFakeHub();
   forcePhone(false);
-  root.nav.home();
+  run(() => root.nav.home());
   const el = document.createElement('div');
   document.body.append(el);
-  const s = mountShell(el, FAKE_CONTEXT, { mode });
+  const s = mountShell(el, FAKE_CONTEXT, { layout: mode });
   cleanups.push(() => s.dispose());
   await tick();
   return el;
@@ -46,13 +43,13 @@ function fields(host: Element) {
 function press(el: HTMLElement, init: KeyboardEventInit): KeyboardEvent {
   el.focus();
   const ev = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
-  el.dispatchEvent(ev);
+  run(() => el.dispatchEvent(ev));
   return ev;
 }
 
 const palette = () => document.querySelector('.sp-palette__input');
 
-/** An open menu, the way ui-sdk draws one over the page, and the item focus would be on. */
+/** An open menu, the way the kit's menus draw one over the page, and the item focus would be on. */
 function openMenuEl(): { menu: HTMLElement; item: HTMLElement } {
   const menu = document.createElement('div');
   menu.setAttribute('role', 'menu');
@@ -99,10 +96,10 @@ describe('console keys', () => {
 
   it('opens the palette from its Search button and from Ctrl+K outside fields', async () => {
     const el = await shell('console');
-    el.querySelector<HTMLButtonElement>('.sp-main__end [aria-label="Search"]')!.click();
+    run(() => el.querySelector<HTMLButtonElement>('.sp-appbar__search')!.click());
     await tick();
     expect(palette()).not.toBeNull();
-    (palette() as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    run(() => (palette() as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await tick();
     expect(press(document.body, { key: 'k', ctrlKey: true }).defaultPrevented).toBe(true);
     await tick();
@@ -156,14 +153,14 @@ describe('immersive keys', () => {
   it('does not go back on an Escape that a menu took, though focus is back in the view', async () => {
     const el = await shell('immersive');
     const tile = [...el.querySelectorAll<HTMLElement>('.sp-imm-tile')].find((t) => t.textContent?.trim() === 'Machines')!;
-    tile.click();
+    run(() => tile.click());
     await tick();
     await tick();
     const row = el.querySelector<HTMLElement>('.sp-imm-col .sp-imm-tile');
     expect(row).not.toBeNull();
     const at = () => root.nav.location().stack.length > 0;
     expect(at()).toBe(true);
-    // ui-sdk's menu marks Escape handled before the shell sees it, and has put focus back on the row already.
+    // Base UI's menu marks Escape handled before the shell sees it, and has put focus back on the row already.
     row!.tabIndex = 0;
     row!.addEventListener('keydown', (e) => e.key === 'Escape' && e.preventDefault(), { once: true });
     press(row!, { key: 'Escape' });
@@ -182,30 +179,31 @@ describe('immersive keys', () => {
     expect(at()).toBe(false);
   });
 
-  it('shows a thing’s pages on a rail: one click or a number each, groups in boxes that fold, no actions in the title', async () => {
+  it('shows a thing’s pages on a rail: one click or a number each, groups in boxes that fold, the thing and its switcher in the trail', async () => {
     const el = await shell('immersive');
-    root.nav.go('hosts');
-    root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' });
+    run(() => root.nav.go('hosts'));
+    run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
     await tick();
     await tick();
     const rail = el.querySelector('nav.sp-imm-rail--start[aria-label="Pages"]')!;
     expect(rail).not.toBeNull();
     const tabs = () => Array.from(rail.querySelectorAll<HTMLElement>('.sp-imm-tab'));
-    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Settings']);
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Units', 'Settings']);
     expect(tabs()[0]!.getAttribute('aria-current')).toBe('true');
     expect(Array.from(rail.querySelectorAll('[role="group"]')).map((x) => x.getAttribute('aria-label'))).toEqual(['Use', 'Run', 'Set up']);
     // A group folds into one tile and opens again from it.
-    (rail.querySelector('[aria-label="Fold Run"]') as HTMLElement).click();
+    run(() => (rail.querySelector('[aria-label="Fold Run"]') as HTMLElement).click());
     await tick();
     expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Run', 'Settings']);
-    (rail.querySelector('.sp-imm-tab--folder[aria-label="Run"]') as HTMLElement).click();
+    run(() => (rail.querySelector('.sp-imm-tab--folder[aria-label="Run"]') as HTMLElement).click());
     await tick();
-    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Settings']);
-    // The title names the page and the thing, and opens nothing.
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(['Overview', 'Remote desktop', 'Sessions', 'Logs', 'Units', 'Settings']);
+    // The title names the page and opens nothing; the thing, with its switcher, is the trail's last step.
     const title = () => el.querySelector('.sp-imm__title')!;
     expect(title().querySelector('button')).toBeNull();
+    expect(el.querySelector('.sp-imm__crumbs [aria-label="Switch host"]')).not.toBeNull();
     expect(title().textContent).toContain('Overview');
-    tabs()[3]!.click();
+    run(() => tabs()[3]!.click());
     await tick();
     expect(tabs()[3]!.getAttribute('aria-current')).toBe('true');
     expect(title().textContent).toContain('Logs');
@@ -217,20 +215,20 @@ describe('immersive keys', () => {
 
   it('shows the pages of a screen as tiles on the start rail, with no tabs', async () => {
     const el = await shell('immersive');
-    root.nav.go('settings');
+    run(() => root.nav.go('settings'));
     await tick();
     await tick();
     const rail = () => el.querySelector('nav.sp-imm-rail--start[aria-label="Pages"]')!;
     const tiles = () => Array.from(rail().querySelectorAll<HTMLElement>('.sp-imm-tab'));
     const tile = (label: string) => tiles().find((t) => t.getAttribute('aria-label') === label)!;
-    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['This app', 'Storage']);
-    expect(tile('This app').getAttribute('aria-current')).toBe('true');
+    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'About']);
+    expect(tile('Appearance').getAttribute('aria-current')).toBe('true');
     expect(el.querySelector('.sp-imm [role="tablist"]')).toBeNull();
-    tile('Storage').click();
+    run(() => tile('Storage').click());
     await tick();
     await tick();
     expect(tile('Storage').getAttribute('aria-current')).toBe('true');
-    expect(el.querySelector('.sp-imm__title')?.textContent).toContain('Settings');
+    expect(el.querySelector('.sp-imm__crumbs')?.textContent).toContain('Settings');
   });
 
   it('puts names under the rail tiles with Icon labels on', () => {
@@ -276,17 +274,19 @@ describe('immersive keys', () => {
 describe('the app switcher (Ctrl+.)', () => {
   async function switcher() {
     registerFakeHub();
-    forcePhone(false);
     const app = document.createElement('div');
     document.body.append(app);
-    const off = mountSwitcher(FAKE_CONTEXT, { app, name: 'Rookery' });
+    const off = run(() => {
+      forcePhone(false);
+      return mountSwitcher(FAKE_CONTEXT, { app, name: 'Rookery' });
+    });
     cleanups.push(off);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true, cancelable: true }));
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true, cancelable: true })));
     await tick();
     const over = () => document.querySelector('.sp-tabout:not(.sp-tabout--leaving)');
     expect(over()?.querySelector('.sp-imm')).not.toBeNull();
     // Ctrl+B there shows the console.
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, cancelable: true }));
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, cancelable: true })));
     await tick();
     await tick();
     expect(over()?.querySelector('.sp-imm')).toBeNull();

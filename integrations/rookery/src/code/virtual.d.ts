@@ -1,4 +1,4 @@
-// Modules the bundle build makes up (web/tools/code.ts).
+// Modules the bundle build makes up (tools/code.ts).
 
 /** A worker, built to one file and embedded as its source text. */
 declare module "rk-worker:*" {

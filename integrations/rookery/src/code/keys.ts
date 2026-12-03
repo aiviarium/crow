@@ -1,9 +1,7 @@
-// Keys (docs/ui.md 5.14): the shell listens on the window in the bubble phase, and an editor that handles a key
-// claims it, as Monaco does: it prevents the default and stops the event. A key the shell owns must therefore be
-// one Monaco doesn't handle, so these bindings are removed from Monaco's table:
-//   - Ctrl/Cmd+Shift+P and F1, Monaco's command palette: Sparrow's palette opens instead
-//   - Ctrl/Cmd+K, which starts Monaco's chords (Ctrl+K Ctrl+C and the rest) and is Sparrow's palette key
-// Everything else Monaco handles is the editor's: Ctrl+S, Ctrl+Shift+K (delete line), Ctrl+[ and ], and so on.
+// The shell listens for its keys on the window in the bubble phase, and Monaco stops each key it handles, so these
+// bindings are removed from Monaco's table:
+//   - Ctrl/Cmd+Shift+P and F1, Monaco's command palette: the shell's palette opens instead
+//   - Ctrl/Cmd+K, which starts Monaco's chords and is the shell's palette key
 
 interface Mods {
   CtrlCmd: number

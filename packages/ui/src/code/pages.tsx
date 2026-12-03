@@ -1,6 +1,4 @@
-// The code area's playground pages: diffs and the code editor.
-
-import { createSignal, Show } from "solid-js"
+import { useState } from "react"
 import { page } from "../playground/demo"
 import { CodeEditor } from "./CodeEditor"
 import { DiffFiles, type DiffMode, DiffView } from "./DiffView"
@@ -54,7 +52,6 @@ const PATCH = `diff --git a/src/server.rs b/src/server.rs
          let socket = TcpListener::bind(addr)?;
          for stream in socket.incoming() {
              self.handle(stream?)?;
-         }
 @@ -40,3 +41,3 @@ impl Server {
      fn handle(&self, stream: TcpStream) -> Result<()> {
 -        Ok(())
@@ -78,6 +75,42 @@ diff --git a/README.md b/README.md
  See docs/ for more.
 `
 
+function DiffStringsDemo() {
+  const [state, setState] = useState<"open" | "accepted" | "rejected">("open")
+  const [picked, setPicked] = useState<DiffLine[]>([])
+  return (
+    <div className="cr-code-demo" data-demo="strings">
+      <DiffView
+        path="src/hooks/useTasks.ts"
+        before={BEFORE}
+        after={AFTER}
+        context={2}
+        selectable
+        onSelect={setPicked}
+        onAccept={state === "open" ? () => setState("accepted") : undefined}
+        onReject={state === "open" ? () => setState("rejected") : undefined}
+      />
+      <span className="cr-pg__note" data-out="picked">
+        {picked.length ? `${picked.length} selected` : "Nothing selected"}
+      </span>
+      {state !== "open" ? (
+        <span className="cr-pg__note" data-out="state">
+          {state === "accepted" ? "Accepted" : "Rejected"}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+function DiffFilesDemo() {
+  const [mode, setMode] = useState<DiffMode>("split")
+  return (
+    <div data-demo="files">
+      <DiffFiles patch={PATCH} mode={mode} onModeChange={setMode} />
+    </div>
+  )
+}
+
 page({
   id: "diff",
   title: "Diff",
@@ -87,43 +120,11 @@ page({
     {
       title: "From two strings",
       note: "Accept and Reject in the header; select lines from their numbers, shift to extend.",
-      render: () => {
-        const [state, setState] = createSignal<"open" | "accepted" | "rejected">("open")
-        const [picked, setPicked] = createSignal<DiffLine[]>([])
-        return (
-          <div class="cr-code-demo" data-demo="strings">
-            <DiffView
-              path="src/hooks/useTasks.ts"
-              before={BEFORE}
-              after={AFTER}
-              context={2}
-              selectable
-              onSelect={setPicked}
-              onAccept={state() === "open" ? () => setState("accepted") : undefined}
-              onReject={state() === "open" ? () => setState("rejected") : undefined}
-            />
-            <span class="cr-pg__note" data-out="picked">
-              {picked().length ? `${picked().length} selected` : "Nothing selected"}
-            </span>
-            <Show when={state() !== "open"}>
-              <span class="cr-pg__note" data-out="state">
-                {state() === "accepted" ? "Accepted" : "Rejected"}
-              </span>
-            </Show>
-          </div>
-        )
-      },
+      render: () => <DiffStringsDemo />,
     },
     {
       title: "A patch of several files",
-      render: () => {
-        const [mode, setMode] = createSignal<DiffMode>("split")
-        return (
-          <div data-demo="files">
-            <DiffFiles patch={PATCH} mode={mode()} onModeChange={setMode} />
-          </div>
-        )
-      },
+      render: () => <DiffFilesDemo />,
     },
     {
       title: "Bare, no changes",
@@ -132,14 +133,26 @@ page({
   ],
 })
 
-const SAMPLE = `import { createSignal } from "solid-js"
+const SAMPLE = `import { useState } from "react"
 
 export function Counter(props: { start?: number }) {
-  const [count, setCount] = createSignal(props.start ?? 0)
+  const [count, setCount] = useState(props.start ?? 0)
   // Counts up on each press.
-  return <button onClick={() => setCount(count() + 1)}>{count()}</button>
+  return <button onClick={() => setCount(count + 1)}>{count}</button>
 }
 `
+
+function CodeEditorDemo() {
+  const [code, setCode] = useState(SAMPLE)
+  return (
+    <div className="cr-code-demo" data-demo="editor">
+      <CodeEditor title="Counter.tsx" language="tsx" value={code} onChange={setCode} />
+      <span className="cr-pg__note" data-out="lines">
+        {code.split("\n").length} lines
+      </span>
+    </div>
+  )
+}
 
 page({
   id: "code-editor",
@@ -147,20 +160,7 @@ page({
   about:
     "A small code editor on a textarea, highlighted with the kit's code block. Tab and Shift+Tab indent, Enter keeps the indentation, undo is the browser's. Escape then Tab leaves it.",
   demos: [
-    {
-      title: "TypeScript",
-      render: () => {
-        const [code, setCode] = createSignal(SAMPLE)
-        return (
-          <div class="cr-code-demo" data-demo="editor">
-            <CodeEditor title="Counter.tsx" language="tsx" value={code()} onChange={setCode} />
-            <span class="cr-pg__note" data-out="lines">
-              {code().split("\n").length} lines
-            </span>
-          </div>
-        )
-      },
-    },
+    { title: "TypeScript", render: () => <CodeEditorDemo /> },
     {
       title: "Read-only, no line numbers",
       render: () => (

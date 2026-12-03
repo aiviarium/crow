@@ -1,8 +1,6 @@
-// Language servers on a host, for the editor: Lsp.connect relays a server's stdio, which carries LSP frames
-// (Content-Length headers), as byte streams; lspChannel turns that into the code module's LspChannel, one JSON-RPC
-// message per call of onMessage and send. serversFor picks the server for a file and its workspace, and
-// shareServer starts it once for every editor on that workspace. Types only come from the code module: Monaco stays
-// out of the console's bundle.
+// Language servers on a host: Lsp.connect's LSP frames as the code module's LspChannel, picking a file's server and
+// workspace, and sharing one server per workspace. Only types come from the code module, so Monaco stays out of the
+// console's bundle.
 
 import type { FileInfo, LspServer } from "./api"
 import type { CodeModule, LanguageServer, LspChannel } from "./code/api"

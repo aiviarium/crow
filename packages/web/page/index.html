@@ -47,8 +47,9 @@
       import * as ui from '@crow/shell';
       import integrations from '/integrations.gen.js';
       import { followIntegrations } from '/integrations.js';
-      import * as solid from 'solid-js';
-      import * as solidWeb from '@solidjs/web';
+      import * as react from 'react';
+      import * as reactDom from 'react-dom';
+      import * as reactDomClient from 'react-dom/client';
 
       const App = () => window.sparrowHost;
       const rootEl = document.getElementById('sparrow-root');
@@ -258,8 +259,9 @@
           shared: {
             mount: rootEl,
             // The shared runtime (docs/ui.md section 1): the same modules the import map serves.
-            solid,
-            solidWeb,
+            react,
+            reactDom,
+            reactDomClient,
             desktop: {
               localHub: cfg.local,
               ui: desktopUi,

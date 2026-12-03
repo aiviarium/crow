@@ -1,5 +1,4 @@
-// Dictation's pure parts: the push-to-talk key, how dictated text joins what is around the caret, the timer's text and
-// the waveform's samples.
+// Dictation's pure parts.
 
 /** The push-to-talk key: hold it to record, let go to transcribe; a short press starts and a second one finishes. */
 export const DICTATION_KEY = { keys: "ctrl+shift+space", ctrl: true, shift: true, code: "Space" } as const

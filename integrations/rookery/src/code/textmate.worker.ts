@@ -1,2 +1,2 @@
-// The entry the TextMate tokenizer's worker is built from (web/tools/bundle.ts).
+// Entry for the TextMate tokenizer's worker (tools/code.ts).
 import "@codingame/monaco-vscode-textmate-service-override/worker"

@@ -1,9 +1,8 @@
-// The hub's own screens as navigation nodes (docs/ui.md 5.2): `overview`, `nodes`, `access` and `settings` are
-// subjects in the root's "manage" slot, each with its own page first, named by its short name. Modules add pages and
-// collections to them with `in`. Both renderers draw them through the navigation parts like everything else.
+// The hub's own screens as navigation nodes: subjects in the root's "manage" slot that modules can add pages to with
+// `in`.
 
-import { createComponent } from 'solid-js';
-import { cell } from '@crow/kit/cell.js';
+import { createElement, useSyncExternalStore, type ReactNode } from 'react';
+import { cell, useCell, type Cell } from '@crow/kit/cell.js';
 import { root } from '@crow/kit/root.js';
 import type { HubContext } from './hub-ui.js';
 import type { ScreenComponent } from './hub-screens.js';
@@ -16,6 +15,16 @@ export interface HubScreen {
   sub: string;
   /** Its own page's name among the pages modules add to it. */
   tab?: string;
+  /** Its own page's icon, where it differs from the subject's. */
+  tabIcon?: string;
+  /** Its page's heading among the subject's pages. */
+  group?: string;
+  /** What its page holds, for a search to find it by. */
+  keywords?: string[];
+  /** Another screen it is a page of, instead of a subject of its own: the hub's details are a page of Settings. */
+  under?: string;
+  /** Where its page goes among the others. Default 0. */
+  order?: number;
   /** Draws it. It loads again when `version` changes. */
   view: ScreenComponent;
 }
@@ -30,11 +39,27 @@ export interface HubSource {
   /** The screens the person may open now. */
   screens: () => HubScreen[];
   /** Bumped to load the screen shown again. */
-  version: () => number;
+  version: Cell<number>;
 }
 
 const source = cell<HubSource | undefined>(undefined);
 const registered = new Set<string>();
+
+function HubPage({ view }: { view: ScreenComponent }): ReactNode {
+  const src = useCell(source);
+  const ver = useSyncExternalStore(
+    (l) => (src ? src.version.subscribe(l) : () => {}),
+    () => src?.version.peek() ?? 0,
+    () => src?.version.peek() ?? 0,
+  );
+  if (!src) return null;
+  return createElement(view, {
+    ctx: src.ctx,
+    // A screen that is a page of another (Hubs, of Settings) opens at its page.
+    open: (id: string) => root.nav.go(root.nav.node(screenKey(id)) ? screenKey(id) : screenPage(id)),
+    version: ver,
+  });
+}
 
 /**
  * Registers the subjects and pages of every screen in `all`, listed while the latest source offers them, and makes
@@ -42,31 +67,29 @@ const registered = new Set<string>();
  */
 export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => void {
   source.set(src);
-  const offered = (id: string) => !!source.get()?.screens().some((s) => s.id === id);
+  const offered = (id: string) => !!source.peek()?.screens().some((s) => s.id === id);
   all.forEach((s, i) => {
     const key = screenKey(s.id);
     if (registered.has(key)) return;
     registered.add(key);
     const c = root.contributions;
-    c.nodes.add({ kind: 'subject', id: key, label: s.title, icon: s.icon, in: 'manage', order: i, when: () => offered(s.id) });
+    // A screen is listed while it, or a screen that is a page of it, is offered.
+    if (!s.under) {
+      const pages = all.filter((x) => x.under === s.id);
+      // Settings is the app's own: opened from a workspace it is a tab there, and the workspace stays.
+      c.nodes.add({ kind: 'subject', id: key, label: s.title, icon: s.icon, in: 'manage', order: i, ...(s.id === 'settings' ? { purpose: 'configure' as const } : {}), when: () => offered(s.id) || pages.some((x) => offered(x.id)) });
+    }
     c.nodes.add({
       kind: 'page',
       id: screenPage(s.id),
       label: s.tab ?? s.title,
-      icon: s.icon,
-      in: key,
-      order: 0,
-      render: () => {
-        const src = source.get();
-        if (!src) return null;
-        return createComponent(s.view, {
-          ctx: src.ctx,
-          open: (id: string) => root.nav.go(screenKey(id)),
-          get version() {
-            return src.version();
-          },
-        });
-      },
+      icon: s.tabIcon ?? s.icon,
+      ...(s.group ? { group: s.group } : {}),
+      ...(s.keywords ? { keywords: s.keywords } : {}),
+      in: s.under ? screenKey(s.under) : key,
+      order: s.order ?? 0,
+      when: () => offered(s.id),
+      render: () => createElement(HubPage, { view: s.view }),
     });
   });
   return () => {

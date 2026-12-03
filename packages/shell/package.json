@@ -29,15 +29,16 @@
     "@crow/kit": "workspace:*"
   },
   "devDependencies": {
+    "@base-ui/react": "1.9.0",
     "@playwright/test": "1.63.0",
-    "@solidjs/compiler": "2.0.2",
-    "@solidjs/web": "2.0.3",
     "@types/node": "^20.19.43",
-    "@ui-sdk/core": "0.1.0-beta.13",
-    "@ui-sdk/solid": "0.1.0-beta.13",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "cmdk": "1.1.1",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
-    "solid-js": "2.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "5.9.3",
     "vitest": "^3.2.7"
   }

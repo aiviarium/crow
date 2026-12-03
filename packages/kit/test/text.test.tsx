@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-// Text, code and widgets (kit/text.tsx, kit/widgets.tsx, kit/highlight.ts).
+// Also covers widgets.tsx and highlight.ts.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createComponent, flush, type Component } from 'solid-js';
-import { render, type JSX } from '@solidjs/web';
+import { act, createElement, type ComponentType, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { CodeBlock, CopyBlock, Gauge, JsonView, LogViewer, Meters, Ring, Sparkline, Uptime, WidgetCard, logTime } from '../src/index.js';
 import * as kit from '../src/index.js';
 import { applyErrors, highlight } from '../src/highlight.js';
@@ -10,25 +11,37 @@ import { applyErrors, highlight } from '../src/highlight.js';
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
 
-function mount(view: () => JSX.Element): HTMLElement {
+function mount(view: () => ReactNode): HTMLElement {
   const el = document.createElement('div');
   el.className = 'sp-ui';
   document.body.appendChild(el);
-  const dispose = render(view, el);
+  const r = createRoot(el);
+  act(() => {
+    r.render(view());
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      r.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
 
-const part = (c: unknown, props: Record<string, unknown>) => () => createComponent(c as Component<any>, props);
+const part = (c: unknown, props: Record<string, unknown>) => () => createElement(c as ComponentType<Record<string, unknown>>, props);
+
+const flush = async () => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
 
 const tick = async () => {
-  flush();
-  await new Promise((r) => setTimeout(r, 0));
-  flush();
+  await flush();
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  await flush();
 };
 
 describe('highlight', () => {
@@ -103,10 +116,14 @@ describe('text', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
     const el = mount(part(CopyBlock, { label: 'Token', text: 'abc123', secret: true }));
     expect(el.querySelector('.sp-copy-block__text')!.textContent).not.toContain('abc123');
-    el.querySelector<HTMLButtonElement>('button[aria-label="Show"]')!.click();
-    flush();
+    act(() => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Show"]')!.click();
+    });
+    await flush();
     expect(el.querySelector('.sp-copy-block__text')!.textContent).toBe('abc123');
-    el.querySelector<HTMLButtonElement>('button[aria-label="Copy Token"]')!.click();
+    act(() => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Copy Token"]')!.click();
+    });
     await tick();
     expect(write).toHaveBeenCalledWith('abc123');
   });
@@ -114,7 +131,7 @@ describe('text', () => {
 
 describe('widgets', () => {
   it('draws a widget with a figure, its unit and a live part, named when asked', () => {
-    const el = mount(part(WidgetCard, { title: 'Throughput', figure: '48', unit: 'req/s', label: 'Throughput', children: <span class="live" /> }));
+    const el = mount(part(WidgetCard, { title: 'Throughput', figure: '48', unit: 'req/s', label: 'Throughput', children: <span className="live" /> }));
     const w = el.querySelector('[data-part="widget"]')!;
     expect(w.getAttribute('role')).toBe('group');
     expect(w.querySelector('.sp-widget__figure')!.textContent).toBe('48req/s');

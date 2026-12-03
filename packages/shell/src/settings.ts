@@ -3,8 +3,8 @@
 // app's own connection settings through Connections.
 
 import { cbor } from '@aiviarium/sparrow';
-import { createComponent } from 'solid-js';
-import { render } from '@solidjs/web';
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, errText, esc, icon, note, q, qa } from '@crow/kit/common.js';
 import { AccessScreen, AdminNodes, AppSettingsScreen } from './settings-screens.js';
 import { mountScreen } from './hub-screens.js';
@@ -20,7 +20,7 @@ const CONFIRM_MS = 30_000;
 const LEVELS = ['view', 'use', 'manage'] as const;
 type Level = (typeof LEVELS)[number];
 
-// The admin document as the client decodes it (spec/hub-admin.md, section 3).
+// The admin document as the client decodes it.
 export type AdminLink = { variant: 'dial'; value: { url: string; pin: Uint8Array; credential: string } } | { variant: 'credential'; value: string };
 export interface AdminNode {
   link: AdminLink;
@@ -97,7 +97,7 @@ export async function commitConfig(sess: HubSession, snap: AdminSnapshot, next: 
 }
 
 // -------------------------------------------------------------------------------------------------------------
-// The editors are Solid components in settings-screens.tsx; these draw them into an element.
+// The editors draw into an element.
 // -------------------------------------------------------------------------------------------------------------
 
 function problemsNote(e: unknown): string {
@@ -172,13 +172,15 @@ export function formDialog(opts: FormDialogOptions): Promise<boolean> {
 
 /** Nodes table rows and their actions (AdminNodes), for code that draws into an element of its own. */
 export function renderAdminNodes(el: HTMLElement, sess: HubSession, snap: AdminSnapshot, redraw: () => Promise<void>, hidden?: ReadonlySet<string>): Promise<void> {
-  drawn.get(el)?.();
+  drawn.get(el)?.unmount();
   el.textContent = '';
-  drawn.set(el, render(() => createComponent(AdminNodes, { sess, snap, hidden, reload: () => void redraw() }), el));
+  const r = createRoot(el);
+  drawn.set(el, r);
+  r.render(createElement(AdminNodes, { sess, snap, hidden, reload: () => void redraw() }));
   return Promise.resolve();
 }
 
-const drawn = new WeakMap<HTMLElement, () => void>();
+const drawn = new WeakMap<HTMLElement, Root>();
 
 /** The access policy and the hub's secrets (AccessScreen). */
 export function renderAccess(el: HTMLElement, ctx: HubContext): Promise<void> {
@@ -192,7 +194,7 @@ export function renderAppSettings(el: HTMLElement, ctx: HubContext): Promise<voi
 
 export { adminReadable };
 
-/** One of this app's own settings, as a hub's settings view shows it (docs/ui.md, sparrow.app.settings). */
+/** One of this app's own settings, as a hub's settings view shows it. */
 export interface AppSetting {
   key: string;
   title: string;

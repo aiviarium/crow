@@ -1,7 +1,5 @@
-// Keys a menu handled are the menu's (docs/ui.md 5.14), in a real browser: a menu opened from a text field or an
-// editor takes focus, so the arrows and Escape reach it, gives focus back when it closes, and Escape stops at the
-// menu. Escape in a row's menu in the immersive shell closes the menu and does not also go back. A menu opened from
-// an entry of the last one shows on screen, as a sheet on a phone too.
+// Keys a menu handled are the menu's, in a real browser: a menu takes focus, gives it back when it closes, and Escape
+// stops at the menu.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const isPhone = (name: string) => name.startsWith('mobile');
@@ -125,9 +123,8 @@ async function trackItem(page: Page, label: string): Promise<() => Promise<{ y: 
   return () => page.evaluate(() => (window as unknown as { __boxes: { y: number; h: number }[] }).__boxes);
 }
 
-// As Rookery's editor e2e does on a phone: the entry of a menu opened from the last one is clicked as soon as it
-// shows. It must never sit still off the screen (Playwright takes two still frames as settled, scrolls the sheet to
-// reach the entry and so swipes it away), and it comes to rest in the window.
+// The entry of a menu opened from the last one, clicked as soon as it shows on a phone. It must not sit still off
+// the screen: Playwright takes two still frames as settled and scrolls the sheet to reach the entry, swiping it away.
 test('an entry of a menu opened from the last one settles on screen at once', async ({ page }) => {
   await menusPage(page);
   const editor = demo(page, 'An editor’s own menu').locator('[data-demo="editor"]');

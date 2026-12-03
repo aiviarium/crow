@@ -1,15 +1,12 @@
 /// <reference lib="dom" />
-// A page for every sparrow.*@1 part: its states and sizes, controlled and uncontrolled use, and what its keys do.
-// The props table under each page comes from kit/types.ts (props-data.ts). test/playground.test.ts fails while a
-// registered part has no page here.
+// A page for every sparrow.*@1 part. test/playground.test.ts fails while a registered part has no page here.
 
 import { NAV_PAGES } from './nav-pages.js';
 import { TABS_PAGES } from './tabs-pages.js';
 import { MENU_PAGES } from './menu-pages.js';
 import { SHELL_PAGES } from './shell-pages.js';
 import { TERMINAL_PAGES } from './terminal-pages.js';
-import { For, Show, createSignal, onCleanup } from 'solid-js';
-import type { JSX } from '@solidjs/web';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { T, type Facet } from '@aiviarium/sparrow';
 import {
   Checkbox,
@@ -97,7 +94,7 @@ export interface Demo {
   title: string;
   /** What to try: keys, states, what changes. */
   note?: string;
-  render: () => JSX.Element;
+  render: () => ReactNode;
 }
 
 export interface Page {
@@ -117,7 +114,7 @@ const MENU: MenuItem[] = [
   { label: 'Delete', icon: 'trash', danger: true, run: say('Delete') },
 ];
 
-const row = (...children: JSX.Element[]) => <div class="pg-row">{children}</div>;
+const row = (...children: ReactNode[]) => <div className="pg-row">{children.map((c, i) => <Fragment key={i}>{c}</Fragment>)}</div>;
 const hueOfTag = (t: string) => (['sky', 'teal', 'mint', 'amber'] as const)[t.length % 4];
 
 interface Machine {
@@ -289,13 +286,13 @@ function controlPage(kind: string): Page {
         note: 'The value below follows every change.',
         render: () => {
           const C = Controls[kind]!;
-          const [v, setV] = createSignal<unknown>(SAMPLE_VALUES[kind]);
+          const [v, setV] = useState<unknown>(SAMPLE_VALUES[kind]);
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Field label={spec.title ?? spec.key} for={`pg-${kind}`} help={spec.help}>
-                <C id={`pg-${kind}`} spec={spec} value={v()} onChange={setV} />
+                <C id={`pg-${kind}`} spec={spec} value={v} onChange={setV} />
               </Field>
-              <code class="pg-out">{toJson(v())}</code>
+              <code className="pg-out">{toJson(v)}</code>
             </div>
           );
         },
@@ -305,7 +302,7 @@ function controlPage(kind: string): Page {
         render: () => {
           const C = Controls[kind]!;
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Field label="Invalid" for={`pg-${kind}-bad`} error="This needs a value.">
                 <C id={`pg-${kind}-bad`} spec={spec} value={SAMPLE_VALUES[kind]} onChange={() => {}} invalid />
               </Field>
@@ -339,13 +336,13 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Busy and disabled',
         note: 'Press the first one: it stays busy for a second and ignores presses meanwhile.',
         render: () => {
-          const [busy, setBusy] = createSignal(false);
+          const [busy, setBusy] = useState(false);
           const run = () => {
             setBusy(true);
             setTimeout(() => setBusy(false), 1000);
           };
           return row(
-            <Button variant="primary" busy={busy()} onClick={run}>
+            <Button variant="primary" busy={busy} onClick={run}>
               Save
             </Button>,
             <Button disabled>Disabled</Button>,
@@ -427,12 +424,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'From the item',
         note: 'trigger="context": no button. Right-click a row, press and hold it on a touch screen, or focus it and press Shift+F10.',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             {['build-01', 'build-02'].map((name) => (
               <Menu items={MENU} label={`${name} actions`} trigger="context">
-                <div class="pg-card">
+                <div className="pg-card">
                   <strong>{name}</strong>
-                  <div class="sp-muted">Running, 8 cores</div>
+                  <div className="sp-muted">Running, 8 cores</div>
                 </div>
               </Menu>
             ))}
@@ -458,7 +455,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Tones',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             <Callout title="Info">The hub restarts its modules after an update.</Callout>
             <Callout tone="ok" title="Saved">The profile is in use on 3 machines.</Callout>
             <Callout tone="warn" title="Certificate expires in 6 days" actions={<Button size="sm">Renew</Button>}>
@@ -491,7 +488,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Tones and hints',
         render: () => (
-          <div class="pg-grid">
+          <div className="pg-grid">
             <Stat label="Machines" value="24" hint="3 stopped" />
             <Stat label="Status" value="connected" tone="ok" />
             <Stat label="Failed jobs" value="2" tone="danger" hint="last hour" />
@@ -521,7 +518,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Copy, help and stacked',
         note: 'A copy button puts the value on the clipboard; stacked puts each label over its value, as on a phone.',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             <Props
               label="Machine"
               items={[
@@ -542,12 +539,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Kinds of row',
         render: () => {
-          const [on, setOn] = createSignal(false);
+          const [on, setOn] = useState(false);
           return (
-            <div class="sp-list" role="list">
+            <div className="sp-list" role="list">
               <ListRow id="a" label="build-01" sub="4 cores" icon="server" tone="ok" onOpen={say('Open build-01')} menu={MENU} />
               <ListRow id="b" label="Ada Lovelace" sub="user:ada" avatar={{ name: 'Ada Lovelace' }} end={<State tone="ok">online</State>} />
-              <ListRow id="c" label="Selectable" sub="has a checkbox" selectable selected={on()} onSelectChange={setOn} />
+              <ListRow id="c" label="Selectable" sub="has a checkbox" selectable selected={on} onSelectChange={setOn} />
               <ListRow id="d" label="Disabled" sub="cannot be opened" icon="lock" disabled onOpen={say('never')} />
             </div>
           );
@@ -580,16 +577,16 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Groups and selection',
         render: () => {
-          const [selected, setSelected] = createSignal<string[]>([]);
+          const [selected, setSelected] = useState<string[]>([]);
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Rows
                 label="Machines"
-                selected={selected()}
+                selected={selected}
                 onSelect={setSelected}
                 items={MACHINES.map((m) => ({ id: m.id, label: m.name, sub: `${m.cpu} cores`, icon: 'server', group: m.state === 'running' ? 'Running' : 'Other' }))}
               />
-              <code class="pg-out">selected: {JSON.stringify(selected())}</code>
+              <code className="pg-out">selected: {JSON.stringify(selected)}</code>
             </div>
           );
         },
@@ -607,11 +604,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
             onOpen: say(`Open ${m.name}`),
             menu: MENU,
           }));
-          const [selected, setSelected] = createSignal<string[]>([]);
+          const [selected, setSelected] = useState<string[]>([]);
           return (
-            <div class="pg-stack">
-              <code class="pg-out">selected: {selected().length}</code>
-              <Rows label="Ten thousand machines" items={items} selected={selected()} onSelect={setSelected} />
+            <div className="pg-stack">
+              <code className="pg-out">selected: {selected.length}</code>
+              <Rows label="Ten thousand machines" items={items} selected={selected} onSelect={setSelected} />
             </div>
           );
         },
@@ -634,19 +631,19 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Sort, select and open',
         note: 'Press a column title to sort; a third press clears it. The checkboxes select; the menu is per row.',
         render: () => {
-          const [sort, setSort] = createSignal<Sort | undefined>({ key: 'name', dir: 'asc' });
-          const [selected, setSelected] = createSignal<string[]>([]);
-          const rows = () => {
-            const s = sort();
+          const [sort, setSort] = useState<Sort | undefined>({ key: 'name', dir: 'asc' });
+          const [selected, setSelected] = useState<string[]>([]);
+          const rows = (() => {
+            const s = sort;
             if (!s) return MACHINES;
             const k = s.key as keyof Machine;
             return [...MACHINES].sort((a, b) => (a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0) * (s.dir === 'asc' ? 1 : -1));
-          };
+          })();
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Table
-                rows={rows()}
-                key={(r: Machine) => r.id}
+                rows={rows}
+                rowKey={(r: Machine) => r.id}
                 columns={[
                   { key: 'name', title: 'Name', sortable: true },
                   { key: 'state', title: 'State', render: (r: Machine) => <State tone={STATE_TONE[r.state] ?? 'neutral'}>{r.state}</State> },
@@ -654,14 +651,14 @@ export const PAGES: Record<keyof KitParts, Page> = {
                   { key: 'memory', title: 'Memory', sortable: true, align: 'end', spec: { key: 'memory', kind: 'bytes' } },
                   { key: 'created', title: 'Created', spec: { key: 'created', kind: 'date' } },
                 ]}
-                sort={sort()}
+                sort={sort}
                 onSort={setSort}
-                selected={selected()}
+                selected={selected}
                 onSelect={setSelected}
                 onOpen={(r: Machine) => ui.toast({ title: `Open ${r.name}` })}
                 menu={() => MENU}
               />
-              <code class="pg-out">selected: {JSON.stringify(selected())}</code>
+              <code className="pg-out">selected: {JSON.stringify(selected)}</code>
             </div>
           );
         },
@@ -670,29 +667,28 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Reorder',
         note: 'Drag a row by its handle, or focus the handle and use the arrow keys.',
         render: () => {
-          const [order, setOrder] = createSignal(MACHINES.map((m) => m.id));
-          const rows = () => order().map((id) => MACHINES.find((m) => m.id === id)!);
-          return <Table rows={rows()} key={(r: Machine) => r.id} columns={[{ key: 'name', title: 'Name' }, { key: 'state', title: 'State' }]} onReorder={setOrder} />;
+          const [order, setOrder] = useState(MACHINES.map((m) => m.id));
+          const rows = order.map((id) => MACHINES.find((m) => m.id === id)!);
+          return <Table rows={rows} rowKey={(r: Machine) => r.id} columns={[{ key: 'name', title: 'Name' }, { key: 'state', title: 'State' }]} onReorder={setOrder} />;
         },
       },
       {
         title: 'Search, filters and groups',
         note: 'With a label, search, tools or a note the table gets a head. Groups come from group(row); stopped machines are dimmed. Right-click a row for its menu.',
         render: () => {
-          const [q, setQ] = createSignal('');
-          const [filter, setFilter] = createSignal<Record<string, string[]>>({});
-          const rows = () =>
-            MACHINES.filter((m) => m.name.includes(q()) && (!(filter().state ?? []).length || filter().state!.includes(m.state))).sort((a, b) => a.state.localeCompare(b.state));
+          const [q, setQ] = useState('');
+          const [filter, setFilter] = useState<Record<string, string[]>>({});
+          const rows = MACHINES.filter((m) => m.name.includes(q) && (!(filter.state ?? []).length || filter.state!.includes(m.state))).sort((a, b) => a.state.localeCompare(b.state));
           return (
             <Table
               label="Machines"
-              rows={rows()}
-              key={(r: Machine) => r.id}
-              search={{ value: q(), onChange: setQ, placeholder: 'Search machines' }}
+              rows={rows}
+              rowKey={(r: Machine) => r.id}
+              search={{ value: q, onChange: setQ, placeholder: 'Search machines' }}
               tools={
                 <FilterBar
                   filters={[{ key: 'state', label: 'State', options: [{ value: 'running' }, { value: 'stopped' }, { value: 'error' }] }]}
-                  value={filter()}
+                  value={filter}
                   onChange={setFilter}
                 />
               }
@@ -715,16 +711,16 @@ export const PAGES: Record<keyof KitParts, Page> = {
         note: 'Only the rows in view are drawn; the table scrolls with the page and its head sticks. Every column sorts, and the sort and the widths you drag are kept across reloads (persist). Arrow keys, Page Up and Down, Home and End move; type to jump; Space, Shift and the arrows, and Ctrl+A select.',
         render: () => {
           const rows = TEN_K;
-          const [selected, setSelected] = createSignal<string[]>([]);
+          const [selected, setSelected] = useState<string[]>([]);
           return (
-            <div class="pg-stack">
-              <code class="pg-out">selected: {selected().length}</code>
+            <div className="pg-stack">
+              <code className="pg-out">selected: {selected.length}</code>
               <Table
                 label="Ten thousand machines"
                 rows={rows}
-                key={(r: Machine) => r.id}
+                rowKey={(r: Machine) => r.id}
                 persist="playground.ten-k"
-                selected={selected()}
+                selected={selected}
                 onSelect={setSelected}
                 onOpen={(r: Machine) => ui.toast({ title: `Open ${r.name}` })}
                 menu={() => MENU}
@@ -747,7 +743,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
           <Table
             label="Machines in a box"
             rows={TEN_K}
-            key={(r: Machine) => r.id}
+            rowKey={(r: Machine) => r.id}
             height="320px"
             persist="playground.box"
             columns={[
@@ -763,21 +759,21 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Loading, failed, empty',
         note: 'The same states in the table, its phone layout and Rows.',
         render: () => {
-          const [state, setState] = createSignal('loading');
+          const [state, setState] = useState('loading');
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Segmented
                 label="State"
-                value={state()}
+                value={state}
                 onChange={setState}
                 options={[{ value: 'loading', label: 'Loading' }, { value: 'error', label: 'Failed' }, { value: 'empty', label: 'Empty' }, { value: 'rows', label: 'Rows' }]}
               />
               <Table
                 label="Machines"
-                rows={state() === 'rows' ? MACHINES : []}
-                key={(r: Machine) => r.id}
-                loading={state() === 'loading'}
-                error={state() === 'error' ? { title: 'Can’t reach build-01', detail: 'The host did not answer in 10 seconds.', retry: say('Retry') } : undefined}
+                rows={state === 'rows' ? MACHINES : []}
+                rowKey={(r: Machine) => r.id}
+                loading={state === 'loading'}
+                error={state === 'error' ? { title: 'Can’t reach build-01', detail: 'The host did not answer in 10 seconds.', retry: say('Retry') } : undefined}
                 empty={<Empty title="No machines" actions={<Button size="sm" icon="plus">New machine</Button>} />}
                 columns={[
                   { key: 'name', title: 'Name' },
@@ -796,7 +792,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
           <Table
             label="Machines"
             rows={MACHINES}
-            key={(r: Machine) => r.id}
+            rowKey={(r: Machine) => r.id}
             onOpen={(r: Machine) => ui.toast({ title: `Open ${r.name}` })}
             menu={() => MENU}
             columns={[
@@ -818,21 +814,21 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Filters',
         render: () => {
-          const [q, setQ] = createSignal('');
-          const [value, setValue] = createSignal<Record<string, string[]>>({ state: ['running'] });
+          const [q, setQ] = useState('');
+          const [value, setValue] = useState<Record<string, string[]>>({ state: ['running'] });
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <FilterBar
-                search={{ value: q(), onChange: setQ }}
+                search={{ value: q, onChange: setQ }}
                 filters={[
                   { key: 'state', label: 'State', options: [{ value: 'running', label: 'Running' }, { value: 'stopped', label: 'Stopped' }, { value: 'error', label: 'Error' }] },
                   { key: 'size', label: 'Size', single: true, options: [{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }] },
                 ]}
-                value={value()}
+                value={value}
                 onChange={setValue}
                 end={<Button size="sm">New machine</Button>}
               />
-              <code class="pg-out">{JSON.stringify({ q: q(), ...value() })}</code>
+              <code className="pg-out">{JSON.stringify({ q: q, ...value })}</code>
             </div>
           );
         },
@@ -846,11 +842,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'With a table',
         render: () => {
-          const [selected, setSelected] = createSignal<string[]>(['m1', 'm3']);
+          const [selected, setSelected] = useState<string[]>(['m1', 'm3']);
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <SelectionBar
-                count={selected().length}
+                count={selected.length}
                 noun={(n) => (n === 1 ? 'machine' : 'machines')}
                 actions={[
                   { label: 'Delete', icon: 'trash', danger: true, run: say('Delete') },
@@ -859,7 +855,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
                 ]}
                 onClear={() => setSelected([])}
               />
-              <Table rows={MACHINES} key={(r: Machine) => r.id} columns={[{ key: 'name', title: 'Name' }, { key: 'state', title: 'State' }]} selected={selected()} onSelect={setSelected} />
+              <Table rows={MACHINES} rowKey={(r: Machine) => r.id} columns={[{ key: 'name', title: 'Name' }, { key: 'state', title: 'State' }]} selected={selected} onSelect={setSelected} />
             </div>
           );
         },
@@ -874,13 +870,13 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Tree',
         note: 'db-primary loads its children when opened. Right-click or Shift+F10 opens the menu.',
         render: () => {
-          const [selected, setSelected] = createSignal<string | null>('h1');
+          const [selected, setSelected] = useState<string | null>('h1');
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Tree
                 label="Inventory"
                 items={TREE}
-                selected={selected()}
+                selected={selected}
                 onSelect={setSelected}
                 onOpen={(id) => ui.toast({ title: `Open ${id}` })}
                 onLoad={async (id) => {
@@ -889,7 +885,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
                 }}
                 menu={() => MENU}
               />
-              <code class="pg-out">selected: {JSON.stringify(selected())}</code>
+              <code className="pg-out">selected: {JSON.stringify(selected)}</code>
             </div>
           );
         },
@@ -922,12 +918,14 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Live',
         note: 'A line arrives every half second. Scroll up and it stops following; Latest jumps back.',
         render: () => {
-          const [lines, setLines] = createSignal<LogEntry[]>(LOG_LINES);
-          const timer = setInterval(() => {
-            setLines((l) => (l.length > 4000 ? l : [...l, { id: l.length + 1, at: Date.now(), text: `tick ${l.length + 1}: ${Math.round(Math.random() * 900 + 100)} req/s` }]));
-          }, 500);
-          onCleanup(() => clearInterval(timer));
-          return <LogViewer title="build-01" entries={lines()} timestamps height="260px" />;
+          const [lines, setLines] = useState<LogEntry[]>(LOG_LINES);
+          useEffect(() => {
+            const timer = setInterval(() => {
+              setLines((l) => (l.length > 4000 ? l : [...l, { id: l.length + 1, at: Date.now(), text: `tick ${l.length + 1}: ${Math.round(Math.random() * 900 + 100)} req/s` }]));
+            }, 500);
+            return () => clearInterval(timer);
+          }, []);
+          return <LogViewer title="build-01" entries={lines} timestamps height="260px" />;
         },
       },
       { title: 'Empty', render: () => <LogViewer entries={[]} height="120px" /> },
@@ -945,7 +943,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Kinds',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             <CopyBlock label="Join command" text="sparrow join wss://hub.example.org --token 7f3a9c21" />
             <CopyBlock label="API token" text="spk_live_7f3a9c21e0b44d1c9a" secret />
             <CopyBlock label="Install script" text={'curl -fsSL https://get.example.org | sh\nsparrow login'} multiline />
@@ -961,7 +959,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Sizes',
         render: () => (
-          <div class="pg-tiles">
+          <div className="pg-tiles">
             <WidgetCard title="Requests" value="1.2k/s" axis={['-1h', 'now']}>
               <Sparkline values={SPARK} label="Requests, last hour" />
             </WidgetCard>
@@ -986,7 +984,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Bars and wave',
         render: () => (
-          <div class="pg-tiles">
+          <div className="pg-tiles">
             <WidgetCard title="Bars"><Sparkline values={SPARK} label="Bars" /></WidgetCard>
             <WidgetCard title="Wave" hue="info"><Sparkline values={SPARK} label="Wave" variant="wave" /></WidgetCard>
           </div>
@@ -1001,7 +999,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Gauges',
         render: () => (
-          <div class="pg-tiles">
+          <div className="pg-tiles">
             <WidgetCard title="CPU"><Gauge value={38} label="CPU" /></WidgetCard>
             <WidgetCard title="Memory" hue="danger"><Gauge value={91} label="Memory" display="29 GiB" /></WidgetCard>
           </div>
@@ -1078,12 +1076,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Help, error and required',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             <Field label="Name" for="pg-f1" help="Shown in lists." required>
-              <input id="pg-f1" class="sp-input" value="build-01" />
+              <input id="pg-f1" className="sp-input" defaultValue="build-01" />
             </Field>
             <Field label="Address" for="pg-f2" error="That is not an address.">
-              <input id="pg-f2" class="sp-input" value="hub..example" aria-invalid="true" />
+              <input id="pg-f2" className="sp-input" defaultValue="hub..example" aria-invalid="true" />
             </Field>
           </div>
         ),
@@ -1106,11 +1104,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Every kind',
         note: 'Submit with the name empty to see a problem; Enter in a one-line field submits.',
         render: () => {
-          const [out, setOut] = createSignal<Record<string, unknown> | undefined>();
+          const [out, setOut] = useState<Record<string, unknown> | undefined>();
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <Form fields={SAMPLE_FIELDS} value={{ cpu: 2, size: 'm', autostart: true }} submit="Make it" onSubmit={async (v) => { await new Promise((r) => setTimeout(r, 400)); setOut(v); }} />
-              <Show when={out()}>{(v) => <code class="pg-out">{JSON.stringify(v())}</code>}</Show>
+              {out ? <code className="pg-out">{JSON.stringify(out)}</code> : null}
             </div>
           );
         },
@@ -1128,13 +1126,13 @@ export const PAGES: Record<keyof KitParts, Page> = {
       title: `Size ${size}`,
       note: size === 'md' ? 'Esc or the backdrop closes it; focus stays inside while it is open.' : undefined,
       render: () => {
-        const [open, setOpen] = createSignal(false);
-        const [name, setName] = createSignal('build-01');
+        const [open, setOpen] = useState(false);
+        const [name, setName] = useState('build-01');
         return (
           <>
             <Button onClick={() => setOpen(true)}>Open {size}</Button>
             <Dialog
-              open={open()}
+              open={open}
               onClose={() => setOpen(false)}
               size={size}
               title="Rename machine"
@@ -1147,7 +1145,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
               }
             >
               <Field label="Name" for={`pg-dlg-${size}`}>
-                <TextField id={`pg-dlg-${size}`} value={name()} onChange={setName} />
+                <TextField id={`pg-dlg-${size}`} value={name} onChange={setName} />
               </Field>
             </Dialog>
           </>
@@ -1163,8 +1161,8 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Steps',
         render: () => {
           const steps = [{ id: 'kind', label: 'Kind' }, { id: 'size', label: 'Size' }, { id: 'name', label: 'Name' }];
-          const [open, setOpen] = createSignal(false);
-          const [at, setAt] = createSignal(0);
+          const [open, setOpen] = useState(false);
+          const [at, setAt] = useState(0);
           const close = () => {
             setOpen(false);
             setAt(0);
@@ -1173,16 +1171,16 @@ export const PAGES: Record<keyof KitParts, Page> = {
             <>
               <Button variant="primary" icon="plus" onClick={() => setOpen(true)}>Make a machine</Button>
               <Flow
-                open={open()}
+                open={open}
                 onClose={close}
                 title="Make a machine"
                 steps={steps}
-                step={steps[at()]!.id}
-                heading={['How should it run?', 'How big?', 'What is it called?'][at()]}
-                onBack={at() > 0 ? () => setAt(at() - 1) : undefined}
-                footer={<Button variant="primary" onClick={() => (at() < 2 ? setAt(at() + 1) : close())}>{at() < 2 ? 'Next' : 'Make it'}</Button>}
+                step={steps[at]!.id}
+                heading={['How should it run?', 'How big?', 'What is it called?'][at]}
+                onBack={at > 0 ? () => setAt(at - 1) : undefined}
+                footer={<Button variant="primary" onClick={() => (at < 2 ? setAt(at + 1) : close())}>{at < 2 ? 'Next' : 'Make it'}</Button>}
               >
-                <Callout>Step {at() + 1} of 3.</Callout>
+                <Callout>Step {at + 1} of 3.</Callout>
               </Flow>
             </>
           );
@@ -1197,13 +1195,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Danger',
         render: () => {
-          const [open, setOpen] = createSignal(false);
+          const [open, setOpen] = useState(false);
           return (
             <>
               <Button variant="danger" onClick={() => setOpen(true)}>Delete machine</Button>
-              <Show when={open()}>
-                <Confirm title="Delete build-01?" body="Its disks go too. This cannot be undone." confirm="Delete" danger onResult={(ok) => { setOpen(false); ui.toast({ title: ok ? 'Deleted' : 'Kept' }); }} />
-              </Show>
+              {open ? <Confirm title="Delete build-01?" body="Its disks go too. This cannot be undone." confirm="Delete" danger onResult={(ok) => { setOpen(false); ui.toast({ title: ok ? 'Deleted' : 'Kept' }); }} /> : null}
             </>
           );
         },
@@ -1218,13 +1214,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Text',
         render: () => {
-          const [open, setOpen] = createSignal(false);
+          const [open, setOpen] = useState(false);
           return (
             <>
               <Button onClick={() => setOpen(true)}>Rename</Button>
-              <Show when={open()}>
-                <Prompt title="Rename machine" field={{ key: 'name', kind: 'text', required: true }} value="build-01" confirm="Rename" onResult={(v) => { setOpen(false); if (v !== undefined) ui.toast({ title: `Renamed to ${String(v)}` }); }} />
-              </Show>
+              {open ? <Prompt title="Rename machine" field={{ key: 'name', kind: 'text', required: true }} value="build-01" confirm="Rename" onResult={(v) => { setOpen(false); if (v !== undefined) ui.toast({ title: `Renamed to ${String(v)}` }); }} /> : null}
             </>
           );
         },
@@ -1251,28 +1245,28 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Filter',
         note: 'Click or press Enter on the trigger. Escape or a click outside closes it, and focus goes back to the trigger.',
         render: () => {
-          const [mine, setMine] = createSignal(false);
-          const [state, setState] = createSignal('all');
+          const [mine, setMine] = useState(false);
+          const [state, setState] = useState('all');
           return row(
-            <Popover title="Filter" trigger={(t) => <button {...t} type="button" class="sp-btn"><Icon name="filter" size="sm" />Filter</button>}>
-              <div class="pg-stack">
-                <Segmented label="State" value={state()} onChange={setState} options={[{ value: 'all', label: 'All' }, { value: 'running', label: 'Running' }, { value: 'stopped', label: 'Stopped' }]} />
-                <Switch label="Only mine" checked={mine()} onChange={setMine} />
+            <Popover title="Filter" trigger={(t) => <button {...t} type="button" className="sp-btn"><Icon name="filter" size="sm" />Filter</button>}>
+              <div className="pg-stack">
+                <Segmented label="State" value={state} onChange={setState} options={[{ value: 'all', label: 'All' }, { value: 'running', label: 'Running' }, { value: 'stopped', label: 'Stopped' }]} />
+                <Switch label="Only mine" checked={mine} onChange={setMine} />
               </div>
             </Popover>,
-            <code class="pg-out">{JSON.stringify({ state: state(), mine: mine() })}</code>,
+            <code className="pg-out">{JSON.stringify({ state: state, mine: mine })}</code>,
           );
         },
       },
       {
         title: 'Controlled',
         render: () => {
-          const [open, setOpen] = createSignal(false);
+          const [open, setOpen] = useState(false);
           return row(
-            <Popover open={open()} onOpenChange={setOpen} side="right" trigger={(t) => <button {...t} type="button" class="sp-btn">Details</button>}>
-              <p class="sp-muted">Build host, 8 cores, 32 GB.</p>
+            <Popover open={open} onOpenChange={setOpen} side="right" trigger={(t) => <button {...t} type="button" className="sp-btn">Details</button>}>
+              <p className="sp-muted">Build host, 8 cores, 32 GB.</p>
             </Popover>,
-            <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)}>{open() ? 'Close it' : 'Open it from here'}</Button>,
+            <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)}>{open ? 'Close it' : 'Open it from here'}</Button>,
           );
         },
       },
@@ -1289,11 +1283,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
           <p>
             Last change by{' '}
             <HoverCard trigger={(t) => <a {...t} href="#/part/sparrow.hover-card%401">Ada Lovelace</a>}>
-              <div class="pg-row">
+              <div className="pg-row">
                 <Avatar name="Ada Lovelace" />
                 <div>
                   <div><strong>Ada Lovelace</strong></div>
-                  <div class="sp-muted">Owner of 4 machines</div>
+                  <div className="sp-muted">Owner of 4 machines</div>
                 </div>
               </div>
             </HoverCard>
@@ -1312,12 +1306,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'From the bottom, two heights',
         note: 'Drag the handle, or focus it and press the arrow keys. Escape, the close button or a tap on the dim area closes it.',
         render: () => {
-          const [open, setOpen] = createSignal(false);
+          const [open, setOpen] = useState(false);
           return (
             <>
               <Button onClick={() => setOpen(true)}>Show logs</Button>
-              <Sheet open={open()} onClose={() => setOpen(false)} title="Logs" description="build-01" snapPoints={[0.5, 1]}>
-                <pre class="pg-out">{Array.from({ length: 40 }, (_, i) => `12:${String(i).padStart(2, '0')} step ${i + 1} ok`).join('\n')}</pre>
+              <Sheet open={open} onClose={() => setOpen(false)} title="Logs" description="build-01" snapPoints={[0.5, 1]}>
+                <pre className="pg-out">{Array.from({ length: 40 }, (_, i) => `12:${String(i).padStart(2, '0')} step ${i + 1} ok`).join('\n')}</pre>
               </Sheet>
             </>
           );
@@ -1326,25 +1320,25 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'From the side, with a footer',
         render: () => {
-          const [open, setOpen] = createSignal(false);
-          const [name, setName] = createSignal('build-01');
+          const [open, setOpen] = useState(false);
+          const [name, setName] = useState('build-01');
           return (
             <>
               <Button onClick={() => setOpen(true)}>Edit</Button>
               <Sheet
-                open={open()}
+                open={open}
                 onClose={() => setOpen(false)}
                 side="end"
                 title="Edit machine"
                 footer={
                   <>
                     <Button onClick={() => setOpen(false)}>Cancel</Button>
-                    <Button variant="primary" onClick={() => { setOpen(false); ui.toast({ title: `Saved ${name()}`, tone: 'ok' }); }}>Save</Button>
+                    <Button variant="primary" onClick={() => { setOpen(false); ui.toast({ title: `Saved ${name}`, tone: 'ok' }); }}>Save</Button>
                   </>
                 }
               >
                 <Field label="Name" for="pg-sheet-name">
-                  <TextField id="pg-sheet-name" value={name()} onChange={setName} />
+                  <TextField id="pg-sheet-name" value={name} onChange={setName} />
                 </Field>
               </Sheet>
             </>
@@ -1362,8 +1356,8 @@ export const PAGES: Record<keyof KitParts, Page> = {
         note: 'Rest the pointer or tab to a button. On a touch screen tooltips stay away; the label is still the name.',
         render: () =>
           row(
-            <Tooltip content="Saves without closing">{(t) => <button {...t} type="button" class="sp-btn">Save</button>}</Tooltip>,
-            <Tooltip content="Search" shortcut="mod+k" type="label">{(t) => <button {...t} type="button" class="sp-icon-btn" aria-label="Search"><Icon name="search" /></button>}</Tooltip>,
+            <Tooltip content="Saves without closing">{(t) => <button {...t} type="button" className="sp-btn">Save</button>}</Tooltip>,
+            <Tooltip content="Search" shortcut="mod+k" type="label">{(t) => <button {...t} type="button" className="sp-icon-btn" aria-label="Search"><Icon name="search" /></button>}</Tooltip>,
             <IconButton icon="refresh" label="Refresh" shortcut="mod+r" />,
           ),
       },
@@ -1406,8 +1400,8 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Removable',
         note: 'Each remove button is named after its chip (Remove linux).',
         render: () => {
-          const [tags, setTags] = createSignal(['ci', 'linux', 'gpu', 'nightly']);
-          return row(...[<For each={tags()}>{(t) => <Chip hue={hueOfTag(t)} onRemove={() => setTags(tags().filter((x) => x !== t))}>{t}</Chip>}</For>]);
+          const [tags, setTags] = useState(['ci', 'linux', 'gpu', 'nightly']);
+          return row(...tags.map((t) => <Chip key={t} hue={hueOfTag(t)} onRemove={() => setTags(tags.filter((x) => x !== t))}>{t}</Chip>));
         },
       },
       { title: 'Plain and with an icon', render: () => row(<Chip>draft</Chip>, <Chip icon="folder">Website</Chip>, <Chip hue="orchid" disabled>locked</Chip>) },
@@ -1430,7 +1424,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'End, middle and lines',
         render: () => (
-          <div class="pg-stack" style={{ 'max-width': '280px' }}>
+          <div className="pg-stack" style={{ maxWidth: '280px' }}>
             <Truncate text="A very long machine name that does not fit in a narrow column" />
             <Truncate text="sha256:3f9a7c0e5b1d2a4c6e8f0a1b3c5d7e9f1a2b4c6d8e0f2a4b6c8d0e2f4a6c1d2" middle mono />
             <Truncate lines={2} text="Wrapped text cut after two lines keeps a paragraph to a fixed height in a card or a row, and the rest is in the title." />
@@ -1442,7 +1436,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
   'sparrow.skeleton@1': {
     group: 'Basics',
     about: 'The shape of what is loading, so the page does not jump when it arrives.',
-    demos: [{ title: 'Shapes', render: () => <div class="pg-row" style={{ 'align-items': 'flex-start' }}><Skeleton shape="circle" width="36px" /><div style={{ flex: '1' }}><Skeleton lines={3} /></div><Skeleton shape="block" width="120px" height="64px" /></div> }],
+    demos: [{ title: 'Shapes', render: () => <div className="pg-row" style={{ alignItems: 'flex-start' }}><Skeleton shape="circle" width="36px" /><div style={{ flex: '1' }}><Skeleton lines={3} /></div><Skeleton shape="block" width="120px" height="64px" /></div> }],
   },
   'sparrow.spinner@1': {
     group: 'Basics',
@@ -1456,7 +1450,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Known and unknown',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             <Progress value={42} label="Uploading image" showValue />
             <Progress value={100} label="Done" tone="ok" showValue />
             <Progress value={88} label="Disk" tone="warn" showValue />
@@ -1474,15 +1468,15 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Plain, with a unit, clearable',
         note: 'The clear button shows while there is text, and puts focus back in the field.',
         render: () => {
-          const [name, setName] = createSignal('build-01');
-          const [quota, setQuota] = createSignal('20');
-          const [path, setPath] = createSignal('/var/lib/sparrow');
+          const [name, setName] = useState('build-01');
+          const [quota, setQuota] = useState('20');
+          const [path, setPath] = useState('/var/lib/sparrow');
           return (
-            <div class="pg-stack">
-              <Field label="Name" for="pg-tf1"><TextField id="pg-tf1" value={name()} onChange={setName} clearable /></Field>
-              <Field label="Quota" for="pg-tf2"><TextField id="pg-tf2" value={quota()} onChange={setQuota} suffix="GiB" /></Field>
-              <Field label="Data path" for="pg-tf3"><TextField id="pg-tf3" value={path()} onChange={setPath} icon="folder" mono /></Field>
-              <code class="pg-out">{JSON.stringify({ name: name(), quota: quota(), path: path() })}</code>
+            <div className="pg-stack">
+              <Field label="Name" for="pg-tf1"><TextField id="pg-tf1" value={name} onChange={setName} clearable /></Field>
+              <Field label="Quota" for="pg-tf2"><TextField id="pg-tf2" value={quota} onChange={setQuota} suffix="GiB" /></Field>
+              <Field label="Data path" for="pg-tf3"><TextField id="pg-tf3" value={path} onChange={setPath} icon="folder" mono /></Field>
+              <code className="pg-out">{JSON.stringify({ name: name, quota: quota, path: path })}</code>
             </div>
           );
         },
@@ -1490,7 +1484,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Invalid, read-only, disabled',
         render: () => (
-          <div class="pg-stack">
+          <div className="pg-stack">
             <Field label="Address" for="pg-tf4" error="That is not an address."><TextField id="pg-tf4" value="hub..example" onChange={() => {}} invalid /></Field>
             <Field label="Id" for="pg-tf5"><TextField id="pg-tf5" value="m-3f9a7c0e" onChange={() => {}} readOnly mono /></Field>
             <Field label="Region" for="pg-tf6"><TextField id="pg-tf6" value="eu-west" onChange={() => {}} disabled /></Field>
@@ -1507,12 +1501,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'With a shortcut',
         note: 'Type, then press Enter: onSubmit gets the text. Escape does not clear it; the clear button does.',
         render: () => {
-          const [q, setQ] = createSignal('');
-          const [sent, setSent] = createSignal('');
+          const [q, setQ] = useState('');
+          const [sent, setSent] = useState('');
           return (
-            <div class="pg-stack">
-              <SearchField value={q()} onChange={setQ} placeholder="Search machines" shortcut="mod+k" onSubmit={setSent} />
-              <code class="pg-out">{JSON.stringify({ query: q(), submitted: sent() })}</code>
+            <div className="pg-stack">
+              <SearchField value={q} onChange={setQ} placeholder="Search machines" shortcut="mod+k" onSubmit={setSent} />
+              <code className="pg-out">{JSON.stringify({ query: q, submitted: sent })}</code>
             </div>
           );
         },
@@ -1527,12 +1521,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Growing, with mod+Enter',
         note: 'Press Ctrl+Enter (⌘Enter on a Mac) to submit; Enter is a new line.',
         render: () => {
-          const [v, setV] = createSignal('Nightly builds for the web team.');
-          const [sent, setSent] = createSignal('');
+          const [v, setV] = useState('Nightly builds for the web team.');
+          const [sent, setSent] = useState('');
           return (
-            <div class="pg-stack">
-              <Field label="Notes" for="pg-ta1"><TextArea id="pg-ta1" value={v()} onChange={setV} rows={2} autoResize onSubmit={setSent} /></Field>
-              <code class="pg-out">{JSON.stringify({ submitted: sent() })}</code>
+            <div className="pg-stack">
+              <Field label="Notes" for="pg-ta1"><TextArea id="pg-ta1" value={v} onChange={setV} rows={2} autoResize onSubmit={setSent} /></Field>
+              <code className="pg-out">{JSON.stringify({ submitted: sent })}</code>
             </div>
           );
         },
@@ -1548,15 +1542,15 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Plain, with a unit, with steppers',
         note: 'ArrowUp and ArrowDown step it; Shift steps by ten; hold a stepper to repeat.',
         render: () => {
-          const [cpu, setCpu] = createSignal<number | undefined>(2);
-          const [mem, setMem] = createSignal<number | undefined>(4096);
-          const [n, setN] = createSignal<number | undefined>(3);
+          const [cpu, setCpu] = useState<number | undefined>(2);
+          const [mem, setMem] = useState<number | undefined>(4096);
+          const [n, setN] = useState<number | undefined>(3);
           return (
-            <div class="pg-stack">
-              <Field label="vCPUs" for="pg-nf1"><NumberField id="pg-nf1" value={cpu()} onChange={setCpu} min={1} max={64} /></Field>
-              <Field label="Memory" for="pg-nf2"><NumberField id="pg-nf2" value={mem()} onChange={setMem} min={256} step={256} unit="MiB" /></Field>
-              <Field label="Replicas" for="pg-nf3"><NumberField id="pg-nf3" value={n()} onChange={setN} min={0} max={9} stepper /></Field>
-              <code class="pg-out">{JSON.stringify({ cpu: cpu(), mem: mem(), replicas: n() })}</code>
+            <div className="pg-stack">
+              <Field label="vCPUs" for="pg-nf1"><NumberField id="pg-nf1" value={cpu} onChange={setCpu} min={1} max={64} /></Field>
+              <Field label="Memory" for="pg-nf2"><NumberField id="pg-nf2" value={mem} onChange={setMem} min={256} step={256} unit="MiB" /></Field>
+              <Field label="Replicas" for="pg-nf3"><NumberField id="pg-nf3" value={n} onChange={setN} min={0} max={9} stepper /></Field>
+              <code className="pg-out">{JSON.stringify({ cpu: cpu, mem: mem, replicas: n })}</code>
             </div>
           );
         },
@@ -1570,10 +1564,10 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'New password',
         render: () => {
-          const [v, setV] = createSignal('');
+          const [v, setV] = useState('');
           return (
             <Field label="Token" for="pg-pw1" help="Stored on the hub, never shown again.">
-              <PasswordInput id="pg-pw1" value={v()} onChange={setV} newPassword placeholder="Paste the token" />
+              <PasswordInput id="pg-pw1" value={v} onChange={setV} newPassword placeholder="Paste the token" />
             </Field>
           );
         },
@@ -1588,13 +1582,13 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'With a label, in a field, disabled',
         note: 'Space toggles it; Enter does not.',
         render: () => {
-          const [on, setOn] = createSignal(true);
-          const [auto, setAuto] = createSignal(false);
+          const [on, setOn] = useState(true);
+          const [auto, setAuto] = useState(false);
           return (
-            <div class="pg-stack">
-              <Switch checked={on()} onChange={setOn} label="Start with the host" />
+            <div className="pg-stack">
+              <Switch checked={on} onChange={setOn} label="Start with the host" />
               <Field label="Update on its own" for="pg-sw2" help="Restarts when a new image is out." inline>
-                <Switch id="pg-sw2" checked={auto()} onChange={setAuto} />
+                <Switch id="pg-sw2" checked={auto} onChange={setAuto} />
               </Field>
               <Switch checked={false} onChange={() => {}} label="Locked by policy" disabled />
             </div>
@@ -1612,13 +1606,13 @@ export const PAGES: Record<keyof KitParts, Page> = {
         note: 'The parent is half checked while some of the set are.',
         render: () => {
           const all = ['Hosts', 'Machines', 'Services'];
-          const [on, setOn] = createSignal(['Hosts']);
-          const toggle = (x: string, yes: boolean) => setOn(yes ? [...on(), x] : on().filter((y) => y !== x));
+          const [on, setOn] = useState(['Hosts']);
+          const toggle = (x: string, yes: boolean) => setOn(yes ? [...on, x] : on.filter((y) => y !== x));
           return (
-            <div class="pg-stack">
-              <Checkbox checked={on().length === all.length ? true : on().length ? 'mixed' : false} onChange={(yes) => setOn(yes ? all : [])} label="Everything" />
-              <div class="pg-stack" style={{ 'padding-left': '24px' }}>
-                <For each={all}>{(x) => <Checkbox checked={on().includes(x)} onChange={(yes) => toggle(x, yes)} label={x} />}</For>
+            <div className="pg-stack">
+              <Checkbox checked={on.length === all.length ? true : on.length ? 'mixed' : false} onChange={(yes) => setOn(yes ? all : [])} label="Everything" />
+              <div className="pg-stack" style={{ paddingLeft: '24px' }}>
+                {all.map((x) => <Checkbox key={x} checked={on.includes(x)} onChange={(yes) => toggle(x, yes)} label={x} />)}
               </div>
             </div>
           );
@@ -1634,13 +1628,13 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'With help, and in a row',
         note: 'Tab enters on the chosen one; arrow keys move and choose.',
         render: () => {
-          const [mode, setMode] = createSignal('dial');
-          const [size, setSize] = createSignal('m');
+          const [mode, setMode] = useState('dial');
+          const [size, setSize] = useState('m');
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <RadioGroup
                 label="How it connects"
-                value={mode()}
+                value={mode}
                 onChange={setMode}
                 options={[
                   { value: 'credential', label: 'The node connects here', help: 'Give it a credential; it dials the hub.' },
@@ -1648,7 +1642,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
                   { value: 'off', label: 'Not yet', disabled: true },
                 ]}
               />
-              <RadioGroup label="Size" orientation="horizontal" value={size()} onChange={setSize} options={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} />
+              <RadioGroup label="Size" orientation="horizontal" value={size} onChange={setSize} options={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} />
             </div>
           );
         },
@@ -1662,12 +1656,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Sizes, icons, filling the row',
         render: () => {
-          const [view, setView] = createSignal('list');
-          const [theme, setTheme] = createSignal('dark');
+          const [view, setView] = useState('list');
+          const [theme, setTheme] = useState('dark');
           return (
-            <div class="pg-stack">
-              <Segmented label="View" value={view()} onChange={setView} options={[{ value: 'list', label: 'List', icon: 'list' }, { value: 'grid', label: 'Grid', icon: 'apps' }, { value: 'tree', label: 'Tree', icon: 'folder' }]} />
-              <Segmented label="Theme" size="sm" value={theme()} onChange={setTheme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System', disabled: true }]} />
+            <div className="pg-stack">
+              <Segmented label="View" value={view} onChange={setView} options={[{ value: 'list', label: 'List', icon: 'list' }, { value: 'grid', label: 'Grid', icon: 'apps' }, { value: 'tree', label: 'Tree', icon: 'folder' }]} />
+              <Segmented label="Theme" size="sm" value={theme} onChange={setTheme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System', disabled: true }]} />
               <Segmented label="Browser" fill value="system" onChange={() => {}} options={[{ value: 'system', label: 'In my browser' }, { value: 'local', label: 'In this window' }]} />
             </div>
           );
@@ -1683,10 +1677,10 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'With a unit and a step',
         note: 'Page Up and Page Down move ten steps; Home and End go to the ends.',
         render: () => {
-          const [v, setV] = createSignal<number | undefined>(4);
+          const [v, setV] = useState<number | undefined>(4);
           return (
-            <div class="pg-stack">
-              <Field label="vCPUs" for="pg-sl1"><Slider id="pg-sl1" labelledBy="pg-sl1-label" value={v()} onChange={setV} min={1} max={16} unit="cores" /></Field>
+            <div className="pg-stack">
+              <Field label="vCPUs" for="pg-sl1"><Slider id="pg-sl1" labelledBy="pg-sl1-label" value={v} onChange={setV} min={1} max={16} unit="cores" /></Field>
               <Slider label="Volume" value={30} onChange={() => {}} disabled />
             </div>
           );
@@ -1701,14 +1695,14 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Required and optional',
         render: () => {
-          const [os, setOs] = createSignal('debian');
-          const [team, setTeam] = createSignal('');
+          const [os, setOs] = useState('debian');
+          const [team, setTeam] = useState('');
           const OSES = [{ value: 'debian', label: 'Debian 13' }, { value: 'ubuntu', label: 'Ubuntu 26.04' }, { value: 'fedora', label: 'Fedora 44' }];
           return (
-            <div class="pg-stack">
-              <Field label="Image" for="pg-se1"><Select id="pg-se1" value={os()} onChange={setOs} options={OSES} /></Field>
-              <Field label="Team" for="pg-se2"><Select id="pg-se2" value={team()} onChange={setTeam} noneLabel="No team" placeholder="No team" options={[{ value: 'web', label: 'Web' }, { value: 'infra', label: 'Infra' }]} /></Field>
-              <code class="pg-out">{JSON.stringify({ os: os(), team: team() })}</code>
+            <div className="pg-stack">
+              <Field label="Image" for="pg-se1"><Select id="pg-se1" value={os} onChange={setOs} options={OSES} /></Field>
+              <Field label="Team" for="pg-se2"><Select id="pg-se2" value={team} onChange={setTeam} noneLabel="No team" placeholder="No team" options={[{ value: 'web', label: 'Web' }, { value: 'infra', label: 'Infra' }]} /></Field>
+              <code className="pg-out">{JSON.stringify({ os: os, team: team })}</code>
             </div>
           );
         },
@@ -1724,13 +1718,13 @@ export const PAGES: Record<keyof KitParts, Page> = {
         note: 'Type to filter; Enter takes the highlighted choice; Escape closes the list.',
         render: () => {
           const ZONES = ['Europe/Amsterdam', 'Europe/Berlin', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'Australia/Sydney'].map((value) => ({ value }));
-          const [zone, setZone] = createSignal('Europe/Amsterdam');
-          const [host, setHost] = createSignal('');
+          const [zone, setZone] = useState('Europe/Amsterdam');
+          const [host, setHost] = useState('');
           return (
-            <div class="pg-stack">
-              <Field label="Time zone" for="pg-cb1"><Combobox id="pg-cb1" value={zone()} onChange={setZone} options={ZONES} /></Field>
-              <Field label="Host" for="pg-cb2" help="A known host, or any name."><Combobox id="pg-cb2" value={host()} onChange={setHost} options={[{ value: 'h1', label: 'build-01' }, { value: 'h2', label: 'gpu-lab' }]} allowCustom placeholder="Any host" /></Field>
-              <code class="pg-out">{JSON.stringify({ zone: zone(), host: host() })}</code>
+            <div className="pg-stack">
+              <Field label="Time zone" for="pg-cb1"><Combobox id="pg-cb1" value={zone} onChange={setZone} options={ZONES} /></Field>
+              <Field label="Host" for="pg-cb2" help="A known host, or any name."><Combobox id="pg-cb2" value={host} onChange={setHost} options={[{ value: 'h1', label: 'build-01' }, { value: 'h2', label: 'gpu-lab' }]} allowCustom placeholder="Any host" /></Field>
+              <code className="pg-out">{JSON.stringify({ zone: zone, host: host })}</code>
             </div>
           );
         },
@@ -1745,12 +1739,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Suggestions and new tags',
         note: 'Type and press Enter to add; Backspace in the empty input removes the last chip; each chip has a named remove button.',
         render: () => {
-          const [tags, setTags] = createSignal(['ci', 'linux']);
+          const [tags, setTags] = useState(['ci', 'linux']);
           return (
-            <div class="pg-stack">
-              <Field label="Labels" for="pg-tg1"><TagInput id="pg-tg1" value={tags()} onChange={setTags} suggestions={['ci', 'linux', 'gpu', 'nightly', 'arm64', 'web']} /></Field>
+            <div className="pg-stack">
+              <Field label="Labels" for="pg-tg1"><TagInput id="pg-tg1" value={tags} onChange={setTags} suggestions={['ci', 'linux', 'gpu', 'nightly', 'arm64', 'web']} /></Field>
               <Field label="Read-only" for="pg-tg2"><TagInput id="pg-tg2" value={['prod', 'eu']} onChange={() => {}} readOnly /></Field>
-              <code class="pg-out">{JSON.stringify(tags())}</code>
+              <code className="pg-out">{JSON.stringify(tags)}</code>
             </div>
           );
         },
@@ -1765,11 +1759,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'With bounds',
         note: 'Type a date and press Enter, or open the calendar; arrow keys move by day, Page Up and Down by month.',
         render: () => {
-          const [d, setD] = createSignal<string | null>('2026-12-31');
+          const [d, setD] = useState<string | null>('2026-12-31');
           return (
-            <div class="pg-stack">
-              <Field label="Expires" for="pg-dp1"><DatePicker id="pg-dp1" value={d()} onChange={setD} min="2026-01-01" max="2027-12-31" /></Field>
-              <code class="pg-out">{JSON.stringify(d())}</code>
+            <div className="pg-stack">
+              <Field label="Expires" for="pg-dp1"><DatePicker id="pg-dp1" value={d} onChange={setD} min="2026-01-01" max="2027-12-31" /></Field>
+              <code className="pg-out">{JSON.stringify(d)}</code>
             </div>
           );
         },
@@ -1784,12 +1778,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Minutes and seconds',
         note: 'Click the hour and type; ArrowUp and ArrowDown step a part.',
         render: () => {
-          const [t, setT] = createSignal<string | null>('03:00');
+          const [t, setT] = useState<string | null>('03:00');
           return (
-            <div class="pg-stack">
-              <Field label="Backups at" for="pg-ti1"><TimeInput id="pg-ti1" labelledBy="pg-ti1-label" value={t()} onChange={setT} /></Field>
+            <div className="pg-stack">
+              <Field label="Backups at" for="pg-ti1"><TimeInput id="pg-ti1" labelledBy="pg-ti1-label" value={t} onChange={setT} /></Field>
               <TimeInput label="Precise" value="14:30:15" onChange={() => {}} seconds />
-              <code class="pg-out">{JSON.stringify(t())}</code>
+              <code className="pg-out">{JSON.stringify(t)}</code>
             </div>
           );
         },
@@ -1803,14 +1797,14 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Title, text and mono',
         render: () => {
-          const [title, setTitle] = createSignal('Website redesign');
-          const [owner, setOwner] = createSignal('ada');
+          const [title, setTitle] = useState('Website redesign');
+          const [owner, setOwner] = useState('ada');
           return (
-            <div class="pg-stack" style={{ 'max-width': '360px' }}>
-              <InlineField label="Title" variant="title" value={title()} onCommit={setTitle} />
-              <InlineField label="Owner" value={owner()} onCommit={setOwner} placeholder="Nobody" />
+            <div className="pg-stack" style={{ maxWidth: '360px' }}>
+              <InlineField label="Title" variant="title" value={title} onCommit={setTitle} />
+              <InlineField label="Owner" value={owner} onCommit={setOwner} placeholder="Nobody" />
               <InlineField label="Id" variant="mono" value="sp-3f9a7c0e" onCommit={() => {}} readOnly />
-              <code class="pg-out">{JSON.stringify({ title: title(), owner: owner() })}</code>
+              <code className="pg-out">{JSON.stringify({ title: title, owner: owner })}</code>
             </div>
           );
         },
@@ -1825,11 +1819,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'From a struct',
         note: 'The token field is annotated rookery.ui.*, read here with prefix="rookery.ui.". What the form gives back is the struct\'s value.',
         render: () => {
-          const [out, setOut] = createSignal<unknown>();
+          const [out, setOut] = useState<unknown>();
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <SchemaForm facet={SAMPLE_FACET} type="MachineSpec" prefix="rookery.ui." submit="Create" onChange={setOut} onSubmit={(v) => void ui.toast({ title: `Create ${String(v.name)}` })} />
-              <code class="pg-out">{toJson(out(), 2)}</code>
+              <code className="pg-out">{toJson(out, 2)}</code>
             </div>
           );
         },
@@ -1843,12 +1837,12 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Environment',
         render: () => {
-          const [rows, setRows] = createSignal<Record<string, unknown>[]>([
+          const [rows, setRows] = useState<Record<string, unknown>[]>([
             { name: 'NODE_ENV', value: 'production' },
             { name: 'PORT', value: '8080' },
           ]);
           return (
-            <div class="pg-stack">
+            <div className="pg-stack">
               <RowEditor
                 label="Environment variables"
                 add="Add variable"
@@ -1856,11 +1850,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
                   { key: 'name', kind: 'text', mono: true, required: true, placeholder: 'NAME' },
                   { key: 'value', kind: 'text', mono: true },
                 ]}
-                value={rows()}
+                value={rows}
                 onChange={setRows}
-                problems={rows().some((r) => !r.name) ? Object.fromEntries(rows().flatMap((r, i) => (r.name ? [] : [[`${i}.name`, 'Required.']]))) : undefined}
+                problems={rows.some((r) => !r.name) ? Object.fromEntries(rows.flatMap((r, i) => (r.name ? [] : [[`${i}.name`, 'Required.']]))) : undefined}
               />
-              <code class="pg-out">{toJson(rows())}</code>
+              <code className="pg-out">{toJson(rows)}</code>
             </div>
           );
         },
@@ -1868,7 +1862,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Ports',
         render: () => {
-          const [rows, setRows] = createSignal<Record<string, unknown>[]>([{ port: 443, proto: 'tcp', bind: 'public' }]);
+          const [rows, setRows] = useState<Record<string, unknown>[]>([{ port: 443, proto: 'tcp', bind: 'public' }]);
           return (
             <RowEditor
               label="Ports"
@@ -1880,7 +1874,7 @@ export const PAGES: Record<keyof KitParts, Page> = {
                 { key: 'bind', kind: 'enum', required: true, default: 'mesh', options: [{ value: 'mesh', label: 'Mesh' }, { value: 'local', label: 'Local' }, { value: 'public', label: 'Public' }] },
               ]}
               title={(r) => (r.port ? `Port ${String(r.port)}` : 'New port')}
-              value={rows()}
+              value={rows}
               onChange={setRows}
               empty={<Empty title="No ports" />}
             />
@@ -1896,11 +1890,11 @@ export const PAGES: Record<keyof KitParts, Page> = {
       {
         title: 'Settings',
         render: () => {
-          const [on, setOn] = createSignal(true);
+          const [on, setOn] = useState(true);
           return (
-            <div class="sp-card">
+            <div className="sp-card">
               <SettingRow label="Start with the host" description="Starts the machine when its host boots." for="pg-set-1">
-                <Switch id="pg-set-1" checked={on()} onChange={setOn} />
+                <Switch id="pg-set-1" checked={on} onChange={setOn} />
               </SettingRow>
               <SettingRow label="Region" description="Where new machines go." for="pg-set-2">
                 <Select labelledBy="pg-set-2-label" value="eu" onChange={() => {}} options={[{ value: 'eu', label: 'Europe' }, { value: 'us', label: 'United States' }]} />

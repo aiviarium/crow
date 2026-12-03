@@ -1,11 +1,8 @@
-// A conversation's pieces: crow.chat-message@1 (a person's bubble or the assistant's reply), crow.tool-step@1 and
-// crow.tool-steps@1 (what the assistant did, one line each), crow.approval-card@1 (a decision it waits on) and
-// crow.token@1 (a picked command, reference, skill or person, inline in a message or the composer).
+// Conversation parts: chat message, tool steps, approval card and token.
 
+import { Collapsible } from "@base-ui/react/collapsible"
 import { Avatar, Button, Icon, State, StatusDot, type Tone } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/solid/collapsible"
-import { For, Show, untrack } from "solid-js"
+import { type ReactNode, useId, useState } from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 
@@ -18,15 +15,15 @@ export interface ChatMessageProps {
   /** Assistant only: a quiet line beside the mark, such as "Thought for 9s". */
   thought?: string
   /** Assistant only: replaces the assistant's mark, such as an Avatar for a named agent. */
-  avatar?: JSX.Element
+  avatar?: ReactNode
   /** For an assistant reply: ToolSteps, text, ChatMedia and an ApprovalCard, in the order they happened. */
-  children?: JSX.Element
+  children?: ReactNode
 }
 
 /** The assistant's mark at the head of its replies. */
-function AssistantMark(): JSX.Element {
+function AssistantMark(): ReactNode {
   return (
-    <span class="cr-msg__mark" data-part="assistant-mark" role="img" aria-label="Assistant">
+    <span className="cr-msg__mark" data-part="assistant-mark" role="img" aria-label="Assistant">
       <Icon name="sparkles" size="sm" />
     </span>
   )
@@ -34,26 +31,22 @@ function AssistantMark(): JSX.Element {
 
 export const ChatMessage = part<ChatMessageProps>("crow.chat-message@1", (props) => {
   ensureCrowStyles()
-  return (
-    <Show
-      when={props.from === "assistant"}
-      fallback={
-        <div class="cr-msg cr-msg--user" data-part="chat-message" data-role="user">
-          {props.children}
-        </div>
-      }
-    >
-      <div class="cr-msg cr-msg--assistant" data-part="chat-message" data-role="assistant">
-        {/* The mark heads the reply instead of taking a column of its own: the body starts at the left edge. */}
-        <div class="cr-msg__head">
-          {props.avatar ?? <AssistantMark />}
-          <Show when={props.thought}>
-            <span class="cr-msg__thought">{props.thought}</span>
-          </Show>
-        </div>
-        <div class="cr-msg__body">{props.children}</div>
+  if (props.from !== "assistant") {
+    return (
+      <div className="cr-msg cr-msg--user" data-part="chat-message" data-role="user">
+        {props.children}
       </div>
-    </Show>
+    )
+  }
+  return (
+    <div className="cr-msg cr-msg--assistant" data-part="chat-message" data-role="assistant">
+      {/* The mark heads the reply instead of taking a column of its own: the body starts at the left edge. */}
+      <div className="cr-msg__head">
+        {props.avatar ?? <AssistantMark />}
+        {props.thought ? <span className="cr-msg__thought">{props.thought}</span> : null}
+      </div>
+      <div className="cr-msg__body">{props.children}</div>
+    </div>
   )
 })
 
@@ -81,40 +74,41 @@ const STEP_WORD: Record<StepStatus, string> = { ok: "done", running: "running", 
 
 export const ToolStep = part<ToolStepProps>("crow.tool-step@1", (props) => {
   ensureCrowStyles()
-  const status = () => props.status ?? "ok"
-  const row = () => (
+  const status = props.status ?? "ok"
+  // Read once: later data leaves the step as the person set it.
+  const [defaultOpen] = useState(props.defaultOpen ?? false)
+  const panelId = useId()
+  const row = (
     <>
       <Icon name={props.icon ?? "terminal"} size="sm" />
-      <span class="cr-step__verb">{props.verb}</span>
-      <Show when={props.arg}>
-        <span class="cr-step__arg" title={props.arg}>
+      <span className="cr-step__verb">{props.verb}</span>
+      {props.arg ? (
+        <span className="cr-step__arg" title={props.arg}>
           {props.arg}
         </span>
-      </Show>
-      <Show when={props.meta}>
-        <span class="cr-step__meta">{props.meta}</span>
-      </Show>
-      <Show when={status() !== "ok"}>
-        <StatusDot tone={STEP_TONE[status()]} pulse={status() === "running"} />
-      </Show>
-      <span class="sp-sr-only">{STEP_WORD[status()]}</span>
+      ) : null}
+      {props.meta ? <span className="cr-step__meta">{props.meta}</span> : null}
+      {status !== "ok" ? <StatusDot tone={STEP_TONE[status]} pulse={status === "running"} /> : null}
+      <span className="sp-sr-only">{STEP_WORD[status]}</span>
     </>
   )
   return (
-    <div class="cr-step" data-part="tool-step" data-status={status()}>
-      <Show when={props.output !== undefined} fallback={<div class="cr-step__row">{row()}</div>}>
-        <Collapsible class="cr-step__fold" defaultOpen={untrack(() => props.defaultOpen ?? false)}>
-          <CollapsibleTrigger class="cr-step__row cr-step__row--button">
-            {row()}
-            <span class="cr-step__chevron" aria-hidden="true">
+    <div className="cr-step" data-part="tool-step" data-status={status}>
+      {props.output !== undefined ? (
+        <Collapsible.Root className="cr-step__fold" defaultOpen={defaultOpen}>
+          <Collapsible.Trigger className="cr-step__row cr-step__row--button" aria-controls={panelId}>
+            {row}
+            <span className="cr-step__chevron" aria-hidden="true">
               <Icon name="chevron-right" size="sm" />
             </span>
-          </CollapsibleTrigger>
-          <CollapsiblePanel keepMounted class="cr-step__output-wrap">
-            <pre class="cr-step__output">{props.output}</pre>
-          </CollapsiblePanel>
-        </Collapsible>
-      </Show>
+          </Collapsible.Trigger>
+          <Collapsible.Panel keepMounted id={panelId} className="cr-step__output-wrap">
+            <pre className="cr-step__output">{props.output}</pre>
+          </Collapsible.Panel>
+        </Collapsible.Root>
+      ) : (
+        <div className="cr-step__row">{row}</div>
+      )}
     </div>
   )
 })
@@ -122,7 +116,7 @@ export const ToolStep = part<ToolStepProps>("crow.tool-step@1", (props) => {
 export interface ToolStepsProps {
   steps?: ToolStepProps[]
   /** More steps after `steps`, as ToolStep parts. */
-  children?: JSX.Element
+  children?: ReactNode
   /** The list's accessible name. Default "Steps". */
   label?: string
 }
@@ -130,20 +124,20 @@ export interface ToolStepsProps {
 export const ToolSteps = part<ToolStepsProps>("crow.tool-steps@1", (props) => {
   ensureCrowStyles()
   return (
-    <div class="cr-steps" data-part="tool-steps" role="group" aria-label={props.label ?? "Steps"}>
-      <For each={props.steps ?? []}>
-        {(step) => (
-          <ToolStep
-            icon={step.icon}
-            verb={step.verb}
-            arg={step.arg}
-            meta={step.meta}
-            status={step.status}
-            output={step.output}
-            defaultOpen={step.defaultOpen}
-          />
-        )}
-      </For>
+    <div className="cr-steps" data-part="tool-steps" role="group" aria-label={props.label ?? "Steps"}>
+      {(props.steps ?? []).map((step, i) => (
+        <ToolStep
+          // biome-ignore lint/suspicious/noArrayIndexKey: steps carry no id and a turn only appends them, so a position names the same step across renders
+          key={i}
+          icon={step.icon}
+          verb={step.verb}
+          arg={step.arg}
+          meta={step.meta}
+          status={step.status}
+          output={step.output}
+          defaultOpen={step.defaultOpen}
+        />
+      ))}
       {props.children}
     </div>
   )
@@ -170,34 +164,32 @@ export interface ApprovalCardProps {
 
 export const ApprovalCard = part<ApprovalCardProps>("crow.approval-card@1", (props) => {
   ensureCrowStyles()
-  const decision = () => props.decision ?? "pending"
+  const decision = props.decision ?? "pending"
   return (
-    <div class="cr-approval" data-part="approval-card" data-decision={decision()} role="group" aria-label="Approval">
-      <Show
-        when={decision() === "pending"}
-        fallback={
-          <State tone={decision() === "allowed" ? "ok" : "neutral"}>{decision() === "allowed" ? "Allowed" : "Denied"}</State>
-        }
-      >
+    <div className="cr-approval" data-part="approval-card" data-decision={decision} role="group" aria-label="Approval">
+      {decision === "pending" ? (
         <State tone="warn">Needs your approval</State>
-      </Show>
-      <span class="cr-approval__summary">{props.summary}</span>
-      <Show when={props.items?.length}>
-        <ul class="cr-approval__items">
-          <For each={props.items}>{(item) => <li>{item}</li>}</For>
+      ) : (
+        <State tone={decision === "allowed" ? "ok" : "neutral"}>{decision === "allowed" ? "Allowed" : "Denied"}</State>
+      )}
+      <span className="cr-approval__summary">{props.summary}</span>
+      {props.items?.length ? (
+        <ul className="cr-approval__items">
+          {props.items.map((item, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: stateless text rows that may repeat, so the text is no key either
+            <li key={i}>{item}</li>
+          ))}
         </ul>
-      </Show>
-      <Show when={decision() === "pending"}>
-        <div class="cr-approval__actions">
-          <Show when={props.extra}>
-            {(x) => (
-              <span class="cr-approval__extra">
-                <Button size="sm" variant="ghost" onClick={() => x().onClick()}>
-                  {x().label}
-                </Button>
-              </span>
-            )}
-          </Show>
+      ) : null}
+      {decision === "pending" ? (
+        <div className="cr-approval__actions">
+          {props.extra ? (
+            <span className="cr-approval__extra">
+              <Button size="sm" variant="ghost" onClick={() => props.extra?.onClick()}>
+                {props.extra.label}
+              </Button>
+            </span>
+          ) : null}
           <Button size="sm" onClick={() => props.onDeny?.()}>
             {props.denyLabel ?? "Deny"}
           </Button>
@@ -205,7 +197,7 @@ export const ApprovalCard = part<ApprovalCardProps>("crow.approval-card@1", (pro
             {props.allowLabel ?? "Allow"}
           </Button>
         </div>
-      </Show>
+      ) : null}
     </div>
   )
 })
@@ -219,15 +211,15 @@ export interface TokenProps {
   icon?: string
   /** A person's name, for the avatar of a `person` token. */
   name?: string
-  children?: JSX.Element
+  children?: ReactNode
 }
 
 export const Token = part<TokenProps>("crow.token@1", (props) => {
   ensureCrowStyles()
   return (
-    <span class="cr-token" data-part="token" data-kind={props.kind}>
-      <Show when={props.kind === "ref" && props.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>
-      <Show when={props.kind === "person" && props.name}>{(n) => <Avatar name={n()} size="xs" decorative />}</Show>
+    <span className="cr-token" data-part="token" data-kind={props.kind}>
+      {props.kind === "ref" && props.icon ? <Icon name={props.icon} size="sm" /> : null}
+      {props.kind === "person" && props.name ? <Avatar name={props.name} size="xs" decorative /> : null}
       {props.children}
     </span>
   )

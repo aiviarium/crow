@@ -1,10 +1,9 @@
 /// <reference lib="dom" />
-// The rows of a long list that are in view, for a list that draws only those (docs/ui.md 3.5): tables, the list
-// layout, trees, logs and the immersive rows. The maths is pure (`offsetsOf`, `windowAt`, `revealDelta`); `windowed`
-// ties it to a scrolling element. Rows of one kind are taken to be one height, measured from the first one drawn;
-// group headings may have a height of their own.
+// Windowing for long lists: pure maths (`offsetsOf`, `windowAt`, `revealDelta`), `windowed` to tie it to a scrolling
+// element, and `useWindowed` for React.
 
-import { createMemo, createSignal, onCleanup } from 'solid-js';
+import { useRef, useSyncExternalStore } from 'react';
+import { StoreHub } from './cell.js';
 
 export interface Window {
   /** The first row to draw and the one after the last. */
@@ -95,6 +94,8 @@ export interface Windowed {
   page: () => number;
   /** Scrolls the least that shows row `i` whole, below `pad` pixels of sticky head, and updates the range at once. */
   reveal: (i: number, pad?: number) => void;
+  subscribe: (listener: () => void) => () => void;
+  version: () => number;
 }
 
 export interface WindowedOptions {
@@ -110,42 +111,72 @@ export interface WindowedOptions {
 }
 
 export function windowed(count: () => number, opts: WindowedOptions = {}): Windowed {
-  const [top, setTop] = createSignal(0);
-  const [height, setHeight] = createSignal(600);
-  const [size, setSize] = createSignal(opts.size ?? 36);
-  const [gsize, setGsize] = createSignal<number | undefined>(opts.groupSize);
+  const hub = new StoreHub();
+  let top = 0;
+  let height = 600;
+  let size = opts.size ?? 36;
+  let gsize = opts.groupSize;
   const over = opts.overscan ?? 8;
   let scroller: HTMLElement | undefined;
   let anchor: HTMLElement | undefined;
   let detach: (() => void) | undefined;
-  onCleanup(() => detach?.());
 
-  const offsets = createMemo(() => {
+  let cachedN = -1;
+  let cachedS = -1;
+  let cachedG: number | undefined = -1;
+  let cachedOffsets: Float64Array = new Float64Array(1);
+
+  const offsets = () => {
     const n = count();
-    const s = size();
-    const g = gsize() ?? s;
-    const isGroup = opts.isGroup;
-    return offsetsOf(n, isGroup ? (i) => (isGroup(i) ? g : s) : () => s);
-  });
-  const range = createMemo<Window>(() => {
+    const s = size;
+    const g = gsize ?? s;
+    if (n !== cachedN || s !== cachedS || g !== cachedG || opts.isGroup) {
+      cachedN = n;
+      cachedS = s;
+      cachedG = g;
+      const isGroup = opts.isGroup;
+      cachedOffsets = offsetsOf(n, isGroup ? (i) => (isGroup(i) ? g : s) : () => s);
+    }
+    return cachedOffsets;
+  };
+
+  const range = (): Window => {
     const n = count();
     if (opts.on && !opts.on()) return { start: 0, end: n, before: 0, after: 0 };
-    return windowAt(offsets(), top(), height(), over);
-  });
+    return windowAt(offsets(), top, height, over);
+  };
 
   const update = () => {
+    let changed = false;
     if (!anchor) {
       if (!scroller) return;
-      setTop(scroller.scrollTop);
-      if (scroller.clientHeight) setHeight(scroller.clientHeight);
-      return;
+      if (scroller.scrollTop !== top) {
+        top = scroller.scrollTop;
+        changed = true;
+      }
+      if (scroller.clientHeight && scroller.clientHeight !== height) {
+        height = scroller.clientHeight;
+        changed = true;
+      }
+    } else {
+      // What shows is where the scroller and the window overlap.
+      const box = scroller?.getBoundingClientRect();
+      const viewTop = Math.max(box ? box.top : 0, 0);
+      const viewBottom = Math.min(box && scroller ? box.top + scroller.clientHeight : window.innerHeight, window.innerHeight);
+      const nextTop = viewTop - anchor.getBoundingClientRect().top;
+      if (nextTop !== top) {
+        top = nextTop;
+        changed = true;
+      }
+      if (viewBottom > viewTop) {
+        const nextHeight = viewBottom - viewTop;
+        if (nextHeight !== height) {
+          height = nextHeight;
+          changed = true;
+        }
+      }
     }
-    // What shows is where the scroller and the window overlap.
-    const box = scroller?.getBoundingClientRect();
-    const viewTop = Math.max(box ? box.top : 0, 0);
-    const viewBottom = Math.min(box && scroller ? box.top + scroller.clientHeight : window.innerHeight, window.innerHeight);
-    setTop(viewTop - anchor.getBoundingClientRect().top);
-    if (viewBottom > viewTop) setHeight(viewBottom - viewTop);
+    if (changed) hub.notify();
   };
 
   return {
@@ -181,23 +212,55 @@ export function windowed(count: () => number, opts: WindowedOptions = {}): Windo
       const h = row?.getBoundingClientRect().height;
       if (!h) return;
       if (group) {
-        if (Math.abs(h - (gsize() ?? 0)) > 0.5) setGsize(h);
-      } else if (Math.abs(h - size()) > 0.5) setSize(h);
+        if (Math.abs(h - (gsize ?? 0)) > 0.5) {
+          gsize = h;
+          hub.notify();
+        }
+      } else if (Math.abs(h - size) > 0.5) {
+        size = h;
+        hub.notify();
+      }
     },
     update,
     onScroll: update,
-    page: () => Math.max(1, Math.floor(height() / size()) - 1),
+    page: () => Math.max(1, Math.floor(height / size) - 1),
     reveal(i, pad = 0) {
       const offs = offsets();
       if (i < 0 || i >= offs.length - 1) return;
       const el = scroller ?? document.scrollingElement;
       if (!el) return;
-      const delta = revealDelta({ rowTop: offs[i]!, rowBottom: offs[i + 1]!, top: top(), height: height(), pad });
+      const delta = revealDelta({ rowTop: offs[i]!, rowBottom: offs[i + 1]!, top, height, pad });
       if (delta) {
         if (scroller) scroller.scrollTop += delta;
         else window.scrollBy(0, delta);
       }
       update();
     },
+    subscribe: hub.subscribe,
+    version: hub.version,
   };
+}
+
+/** Creates and subscribes to a `Windowed` controller in a React component. */
+export function useWindowed(count: number | (() => number), opts: WindowedOptions = {}): Windowed {
+  const countRef = useRef(count);
+  countRef.current = count;
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+  const winRef = useRef<Windowed | undefined>(undefined);
+  if (!winRef.current) {
+    winRef.current = windowed(
+      () => (typeof countRef.current === 'function' ? countRef.current() : countRef.current),
+      {
+        size: opts.size,
+        groupSize: opts.groupSize,
+        overscan: opts.overscan,
+        isGroup: opts.isGroup ? (i) => optsRef.current.isGroup!(i) : undefined,
+        on: opts.on ? () => optsRef.current.on!() : undefined,
+      },
+    );
+  }
+  const win = winRef.current;
+  useSyncExternalStore(win.subscribe, win.version, win.version);
+  return win;
 }

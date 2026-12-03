@@ -1,9 +1,8 @@
-// Navigation (docs/ui.md section 5): the typed tree of nodes modules contribute (pages, sections, subjects,
-// collections, working sets), the location in it with its history, the levels and the trail a shell draws, and each
-// collection's state. Panels, commands, status items and widgets are contributed here too.
+/// <reference lib="dom" />
+// The navigation tree modules contribute, the location in it with its history, and what a shell draws from it.
 
-import { untrack, type Component } from 'solid-js';
-import { cell, once, type Cell } from './cell.js';
+import { useSyncExternalStore, type ComponentType } from 'react';
+import { StoreHub, cell, once, type Cell } from './cell.js';
 import {
   applyQuery,
   cleanQuery,
@@ -45,7 +44,7 @@ export interface Ref {
 }
 
 /**
- * One step of a location (docs/ui.md 5.1): a top-level node, a subject in it, or a thing opened from the collection
+ * One step of a location: a top-level node, a subject in it, or a thing opened from the collection
  * (or node) `node`. `page` is the child shown of a subject or thing, `q` the query of the collection shown.
  */
 export interface Segment {
@@ -62,6 +61,18 @@ export interface Location {
 /** A count above zero, or a state that marks something unusual. */
 export type Badge = number | { tone: Tone; label: string };
 
+/**
+ * What a node is to the scope it is in, so each layout places it without guessing from its kind or its group:
+ * - `home`: the scope's landing page, what opening the scope shows first (an overview).
+ * - `browse`: the scope's content, the lists and pages the person works in and moves through (sessions, files,
+ *   agents, changes). A scope with any is a **workspace** (`nav.workspace()`).
+ * - `operate`: running and watching what is in the scope (services, units, logs, jobs).
+ * - `configure`: setting the scope up (its profile, access, settings).
+ * Unset, a node in a workspace counts as `operate`. The `group` stays the heading it is listed under; the purpose is
+ * what it is for, and both renderers keep drawing groups as they always did.
+ */
+export type Purpose = 'home' | 'browse' | 'operate' | 'configure';
+
 /** The root slots: what the hub offers, and its own screens and what manages it. */
 export type RootSlot = 'apps' | 'manage';
 const ROOT_SLOTS = new Set<string>(['apps', 'manage']);
@@ -76,6 +87,10 @@ interface NodeBase {
   for?: string;
   /** A heading among its siblings: shorthand for a section of that label. */
   group?: string;
+  /** What it is to its scope (see `Purpose`). */
+  purpose?: Purpose;
+  /** More words a search finds it by: the settings a page holds ("theme", "accent"). */
+  keywords?: string[];
   order?: number;
   /** Listed only while true. */
   when?: () => boolean;
@@ -84,16 +99,16 @@ interface NodeBase {
 
 export interface PageNode extends NodeBase {
   kind: 'page';
-  /** A page `for` a kind is always drawn with its thing as `target`. */
-  render: Component<{ target?: Ref }> | Component<{ target: Ref }>;
+  /** A page `for` a kind is drawn with its thing as `target`. */
+  render: ComponentType<{ target?: Ref }> | ComponentType<{ target: Ref }>;
   /** One big surface (a desktop, a terminal) that takes the whole stage. */
   fill?: boolean;
   /** Panels whose content the page already is. */
   covers?: string[];
-  /** What can be done here; the shell draws them. */
-  actions?: () => MenuItem[];
-  /** Drawn while the page is shown: the dialogs its actions open. */
-  layer?: Component;
+  /** What can be done here; the shell draws them. A page `for` a kind gets its thing. */
+  actions?: (target?: Ref) => MenuItem[];
+  /** Drawn while the page is shown, with its thing when it is `for` a kind: the dialogs its actions open. */
+  layer?: ComponentType<{ target?: Ref }>;
 }
 
 export interface SectionNode extends NodeBase {
@@ -103,8 +118,8 @@ export interface SectionNode extends NodeBase {
 
 export interface SubjectNode extends NodeBase {
   kind: 'subject';
-  actions?: () => MenuItem[];
-  layer?: Component;
+  actions?: (target?: Ref) => MenuItem[];
+  layer?: ComponentType<{ target?: Ref }>;
 }
 
 /** An action on the items selected. */
@@ -113,7 +128,8 @@ export interface BulkAction extends Omit<MenuItem, 'run'> {
 }
 
 export interface CollectionOps {
-  create?: () => void;
+  /** Makes a new item; a collection `for` a kind gets its thing. */
+  create?: (target?: Ref) => void;
   rename?: (item: Item, label: string) => void | Promise<void>;
   /** Removes; with `restore` the kit offers Undo instead of asking first. */
   remove?: (items: Item[]) => void | Promise<void>;
@@ -134,19 +150,32 @@ export interface CollectionNode extends NodeBase, QueryShape {
   search?: true | { placeholder?: string };
   layout?: 'list' | 'table' | 'tiles' | 'board';
   columns?: Column<Item>[];
-  actions?: () => MenuItem[];
+  /** What can be done with the collection; one `for` a kind gets its thing. */
+  actions?: (target?: Ref) => MenuItem[];
   bulk?: () => BulkAction[];
   groupActions?: (g: ItemGroup) => MenuItem[];
   ops?: CollectionOps;
   /** Inline: how many items show before "Show N more". Default 8. */
   limit?: number;
+  /**
+   * The panel its items open in, beside the place, with the item's `ref` as the panel's target: a host's units open in
+   * the unit panel. Such a collection is a tool of its scope rather than a place in it: the workbench lists it in the
+   * right side bar of the scope, where its items open.
+   */
+  beside?: string;
   /** Drawn as the collection's page in place of the default body. */
-  page?: Component<{ collection: CollectionState; target?: Ref }>;
-  layer?: Component;
-  /** Whether it is still loading its items, for the empty and loading states. */
-  loading?: () => boolean;
-  /** Why its items could not be loaded, drawn in place of them. */
-  error?: () => CollectionError | undefined;
+  page?: ComponentType<{ collection: CollectionState; target?: Ref }>;
+  /** Drawn while the collection is shown, with its thing when it is `for` a kind: loading, polling, its dialogs. */
+  layer?: ComponentType<{ target?: Ref }>;
+  /** Whether it is still loading its items, for the empty and loading states; one `for` a kind gets its thing. */
+  loading?: (target?: Ref) => boolean;
+  /** Why its items could not be loaded, drawn in place of them; one `for` a kind gets its thing. */
+  error?: (target?: Ref) => CollectionError | undefined;
+  /**
+   * What it says while it has no items and nothing narrows it, in place of "No <noun>s yet": a host with no Docker
+   * has no services, and says so. Its New action is offered under it only while the collection has one.
+   */
+  empty?: (target?: Ref) => { title: string; icon?: string } | undefined;
 }
 
 /** Why a collection could not load its items: a title, one line of what failed, and how to try again. */
@@ -166,9 +195,9 @@ export interface SetNode extends NodeBase {
 
 export type NavNode = PageNode | SectionNode | SubjectNode | CollectionNode | SetNode;
 /** A page of every thing of a kind, drawn with the thing as `target`. */
-export type ForPage = Omit<PageNode, 'for' | 'in' | 'render'> & { for: string; render: Component<{ target: Ref }> };
+export type ForPage = Omit<PageNode, 'for' | 'in' | 'render'> & { for: string; render: ComponentType<{ target: Ref }> };
 /** A page in the tree, with no thing of its own. */
-export type TreePage = Omit<PageNode, 'for' | 'render'> & { for?: undefined; render: Component<{ target?: Ref }> };
+export type TreePage = Omit<PageNode, 'for' | 'render'> & { for?: undefined; render: ComponentType<{ target?: Ref }> };
 type Destination = PageNode | SubjectNode | CollectionNode;
 
 export interface Panel {
@@ -176,8 +205,8 @@ export interface Panel {
   label: string;
   icon?: string;
   side?: 'right' | 'bottom';
-  /** `target` is the ref the panel has drilled to, if any (docs/ui.md 5.9). */
-  render: Component<{ target?: Ref }>;
+  /** `target` is the ref the panel has drilled to, if any. */
+  render: ComponentType<{ target?: Ref }>;
 }
 
 export interface Command {
@@ -194,7 +223,7 @@ export interface StatusItem {
   id: string;
   align?: 'start' | 'end';
   order?: number;
-  render: Component;
+  render: ComponentType;
 }
 
 export type WidgetForm = 'card' | 'line' | 'chip' | 'tile' | 'row';
@@ -204,7 +233,7 @@ export interface Widget {
   label: string;
   icon?: string;
   forms: WidgetForm[];
-  render: Component<{ form: WidgetForm }>;
+  render: ComponentType<{ form: WidgetForm }>;
 }
 
 export interface OpenOptions {
@@ -214,7 +243,7 @@ export interface OpenOptions {
   as?: 'push' | 'replace' | 'side';
 }
 
-/** What a list or table remembers per view (docs/ui.md 3.5): its sort and the widths the person dragged its columns to. */
+/** What a list or table remembers per view: its sort and the widths the person dragged its columns to. */
 export interface ListPrefs {
   sort?: { key: string; dir: 'asc' | 'desc' } | null;
   widths?: Record<string, number>;
@@ -228,9 +257,21 @@ interface Owned {
 
 /** A reactive set of contributions with unique ids, listed by order and then label. */
 export class Registry<T extends Owned> {
-  private readonly items: Cell<readonly T[]> = cell([]);
+  private readonly hub = new StoreHub();
+  private readonly items: Cell<readonly T[]>;
 
-  constructor(private readonly what: string) {}
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
+
+  constructor(
+    private readonly what: string,
+    onChange?: () => void,
+  ) {
+    this.items = cell<readonly T[]>([], () => {
+      this.hub.notify();
+      onChange?.();
+    });
+  }
 
   add(item: T): () => void {
     if (this.items.peek().some((x) => x.id === item.id)) throw new Error(`${this.what} "${item.id}" is already registered`);
@@ -251,11 +292,15 @@ export class Registry<T extends Owned> {
 }
 
 export class Contributions {
-  readonly nodes = new Registry<NavNode>('node');
-  readonly panels = new Registry<Panel>('panel');
-  readonly commands = new Registry<Command>('command');
-  readonly status = new Registry<StatusItem>('status item');
-  readonly widgets = new Registry<Widget>('widget');
+  private readonly hub = new StoreHub();
+  readonly nodes = new Registry<NavNode>('node', this.hub.notify);
+  readonly panels = new Registry<Panel>('panel', this.hub.notify);
+  readonly commands = new Registry<Command>('command', this.hub.notify);
+  readonly status = new Registry<StatusItem>('status item', this.hub.notify);
+  readonly widgets = new Registry<Widget>('widget', this.hub.notify);
+
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
 }
 
 // ---------- what a shell draws ----------
@@ -273,10 +318,17 @@ interface EntryBase {
   key?: number;
   open: () => void;
   menu?: MenuItem[];
+  purpose?: Purpose;
+  /** More words a search finds it by (the node's `keywords`). */
+  keywords?: string[];
 }
 
 export interface PageEntry extends EntryBase {
   kind: 'page' | 'subject';
+  /** Opening it goes into a level of its own (a subject with several pages): the side bar marks it with a chevron. */
+  drills?: boolean;
+  /** A page that is one big surface (a desktop, a terminal). */
+  fill?: boolean;
 }
 
 export interface SectionEntry {
@@ -306,11 +358,35 @@ export interface SetEntry {
   open: (item: Item) => void;
   close?: (item: Item) => void;
   reorder?: (ids: string[]) => void;
+  purpose?: Purpose;
 }
 
 export type Entry = PageEntry | SectionEntry | CollectionEntry | SetEntry;
 
-/** What the navigation shows: the root, or the deepest subject on the stack (docs/ui.md 5.6). */
+/**
+ * The entries a search keeps: those whose label or keywords hold every word typed, and the sections that hold any (all
+ * of a section whose name matches), opened. An empty search keeps them all.
+ */
+export function matchEntries(entries: readonly Entry[], query: string): Entry[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [...entries];
+  const hits = (e: Entry) => {
+    const text = [e.label ?? '', ...('keywords' in e ? (e.keywords ?? []) : [])].join(' ').toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  const out: Entry[] = [];
+  for (const e of entries) {
+    if (e.kind !== 'section') {
+      if (hits(e)) out.push(e);
+      continue;
+    }
+    const inner = hits(e) ? e.entries : matchEntries(e.entries, query);
+    if (inner.length) out.push({ ...e, fold: e.fold === 'never' ? 'never' : 'open', entries: inner });
+  }
+  return out;
+}
+
+/** What the navigation shows: the root, or the deepest subject on the stack. */
 export interface Level {
   /** Changes with the level: what folds and scroll are kept by. */
   key: string;
@@ -323,7 +399,22 @@ export interface Level {
   entries: Entry[];
 }
 
-/** One step of the trail (docs/ui.md 5.7). */
+/**
+ * The workspace the location is in: the innermost subject or thing on the stack with a child whose purpose is
+ * `browse`. Its level stays what the scope's own navigation lists while the location goes deeper into it (a service
+ * of a host), and `key` names it, for what a layout keeps per scope (its tabs).
+ */
+export interface Workspace {
+  key: string;
+  depth: number;
+  title: string;
+  icon?: string;
+  /** The thing the workspace is, which its pages and collections get as `target`; unset for a subject. */
+  ref?: Ref;
+  level: Level;
+}
+
+/** One step of the trail. */
 export interface Crumb {
   depth: number;
   label: string;
@@ -356,7 +447,7 @@ export type Shown =
   | { kind: 'collection'; node: CollectionNode; state: CollectionState; target?: Ref; key: string }
   | { kind: 'empty'; key: string };
 
-/** A collection's live state (docs/ui.md 5.3), read by the navigation parts and a collection's page. */
+/** A collection's live state, read by the navigation parts and a collection's page. */
 export interface CollectionState {
   readonly id: string;
   readonly key: string;
@@ -375,9 +466,14 @@ export interface CollectionState {
   error(): CollectionError | undefined;
   selected(): readonly string[];
   select(ids: readonly string[]): void;
-  /** The item shown, if any. */
+  /** Redraws what draws it: a module calls it when the stores its `items`, `loading` or `error` read changed. */
+  refresh(): void;
+  /** The item shown, if any: in the side, or on the stack under the collection. */
   current(): string | undefined;
-  open(item: Item): void;
+  /** `as: 'side'` shows the item beside the collection instead of in its place. */
+  open(item: Item, opts?: { as?: 'side' }): void;
+  /** Whether opening the item goes somewhere: a thing with a page, or an `open` of its own. */
+  leads(item: Item): boolean;
   itemMenu(item: Item): MenuItem[];
   actions(): MenuItem[];
   bulk(): MenuItem[];
@@ -387,6 +483,8 @@ export interface CollectionState {
   commitRename(item: Item, label: string): void;
   cancelRename(): void;
   reorder?: (ids: string[]) => void;
+  subscribe(listener: () => void): () => void;
+  version(): number;
 }
 
 /** What the kit asks the person through, set by the root. */
@@ -405,7 +503,7 @@ export const sameRef = (a: Ref | undefined, b: Ref | undefined): boolean =>
   a === b ||
   (!!a && !!b && a.kind === b.kind && a.id === b.id && JSON.stringify(a.params ?? {}) === JSON.stringify(b.params ?? {}));
 
-const refKey = (r: Ref | undefined) => (r ? `${r.kind}:${r.id}:${JSON.stringify(r.params ?? {})}` : '');
+export const refKey = (r: Ref | undefined) => (r ? `${r.kind}:${r.id}:${JSON.stringify(r.params ?? {})}` : '');
 const sameSeg = (a: Segment, b: Segment): boolean => a.node === b.node && sameRef(a.ref, b.ref);
 
 /** How many leading segments two stacks share, by node and ref (not page or query). */
@@ -419,28 +517,43 @@ const samePath = (a: readonly Segment[], b: readonly Segment[]): boolean => a.le
 const sameShow = (a: Segment, b: Segment) => a.page === b.page && JSON.stringify(a.q ?? {}) === JSON.stringify(b.q ?? {});
 const isDestination = (n: NavNode): n is Destination => n.kind === 'page' || n.kind === 'subject' || n.kind === 'collection';
 
-/** Navigation state, shared by every module and the shell (docs/ui.md 5.5). */
+/** Navigation state, shared by every module and the shell. */
 export class Nav {
-  private readonly history = cell<{ entries: readonly Location[]; index: number }>({ entries: [], index: -1 });
-  private readonly sideSeg = cell<Segment | undefined>(undefined);
-  private readonly panelId = cell<string | undefined>(undefined);
-  private readonly panelRefs = cell<readonly Ref[]>([]);
-  private readonly lists = cell<Readonly<Record<string, ListPrefs>>>({});
-  private readonly queries = cell<Readonly<Record<string, Query>>>({});
+  private readonly hub = new StoreHub();
+  private readonly history = cell<{ entries: readonly Location[]; index: number }>({ entries: [], index: -1 }, this.hub.notify);
+  private readonly sideSeg = cell<Segment | undefined>(undefined, this.hub.notify);
+  private readonly panelId = cell<string | undefined>(undefined, this.hub.notify);
+  private readonly panelRefs = cell<readonly Ref[]>([], this.hub.notify);
+  private readonly lists = cell<Readonly<Record<string, ListPrefs>>>({}, this.hub.notify);
+  private readonly queries = cell<Readonly<Record<string, Query>>>({}, this.hub.notify);
   private readonly states = new Map<string, CollectionState>();
   private ask?: NavAsk;
+
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
 
   constructor(
     private readonly c: Contributions,
     private readonly store?: NavStore,
-  ) {}
+  ) {
+    this.c.subscribe(this.hub.notify);
+  }
+
+  /**
+   * Redraws whatever reads the navigation, without moving. A module calls it when its own state changes what a
+   * node's `actions`, `badge` or `when` give (a job that finished has no Cancel), since the shell reads those only
+   * when it redraws.
+   */
+  refresh(): void {
+    this.hub.notify();
+  }
 
   /** Lets collections ask for confirmation and show Undo (the root sets it). */
   setAsk(ask: NavAsk): void {
     this.ask = ask;
   }
 
-  // ---------- the tree (5.2) ----------
+  // ---------- the tree ----------
 
   node(id: string): NavNode | undefined {
     return this.c.nodes.get(id);
@@ -538,7 +651,7 @@ export class Nav {
     return out;
   }
 
-  // ---------- reading the location (5.5) ----------
+  // ---------- reading the location ----------
 
   location(): Location {
     const h = this.history.get();
@@ -611,28 +724,27 @@ export class Nav {
     return s.kind === 'empty' ? undefined : s.node.id;
   }
 
-  /** The layers of everything on the path: the subjects' and the page's or collection's. */
-  layers(): { id: string; layer: Component }[] {
-    const stack = this.location().stack;
-    const out: { id: string; layer: Component }[] = [];
-    for (const seg of stack) {
+  /** The layers of everything on the path (the location's, or another stack's): the subjects' and the page's or collection's. */
+  layers(stack: readonly Segment[] = this.location().stack): { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] {
+    const out: { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] = [];
+    stack.forEach((seg, i) => {
       const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
-      if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer });
-    }
-    const s = this.shown();
-    if (s.kind !== 'empty' && s.node.layer && !out.some((x) => x.id === s.node.id)) out.push({ id: s.node.id, layer: s.node.layer });
+      if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer, target: this.targetOf(stack, i) });
+    });
+    const s = this.shownAt(stack, stack.length - 1);
+    if (s.kind !== 'empty' && s.node.layer && !out.some((x) => x.id === s.node.id)) out.push({ id: s.node.id, layer: s.node.layer, target: s.target });
     return out;
   }
 
   /** What can be done at what is shown: a page's actions, or a collection's. */
   actions(): MenuItem[] {
     const s = this.shown();
-    if (s.kind === 'page') return s.node.actions?.() ?? [];
+    if (s.kind === 'page') return s.node.actions?.(s.target) ?? [];
     if (s.kind === 'collection') return s.state.actions();
     return [];
   }
 
-  // ---------- moves (5.5) ----------
+  // ---------- moves ----------
 
   /** Starts a new location at a node of the tree: its subjects, then itself. */
   go(id: string): void {
@@ -647,7 +759,7 @@ export class Nav {
 
   /**
    * Opens a thing. It goes under what it was opened from (default: what is shown); a ref of a kind already on the
-   * stack takes that segment's spot (a sibling). `replace` swaps the current segment, `push` always goes under it.
+   * stack takes that segment's spot (a sibling). `replace` swaps the current segment, `push` goes under it.
    */
   open(ref: Ref, opts: OpenOptions = {}): void {
     const stack = this.peekLocation().stack;
@@ -739,7 +851,35 @@ export class Nav {
     this.sideSeg.set(undefined);
   }
 
-  /** Opens a panel, about `target` when given (docs/ui.md 5.9). */
+  /** The pages of the thing in the side, for a switch between them; empty with one or none. */
+  sidePages(): { id: string; label: string; icon?: string }[] {
+    const seg = this.sideSeg.get();
+    if (!seg) return [];
+    const dest = this.destinations(this.segChildren(seg));
+    return dest.length > 1 ? dest.map((d) => ({ id: d.id, label: d.label, ...(d.icon ? { icon: d.icon } : {}) })) : [];
+  }
+
+  /** The page the side shows. */
+  sidePage(): string | undefined {
+    const seg = this.sideSeg.get();
+    return seg ? this.selectedOf(seg)?.id : undefined;
+  }
+
+  setSidePage(id: string): void {
+    const seg = this.sideSeg.peek();
+    if (seg) this.sideSeg.set({ ...seg, page: id });
+  }
+
+  /** Moves the thing in the side to the main view, on the page it shows. */
+  expandSide(): void {
+    const seg = this.sideSeg.peek();
+    if (!seg?.ref) return;
+    const page = this.sidePage();
+    this.sideSeg.set(undefined);
+    this.open(seg.ref, { from: seg.node, ...(page ? { page } : {}) });
+  }
+
+  /** Opens a panel, about `target` when given. */
   openPanel(id: string, target?: Ref): void {
     this.panelId.set(id);
     this.panelRefs.set(target ? [target] : []);
@@ -779,7 +919,7 @@ export class Nav {
     return this.c.panels.list().filter((p) => !covered.includes(p.id));
   }
 
-  // ---------- history stops (5.8) ----------
+  // ---------- history stops ----------
 
   stops(limit = 10): { behind: Stop[]; ahead: Stop[] } {
     const h = this.history.get();
@@ -826,23 +966,38 @@ export class Nav {
     }
   }
 
+  /** Goes back to a location saved before (a tab's): a shell's claims don't take it. */
   restore(loc: Location): void {
-    this.move(loc);
+    this.move(loc, true);
   }
 
-  // ---------- the trail and the title (5.7) ----------
+  private claims: ((loc: Location) => boolean)[] = [];
 
-  trail(): Crumb[] {
-    const stack = this.location().stack;
+  /**
+   * Lets a shell show some places apart from the location (Settings in a dialog over the workspace): `take` sees each
+   * move first and returns true for one it shows itself, which then leaves the location as it is.
+   */
+  claim(take: (loc: Location) => boolean): () => void {
+    this.claims = [...this.claims, take];
+    return () => {
+      this.claims = this.claims.filter((x) => x !== take);
+    };
+  }
+
+  // ---------- the trail and the title ----------
+
+  /** The way to the location, or to another place (`stack`), every crumb of which then goes there. */
+  trail(other?: readonly Segment[]): Crumb[] {
+    const stack = other ?? this.location().stack;
     return stack.map((seg, i) => {
-      const last = i === stack.length - 1;
+      const last = !other && i === stack.length - 1;
       const coll = seg.ref ? this.collectionOfSeg(stack, i) : undefined;
       return {
         depth: i,
         label: this.labelAt(stack, i),
         icon: this.iconAt(stack, i),
         current: last,
-        ...(last ? {} : { go: () => this.upTo(i) }),
+        ...(last ? {} : { go: other ? () => this.move({ stack: stack.slice(0, i + 1) }) : () => this.upTo(i) }),
         ...(coll ? { noun: coll.node().noun, siblings: coll } : {}),
       };
     });
@@ -892,14 +1047,43 @@ export class Nav {
     return this.itemAt(stack, i)?.icon ?? this.c.nodes.get(seg.node)?.icon;
   }
 
-  // ---------- levels (5.6) ----------
+  // ---------- levels ----------
 
   level(): Level {
     const stack = this.location().stack;
     const e = this.levelIndex(stack);
     if (e < 0) return this.rootLevel(stack);
+    return this.levelAt(stack, e);
+  }
+
+  /**
+   * The level of the subject or thing at segment `i` of a stack drawn apart from the location (Settings in a dialog):
+   * its entries are marked by that stack and open from it.
+   */
+  levelOf(stack: readonly Segment[], i: number): Level {
+    return this.levelAt(stack, i, true);
+  }
+
+  /** The workspace the location is in, if any (see `Workspace`). */
+  workspace(stack: readonly Segment[] = this.location().stack): Workspace | undefined {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const seg = stack[i]!;
+      if (!this.isLevel(seg) || !this.browses(this.segChildren(seg))) continue;
+      const level = this.levelAt(stack, i);
+      return { key: level.key, depth: i, title: level.title ?? this.labelAt(stack, i), ...(level.icon ? { icon: level.icon } : {}), ...(seg.ref ? { ref: seg.ref } : {}), level };
+    }
+    return undefined;
+  }
+
+  /** Whether any of some children, through their sections, is there to browse. */
+  private browses(children: readonly NavNode[]): boolean {
+    return children.some((n) => (n.kind === 'section' ? this.browses(this.childrenOf(n.id)) : n.purpose === 'browse' && (!n.when || n.when())));
+  }
+
+  /** The level of the subject or thing at segment `e`. */
+  private levelAt(stack: readonly Segment[], e: number, apart = false): Level {
     const seg = stack[e]!;
-    const entries = this.entriesOf(this.segChildren(seg), stack, e, seg.ref);
+    const entries = this.entriesOf(this.segChildren(seg), stack, e, seg.ref, apart);
     number(entries);
     const coll = seg.ref ? this.collectionOfSeg(stack, e) : undefined;
     const icon = this.iconAt(stack, e);
@@ -941,11 +1125,11 @@ export class Nav {
   }
 
   /** The entries of some children at a level: each section with its own, each group as a section where it starts. */
-  private entriesOf(children: readonly NavNode[], stack: readonly Segment[], depth: number, target?: Ref): Entry[] {
+  private entriesOf(children: readonly NavNode[], stack: readonly Segment[], depth: number, target?: Ref, apart = false): Entry[] {
     const out: Entry[] = [];
     const groups = new Map<string, SectionEntry>();
     for (const n of children) {
-      const e = this.entryOf(n, stack, depth, target);
+      const e = this.entryOf(n, stack, depth, target, apart);
       if (!e) continue;
       if (n.group) {
         let g = groups.get(n.group);
@@ -961,9 +1145,9 @@ export class Nav {
     return out;
   }
 
-  private entryOf(n: NavNode, stack: readonly Segment[], depth: number, target?: Ref): Entry | undefined {
+  private entryOf(n: NavNode, stack: readonly Segment[], depth: number, target?: Ref, apart = false): Entry | undefined {
     if (n.kind === 'section') {
-      const entries = this.entriesOf(this.childrenOf(n.id), stack, depth, target);
+      const entries = this.entriesOf(this.childrenOf(n.id), stack, depth, target, apart);
       if (entries.length === 0) return undefined;
       return { kind: 'section', id: n.id, label: n.label, ...(n.icon ? { icon: n.icon } : {}), fold: n.fold ?? 'open', current: entries.some(holds), entries };
     }
@@ -978,6 +1162,7 @@ export class Nav {
         open: n.open,
         ...(n.ops?.close ? { close: n.ops.close } : {}),
         ...(n.ops?.reorder ? { reorder: n.ops.reorder } : {}),
+        ...(n.purpose ? { purpose: n.purpose } : {}),
       };
     }
     const sel = depth < 0 ? stack[0]?.node : stack[depth] ? this.selectedOf(stack[depth]!)?.id : undefined;
@@ -992,7 +1177,9 @@ export class Nav {
       ...(badge !== undefined && badge !== 0 ? { badge } : {}),
       current: on && last,
       within: on && !last,
-      open: () => this.openEntry(n, depth),
+      open: () => this.openEntry(n, depth, apart ? stack : undefined),
+      ...(n.purpose ? { purpose: n.purpose } : {}),
+      ...(n.keywords?.length ? { keywords: n.keywords } : {}),
     };
     if (n.kind === 'collection') {
       const state = this.collection(n.id, target)!;
@@ -1001,13 +1188,15 @@ export class Nav {
       const menu = acts.length ? (n.show === 'inline' ? acts : this.entryActions(acts, n.id, on)) : undefined;
       return { ...base, kind: 'collection', show: n.show, state, ...(menu ? { menu } : {}) };
     }
-    const acts = n.actions?.();
-    return { ...base, kind: n.kind, ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
+    const acts = n.actions?.(target);
+    const drills = n.kind === 'subject' && !n.for && this.isLevel({ node: n.id });
+    const fill = n.kind === 'page' && !!n.fill;
+    return { ...base, kind: n.kind, ...(drills ? { drills } : {}), ...(fill ? { fill } : {}), ...(acts && acts.length ? { menu: this.entryActions(acts, n.id, on) } : {}) };
   }
 
-  private openEntry(n: Destination, depth: number): void {
+  private openEntry(n: Destination, depth: number, from?: readonly Segment[]): void {
     if (depth < 0) return this.go(n.id);
-    const stack = this.peekLocation().stack;
+    const stack = from ?? this.peekLocation().stack;
     const at = [...stack.slice(0, depth), { ...stack[depth]!, page: n.id }];
     this.move({ stack: n.kind === 'subject' && !n.for ? [...at, { node: n.id }] : at });
   }
@@ -1045,7 +1234,7 @@ export class Nav {
     return true;
   }
 
-  // ---------- collections (5.3) ----------
+  // ---------- collections ----------
 
   /** A collection's state, for a thing of its kind when it is `for` one. */
   collection(id: string, target?: Ref): CollectionState | undefined {
@@ -1070,11 +1259,12 @@ export class Nav {
 
   private makeState(id: string, key: string, target: Ref | undefined): CollectionState {
     const nav = this;
+    const hub = new StoreHub();
     // The last node seen under the id, so parts still drawing it while it is removed read what they drew.
     let last: CollectionNode | undefined;
     const node = () => (last = (nav.c.nodes.get(id) as CollectionNode | undefined) ?? last) as CollectionNode;
-    const selected = cell<readonly string[]>([]);
-    const renaming = cell<string | undefined>(undefined);
+    const selected = cell<readonly string[]>([], hub.notify);
+    const renaming = cell<string | undefined>(undefined, hub.notify);
     // The query: the one in the location while this collection is shown, else the one kept for it.
     const shownSeg = (): Segment | undefined => {
       const stack = nav.location().stack;
@@ -1094,34 +1284,39 @@ export class Nav {
       node,
       query,
       setQuery(patch) {
-        // A write: what it reads is not a dependency of whoever calls it.
-        untrack(() => {
-          const next = cleanQuery({ ...query(), ...patch });
-          nav.queries.set({ ...nav.queries.peek(), [key]: next });
-          try {
-            const { text: _t, ...kept } = next;
-            nav.store?.set(`sparrow.ui.query.${key}`, JSON.stringify(kept));
-          } catch {
-            // Kept for this page only.
-          }
-          const stack = nav.peekLocation().stack;
-          const last = stack[stack.length - 1];
-          if (last && shownSeg()) {
-            const { q: _q, ...rest } = last;
-            nav.replaceTop({ stack: [...stack.slice(0, -1), Object.keys(next).length ? { ...rest, q: next } : rest] });
-          }
-        });
+        const next = cleanQuery({ ...query(), ...patch });
+        nav.queries.set({ ...nav.queries.peek(), [key]: next });
+        try {
+          const { text: _t, ...kept } = next;
+          nav.store?.set(`sparrow.ui.query.${key}`, JSON.stringify(kept));
+        } catch {
+          // Kept for this page only.
+        }
+        const stack = nav.peekLocation().stack;
+        const last = stack[stack.length - 1];
+        if (last && shownSeg()) {
+          const { q: _q, ...rest } = last;
+          nav.replaceTop({ stack: [...stack.slice(0, -1), Object.keys(next).length ? { ...rest, q: next } : rest] });
+        }
       },
       all,
       items,
       groups: () => groupItems(items(), node() ?? {}, query()),
       counts: () => folderCounts(all(), node() ?? {}, query()),
       total: () => flatten(all()).length,
-      loading: () => node()?.loading?.() ?? false,
-      error: () => node()?.error?.(),
+      loading: () => node()?.loading?.(target) ?? false,
+      error: () => node()?.error?.(target),
       selected: () => selected.get(),
       select: (ids) => selected.set([...ids]),
+      refresh: () => hub.notify(),
       current() {
+        const beside = node()?.beside;
+        if (beside) {
+          const t = nav.panel() === beside ? nav.panelTrail()[0] : undefined;
+          return t ? (flatten(all()).find((it) => sameRef(it.ref, t))?.id ?? t.id) : undefined;
+        }
+        const side = nav.side();
+        if (side && side.node === id && side.ref) return flatten(all()).find((it) => sameRef(it.ref, side.ref))?.id ?? side.ref.id;
         const stack = nav.location().stack;
         for (let j = stack.length - 1; j >= 0; j--) {
           const seg = stack[j]!;
@@ -1129,9 +1324,15 @@ export class Nav {
         }
         return undefined;
       },
-      open(item) {
+      leads: (item) => !!item.open || (!!item.ref && (!!node()?.beside || nav.opens(item.ref))),
+      open(item, opts) {
+        const beside = node()?.beside;
+        if (beside && item.ref) {
+          nav.openPanel(beside, item.ref);
+          return;
+        }
         if (item.ref) {
-          nav.openFrom(id, item.ref, target);
+          nav.openFrom(id, item.ref, target, opts?.as);
           return;
         }
         item.open?.();
@@ -1148,9 +1349,9 @@ export class Nav {
       },
       actions() {
         const n = node();
-        const list = n?.actions?.() ?? [];
+        const list = n?.actions?.(target) ?? [];
         const create = n?.ops?.create;
-        if (create) return [{ label: `New ${n.noun}`, icon: 'plus', primary: true, run: create }, ...list];
+        if (create) return [{ label: `New ${n.noun}`, icon: 'plus', primary: true, run: () => create(target) }, ...list];
         // With no New, its first action is its primary one unless it names one.
         return list.length && !list.some((a) => a.primary) ? [{ ...list[0]!, primary: true }, ...list.slice(1)] : list;
       },
@@ -1172,15 +1373,37 @@ export class Nav {
       },
       cancelRename: () => renaming.set(undefined),
       ...(node()?.ops?.reorder ? { reorder: (ids: string[]) => node()?.ops?.reorder?.(ids) } : {}),
+      subscribe: (listener) => {
+        const off1 = hub.subscribe(listener);
+        const off2 = nav.subscribe(listener);
+        return () => {
+          off1();
+          off2();
+        };
+      },
+      version: () => hub.version() + nav.version(),
     };
     return state;
   }
 
   /** Opens an item of a collection: under the collection, wherever it is listed. */
-  private openFrom(id: string, ref: Ref, target: Ref | undefined): void {
+  private openFrom(id: string, ref: Ref, target: Ref | undefined, as?: 'side'): void {
     const stack = this.peekLocation().stack;
     if (target && !stack.some((s) => sameRef(s.ref, target))) return;
-    this.open(ref, { from: id });
+    // Beside the list is for a thing that is one page. A thing with pages of its own (a project, a host) is a place:
+    // it is drilled into, so its pages get the level and the trail.
+    const side = as === 'side' && !this.hasPages(ref);
+    this.open(ref, { from: id, ...(side ? { as: 'side' as const } : {}) });
+  }
+
+  /** Whether a thing has a page to show, so opening it goes somewhere. */
+  opens(ref: Ref): boolean {
+    return this.destinations(this.kindChildren(ref.kind)).length > 0;
+  }
+
+  /** Whether a thing has several pages of its own, and so a level when it is open. */
+  hasPages(ref: Ref): boolean {
+    return this.destinations(this.kindChildren(ref.kind)).length > 1;
   }
 
   private async removeItems(n: CollectionNode | undefined, items: Item[]): Promise<void> {
@@ -1242,7 +1465,8 @@ export class Nav {
    * same top-level node replaces the current entry, after first dropping the entries before it that are not on the
    * new path's own trail, so back leads to where the new path sits in the tree rather than to every sibling seen.
    */
-  private move(loc: Location): void {
+  private move(loc: Location, restoring = false): void {
+    if (!restoring && this.claims.some((take) => take(loc))) return;
     const h = this.history.peek();
     const cur = h.entries[h.index]?.stack;
     const next = loc.stack;
@@ -1293,6 +1517,9 @@ export class Nav {
   /** Every change of location goes through here. */
   private setHistory(h: { entries: readonly Location[]; index: number }): void {
     this.history.set(h);
+    // The side belongs to the collection it was opened from; going elsewhere closes it.
+    const side = this.sideSeg.peek();
+    if (side && this.shownId(this.peekLocation().stack) !== side.node) this.sideSeg.set(undefined);
   }
 }
 
@@ -1368,7 +1595,7 @@ function parseStack(v: unknown): Segment[] | undefined {
 const NOT_TEXT = /^(checkbox|radio|range|color|file|button|submit|reset|image|hidden)$/;
 
 /**
- * Whether a key event's target is a text field, a select or an editable (docs/ui.md 5.10). There a shell takes only
+ * Whether a key event's target is a text field, a select or an editable. There a shell takes only
  * the keys a field does not use, and leaves the rest (Ctrl+K, Ctrl+B, Ctrl+1, Ctrl+[ and the like) to the field.
  */
 export function typingIn(t: EventTarget | null): boolean {
@@ -1387,7 +1614,7 @@ const LAYER = '[role="menu"], [role="dialog"], [role="alertdialog"], [aria-modal
 const OPEN_LAYER = '[aria-modal="true"], [role="menu"][data-open], [role="dialog"][data-open], [role="alertdialog"][data-open]';
 
 /**
- * Whether a key event is someone else's, so a shell takes no action on it (docs/ui.md 5.10): a handler took it
+ * Whether a key event is someone else's, so a shell takes no action on it: a handler took it
  * (`defaultPrevented`), it is part of a composition, it started inside a menu or dialog, or a menu, sheet or modal
  * dialog is open. A shell checks this before any key of its own, Escape included.
  */
@@ -1399,9 +1626,8 @@ export function keyTaken(e: KeyboardEvent): boolean {
 }
 
 /**
- * Binds the history and page keys (docs/ui.md 5.8, 5.6) on a window or element: ⌘[ and ⌘] (Ctrl elsewhere),
- * Alt+← and Alt+→, the mouse's back and forward buttons, and ⌘1 to ⌘9 for the level's pages. It listens in the bubble phase and leaves alone a key that something else took (`keyTaken`: handled, or in
- * or under an open menu or dialog) and any key typed into a text field or editable (docs/ui.md 5.10). Returns the disposer.
+ * Binds ⌘[ and ⌘] (Ctrl elsewhere), Alt+← and Alt+→, the mouse's back and forward buttons, and ⌘1 to ⌘9 on a window
+ * or element. Listens in the bubble phase and skips keys `keyTaken` claims or typed into a field. Returns the disposer.
  */
 export function bindNavKeys(nav: Nav, target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window): () => void {
   const key = (ev: Event) => {
@@ -1429,4 +1655,10 @@ export function bindNavKeys(nav: Nav, target: Pick<Window, 'addEventListener' | 
     target.removeEventListener('keydown', key);
     target.removeEventListener('mouseup', mouse);
   };
+}
+
+/** Subscribes a React component to a `CollectionState` and returns it. */
+export function useCollection(state: CollectionState): CollectionState {
+  useSyncExternalStore(state.subscribe, state.version, state.version);
+  return state;
 }

@@ -1,7 +1,5 @@
-// Monaco's look from Sparrow's tokens. The colours are read from the page (the --sp-* tokens as they compute
-// where the editor sits), so the theme follows light and dark, the accent and anything a hub restyles. Nothing
-// here imports Monaco: it makes the values for VS Code's `workbench.colorCustomizations` and
-// `editor.tokenColorCustomizations`, which the code module hands to its configuration.
+// Monaco's theme from the --sp-* tokens as they compute where the editor sits, so it follows light, dark and restyles.
+// Imports nothing from Monaco.
 
 /** A CSS colour as #rrggbb, or #rrggbbaa when it is not opaque. */
 export function hex(css: string): string | undefined {
@@ -29,6 +27,16 @@ export type Read = (expr: string) => string
 
 const t = (name: string) => `var(--sp-${name})`
 const mix = (name: string, pct: number) => `color-mix(in srgb, var(--sp-${name}) ${pct}%, transparent)`
+/** A token laid over the surface, opaque: for what Monaco draws over text (a sticky line under the pointer). */
+const over = (name: string, pct: number) => `color-mix(in srgb, var(--sp-${name}) ${pct}%, var(--sp-surface))`
+
+/** Whether the surface the editor sits on is dark, from its colour: a hub's restyle may change it without the scheme. */
+export function darkSurface(read: Read): boolean | undefined {
+  const h = hex(read(t("surface")))
+  if (!h) return undefined
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16) / 255)
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! < 0.5
+}
 
 /** The workbench colours, as VS Code names them, from Sparrow's tokens. */
 export function workbenchColors(read: Read): Record<string, string> {
@@ -38,8 +46,23 @@ export function workbenchColors(read: Read): Record<string, string> {
   const bg = c(t("surface"))
   const widget = c(t("raised"))
   const line = c(t("line"))
+  // Every colour Monaco draws where it can be seen is set here, so none comes from the base theme (a light one's
+  // sticky lines and sliders are near white on a dark page).
   return {
     focusBorder: c(t("accent-text")),
+    contrastBorder: none,
+    "widget.border": line,
+    "icon.foreground": c(t("text-2")),
+    "sash.hoverBorder": c(t("accent")),
+    "toolbar.hoverBackground": c(t("hover")),
+    "toolbar.activeBackground": c(t("active")),
+    "progressBar.background": c(t("accent")),
+    "textLink.foreground": c(t("accent-text")),
+    "textLink.activeForeground": c(t("accent-text")),
+    "textCodeBlock.background": c(t("hover")),
+    "textPreformat.foreground": c(t("text")),
+    "textBlockQuote.background": c(t("hover")),
+    "textBlockQuote.border": line,
     foreground: c(t("text")),
     descriptionForeground: c(t("text-3")),
     errorForeground: c(t("danger")),
@@ -75,6 +98,41 @@ export function workbenchColors(read: Read): Record<string, string> {
     "editorBracketHighlight.unexpectedBracket.foreground": c(t("danger")),
     "editorLink.activeForeground": c(t("accent-text")),
     "editorGutter.background": bg,
+    "editorGutter.foldingControlForeground": c(t("text-3")),
+    "editorLineNumber.dimmedForeground": c(t("text-4")),
+    "editor.foldBackground": c(mix("accent", 8)),
+    "editor.linkedEditingBackground": c(t("hover")),
+    "editor.snippetTabstopHighlightBackground": c(t("active")),
+    "editor.findMatchBorder": none,
+    "editor.findMatchHighlightBorder": none,
+    "editor.findRangeHighlightBorder": none,
+    "editor.selectionHighlightBorder": none,
+    "editor.wordHighlightBorder": none,
+    "editor.wordHighlightStrongBorder": none,
+    "editorGhostText.foreground": c(t("text-4")),
+    "editorCodeLens.foreground": c(t("text-3")),
+    "editorInlayHint.background": c(t("hover")),
+    "editorInlayHint.foreground": c(t("text-3")),
+    "editorLightBulb.foreground": c(t("warn")),
+    "editorLightBulbAutoFix.foreground": c(t("accent-text")),
+    "editorStickyScroll.background": bg,
+    "editorStickyScrollGutter.background": bg,
+    "editorStickyScrollHover.background": c(over("text", 6)),
+    "editorStickyScroll.border": line,
+    "editorStickyScroll.shadow": none,
+    "editorOverviewRuler.background": bg,
+    "editorOverviewRuler.findMatchForeground": c(mix("accent", 70)),
+    "editorOverviewRuler.rangeHighlightForeground": c(mix("accent", 40)),
+    "editorOverviewRuler.selectionHighlightForeground": c(mix("accent", 50)),
+    "editorOverviewRuler.wordHighlightForeground": c(mix("accent", 50)),
+    "editorOverviewRuler.wordHighlightStrongForeground": c(mix("accent", 60)),
+    "editorOverviewRuler.bracketMatchForeground": c(t("line-strong")),
+    "editorOverviewRuler.errorForeground": c(t("danger")),
+    "editorOverviewRuler.warningForeground": c(t("warn")),
+    "editorOverviewRuler.infoForeground": c(t("info")),
+    "editorOverviewRuler.modifiedForeground": c(t("info")),
+    "editorOverviewRuler.addedForeground": c(t("ok")),
+    "editorOverviewRuler.deletedForeground": c(t("danger")),
     "editorOverviewRuler.border": none,
     "editorError.foreground": c(t("danger")),
     "editorWarning.foreground": c(t("warn")),
@@ -83,35 +141,85 @@ export function workbenchColors(read: Read): Record<string, string> {
     "editorWidget.background": widget,
     "editorWidget.foreground": c(t("text")),
     "editorWidget.border": line,
+    "editorWidget.resizeBorder": c(t("accent")),
+    "editorMarkerNavigation.background": widget,
+    "editorMarkerNavigationError.background": c(t("danger")),
+    "editorMarkerNavigationWarning.background": c(t("warn")),
+    "editorMarkerNavigationInfo.background": c(t("info")),
+    "editorActionList.background": widget,
+    "editorActionList.foreground": c(t("text")),
+    "editorActionList.focusBackground": c(t("active")),
+    "editorActionList.focusForeground": c(t("text")),
     "editorSuggestWidget.background": widget,
     "editorSuggestWidget.border": line,
     "editorSuggestWidget.foreground": c(t("text")),
     "editorSuggestWidget.selectedBackground": c(t("active")),
     "editorSuggestWidget.highlightForeground": c(t("accent-text")),
+    "editorSuggestWidget.focusHighlightForeground": c(t("accent-text")),
+    "editorSuggestWidget.selectedForeground": c(t("text")),
+    "editorSuggestWidget.selectedIconForeground": c(t("text")),
     "editorHoverWidget.background": widget,
     "editorHoverWidget.border": line,
     "editorHoverWidget.foreground": c(t("text")),
     "editorHoverWidget.statusBarBackground": c(t("hover")),
+    "editorHoverWidget.highlightForeground": c(t("accent-text")),
     "list.hoverBackground": c(t("hover")),
     "list.activeSelectionBackground": c(t("active")),
     "list.activeSelectionForeground": c(t("text")),
     "list.inactiveSelectionBackground": c(t("active")),
     "list.focusBackground": c(t("active")),
     "list.highlightForeground": c(t("accent-text")),
+    "list.activeSelectionIconForeground": c(t("text")),
+    "list.focusForeground": c(t("text")),
+    "list.focusOutline": none,
+    "list.inactiveFocusOutline": none,
+    "list.focusHighlightForeground": c(t("accent-text")),
+    "quickInput.background": widget,
+    "quickInput.foreground": c(t("text")),
+    "quickInputList.focusBackground": c(t("active")),
+    "quickInputList.focusForeground": c(t("text")),
+    "quickInputTitle.background": widget,
+    "pickerGroup.border": line,
+    "pickerGroup.foreground": c(t("accent-text")),
+    "keybindingLabel.background": c(t("hover")),
+    "keybindingLabel.foreground": c(t("text")),
+    "keybindingLabel.border": line,
+    "keybindingLabel.bottomBorder": line,
     "input.background": c(t("field")),
     "input.foreground": c(t("text")),
     "input.border": c(t("line-strong")),
     "input.placeholderForeground": c(t("text-3")),
     "inputOption.activeBorder": c(t("accent")),
     "inputOption.activeBackground": c(mix("accent", 18)),
+    "inputOption.activeForeground": c(t("text")),
+    "inputOption.hoverBackground": c(t("hover")),
+    "inputValidation.errorBackground": widget,
+    "inputValidation.errorBorder": c(t("danger")),
+    "inputValidation.warningBackground": widget,
+    "inputValidation.warningBorder": c(t("warn")),
+    "inputValidation.infoBackground": widget,
+    "inputValidation.infoBorder": c(t("info")),
+    "checkbox.background": c(t("field")),
+    "checkbox.foreground": c(t("text")),
+    "checkbox.border": c(t("line-strong")),
+    "dropdown.background": widget,
+    "dropdown.foreground": c(t("text")),
+    "dropdown.border": line,
     "button.background": c(t("accent")),
     "button.foreground": c(t("on-accent")),
+    "button.hoverBackground": c(t("accent")),
+    "button.secondaryBackground": c(t("raised")),
+    "button.secondaryForeground": c(t("text")),
+    "button.secondaryHoverBackground": c(t("hover")),
     "scrollbar.shadow": none,
     "scrollbarSlider.background": c(t("line")),
     "scrollbarSlider.hoverBackground": c(t("line-strong")),
     "scrollbarSlider.activeBackground": c(t("line-strong")),
     "minimap.background": bg,
     "minimap.selectionHighlight": c(t("selection")),
+    "minimapSlider.background": c(t("line")),
+    "minimapSlider.hoverBackground": c(t("line-strong")),
+    "minimapSlider.activeBackground": c(t("line-strong")),
     "diffEditor.insertedTextBackground": c(mix("ok", 18)),
     "diffEditor.insertedLineBackground": c(mix("ok", 10)),
     "diffEditor.removedTextBackground": c(mix("danger", 18)),
@@ -126,6 +234,8 @@ export function workbenchColors(read: Read): Record<string, string> {
     "menu.foreground": c(t("text")),
     "menu.selectionBackground": c(t("active")),
     "menu.border": line,
+    "menu.selectionForeground": c(t("text")),
+    "menu.separatorBackground": line,
     "widget.shadow": none,
     "badge.background": c(t("accent")),
     "badge.foreground": c(t("on-accent")),

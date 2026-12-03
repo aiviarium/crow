@@ -1,16 +1,14 @@
 /// <reference lib="dom" />
-// Context menus (docs/ui.md 3.4): an item declares its actions once, with `itemMenu` or a part's `menu` prop, and
-// a right-click, a long press, Shift+F10 or the menu key on it opens them in the kit's menu. Under a shell
-// (`bindContextMenus`) the browser's own menu never shows: text fields and selected text get a kit menu with Cut,
-// Copy, Paste and Select all, links one with Open and Copy link, and anything else nothing. A handler that called
-// preventDefault on the event has claimed it, as with keys (5.14).
+// Context menus: an item declares its actions once (`itemMenu` or a part's `menu` prop) and a right-click, long
+// press, Shift+F10 or the menu key opens them. `bindContextMenus` replaces the browser's menu page-wide.
 
-import { render, type JSX } from '@solidjs/web';
-import { MenuContent, Menu as MenuRoot, createMenuController } from '@ui-sdk/solid/menu';
-import { cell } from './cell.js';
-import { MenuEntries, ordered, runLater } from './kit.js';
-import type { MenuItem } from './nav.js';
+import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Menu as MenuBase } from '@base-ui/react/menu';
+import { cell, useCell } from './cell.js';
 import { LONG_PRESS_MS } from './gestures.js';
+import { MenuEntries, ordered } from './kit.js';
+import type { MenuItem } from './nav.js';
 import { holdEscape } from './overlays.js';
 import { root } from './root.js';
 
@@ -18,43 +16,121 @@ import { root } from './root.js';
 // The page's one point menu
 // ---------------------------------------------------------------------------------------------------------------
 
-type Shown = { items: MenuItem[]; label: string };
+type Shown = { items: MenuItem[]; label: string; point: { x: number; y: number }; first: boolean; seq: number };
 
-const shown = cell<Shown>({ items: [], label: 'Actions' });
+const shown = cell<Shown>({ items: [], label: 'Actions', point: { x: 0, y: 0 }, first: false, seq: 0 });
 const opened = cell(false);
-const ctl = createMenuController();
 let back: HTMLElement | null = null;
-let hostDispose: (() => void) | undefined;
+let hostRoot: Root | undefined;
+let hostEl: HTMLDivElement | undefined;
+let hostSeq = 0;
 
-function MenuHost(): JSX.Element {
-  const items = () => ordered(shown.get().items);
+let popupEl: HTMLElement | null = null;
+
+/**
+ * Puts focus back where the menu was opened from, as the menu starts to close rather than after it fades: a late
+ * return would undo what happened meanwhile (a selection made, the next menu opened). An item that moved focus
+ * (Find focuses its field) keeps it; only focus in the menu or on the page goes back.
+ */
+function returnFocus(): void {
+  const active = document.activeElement;
+  if (active && active !== document.body && !popupEl?.contains(active)) return;
+  back?.focus({ preventScroll: true });
+}
+
+function MenuHost(): ReactElement {
+  const s = useCell(shown);
+  const open = useCell(opened);
+  const actionsRef = useRef<MenuBase.Root.Actions | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const items = useMemo(() => ordered(s.items), [s.items]);
+
+  const anchor = useMemo(
+    () => ({
+      getBoundingClientRect: () => ({
+        x: s.point.x,
+        y: s.point.y,
+        top: s.point.y,
+        left: s.point.x,
+        right: s.point.x,
+        bottom: s.point.y,
+        width: 0,
+        height: 0,
+        toJSON() {
+          return this;
+        },
+      }),
+    }),
+    [s.point.x, s.point.y],
+  );
+
+  useEffect(() => {
+    if (!open || !s.first) return;
+    const t = setTimeout(() => {
+      const firstItem = popupRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])');
+      firstItem?.focus();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [open, s.seq, s.first]);
+
   return (
-    <MenuRoot
-      controller={ctl}
-      // Opened at a point, it stays a popover by the finger on a phone too, as a context menu does in ui-sdk.
-      presentation="popover"
-      onOpenChange={(open: boolean) => opened.set(open)}
-      onAction={runLater(items)}
+    <MenuBase.Root
+      open={open}
+      actionsRef={actionsRef}
+      onOpenChange={(next) => {
+        if (!next) returnFocus();
+        opened.set(next);
+      }}
     >
-      <MenuContent class="sp-ui sp-menu" data-part="context-menu" aria-label={shown.get().label} collisionPadding={8} finalFocus={() => back} ref={holdEscape(() => void ctl.close({ reason: 'escape-key' }))}>
-        <MenuEntries items={items()} />
-      </MenuContent>
-    </MenuRoot>
+      <MenuBase.Portal container={hostEl}>
+        <MenuBase.Positioner anchor={anchor} side="bottom" align="start" collisionPadding={8}>
+          <MenuBase.Popup
+            className="sp-ui sp-menu"
+            data-part="context-menu"
+            data-presentation="popover"
+            aria-label={s.label}
+            finalFocus={() => false}
+            ref={(el) => {
+              popupRef.current = el;
+              popupEl = el;
+              return holdEscape(() => {
+                returnFocus();
+                actionsRef.current?.close();
+                opened.set(false);
+              })(el);
+            }}
+          >
+            <MenuEntries items={items} />
+          </MenuBase.Popup>
+        </MenuBase.Positioner>
+      </MenuBase.Portal>
+    </MenuBase.Root>
   );
 }
 
 function ensureHost(): void {
-  if (hostDispose || typeof document === 'undefined') return;
-  const host = document.createElement('div');
-  host.dataset.sparrowMenu = '';
-  host.classList.add('sp-ui');
-  document.body.appendChild(host);
-  const dispose = render(() => <MenuHost />, host);
-  hostDispose = () => {
-    dispose();
-    host.remove();
-    hostDispose = undefined;
-  };
+  // A page that replaced the body took the host with it; React listens on the host, so it goes back.
+  if (hostEl && !hostEl.isConnected && typeof document !== 'undefined') document.body.appendChild(hostEl);
+  if (hostRoot || typeof document === 'undefined') return;
+  hostEl = document.createElement('div');
+  hostEl.dataset.sparrowMenu = '';
+  hostEl.classList.add('sp-ui');
+  document.body.appendChild(hostEl);
+  hostRoot = createRoot(hostEl);
+  hostRoot.render(<MenuHost />);
+}
+
+/**
+ * Over a modal dialog (Settings' window) the menu belongs to it: last in the page, so it is drawn over the dialog, and
+ * without the marks the dialog put on the rest of the page when it opened, so it is not hidden from assistive
+ * technology and a press on it is not a press outside the dialog.
+ */
+function overModal(el: HTMLElement): void {
+  // Only while a modal has marked it: with none open the host stays where it is.
+  if (!el.hasAttribute('data-base-ui-inert') && el.getAttribute('aria-hidden') !== 'true') return;
+  if (el.nextElementSibling) document.body.appendChild(el);
+  el.removeAttribute('aria-hidden');
+  el.removeAttribute('data-base-ui-inert');
 }
 
 export interface OpenMenuOptions {
@@ -73,20 +149,22 @@ export interface OpenMenuOptions {
 export function openMenu(at: { x: number; y: number } | Element, items: readonly MenuItem[], opts: OpenMenuOptions = {}): void {
   if (items.length === 0) return;
   ensureHost();
+  if (hostEl) overModal(hostEl);
   let point: { x: number; y: number };
   if (at instanceof Element) {
     const r = at.getBoundingClientRect();
     point = { x: r.left + Math.min(16, r.width / 2), y: r.bottom };
   } else point = at;
   back = opts.back !== undefined ? opts.back : (document.activeElement as HTMLElement | null);
-  shown.set({ items: [...items], label: opts.label ?? 'Actions' });
-  // After the flush, so the entries are drawn when the menu opens and focus can land on the first.
-  setTimeout(() => void ctl.open({ anchor: point, focus: opts.first ? 'first' : 'popup' }), 0);
+  shown.set({ items: [...items], label: opts.label ?? 'Actions', point, first: !!opts.first, seq: ++hostSeq });
+  opened.set(true);
 }
 
 /** Closes the menu `openMenu` opened, if it is open. */
 export function closeMenu(): void {
-  if (opened.peek()) void ctl.close();
+  if (!opened.peek()) return;
+  returnFocus();
+  opened.set(false);
 }
 
 /** Whether the menu `openMenu` opened is showing. */
@@ -105,32 +183,61 @@ export interface ItemMenuOptions {
 }
 
 /**
- * Gives an element an item's actions (docs/ui.md 3.4): a right-click, a long press on a touch screen, Shift+F10 or
- * the menu key on it or on anything focused inside it opens them in the kit's menu. Use it as a ref:
- * `<div ref={itemMenu(() => actions(row))}>`. The list is read when the menu opens, so it is always current, and a
- * function gets the element the menu was opened on (for a list that finds its row itself); an empty list opens
- * nothing. The innermost item wins.
+ * Gives an element an item's actions, as a ref: `<div ref={itemMenu(() => actions(row))}>`. The list is read when the
+ * menu opens; an empty list opens nothing, and the innermost item wins.
  */
-export function itemMenu(items: readonly MenuItem[] | ((target: Element) => readonly MenuItem[]), opts: ItemMenuOptions = {}): (el: HTMLElement) => void {
+export function itemMenu(
+  items: readonly MenuItem[] | ((target: Element) => readonly MenuItem[]),
+  opts: ItemMenuOptions = {},
+): (el: HTMLElement | null) => () => void {
   const read = typeof items === 'function' ? items : () => items;
   return (el) => {
+    if (!el) return () => {};
     entries.set(el, { items: read, ...(opts.label ? { label: opts.label } : {}) });
     el.setAttribute('data-menu', '');
     listen();
+    return () => {
+      entries.delete(el);
+    };
   };
 }
 
-/** The innermost item at or above `from`, with its element and its actions now. */
+const extras = new Set<(target: Element) => { el: HTMLElement; items: readonly MenuItem[] } | undefined>();
+
+/**
+ * Adds entries to the context menus a shell opens: `fn` gets what was pressed and returns the element it is about and
+ * the entries, or nothing. They go after the item's own, as a group of their own, and open a menu by themselves where
+ * no item answers. The workbench adds "Open in new tab" this way to whatever opens a place. Returns the removal.
+ */
+export function menuExtras(fn: (target: Element) => { el: HTMLElement; items: readonly MenuItem[] } | undefined): () => void {
+  extras.add(fn);
+  return () => extras.delete(fn);
+}
+
+function extrasAt(from: Element): { el: HTMLElement; items: MenuItem[] } | undefined {
+  let el: HTMLElement | undefined;
+  const items: MenuItem[] = [];
+  for (const fn of extras) {
+    const x = fn(from);
+    if (!x?.items.length) continue;
+    el ??= x.el;
+    items.push(...x.items.map((m) => ({ ...m, group: m.group ?? 'sp-extra' })));
+  }
+  return el ? { el, items } : undefined;
+}
+
+/** The innermost item at or above `from`, with its element and its actions now, and the shell's extra entries. */
 function itemAt(from: Element | null): { el: HTMLElement; items: readonly MenuItem[]; label?: string } | undefined {
+  const more = from ? extrasAt(from) : undefined;
   for (let el = from; el; el = el.parentElement) {
     const e = entries.get(el);
     if (!e) continue;
     const items = e.items(from!);
     const label = typeof e.label === 'function' ? e.label() : e.label;
-    if (items.length) return { el: el as HTMLElement, items, ...(label ? { label } : {}) };
+    if (items.length) return { el: el as HTMLElement, items: more ? [...items, ...more.items] : items, ...(label ? { label } : {}) };
     // An item with nothing to offer now lets one around it answer.
   }
-  return undefined;
+  return more;
 }
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -471,11 +578,34 @@ function onClick(e: MouseEvent): void {
   e.stopPropagation();
 }
 
+// A long press that opened a menu (the kit's own, or a context trigger's) ends with a finger lifted over the menu,
+// and Base UI's menus take a mouse release over an item as choosing it. The touch's end is claimed, so the browser
+// sends no mouse events or click for it.
+let touch: { at: number; x: number; y: number; menus: number } | undefined;
+const openMenus = (): number => document.querySelectorAll('[role="menu"]').length;
+
+function onTouchStart(e: TouchEvent): void {
+  const t = e.touches[0];
+  touch = e.touches.length === 1 && t ? { at: performance.now(), x: t.clientX, y: t.clientY, menus: openMenus() } : undefined;
+}
+
+function onTouchMove(e: TouchEvent): void {
+  const t = e.touches[0];
+  if (touch && t && Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > 8) touch = undefined;
+}
+
+function onTouchEnd(e: TouchEvent): void {
+  const t = touch;
+  touch = undefined;
+  if (!t || !e.cancelable) return;
+  if (pressed || (performance.now() - t.at >= LONG_PRESS_MS && openMenus() > t.menus)) e.preventDefault();
+}
+
 function listen(): void {
   if (listening || typeof window === 'undefined') return;
   listening = true;
   setTimeout(ensureHost, 0);
-  // The bubble phase on window, after Solid's handlers on the document: a handler that claimed the event first wins.
+  // The bubble phase on window, after React's handlers on the root: a handler that claimed the event first wins.
   window.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('pointerdown', onPointerDown, true);
@@ -483,12 +613,14 @@ function listen(): void {
   window.addEventListener('pointerup', cancelPress, true);
   window.addEventListener('pointercancel', cancelPress, true);
   window.addEventListener('click', onClick, true);
+  window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+  window.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
+  window.addEventListener('touchend', onTouchEnd, { capture: true, passive: false });
 }
 
 /**
- * Makes the page a shell's (docs/ui.md 3.4): the browser's context menu no longer shows, text fields and selected
- * text get the kit's text menu, and links one of their own. Items' menus work without it. Both shells and the
- * playground call it; returns the disposer.
+ * Replaces the browser's context menu page-wide: text fields and selected text get the kit's text menu, links one of
+ * their own, anything else nothing. Items' menus work without it. Returns the disposer.
  */
 export function bindContextMenus(): () => void {
   listen();
@@ -505,9 +637,9 @@ export function bindContextMenus(): () => void {
  * Wraps content in an item with actions, for a part that has no `menu` prop of its own: the same as `itemMenu` on
  * an element that takes no room of its own (`display: contents`).
  */
-export function WithMenu(p: { items: readonly MenuItem[] | ((target: Element) => readonly MenuItem[]); label?: string; children?: JSX.Element }): JSX.Element {
+export function WithMenu(p: { items: readonly MenuItem[] | ((target: Element) => readonly MenuItem[]); label?: string; children?: ReactNode }): ReactElement {
   return (
-    <span class="sp-with-menu" ref={itemMenu((t) => (typeof p.items === 'function' ? p.items(t) : p.items), { label: p.label })}>
+    <span className="sp-with-menu" ref={itemMenu((t) => (typeof p.items === 'function' ? p.items(t) : p.items), { label: p.label })}>
       {p.children}
     </span>
   );

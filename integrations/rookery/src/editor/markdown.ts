@@ -1,6 +1,5 @@
-// Markdown in and out of a formatting schema: CommonMark with strikethrough, and no HTML, so pasted or stored
-// text can't bring markup the field doesn't draw. A mention is a link to an entity URI, [Ada](user://…), as the
-// documents write it (host/src/documents/markdown.ts).
+// Markdown for a formatting schema: CommonMark with strikethrough and no HTML, so text can't bring markup the field
+// doesn't draw. A mention is a link to an entity URI, as Rookery's documents write it.
 
 import MarkdownIt, { type Token } from "markdown-it"
 import { defaultMarkdownSerializer, MarkdownParser, MarkdownSerializer } from "prosemirror-markdown"

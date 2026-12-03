@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-// Forms (kit/forms.tsx), the newer field kinds and fields from annotations (kit/fields.ts).
+// Also covers fields from annotations (fields.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createComponent, createSignal, flush, type Component } from 'solid-js';
-import { render, type JSX } from '@solidjs/web';
+import { act, createElement, type ComponentType, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { T, type Facet } from '@aiviarium/sparrow';
 import {
   Form,
@@ -11,6 +11,7 @@ import {
   SettingRow,
   Value,
   blobText,
+  cell,
   currencyText,
   fieldsFor,
   grouped,
@@ -18,29 +19,37 @@ import {
   problemsAt,
   startValues,
   structValue,
+  useCell,
   validate,
   withChoices,
   JsonText,
   type FieldSpec,
 } from '../src/index.js';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
 
-function mount(view: () => JSX.Element): HTMLElement {
+function mount(view: () => ReactNode): HTMLElement {
   const el = document.createElement('div');
   el.className = 'sp-ui';
   document.body.appendChild(el);
-  const dispose = render(view, el);
+  const root = createRoot(el);
+  const Host = () => view();
+  act(() => {
+    root.render(<Host />);
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      root.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
 
-const part = (c: unknown, props: Record<string, unknown>) => () => createComponent(c as Component<any>, props);
+const part = (c: unknown, props: Record<string, unknown>) => () => createElement(c as ComponentType<any>, props);
 
 const facet: Facet = {
   id: 16,
@@ -138,42 +147,43 @@ describe('forms', () => {
     const el = mount(part(SchemaForm, { facet, type: 'Spec', prefix: 'kit.ui.', onChange, onSubmit: () => {} }));
     expect(el.querySelectorAll('[data-part="field"]').length).toBe(7);
     const name = el.querySelector<HTMLInputElement>('input[id$="-name"]')!;
-    name.value = 'build-01';
-    name.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'build-01');
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'build-01', image: 'debian', cores: 2, on: false }));
     expect(el.querySelector('button[type="submit"]')).toBeTruthy();
   });
 
   it('adds, edits and removes rows, naming each cell and showing problems', () => {
-    const [rows, setRows] = createSignal<Record<string, unknown>[]>([{ name: 'A', value: '1' }]);
-    const el = mount(
-      part(RowEditor, {
-        label: 'Environment',
-        add: 'Add variable',
-        columns: [
+    const rows = cell<Record<string, unknown>[]>([{ name: 'A', value: '1' }]);
+    const el = mount(() => (
+      <RowEditor
+        label="Environment"
+        add="Add variable"
+        columns={[
           { key: 'name', kind: 'text' },
           { key: 'value', kind: 'text', default: 'x' },
-        ],
-        get value() {
-          return rows();
-        },
-        onChange: setRows,
-        problems: { '0.value': 'Too short.' },
-        max: 2,
-      }),
-    );
+        ]}
+        value={useCell(rows)}
+        onChange={(next) => rows.set(next)}
+        problems={{ '0.value': 'Too short.' }}
+        max={2}
+      />
+    ));
     expect(el.querySelector('[role="group"]')!.getAttribute('aria-label')).toBe('Environment');
     const input = el.querySelector<HTMLInputElement>('input[id$="-0-name"]')!;
     expect(el.querySelector(`label[for="${input.id}"]`)!.textContent).toBe('Name');
     expect(el.querySelector('.sp-field__error')!.textContent).toBe('Too short.');
-    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Add variable'))!.click();
-    flush();
-    expect(rows()).toEqual([{ name: 'A', value: '1' }, { value: 'x' }]);
+    act(() => {
+      Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Add variable'))!.click();
+    });
+    expect(rows.peek()).toEqual([{ name: 'A', value: '1' }, { value: 'x' }]);
     expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.includes('Add variable'))).toBe(false);
-    el.querySelector<HTMLButtonElement>('button[aria-label="Remove A"]')!.click();
-    flush();
-    expect(rows()).toEqual([{ value: 'x' }]);
+    act(() => {
+      el.querySelector<HTMLButtonElement>('button[aria-label="Remove A"]')!.click();
+    });
+    expect(rows.peek()).toEqual([{ value: 'x' }]);
   });
 
   it('names a setting row control by its label', () => {

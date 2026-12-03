@@ -1,10 +1,7 @@
-// SchemaForm: every form the console draws from a Sparrow struct type. The fields are the kit's, from fieldsFor
-// over the type's rookery.ui.* annotations (schema.ts), and the kit's Form draws them; this adds what Rookery's
-// forms hold beyond the kit's: numbers and sizes sent as text. What it gives back is the struct's value.
+// Forms from a Sparrow struct type, on the kit's fieldsFor and Form, plus numbers and sizes sent as text.
 
 import { Form } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { untrack } from "solid-js"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { type FormSchema, startValues, structValue } from "../schema"
 
 export interface SchemaFormProps {
@@ -19,13 +16,20 @@ export interface SchemaFormProps {
   /** Problems by field name, such as a check's. */
   problems?: Record<string, string>
   /** More buttons beside the submit one. */
-  actions?: JSX.Element
+  actions?: ReactNode
 }
 
 export function SchemaForm(p: SchemaFormProps) {
-  const start = untrack(() => startValues(p.schema, p.value))
-  // The page holds the value from the start, as it would after a change.
-  untrack(() => p.onChange?.(structValue(p.schema, start)))
+  // The form's first values, kept: it is uncontrolled from there and reports each change.
+  const [start] = useState(() => startValues(p.schema, p.value))
+  const onChangeRef = useRef(p.onChange)
+  onChangeRef.current = p.onChange
+  const schemaRef = useRef(p.schema)
+  schemaRef.current = p.schema
+  useEffect(() => {
+    // The page holds the value from the start, as it would after a change.
+    onChangeRef.current?.(structValue(schemaRef.current, start))
+  }, [start])
   return (
     <Form
       fields={p.schema.fields}

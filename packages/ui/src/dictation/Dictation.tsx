@@ -1,18 +1,27 @@
-// crow.dictation@1: the dictation strip (recording with timer, waveform and live text, transcribing, microphone
-// blocked, the last error), and the transcriber the app supplies through TranscriberProvider. Crow does no network
-// or microphone work: the transcriber records and transcribes, a test or the playground supplies a pretend one.
+// crow.dictation@1 and the transcriber the app supplies through TranscriberProvider.
 
 import { Button, StatusDot } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createContext, createEffect, createSignal, For, onCleanup, type ParentProps, Show, untrack, useContext } from "solid-js"
+import {
+  type CSSProperties,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 import { formatElapsed, HOLD_MS, isBlocked, isDictationKey, pushLevel, quietWave, WAVE_SAMPLES } from "./logic"
 
 /** Speech to text, supplied by the app through `TranscriberProvider`. */
 export interface Transcriber {
-  /** Whether dictation is offered now (the transcription service is set up). Read in a tracking scope. */
+  /** Whether dictation is offered now (the transcription service is set up). */
   available(): boolean
+  /** Optional subscription for reactive availability changes. */
+  subscribe?: (listener: () => void) => () => void
   /** Starts recording. Rejects with a `DictationBlockedError` when the microphone is not allowed. */
   start(options: TranscriberStartOptions): Promise<TranscriberSession>
   /** Tells the person how to allow the microphone again (browsers can't open their own settings). */
@@ -45,8 +54,8 @@ export class DictationBlockedError extends Error {
 const TranscriberContext = createContext<Transcriber | null>(null)
 
 /** Makes dictation available to every composer below it. */
-export function TranscriberProvider(props: ParentProps<{ transcriber: Transcriber | undefined }>): JSX.Element {
-  return <TranscriberContext value={props.transcriber ?? null}>{props.children}</TranscriberContext>
+export function TranscriberProvider(props: { transcriber: Transcriber | undefined; children?: ReactNode }): ReactNode {
+  return <TranscriberContext.Provider value={props.transcriber ?? null}>{props.children}</TranscriberContext.Provider>
 }
 
 export function useTranscriber(): Transcriber | undefined {
@@ -96,6 +105,7 @@ export interface DictationControl {
 }
 
 const message = (e: unknown) => String((e as { message?: string } | null)?.message ?? e)
+const noopSubscribe = () => () => {}
 
 /**
  * Dictation for one input, with the transcriber from `TranscriberProvider`: the states, the timer and level, live
@@ -103,67 +113,83 @@ const message = (e: unknown) => String((e as { message?: string } | null)?.messa
  */
 export function useDictation(options: DictationOptions): DictationControl {
   const transcriber = useTranscriber()
-  const [phase, setPhase] = createSignal<DictationPhase>("idle")
-  const [elapsed, setElapsed] = createSignal(0)
-  const [level, setLevel] = createSignal(0)
-  const [partial, setPartial] = createSignal("")
-  const [error, setError] = createSignal<string>()
-  // The phase as it is now, for start, finish and the keys: a write shows in the signal only after the flush.
-  let now: DictationPhase = "idle"
-  const go = (next: DictationPhase) => {
-    now = next
+  const [phase, setPhase] = useState<DictationPhase>("idle")
+  const [elapsed, setElapsed] = useState(0)
+  const [level, setLevel] = useState(0)
+  const [partial, setPartial] = useState("")
+  const [error, setError] = useState<string | undefined>(undefined)
+
+  const transcriberAvailable = useSyncExternalStore(
+    transcriber?.subscribe ?? noopSubscribe,
+    () => Boolean(transcriber?.available()),
+    () => false,
+  )
+  const isAvailable = transcriberAvailable && (options.enabled?.() ?? true)
+
+  const optionsRef = useRef(options)
+  optionsRef.current = options
+  const transcriberRef = useRef(transcriber)
+  transcriberRef.current = transcriber
+  const availableRef = useRef(isAvailable)
+  availableRef.current = isAvailable
+
+  const nowRef = useRef<DictationPhase>("idle")
+  const go = useCallback((next: DictationPhase) => {
+    nowRef.current = next
     setPhase(next)
-  }
-  let session: TranscriberSession | undefined
-  let startedAt = 0
-  let timer: ReturnType<typeof setInterval> | undefined
-  let keyDownAt = 0
-  let keyStarted = false
-  let starting: Promise<void> | undefined
-  const stopTimer = () => {
-    if (timer) clearInterval(timer)
-    timer = undefined
-  }
+  }, [])
 
-  const available = () => Boolean(transcriber?.available()) && (options.enabled?.() ?? true)
+  const sessionRef = useRef<TranscriberSession | undefined>(undefined)
+  const startedAtRef = useRef(0)
+  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
+  const keyDownAtRef = useRef(0)
+  const keyStartedRef = useRef(false)
+  const startingRef = useRef<Promise<void> | undefined>(undefined)
 
-  const start = async () => {
-    if (!transcriber || now === "recording" || now === "transcribing" || starting) return
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current)
+    timerRef.current = undefined
+  }, [])
+
+  const start = useCallback(async () => {
+    const t = transcriberRef.current
+    if (!t || nowRef.current === "recording" || nowRef.current === "transcribing" || startingRef.current) return
     setError(undefined)
     setPartial("")
     setLevel(0)
     setElapsed(0)
-    starting = (async () => {
+    const p = (async () => {
       try {
-        session = await transcriber.start({ onLevel: (l) => setLevel(l), onPartial: (t) => setPartial(t) })
-        startedAt = Date.now()
+        sessionRef.current = await t.start({ onLevel: (l) => setLevel(l), onPartial: (txt) => setPartial(txt) })
+        startedAtRef.current = Date.now()
         go("recording")
         stopTimer()
-        timer = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 250)
+        timerRef.current = setInterval(() => setElapsed((Date.now() - startedAtRef.current) / 1000), 250)
       } catch (e) {
-        session = undefined
+        sessionRef.current = undefined
         if (isBlocked(e)) go("blocked")
         else {
           go("idle")
           setError(message(e))
         }
       } finally {
-        starting = undefined
+        startingRef.current = undefined
       }
     })()
-    return starting
-  }
+    startingRef.current = p
+    return p
+  }, [go, stopTimer])
 
-  const finish = async () => {
-    if (starting) await starting
-    const s = session
-    if (!s || now !== "recording") return
-    session = undefined
+  const finish = useCallback(async () => {
+    if (startingRef.current) await startingRef.current
+    const s = sessionRef.current
+    if (!s || nowRef.current !== "recording") return
+    sessionRef.current = undefined
     stopTimer()
     go("transcribing")
     try {
       const text = (await s.finish()).trim()
-      if (text) options.insert(text)
+      if (text) optionsRef.current.insert(text)
       go("idle")
     } catch (e) {
       go("idle")
@@ -171,58 +197,66 @@ export function useDictation(options: DictationOptions): DictationControl {
     } finally {
       setPartial("")
     }
-  }
+  }, [go, stopTimer])
 
-  const cancel = () => {
-    session?.cancel()
-    session = undefined
+  const cancel = useCallback(() => {
+    sessionRef.current?.cancel()
+    sessionRef.current = undefined
     stopTimer()
     setPartial("")
     go("idle")
-  }
+  }, [go, stopTimer])
 
-  const onKeyUp = (e: KeyboardEvent) => {
-    if (e.code !== "Space" || !keyStarted) return
-    keyStarted = false
-    window.removeEventListener("keyup", onKeyUp, true)
+  const onKeyUpRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  onKeyUpRef.current = (e: KeyboardEvent) => {
+    if (e.code !== "Space" || !keyStartedRef.current) return
+    keyStartedRef.current = false
+    window.removeEventListener("keyup", stableOnKeyUp, true)
     // Held: push-to-talk, letting go transcribes. A tap leaves it recording until the next press.
-    if (Date.now() - keyDownAt >= HOLD_MS) void finish()
+    if (Date.now() - keyDownAtRef.current >= HOLD_MS) void finish()
   }
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!isDictationKey(e) || !untrack(available)) return false
-    e.preventDefault()
-    if (e.repeat) return true
-    if (now === "recording") {
-      void finish()
-      return true
-    }
-    keyDownAt = Date.now()
-    keyStarted = true
-    // The input may lose focus while recording (the composer hides its text), so listen on the window.
-    window.addEventListener("keyup", onKeyUp, true)
-    void start()
-    return true
-  }
+  const [stableOnKeyUp] = useState(() => (e: KeyboardEvent) => onKeyUpRef.current(e))
 
-  onCleanup(() => {
-    session?.cancel()
-    stopTimer()
-    window.removeEventListener("keyup", onKeyUp, true)
-  })
+  const onKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!isDictationKey(e) || !availableRef.current) return false
+      e.preventDefault()
+      if (e.repeat) return true
+      if (nowRef.current === "recording") {
+        void finish()
+        return true
+      }
+      keyDownAtRef.current = Date.now()
+      keyStartedRef.current = true
+      // The input may lose focus while recording (the composer hides its text), so listen on the window.
+      window.addEventListener("keyup", stableOnKeyUp, true)
+      void start()
+      return true
+    },
+    [finish, stableOnKeyUp, start],
+  )
+
+  useEffect(() => {
+    return () => {
+      sessionRef.current?.cancel()
+      stopTimer()
+      window.removeEventListener("keyup", stableOnKeyUp, true)
+    }
+  }, [stableOnKeyUp, stopTimer])
 
   return {
-    available,
+    available: () => isAvailable,
     state: () => ({
-      state: phase(),
-      elapsed: elapsed(),
-      level: level(),
-      partial: partial(),
-      error: error(),
+      state: phase,
+      elapsed,
+      level,
+      partial,
+      error,
       onStart: () => void start(),
       onFinish: () => void finish(),
       onCancel: cancel,
       onOpenSettings: () => {
-        transcriber?.openSettings?.()
+        transcriberRef.current?.openSettings?.()
         go("idle")
       },
     }),
@@ -246,20 +280,18 @@ export interface DictationProps {
 }
 
 /** The waveform: the last levels as bars, newest on the right. */
-function Wave(props: { level: number | undefined; compact?: boolean }): JSX.Element {
-  const [samples, setSamples] = createSignal<number[]>(quietWave())
-  createEffect(
-    () => props.level,
-    (level) => {
-      if (level !== undefined) setSamples((list) => pushLevel(list, level))
-    },
-  )
-  const shown = () => (props.compact ? samples().slice(-24) : samples().slice(-WAVE_SAMPLES))
+function Wave(props: { level: number | undefined; compact?: boolean }): ReactNode {
+  const [samples, setSamples] = useState<number[]>(() => quietWave())
+  useEffect(() => {
+    if (props.level !== undefined) setSamples((list) => pushLevel(list, props.level!))
+  }, [props.level])
+  const shown = props.compact ? samples.slice(-24) : samples.slice(-WAVE_SAMPLES)
   return (
-    <div class="cr-dictation__wave" aria-hidden="true">
-      <For each={shown()} keyed={false}>
-        {(v) => <span class="cr-dictation__bar" style={{ "--level": String(v()) }} />}
-      </For>
+    <div className="cr-dictation__wave" aria-hidden="true">
+      {shown.map((v, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: bars are fixed slots the samples scroll through; a key per sample would move every bar on each level
+        <span key={i} className="cr-dictation__bar" style={{ "--level": String(v) } as CSSProperties} />
+      ))}
     </div>
   )
 }
@@ -267,51 +299,46 @@ function Wave(props: { level: number | undefined; compact?: boolean }): JSX.Elem
 export const Dictation = part<DictationProps>("crow.dictation@1", (props) => {
   ensureCrowStyles()
   const shows = (piece: "status" | "live" | "notice") => !props.piece || props.piece === piece
-  const d = () => props.dictation
+  const d = props.dictation
   return (
     <>
-      <Show when={d().state === "recording" && shows("status")}>
-        <div class="cr-dictation" data-part="dictation" data-state="recording" role="status" aria-label="Recording">
+      {d.state === "recording" && shows("status") ? (
+        <div className="cr-dictation" data-part="dictation" data-state="recording" role="status" aria-label="Recording">
           <StatusDot tone="danger" pulse />
-          <span class="cr-dictation__time">{formatElapsed(d().elapsed ?? 0)}</span>
-          <Wave level={d().level} compact={props.compact} />
+          <span className="cr-dictation__time">{formatElapsed(d.elapsed ?? 0)}</span>
+          <Wave level={d.level} compact={props.compact} />
         </div>
-      </Show>
-      <Show when={d().state === "recording" && shows("live")}>
-        <Show
-          when={d().partial}
-          fallback={
-            <Show when={props.piece === "live"}>
-              <p class="cr-dictation__live" data-part="dictation-live" data-empty="">
-                Listening…
-              </p>
-            </Show>
-          }
-        >
-          <p class="cr-dictation__live" data-part="dictation-live" aria-live="polite">
-            {d().partial}
+      ) : null}
+      {d.state === "recording" && shows("live") ? (
+        d.partial ? (
+          <p className="cr-dictation__live" data-part="dictation-live" aria-live="polite">
+            {d.partial}
           </p>
-        </Show>
-      </Show>
-      <Show when={d().state === "transcribing" && shows("status")}>
-        <div class="cr-dictation" data-part="dictation" data-state="transcribing" role="status">
-          <span class="sp-spinner sp-spinner--sm" aria-hidden="true" />
-          <span class="cr-dictation__muted">Transcribing…</span>
+        ) : props.piece === "live" ? (
+          <p className="cr-dictation__live" data-part="dictation-live" data-empty="">
+            Listening…
+          </p>
+        ) : null
+      ) : null}
+      {d.state === "transcribing" && shows("status") ? (
+        <div className="cr-dictation" data-part="dictation" data-state="transcribing" role="status">
+          <span className="sp-spinner sp-spinner--sm" aria-hidden="true" />
+          <span className="cr-dictation__muted">Transcribing…</span>
         </div>
-      </Show>
-      <Show when={d().state === "blocked" && shows("notice")}>
-        <div class="cr-dictation" data-part="dictation" data-state="blocked" role="alert">
+      ) : null}
+      {d.state === "blocked" && shows("notice") ? (
+        <div className="cr-dictation" data-part="dictation" data-state="blocked" role="alert">
           <span>Microphone access is blocked.</span>
-          <Button variant="ghost" size="sm" onClick={() => d().onOpenSettings?.()}>
+          <Button variant="ghost" size="sm" onClick={() => d.onOpenSettings?.()}>
             Open settings
           </Button>
         </div>
-      </Show>
-      <Show when={d().state === "idle" && d().error && shows("notice")}>
-        <div class="cr-dictation" data-part="dictation" data-state="error" role="alert">
-          <span>Dictation failed: {d().error}</span>
+      ) : null}
+      {d.state === "idle" && d.error && shows("notice") ? (
+        <div className="cr-dictation" data-part="dictation" data-state="error" role="alert">
+          <span>Dictation failed: {d.error}</span>
         </div>
-      </Show>
+      ) : null}
     </>
   )
 })

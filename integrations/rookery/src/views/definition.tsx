@@ -1,8 +1,7 @@
-// What a plugin is allowed and what it contributes, in plain words: the manifest's permissions and the stored
-// (or reviewed) definition. The plugin view and the install and accept review draw the same.
+// What a plugin is allowed and contributes, for the plugin view and the install review.
 
 import { Badge, Props } from "@crow/kit"
-import { For, Show } from "solid-js"
+import { Fragment } from "react"
 import type { FeatureDefinition, PluginDefinition } from "../api"
 import { permissionText } from "../format"
 import { decodeFacet, type Facet, formOf } from "../schema"
@@ -51,73 +50,70 @@ function settingsOf(d: PluginDefinition): string[] {
 }
 
 export function Permissions(p: { permissions: readonly string[] }) {
+  if (!p.permissions.length) return <div className="sp-muted">None</div>
   return (
-    <Show when={p.permissions.length} fallback={<div class="sp-muted">None</div>}>
-      <ul class="rk-list" aria-label="Permissions">
-        <For each={p.permissions}>
-          {(x) => (
-            <li>
-              <span class="sp-mono">{x}</span>: {permissionText(x)}
-            </li>
-          )}
-        </For>
-      </ul>
-    </Show>
+    <ul className="rk-list" aria-label="Permissions">
+      {p.permissions.map((x) => (
+        <li key={x}>
+          <span className="sp-mono">{x}</span>: {permissionText(x)}
+        </li>
+      ))}
+    </ul>
   )
 }
 
 /** The definition: each feature, then the plugin-wide parts. */
 export function Definition(p: { plugin: string; definition: PluginDefinition }) {
-  const d = () => p.definition
+  const d = p.definition
   const schedule = (s: PluginDefinition["schedules"][number]) =>
     `${s.name} (${s.cron ? `cron ${s.cron}` : s.everySecs ? `every ${s.everySecs} s` : "never"}, job ${s.job})`
   return (
-    <div class="rk-stack">
-      <For each={d().features}>
-        {(f) => {
-          const parts = featureParts(f)
-          return (
-            <div class="sp-card rk-pad">
-              <strong>{f.label}</strong> <span class="sp-mono sp-muted">{`${p.plugin}/${f.id}`}</span>{" "}
-              <For each={f.hostTypes}>{(t) => <Badge>{t}</Badge>}</For>
-              <Show when={f.description}>
-                <p class="sp-small">{f.description}</p>
-              </Show>
-              <Props
-                items={[
-                  { label: "Packages", value: list(f.packages) },
-                  { label: "Units", value: list(f.units) },
-                  { label: "Needs", value: list(f.requires, "nothing") },
-                  { label: "Config", value: list(parts.config) },
-                  { label: "Actions", value: list(parts.actions) },
-                  { label: "Provisioners", value: list(f.offers.map((o) => `${p.plugin}/${o.type} (${o.label})`)) },
-                ]}
-              />
-            </div>
-          )
-        }}
-      </For>
+    <div className="rk-stack">
+      {d.features.map((f) => {
+        const parts = featureParts(f)
+        return (
+          <div key={`${p.plugin}/${f.id}`} className="sp-card rk-pad">
+            <strong>{f.label}</strong> <span className="sp-mono sp-muted">{`${p.plugin}/${f.id}`}</span>{" "}
+            {f.hostTypes.map((t) => (
+              <Fragment key={t}>
+                <Badge>{t}</Badge>{" "}
+              </Fragment>
+            ))}
+            {f.description ? <p className="sp-small">{f.description}</p> : null}
+            <Props
+              items={[
+                { label: "Packages", value: list(f.packages) },
+                { label: "Units", value: list(f.units) },
+                { label: "Needs", value: list(f.requires, "nothing") },
+                { label: "Config", value: list(parts.config) },
+                { label: "Actions", value: list(parts.actions) },
+                { label: "Provisioners", value: list(f.offers.map((o) => `${p.plugin}/${o.type} (${o.label})`)) },
+              ]}
+            />
+          </div>
+        )
+      })}
       <Props
         items={[
-          { label: "Features", value: d().features.length ? String(d().features.length) : "none" },
-          { label: "Settings", value: list(settingsOf(d())) },
+          { label: "Features", value: d.features.length ? String(d.features.length) : "none" },
+          { label: "Settings", value: list(settingsOf(d)) },
           {
             label: "Collections",
             value: list(
-              d().collections.map(
+              d.collections.map(
                 (c) =>
                   `${c.name} (${c.scope}${c.history ? ", history" : ""}${c.trash ? ", trash" : ""}${c.entity ? `, entities ${c.entity.scheme}` : ""})`,
               ),
             ),
           },
-          { label: "Webhooks", value: list(d().webhooks.map((w) => `${w.name} (job ${w.job}, checked by ${w.verify.scheme})`)) },
-          { label: "Schedules", value: list(d().schedules.map(schedule)) },
-          { label: "Connections", value: list(d().connections.map((c) => `${c.label} (${c.name})`)) },
-          { label: "Space kinds", value: list(d().spaceKinds.map((s) => s.label)) },
+          { label: "Webhooks", value: list(d.webhooks.map((w) => `${w.name} (job ${w.job}, checked by ${w.verify.scheme})`)) },
+          { label: "Schedules", value: list(d.schedules.map(schedule)) },
+          { label: "Connections", value: list(d.connections.map((c) => `${c.label} (${c.name})`)) },
+          { label: "Space kinds", value: list(d.spaceKinds.map((s) => s.label)) },
           {
             label: "Upgrades",
             value:
-              [d().migrates ? "carries feature config over" : "", d().migratesData ? "migrates its collections" : ""]
+              [d.migrates ? "carries feature config over" : "", d.migratesData ? "migrates its collections" : ""]
                 .filter(Boolean)
                 .join("; ") || "no migrations",
           },

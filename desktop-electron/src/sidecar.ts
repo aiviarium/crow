@@ -16,7 +16,7 @@ interface PendingCall {
   reject: (err: Error) => void;
 }
 
-// Sidecar runs the minimal Go local Sparrow hub daemon and speaks NDJSON over stdin/stdout.
+// Sidecar runs the Go local hub and speaks NDJSON over stdin/stdout.
 export class Sidecar extends EventEmitter implements HubSidecar {
   private readonly bin: string;
   private readonly env?: NodeJS.ProcessEnv;

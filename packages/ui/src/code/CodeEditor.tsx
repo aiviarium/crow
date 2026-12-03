@@ -1,14 +1,18 @@
-// crow.code-editor@1: a small code editor. A plain textarea takes the typing, the caret, selection and the browser's
-// undo; under it nothing shows, over it the kit's code block draws the same text highlighted, with line numbers and
-// the caret's line marked. Tab and Shift+Tab indent, Enter keeps the indentation, Escape then Tab leaves the editor.
+// crow.code-editor@1: a textarea takes the typing, caret and undo; the kit's code block draws the same text highlighted over it.
 
 import { CodeBlock } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 import { indentEdit, lineAt, newlineEdit, type TextEdit } from "./indent"
-import { controllable } from "./util"
+import { useControllable } from "./util"
 
 export interface CodeEditorProps {
   /** The text, when the caller holds it. */
@@ -26,7 +30,7 @@ export interface CodeEditorProps {
   /** In a bar above the code: a file name. No bar without a title or actions. */
   title?: string
   /** Buttons in the bar. */
-  actions?: JSX.Element
+  actions?: ReactNode
   /** The accessible name. Default the title, else "Code". */
   label?: string
   /** Spaces per indent. Default 2. */
@@ -59,77 +63,74 @@ function applyEdit(ta: HTMLTextAreaElement, edit: TextEdit): void {
 
 export const CodeEditor = part<CodeEditorProps>("crow.code-editor@1", (props) => {
   ensureCrowStyles()
-  const [text, setText] = controllable(
-    () => props.value,
-    () => props.defaultValue ?? "",
-    () => props.onChange,
-  )
-  const [line, setLine] = createSignal(1)
-  const [focused, setFocused] = createSignal(false)
-  const digits = createMemo(() => String(text().split("\n").length).length)
-  const unit = () => " ".repeat(props.tabSize ?? 2)
-  let ta: HTMLTextAreaElement | undefined
+  const [text, setText] = useControllable(props.value, props.defaultValue ?? "", props.onChange)
+  const [line, setLine] = useState(1)
+  const [focused, setFocused] = useState(false)
+  const digits = String(text.split("\n").length).length
+  const unit = " ".repeat(props.tabSize ?? 2)
+  const taRef = useRef<HTMLTextAreaElement | null>(null)
   // Escape, then Tab, moves focus on instead of indenting, so the keyboard can leave the editor.
-  let escaped = false
+  const escapedRef = useRef(false)
 
   // A value from the caller replaces the textarea's text; the textarea's own changes are already in it.
-  createEffect(text, (v) => {
-    if (ta && ta.value !== v) ta.value = v
-  })
+  useLayoutEffect(() => {
+    const ta = taRef.current
+    if (ta && ta.value !== text) ta.value = text
+  }, [text])
 
   const caret = () => {
+    const ta = taRef.current
     if (ta) setLine(lineAt(ta.value, ta.selectionDirection === "backward" ? ta.selectionStart : ta.selectionEnd))
   }
   const onInput = () => {
+    const ta = taRef.current
     if (!ta) return
     setText(ta.value)
     caret()
   }
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    const ta = taRef.current
     if (!ta || props.readOnly) return
-    const wasEscaped = escaped
-    escaped = e.key === "Escape"
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+    const wasEscaped = escapedRef.current
+    escapedRef.current = e.key === "Escape"
+    if (e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return
     if (e.key === "Tab" && !wasEscaped) {
       e.preventDefault()
-      const edit = indentEdit(ta.value, ta.selectionStart, ta.selectionEnd, unit(), e.shiftKey)
+      const edit = indentEdit(ta.value, ta.selectionStart, ta.selectionEnd, unit, e.shiftKey)
       if (edit) applyEdit(ta, edit)
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault()
-      applyEdit(ta, newlineEdit(ta.value, ta.selectionStart, ta.selectionEnd, unit()))
+      applyEdit(ta, newlineEdit(ta.value, ta.selectionStart, ta.selectionEnd, unit))
     }
   }
 
   return (
     <div
-      class="sp-code-block cr-code-editor"
+      className="sp-code-block cr-code-editor"
       data-part="code-editor"
       data-language={props.language}
       data-readonly={props.readOnly ? "" : undefined}
       data-numbers={props.lineNumbers !== false ? "" : undefined}
     >
-      <Show when={props.title || props.actions}>
-        <div class="sp-code-block__bar">
-          <span class="sp-code-block__title">{props.title}</span>
-          <span class="sp-code-block__actions">{props.actions}</span>
+      {props.title || props.actions ? (
+        <div className="sp-code-block__bar">
+          <span className="sp-code-block__title">{props.title}</span>
+          <span className="sp-code-block__actions">{props.actions}</span>
         </div>
-      </Show>
-      <div class="cr-code-editor__scroll" style={props.maxHeight ? { "max-height": props.maxHeight } : undefined}>
-        <div class="cr-code-editor__stack" style={{ "--cr-digits": String(digits()) }}>
+      ) : null}
+      <div className="cr-code-editor__scroll" style={props.maxHeight ? { maxHeight: props.maxHeight } : undefined}>
+        <div className="cr-code-editor__stack" style={{ "--cr-digits": String(digits) } as CSSProperties}>
           <textarea
-            ref={(el) => {
-              ta = el
-              el.value = untrack(text)
-            }}
-            class="cr-code-editor__input"
+            ref={taRef}
+            className="cr-code-editor__input"
             aria-label={props.label ?? props.title ?? "Code"}
             placeholder={props.placeholder}
-            readonly={props.readOnly}
+            readOnly={props.readOnly}
             wrap="off"
-            spellcheck={false}
-            autocapitalize="off"
-            autocomplete="off"
-            autocorrect="off"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            autoCorrect="off"
             onInput={onInput}
             onKeyDown={onKeyDown}
             onKeyUp={caret}
@@ -141,14 +142,14 @@ export const CodeEditor = part<CodeEditorProps>("crow.code-editor@1", (props) =>
             }}
             onBlur={() => setFocused(false)}
           />
-          <div class="cr-code-editor__view" aria-hidden="true" inert>
+          <div className="cr-code-editor__view" aria-hidden="true" inert>
             <CodeBlock
               bare
               copy={false}
-              code={`${text()}\n`}
+              code={`${text}\n`}
               language={props.language}
               lineNumbers={props.lineNumbers !== false}
-              currentLine={focused() && !props.readOnly ? line() : undefined}
+              currentLine={focused && !props.readOnly ? line : undefined}
             />
           </div>
         </div>

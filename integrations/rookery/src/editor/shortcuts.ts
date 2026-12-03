@@ -1,5 +1,4 @@
-// Markdown shortcuts as you type: "# " makes a heading, "- " a list, **text** bold. Backspace straight after one
-// takes it back, leaving what was typed.
+// Markdown shortcuts as you type; Backspace straight after one takes it back.
 
 import { InputRule, inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from "prosemirror-inputrules"
 import { keymap } from "prosemirror-keymap"
@@ -78,7 +77,7 @@ export function shortcuts(schema: Schema): Plugin[] {
     textblockTypeInputRule(/^```([\w+#-]*)\s$/, n.code_block!, (match) => ({ language: match[1] ?? "" })),
     ruleRule(schema),
     ...(n.task_list ? [taskRule(schema)] : []),
-    // Bold before italic: "**a**" must not end as italic "*a*" inside stars.
+    // Bold before italic, so "**a**" doesn't end as italic "*a*" inside stars.
     markRule(/(?:^|[^*\w])(\*\*([^*\s](?:[^*]*[^*\s])?)\*\*)$/, m.strong!),
     markRule(/(?:^|[^_\w])(__([^_\s](?:[^_]*[^_\s])?)__)$/, m.strong!),
     markRule(/(?:^|[^*\w])(\*([^*\s](?:[^*]*[^*\s])?)\*)$/, m.em!),

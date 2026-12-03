@@ -1,6 +1,6 @@
 @layer components {
   /* ---------- Diff view (DiffView.tsx) ---------- */
-  .cr-diffview { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-field); }
+  .cr-diffview { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-field); }
   .cr-diffview__head { display: flex; align-items: center; gap: 8px; min-height: var(--sp-row-lg); padding: 2px 6px 2px 4px; border-bottom: 1px solid var(--sp-line); }
   .cr-diffview[data-collapsed] .cr-diffview__head { border-bottom: 0; }
   .cr-diffview__toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: var(--sp-control); padding: 0 8px 0 6px; border: 0; border-radius: var(--sp-radius); background: none; color: var(--sp-text-3); font: inherit; cursor: pointer; }
@@ -16,7 +16,7 @@
   .cr-diffview[data-mode="split"] .cr-diff { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1px; width: 100%; background: var(--sp-line-faint); }
   .cr-diff__pair { display: contents; }
 
-  .cr-diff__line { --cr-tint: transparent; --cr-sel: transparent; display: flex; min-width: 0; background: linear-gradient(var(--cr-sel), var(--cr-sel)), linear-gradient(var(--cr-tint), var(--cr-tint)), var(--sp-field); white-space: pre; }
+  .cr-diff__line { --cr-tint: transparent; --cr-sel: transparent; display: flex; min-width: 0; background: linear-gradient(var(--cr-sel), var(--cr-sel)), linear-gradient(var(--cr-tint), var(--cr-tint)), var(--sp-layer-field); white-space: pre; }
   .cr-diff__line[data-kind="add"] { --cr-tint: var(--sp-ok-soft); }
   .cr-diff__line[data-kind="del"] { --cr-tint: var(--sp-danger-soft); }
   .cr-diff__line[data-kind="empty"] { --cr-tint: var(--sp-fill-faint); }
@@ -37,7 +37,7 @@
   .cr-diff__pick { width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--sp-radius-xs); background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
   .cr-diff__pick:hover { background: var(--sp-hover); color: var(--sp-text-2); }
 
-  .cr-diff__gap { grid-column: 1 / -1; display: flex; background: var(--sp-raised); color: var(--sp-text-3); font-family: var(--sp-font); font-size: var(--sp-fs-meta); white-space: nowrap; }
+  .cr-diff__gap { grid-column: 1 / -1; display: flex; background: var(--sp-layer-2); color: var(--sp-text-3); font-family: var(--sp-font); font-size: var(--sp-fs-meta); white-space: nowrap; }
   .cr-diff__gap-cell { display: flex; align-items: center; gap: 12px; min-height: var(--sp-row-sm); padding: 0 12px; }
   .cr-diff__gap-cell:has(.cr-diff__unfold) { padding-left: 4px; }
   .cr-diff__unfold { display: inline-flex; align-items: center; gap: 6px; height: var(--sp-row-sm); padding: 0 8px; border: 0; border-radius: var(--sp-radius); background: none; color: var(--sp-text-2); font: inherit; font-family: var(--sp-font); cursor: pointer; }
@@ -68,7 +68,7 @@
   .cr-code-editor__view .sp-code-block { overflow: visible; border: 0; border-radius: 0; background: transparent; }
   .cr-code-editor__view .sp-code { overflow: visible; font-variant-ligatures: none; }
   .cr-code-editor__view .sp-code__line { min-height: var(--sp-lh-body); }
-  .cr-code-editor__view .sp-code__line--current .sp-code__num { background: linear-gradient(var(--sp-active), var(--sp-active)), var(--sp-field); }
+  .cr-code-editor__view .sp-code__line--current .sp-code__num { background: linear-gradient(var(--sp-active), var(--sp-active)), var(--sp-layer-field); }
   .cr-code-editor__input { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; margin: 0; padding: 8px 12px; overflow: hidden; border: 0; border-radius: 0; background: transparent; color: transparent; caret-color: var(--sp-text); font-family: var(--sp-mono); font-size: var(--sp-fs-label); line-height: var(--sp-lh-body); font-variant-ligatures: none; tab-size: 2; white-space: pre; resize: none; outline: none; }
   .cr-code-editor__input:focus-visible { box-shadow: none; }
   .cr-code-editor__input::selection { background: var(--sp-selection); color: transparent; }

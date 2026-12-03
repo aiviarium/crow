@@ -1,7 +1,6 @@
-// The assistant's logic apart from any editor: what text a request carries, which quick actions apply, how an
-// answer splits into paragraphs, and a session that streams a handler's answer into signals the panel draws.
+// The assistant's logic, independent of any editor.
 
-import { createSignal } from "solid-js"
+import { cell, StoreHub } from "@crow/kit"
 import { AI_ACTIONS, type AiAction, type AiActionSpec, type AiHandler } from "./types"
 
 /** How much of the document goes with a request, in characters, before and after what it is about. */
@@ -58,6 +57,8 @@ export interface AssistSession {
   text: () => string
   error: () => string
   asked: () => AssistAsk | undefined
+  subscribe: (listener: () => void) => () => void
+  version: () => number
   /** Asks the handler; a request already under way is aborted first. Resolves when the answer ends. */
   run(ask: AssistAsk, context: AssistContext): Promise<void>
   /** Asks again what was last asked, with the same context. */
@@ -70,10 +71,11 @@ export interface AssistSession {
 
 /** A session streaming `handler`'s answers. `onError` hears what went wrong, for a toast. */
 export function createAssistSession(handler: () => AiHandler, onError?: (message: string) => void): AssistSession {
-  const [status, setStatus] = createSignal<AssistStatus>("idle")
-  const [text, setText] = createSignal("")
-  const [error, setError] = createSignal("")
-  const [asked, setAsked] = createSignal<AssistAsk | undefined>(undefined)
+  const hub = new StoreHub()
+  const status = cell<AssistStatus>("idle", hub.notify)
+  const text = cell("", hub.notify)
+  const error = cell("", hub.notify)
+  const asked = cell<AssistAsk | undefined>(undefined, hub.notify)
   let ctrl: AbortController | undefined
   let last: { ask: AssistAsk; context: AssistContext } | undefined
 
@@ -87,10 +89,10 @@ export function createAssistSession(handler: () => AiHandler, onError?: (message
     const mine = new AbortController()
     ctrl = mine
     last = { ask, context }
-    setAsked(ask)
-    setStatus("streaming")
-    setText("")
-    setError("")
+    asked.set(ask)
+    status.set("streaming")
+    text.set("")
+    error.set("")
     let acc = ""
     try {
       for await (const chunk of handler()({
@@ -101,14 +103,14 @@ export function createAssistSession(handler: () => AiHandler, onError?: (message
       })) {
         if (mine.signal.aborted) return
         acc += chunk
-        setText(acc)
+        text.set(acc)
       }
-      if (!mine.signal.aborted) setStatus("done")
+      if (!mine.signal.aborted) status.set("done")
     } catch (e) {
       if (mine.signal.aborted) return
       const message = e instanceof Error ? e.message : String(e)
-      setStatus("error")
-      setError(message || "Something went wrong")
+      status.set("error")
+      error.set(message || "Something went wrong")
       onError?.(message)
     } finally {
       if (ctrl === mine) ctrl = undefined
@@ -116,24 +118,26 @@ export function createAssistSession(handler: () => AiHandler, onError?: (message
   }
 
   return {
-    status,
-    text,
-    error,
-    asked,
+    status: () => status.get(),
+    text: () => text.get(),
+    error: () => error.get(),
+    asked: () => asked.get(),
+    subscribe: hub.subscribe,
+    version: hub.version,
     run,
     retry: () => (last ? run(last.ask, last.context) : Promise.resolve()),
     stop() {
       if (!ctrl) return
       abort()
-      setStatus("done")
+      status.set("done")
     },
     reset() {
       abort()
       last = undefined
-      setStatus("idle")
-      setText("")
-      setError("")
-      setAsked(undefined)
+      status.set("idle")
+      text.set("")
+      error.set("")
+      asked.set(undefined)
     },
   }
 }

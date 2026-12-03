@@ -1,4 +1,3 @@
-// The immersive rail's groups fold least recently used first when they do not all fit (kit/rail-fold.ts).
 import { describe, expect, it } from 'vitest';
 import { RAIL, foldToFit, railLength } from '../src/rail-fold.js';
 

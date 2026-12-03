@@ -1,6 +1,4 @@
-// People's pictures: blobs, drawn from blob: URLs, which Sparrow's shell accepts for sparrow.hub.user (docs/ui.md
-// 5.7) and which need no route of their own to the blob. A data: URL would do too, but the shell cuts URLs at 2048
-// characters.
+// People's pictures as blob: URLs; a data: URL would do, but the shell cuts URLs at 2048 characters.
 
 import type { Api } from "./api"
 

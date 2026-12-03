@@ -1,9 +1,8 @@
-// The phone layout's facts in one place, after Nocturne's lib/phone.ts: when a window counts as a phone, the phone
-// scale, and the visual viewport (the on-screen keyboard). Parts read phone(); CSS reads :root[data-phone] and the
-// --sp-phone-* tokens, which take over the density and type tokens. A narrow desktop window is a phone too: the same
-// layout, without touch.
+/// <reference lib="dom" />
+// When a window counts as a phone, the phone scale, and the visual viewport (the on-screen keyboard). CSS reads
+// :root[data-phone] and the --sp-phone-* tokens. A narrow desktop window gets the phone layout too, without touch.
 
-import { cell } from './cell.js';
+import { cell, useCell } from './cell.js';
 
 /**
  * A phone: a window up to 720px wide, or a touch screen in landscape less than 500px tall (a phone on its side is
@@ -11,7 +10,7 @@ import { cell } from './cell.js';
  */
 export const PHONE_QUERY = '(max-width: 720px), (max-height: 500px) and (hover: none) and (pointer: coarse)';
 
-/** A touch screen, where nothing may be revealed by hover alone. */
+/** A touch screen, where hover can't be the only way to reveal something. */
 export const TOUCH_QUERY = '(hover: none) and (pointer: coarse)';
 
 /**
@@ -83,7 +82,7 @@ export function phone(): boolean {
   return forced.get() ?? matches.get();
 }
 
-/** Whether the primary pointer is a finger, so nothing may be revealed by hover. Tracked. */
+/** Whether the primary pointer is a finger, so hover can't reveal things. Tracked. */
 export function touchScreen(): boolean {
   watchPhone();
   return touch.get();
@@ -96,12 +95,21 @@ export function forcePhone(on: boolean | null): void {
 }
 
 /**
- * How an overlay presents (ui-sdk's `presentation`): as a bottom sheet on a phone, else as itself. Read when it
+ * How an overlay presents: as a bottom sheet on a phone, else as itself. Read when it
  * opens, so a window that becomes a phone gets sheets from then on.
  */
 export function sheetOr<T extends string>(otherwise: T): T | 'sheet' {
   return phone() ? 'sheet' : otherwise;
 }
+
+/**
+ * The style for a Base UI Positioner whose popup presents as a sheet: the positioner stops placing it (its transform
+ * would hold the fixed sheet where the anchor is), so the sheet's own CSS puts it on the bottom edge.
+ */
+export const SHEET_POSITIONER = { transform: 'none', willChange: 'auto' } as const;
+
+/** The positioner style for an overlay: `SHEET_POSITIONER` when it presents as a sheet, else none. */
+export const positionerStyle = (sheet: boolean) => (sheet ? SHEET_POSITIONER : undefined);
 
 // ---------- the visual viewport ----------
 
@@ -136,4 +144,24 @@ export function trackViewport(): void {
   window.visualViewport?.addEventListener('scroll', update);
   window.addEventListener('resize', update);
   update();
+}
+
+/** Subscribes a React component to whether the window is laid out as a phone. */
+export function usePhone(): boolean {
+  watchPhone();
+  const f = useCell(forced);
+  const m = useCell(matches);
+  return f ?? m;
+}
+
+/** Subscribes a React component to whether the primary pointer is touch. */
+export function useTouchScreen(): boolean {
+  watchPhone();
+  return useCell(touch);
+}
+
+/** Subscribes a React component to how many px the on-screen keyboard covers. */
+export function useKeyboardInset(): number {
+  trackViewport();
+  return useCell(keyboard);
 }

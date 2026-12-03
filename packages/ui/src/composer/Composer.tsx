@@ -1,28 +1,27 @@
-// crow.composer@1: the AI input. An editable field with `/`, `@` and `$` trigger menus, attachments, model, mode and
-// effort pickers, dictation and send or stop. It does no network or microphone work.
-//
-// Picked commands, mentions and skills are chips inside the text: atomic (one backspace removes one, the caret never
-// enters it) and reported in `value` as chip segments between text segments. The trigger menus are ui-sdk's trigger
-// menu, connected to the contenteditable through an editor adapter (adapter.ts).
+// crow.composer@1: the AI input. It does no network or microphone work.
 
-import { Avatar, Chip, Icon, IconButton, Kbd, phone, RadioGroup, Sheet, StatusDot } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
+import { Popover } from "@base-ui/react/popover"
+import { Avatar, Chip, Icon, IconButton, Kbd, RadioGroup, Sheet, StatusDot, usePhone } from "@crow/kit"
 import {
-  type TextRange,
-  type TokenInsert,
-  TriggerMenu,
-  TriggerMenuContent,
-  TriggerMenuItem,
-  TriggerMenuList,
-  type TriggerMenuSelectDetails,
-} from "@ui-sdk/solid/trigger-menu"
-import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js"
+  type FormEvent,
+  type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { ComposerChoice, type ComposerOption, EFFORTS, EffortBars, type EffortLevel, EffortMenu } from "../chat/EffortMenu"
 import { Dictation, type DictationState, joinDictated, useDictation } from "../dictation"
 import { DICTATION_KEY } from "../dictation/logic"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
-import { type ComposerEditor, createComposerEditor } from "./adapter"
+import { type ComposerEditor, createComposerEditor, type TextRange, type TokenInsert } from "./adapter"
 import { kitArt } from "./art"
 import {
   type ComposerChip,
@@ -46,8 +45,8 @@ import {
   segmentsToText,
   selectFlat,
 } from "./editor"
-import { filterItems, findTrigger, type Match, type TriggerChar, tabsOf, triggerRule } from "./triggers"
-import { createControllable } from "./util"
+import { type ActiveTrigger, filterItems, findTrigger, type TriggerChar, tabsOf } from "./triggers"
+import { useControllable } from "./util"
 
 export interface ComposerItem {
   /** Stable id. */
@@ -100,7 +99,7 @@ export interface ComposerProps {
   /** Placeholder text. Default "Ask anything…". */
   placeholder?: string
   /** A notice about the input on the composer's top edge: a rate limit, a lost connection. */
-  notice?: JSX.Element
+  notice?: ReactNode
   /** `/` commands, run now. They start a line. */
   commands?: ComposerItem[]
   /** `@` context: files, docs and people. */
@@ -134,9 +133,9 @@ export interface ComposerProps {
    * The app's own controls in the bottom row, after the pickers: a widget zone, or ComposerChoice and EffortMenu in
    * place of the built-in pickers. They make way for the dictation's status while it records.
    */
-  tools?: JSX.Element
+  tools?: ReactNode
   /** The same at the row's end, before the microphone and the send button. */
-  toolsEnd?: JSX.Element
+  toolsEnd?: ReactNode
   /** The assistant is working: the composer becomes the running bar with a Stop button. */
   running?: boolean
   /** Text of the running bar: "Running tests…". Default "Working…". */
@@ -166,32 +165,25 @@ export interface ComposerAttachmentsProps {
 export const ComposerAttachments = part<ComposerAttachmentsProps>("crow.composer-attachments@1", (props) => {
   ensureCrowStyles()
   return (
-    <div class="cr-composer__attachments" data-part="composer-attachments" role="list" aria-label="Attachments">
-      <For each={props.attachments}>
-        {(a) => (
-          <Show
-            when={a.kind === "image" && a.preview}
-            fallback={
-              <span class="cr-composer__attachment" role="listitem">
-                <Chip icon={a.icon ?? "file"} onRemove={props.onRemove ? () => props.onRemove?.(a.id) : undefined}>
-                  {a.name}
-                </Chip>
+    <div className="cr-composer__attachments" data-part="composer-attachments" role="list" aria-label="Attachments">
+      {props.attachments.map((a) =>
+        a.kind === "image" && a.preview ? (
+          <span key={a.id} className="cr-composer__thumb" role="listitem" data-kind="image" title={a.name}>
+            <img className="cr-composer__thumb-img" src={a.preview} alt={a.name} draggable={false} />
+            {props.onRemove ? (
+              <span className="cr-composer__thumb-remove">
+                <IconButton icon="x" size="sm" label={`Remove ${a.name}`} onClick={() => props.onRemove?.(a.id)} />
               </span>
-            }
-          >
-            {(preview) => (
-              <span class="cr-composer__thumb" role="listitem" data-kind="image" title={a.name}>
-                <img class="cr-composer__thumb-img" src={preview()} alt={a.name} draggable={false} />
-                <Show when={props.onRemove}>
-                  <span class="cr-composer__thumb-remove">
-                    <IconButton icon="x" size="sm" label={`Remove ${a.name}`} onClick={() => props.onRemove?.(a.id)} />
-                  </span>
-                </Show>
-              </span>
-            )}
-          </Show>
-        )}
-      </For>
+            ) : null}
+          </span>
+        ) : (
+          <span key={a.id} className="cr-composer__attachment" role="listitem">
+            <Chip icon={a.icon ?? "file"} onRemove={props.onRemove ? () => props.onRemove?.(a.id) : undefined}>
+              {a.name}
+            </Chip>
+          </span>
+        ),
+      )}
     </div>
   )
 })
@@ -199,15 +191,14 @@ export const ComposerAttachments = part<ComposerAttachmentsProps>("crow.composer
 const MENU_NAMES: Record<TriggerChar, string> = { "/": "Commands", "@": "Mentions", $: "Skills" }
 
 /** A menu row's mark: initials for a person, else the item's icon. */
-function Mark(props: { char: TriggerChar; item: ComposerItem }): JSX.Element {
+function Mark(props: { char: TriggerChar; item: ComposerItem }): ReactNode {
   return (
-    <span class="cr-composer-menu__mark" data-trigger={props.char} data-kind={props.item.kind}>
-      <Show
-        when={props.item.kind === "person"}
-        fallback={<Show when={props.item.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>}
-      >
+    <span className="cr-composer-menu__mark" data-trigger={props.char} data-kind={props.item.kind}>
+      {props.item.kind === "person" ? (
         <Avatar name={props.item.label} size="sm" decorative />
-      </Show>
+      ) : props.item.icon ? (
+        <Icon name={props.item.icon} size="sm" />
+      ) : null}
     </span>
   )
 }
@@ -218,11 +209,11 @@ function OptionGroup(props: {
   value: string | undefined
   options: ComposerOption[]
   onChange: (id: string) => void
-}): JSX.Element {
-  const id = createUniqueId()
+}): ReactNode {
+  const id = useId()
   return (
-    <section class="cr-composer__sheet-group">
-      <h3 class="cr-composer__sheet-title" id={id}>
+    <section className="cr-composer__sheet-group">
+      <h3 className="cr-composer__sheet-title" id={id}>
         {props.title}
       </h3>
       <RadioGroup
@@ -235,160 +226,259 @@ function OptionGroup(props: {
   )
 }
 
+/** The items a trigger character offers: commands for `/`, skills for `$`, mentions for `@`. */
+function itemsOfTrigger(
+  char: TriggerChar | null | undefined,
+  commands: ComposerItem[] | undefined,
+  skills: ComposerItem[] | undefined,
+  mentions: ComposerItem[] | undefined,
+): ComposerItem[] {
+  return (char === "/" ? commands : char === "$" ? skills : char === "@" ? mentions : undefined) ?? []
+}
+
 /** The label with the typed query underlined. */
-function Matched(props: { label: string; range?: [number, number] }): JSX.Element {
+function Matched(props: { label: string; range?: [number, number] }): ReactNode {
+  if (!props.range) return props.label
+  const [start, end] = props.range
   return (
-    <Show when={props.range} fallback={props.label}>
-      {(r) => (
-        <>
-          {props.label.slice(0, r()[0])}
-          <mark class="cr-composer-menu__match">{props.label.slice(r()[0], r()[1])}</mark>
-          {props.label.slice(r()[1])}
-        </>
-      )}
-    </Show>
+    <>
+      {props.label.slice(0, start)}
+      <mark className="cr-composer-menu__match">{props.label.slice(start, end)}</mark>
+      {props.label.slice(end)}
+    </>
   )
 }
 
 export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
   ensureCrowStyles()
-  const [value, setValue] = createControllable<ComposerValue>({
-    value: () => props.value,
+  const isPhone = usePhone()
+  const menuId = useId()
+  const [value, setValue] = useControllable<ComposerValue>({
+    value: props.value,
     defaultValue: props.defaultValue ?? [],
-    onChange: (v) => props.onValueChange?.(v),
+    onChange: props.onValueChange,
   })
-  const [caret, setCaret] = createSignal(0)
-  const [focused, setFocused] = createSignal(false)
-  const [root, setRoot] = createSignal<HTMLDivElement>()
-  const [editorAdapter, setEditorAdapter] = createSignal<ComposerEditor>()
-  let editor: HTMLDivElement | undefined
-  let composing = false
+  const [caret, setCaret] = useState(0)
+  const [focused, setFocused] = useState(false)
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null)
+  const editorRef = useRef<HTMLDivElement | null>(null)
+  const adapterRef = useRef<ComposerEditor | undefined>(undefined)
+  const composingRef = useRef(false)
   // The editor's flat text as the menu last heard it, to report each edit as a range and what replaced it.
-  let heard = ""
+  const heardRef = useRef("")
+
+  const valueRef = useRef(value)
+  valueRef.current = value
+  const caretRef = useRef(caret)
+  caretRef.current = caret
+  const propsRef = useRef(props)
+  propsRef.current = props
+
+  const itemsFor = (char: TriggerChar | null | undefined): ComposerItem[] => {
+    const p = propsRef.current
+    return itemsOfTrigger(char, p.commands, p.skills, p.mentions)
+  }
 
   // Dictation of its own, from the transcriber in context, unless the caller drives it.
   const auto = useDictation({
-    enabled: () => props.dictation === undefined && !props.disabled,
+    enabled: () => propsRef.current.dictation === undefined && !propsRef.current.disabled,
     insert: (text) => {
+      const editor = editorRef.current
       if (!editor) return
       editor.focus()
-      const flatNow = flatOfSegments(value())
-      const at = Math.min(caret(), flatNow.length)
+      const flatNow = flatOfSegments(valueRef.current)
+      const at = Math.min(caretRef.current, flatNow.length)
       selectFlat(editor, at)
       insertText(joinDictated(flatNow.slice(0, at), text, flatNow.slice(at)))
     },
   })
-  const dictation = (): DictationState | undefined =>
-    props.dictation === false
-      ? undefined
-      : (props.dictation ?? (auto.available() || auto.state().state !== "idle" ? auto.state() : undefined))
-  const dictState = () => dictation()?.state ?? "idle"
-  const hasText = () => dictState() === "idle" || dictState() === "blocked"
+  const autoAvail = auto.available()
+  const autoState = auto.state()
+  const dictation: DictationState | undefined =
+    props.dictation === false ? undefined : (props.dictation ?? (autoAvail || autoState.state !== "idle" ? autoState : undefined))
+  const dictState = dictation?.state ?? "idle"
+  const hasText = dictState === "idle" || dictState === "blocked"
   /** A blocked microphone or a failed dictation, shown above the composer. */
-  const dictNotice = () => dictState() === "blocked" || (dictState() === "idle" && Boolean(dictation()?.error))
+  const dictNotice = dictState === "blocked" || (dictState === "idle" && Boolean(dictation?.error))
   /** Recording or transcribing: the bottom row shows the dictation's status in place of the options. */
-  const dictBusy = () => dictState() === "recording" || dictState() === "transcribing"
+  const dictBusy = dictState === "recording" || dictState === "transcribing"
 
-  const flat = createMemo(() => flatOfSegments(value()))
-  const itemsFor = (char: TriggerChar | null | undefined): ComposerItem[] =>
-    (char === "/" ? props.commands : char === "$" ? props.skills : char === "@" ? props.mentions : undefined) ?? []
+  const flat = useMemo(() => flatOfSegments(value), [value])
 
   // ---------- the trigger menu ----------
 
-  const [menuChar, setMenuChar] = createSignal<TriggerChar | null>(null)
-  const [tab, setTab] = createSignal("All")
-  const rules = createMemo(() =>
-    (["/", "@", "$"] as const)
-      .filter((c) => itemsFor(c).length > 0 || props.onQuery)
-      .map((c) => ({
-        ...triggerRule(c),
-        // The rows are drawn and ordered by filterItems, so the menu filters nothing itself.
-        filter: false as const,
-        insert: (item: { value: unknown; label: string }): TokenInsert => ({
-          type: c,
-          value: String(item.value),
-          label: item.label,
-          data: { trigger: c },
-        }),
-      })),
+  const [menuTrigger, setMenuTrigger] = useState<ActiveTrigger | null>(null)
+  const [tab, setTab] = useState("All")
+  const [highlighted, setHighlighted] = useState(0)
+  const dismissedRef = useRef<ActiveTrigger | null>(null)
+  const menuTriggerRef = useRef(menuTrigger)
+  menuTriggerRef.current = menuTrigger
+
+  const triggerEnabled = (char: TriggerChar): boolean => itemsFor(char).length > 0 || Boolean(propsRef.current.onQuery)
+
+  const menuOpen = Boolean(menuTrigger && !props.running && !props.disabled && !composingRef.current)
+  const menuChar = menuTrigger?.char ?? null
+  const tabs = useMemo(
+    () => tabsOf(itemsOfTrigger(menuChar, props.commands, props.skills, props.mentions)),
+    [menuChar, props.commands, props.skills, props.mentions],
   )
-  const tabs = createMemo(() => tabsOf(itemsFor(menuChar())))
-  const matches = (char: string | null, query: string): Match<ComposerItem>[] => {
-    const items = itemsFor(char as TriggerChar).filter((i) => tab() === "All" || i.group === tab())
-    return filterItems(items, query)
+  const matches = useMemo(() => {
+    if (!menuTrigger) return []
+    const items = itemsOfTrigger(menuTrigger.char, props.commands, props.skills, props.mentions).filter(
+      (i) => tab === "All" || i.group === tab,
+    )
+    return filterItems(items, menuTrigger.query)
+  }, [menuTrigger, tab, props.commands, props.skills, props.mentions])
+
+  const activeIdx = matches.length > 0 ? Math.min(Math.max(0, highlighted), matches.length - 1) : -1
+
+  const updateTriggerFromEdit = (flatNow: string, at: number) => {
+    const t = findTrigger(flatNow, at)
+    if (!t || !triggerEnabled(t.char)) {
+      dismissedRef.current = null
+      setMenuTrigger(null)
+      return
+    }
+    const d = dismissedRef.current
+    if (d && d.char === t.char && d.start === t.start && d.query === t.query) return
+    dismissedRef.current = null
+    const prev = menuTriggerRef.current
+    if (!prev || prev.char !== t.char) setTab("All")
+    if (!prev || prev.char !== t.char || prev.query !== t.query || prev.start !== t.start) setHighlighted(0)
+    setMenuTrigger(t)
   }
 
-  const typed = createMemo(() => {
-    if (!props.onQuery || props.running || props.disabled || !focused()) return null
-    const t = findTrigger(flat(), caret())
-    return t ? `${t.char}${t.query}` : null
-  })
-  createEffect(
-    typed,
-    (t) => {
-      props.onQuery?.(t ? { trigger: t[0] as TriggerChar, query: t.slice(1) } : null)
-    },
-    { defer: true },
-  )
+  const updateTriggerFromSelection = (flatNow: string, at: number) => {
+    const t = findTrigger(flatNow, at)
+    if (!t || !triggerEnabled(t.char)) {
+      dismissedRef.current = null
+      setMenuTrigger(null)
+      return
+    }
+    const prev = menuTriggerRef.current
+    if (prev && prev.char === t.char && prev.start === t.start) {
+      if (prev.query !== t.query) {
+        setHighlighted(0)
+        setMenuTrigger(t)
+      }
+    }
+  }
+
+  const dismissMenu = () => {
+    const cur = menuTriggerRef.current
+    if (cur) dismissedRef.current = cur
+    setMenuTrigger(null)
+  }
+
+  const typed = !props.onQuery || props.running || props.disabled || !focused ? null : findTrigger(flat, caret)
+  const typedKey = typed ? `${typed.char}${typed.query}` : null
+  const firstTypedRef = useRef(true)
+  useEffect(() => {
+    if (firstTypedRef.current) {
+      firstTypedRef.current = false
+      return
+    }
+    propsRef.current.onQuery?.(typedKey ? { trigger: typedKey[0] as TriggerChar, query: typedKey.slice(1) } : null)
+  }, [typedKey])
 
   // ---------- reading and writing the field ----------
 
-  const history = createHistory({ value: untrack(() => value()), caret: 0 })
+  const [history] = useState(() => createHistory({ value: valueRef.current, caret: 0 }))
 
-  /** Tells the menu what the last edit was. */
-  const tell = (user: boolean) => {
+  /** Tells the adapter what the last edit was. It reads only refs, so it is the same function on every render. */
+  const tell = useCallback((user: boolean) => {
+    const editor = editorRef.current
     if (!editor) return
     const now = flatOfSegments(readSegments(editor))
-    const edit = flatEdit(heard, now)
-    heard = now
-    if (edit.range.start !== edit.range.end || edit.inserted) editorAdapter()?.emit({ type: "input", ...edit, user })
-  }
+    const edit = flatEdit(heardRef.current, now)
+    heardRef.current = now
+    if (edit.range.start !== edit.range.end || edit.inserted) adapterRef.current?.emit({ type: "input", ...edit, user })
+  }, [])
+
+  // The adapter lives across renders, so it calls the latest `replace` and `submit` rather than the ones of the render
+  // that created it.
+  const editorActionsRef = useRef({ replace: (_range: TextRange, _content: string | TokenInsert) => {}, submit: () => {} })
+
+  // Mount / remount the contenteditable (e.g. after `running` ends).
+  useLayoutEffect(() => {
+    const el = editorRef.current
+    if (props.running || !el) {
+      adapterRef.current = undefined
+      return
+    }
+    renderSegments(el, valueRef.current, kitArt)
+    heardRef.current = flatOfSegments(valueRef.current)
+    history.reset({ value: valueRef.current, caret: flatOfSegments(valueRef.current).length })
+    adapterRef.current = createComposerEditor({
+      element: el,
+      composing: () => composingRef.current,
+      replace: (range, content) => editorActionsRef.current.replace(range, content),
+      submit: () => editorActionsRef.current.submit(),
+    })
+  }, [props.running, history])
 
   // The DOM is the source while someone edits and the value is the source when it changes from outside: draw only
   // when the two disagree, and keep the caret where it was.
-  createEffect(
-    () => ({ next: value(), blocked: composing || props.running || dictState() === "recording" }),
-    ({ next, blocked }) => {
-      if (!editor || blocked) return
-      if (sameSegments(readSegments(editor), next)) return
-      const at = caretFlat(editor)
-      renderSegments(editor, next, kitArt)
-      if (at !== null && document.activeElement === editor) selectFlat(editor, Math.min(at, flatOfSegments(next).length))
-      tell(false)
-    },
-  )
+  const blocked = composingRef.current || props.running || dictState === "recording"
+  useLayoutEffect(() => {
+    const editor = editorRef.current
+    if (!editor || blocked) return
+    if (sameSegments(readSegments(editor), value)) return
+    const at = caretFlat(editor)
+    renderSegments(editor, value, kitArt)
+    if (at !== null && document.activeElement === editor) selectFlat(editor, Math.min(at, flatOfSegments(value).length))
+    tell(false)
+  }, [value, blocked, tell])
 
   /** Reads the editor into the value, and the caret into the trigger state. */
   const sync = (options: { typing?: boolean } = {}) => {
+    const editor = editorRef.current
     if (!editor) return
     let next = readSegments(editor)
     // Anything but text and chips (a wrapper the browser added) is turned back into plain nodes. Not while composing:
     // replacing nodes would end the composition.
-    if (!composing && !isCanonical(editor)) {
+    if (!composingRef.current && !isCanonical(editor)) {
       const at = caretFlat(editor)
       renderSegments(editor, next, kitArt)
       if (at !== null) selectFlat(editor, Math.min(at, flatOfSegments(next).length))
     }
     next = normalizeSegments(next)
-    const at = caretFlat(editor) ?? caret()
-    if (!sameSegments(next, value())) setValue(next)
+    const at = caretFlat(editor) ?? caretRef.current
+    if (!sameSegments(next, valueRef.current)) setValue(next)
     setCaret(at)
-    if (!composing) history.record({ value: next, caret: at }, options.typing ?? false)
+    if (!composingRef.current) history.record({ value: next, caret: at }, options.typing ?? false)
     tell(true)
+    if (!composingRef.current && !propsRef.current.running && !propsRef.current.disabled) {
+      updateTriggerFromEdit(flatOfSegments(next), at)
+    }
   }
+
   const syncCaret = () => {
+    const editor = editorRef.current
     if (!editor) return
     keepOutOfChips(editor)
     const at = caretFlat(editor)
-    if (at !== null) setCaret(at)
-    editorAdapter()?.emit({ type: "selection" })
+    if (at !== null) {
+      setCaret(at)
+      updateTriggerFromSelection(flatOfSegments(readSegments(editor)), at)
+    }
+    adapterRef.current?.emit({ type: "selection" })
   }
-  const onSelectionChange = () => {
-    if (editor && document.activeElement === editor && !composing) syncCaret()
+
+  const onSelectionChangeRef = useRef(() => {})
+  onSelectionChangeRef.current = () => {
+    const editor = editorRef.current
+    if (editor && document.activeElement === editor && !composingRef.current) syncCaret()
   }
+  useEffect(() => {
+    const handler = () => onSelectionChangeRef.current()
+    document.addEventListener("selectionchange", handler)
+    return () => document.removeEventListener("selectionchange", handler)
+  }, [])
 
   /** Writes text or a picked item over a flat range: the menu's way in. */
   const replace = (range: TextRange, content: string | TokenInsert) => {
+    const editor = editorRef.current
     if (!editor) return
     if (typeof content === "string") {
       replaceFlat(editor, range.start, range.end, content ? [document.createTextNode(content)] : [])
@@ -416,27 +506,21 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
     if (document.activeElement !== editor) editor.focus()
   }
 
-  const attach = (el: HTMLDivElement) => {
-    editor = el
-    renderSegments(el, untrack(value), kitArt)
-    heard = flatOfSegments(untrack(value))
-    setEditorAdapter(
-      createComposerEditor({
-        element: el,
-        composing: () => composing,
-        replace,
-        submit: () => submit(),
-      }),
+  const pickItem = (item: ComposerItem) => {
+    const t = menuTriggerRef.current
+    if (!t) return
+    dismissedRef.current = null
+    setMenuTrigger(null)
+    replace(
+      { start: t.start, end: t.start + 1 + t.query.length },
+      { type: t.char, value: item.id, label: item.label, data: { trigger: t.char } },
     )
+    setMenuTrigger(null)
+    propsRef.current.onPick?.({ trigger: t.char, item })
   }
 
-  onSettled(() => {
-    document.addEventListener("selectionchange", onSelectionChange)
-    history.reset({ value: untrack(value), caret: flatOfSegments(untrack(value)).length })
-    return () => document.removeEventListener("selectionchange", onSelectionChange)
-  })
-
   const restore = (entry: { value: ComposerValue; caret: number }) => {
+    const editor = editorRef.current
     if (!editor) return
     renderSegments(editor, entry.value, kitArt)
     setValue(entry.value)
@@ -445,39 +529,79 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
     syncCaret()
   }
 
-  const canSend = () => !isBlank(value()) && !props.disabled
+  const canSend = !isBlank(value) && !props.disabled
   const submit = () => {
-    if (!canSend()) return
-    const sent = value()
-    props.onSubmit?.({ value: sent, text: segmentsToText(sent), attachments: props.attachments ?? [] })
-    if (props.value === undefined) {
+    if (!(!isBlank(valueRef.current) && !propsRef.current.disabled)) return
+    const sent = valueRef.current
+    propsRef.current.onSubmit?.({
+      value: sent,
+      text: segmentsToText(sent),
+      attachments: propsRef.current.attachments ?? [],
+    })
+    if (propsRef.current.value === undefined) {
+      const editor = editorRef.current
       if (editor) renderSegments(editor, [], kitArt)
       setValue([])
       setCaret(0)
       history.reset({ value: [], caret: 0 })
       tell(false)
+      setMenuTrigger(null)
     }
   }
+  editorActionsRef.current = { replace, submit }
+
   const insertText = (text: string) => {
+    const editor = editorRef.current
     if (!editor || text === "") return
     insertTextAtSelection(editor, text)
     sync()
   }
+
   const removeChip = (range: { start: number; end: number }) => {
+    const editor = editorRef.current
     if (!editor) return
     replaceFlat(editor, range.start, range.end, [])
     sync()
   }
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    // The trigger menu took it (arrows, Enter or Tab on a row, Escape), or an input method is composing.
-    if (event.defaultPrevented || composing || event.isComposing || event.keyCode === 229) return
-    if (props.dictation === undefined && auto.onKeyDown(event)) return
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const editor = editorRef.current
+    const native = event.nativeEvent
+    // An input method is composing: ignore menu/submit keys.
+    if (event.defaultPrevented || composingRef.current || native.isComposing || event.keyCode === 229) return
+
+    if (menuOpen) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault()
+        if (matches.length > 0) setHighlighted((i) => (i + 1) % matches.length)
+        return
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault()
+        if (matches.length > 0) setHighlighted((i) => (i - 1 + matches.length) % matches.length)
+        return
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        const chosen = activeIdx >= 0 ? matches[activeIdx] : undefined
+        if (chosen) {
+          event.preventDefault()
+          pickItem(chosen.item)
+          return
+        }
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        dismissMenu()
+        return
+      }
+    }
+
+    if (props.dictation === undefined && auto.onKeyDown(native)) return
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       // Our own undo, since the browser's does not survive the edits made here (and sends no redo).
-      const key = event.key.toLowerCase()
-      const redo = (key === "z" && event.shiftKey) || (key === "y" && !event.metaKey)
-      if (key === "z" || redo) {
+      const k = event.key.toLowerCase()
+      const redo = (k === "z" && event.shiftKey) || (k === "y" && !event.metaKey)
+      if (k === "z" || redo) {
         event.preventDefault()
         const entry = redo ? history.redo() : history.undo()
         if (entry) restore(entry)
@@ -498,7 +622,10 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
       }
     }
   }
-  const onBeforeInput = (event: InputEvent) => {
+
+  // React doesn't attach native `beforeinput` reliably with `InputEvent.dataTransfer` in all test DOMs, so listen natively.
+  const onBeforeInputRef = useRef<(e: InputEvent) => void>(() => {})
+  onBeforeInputRef.current = (event: InputEvent) => {
     const type = event.inputType
     if (type === "historyUndo" || type === "historyRedo") {
       event.preventDefault()
@@ -510,7 +637,7 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
     } else if (type === "insertParagraph") {
       // A virtual keyboard's Enter, which sends no key event we can tell from typing.
       event.preventDefault()
-      if (!composing && !menuOpen()) submit()
+      if (!composingRef.current && !menuOpen) submit()
     } else if (type === "insertLineBreak") {
       event.preventDefault()
       insertText("\n")
@@ -519,7 +646,15 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
       insertText(cleanPlainText(event.dataTransfer?.getData("text/plain") ?? ""))
     }
   }
-  const onPaste = (event: ClipboardEvent) => {
+  useEffect(() => {
+    const editor = editorRef.current
+    if (!editor || props.running) return
+    const listener = (e: Event) => onBeforeInputRef.current(e as InputEvent)
+    editor.addEventListener("beforeinput", listener)
+    return () => editor.removeEventListener("beforeinput", listener)
+  }, [props.running])
+
+  const onPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
     // Plain text only: no markup, no styles from wherever it was copied. Files (a pasted screenshot) go to
     // onAttachFiles.
     event.preventDefault()
@@ -528,14 +663,15 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
     const text = event.clipboardData?.getData("text/plain") ?? ""
     if (text) insertText(cleanPlainText(text))
   }
-  const [dropping, setDropping] = createSignal(false)
-  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files")
-  const onDragOver = (e: DragEvent) => {
+
+  const [dropping, setDropping] = useState(false)
+  const hasFiles = (e: ReactDragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files")
+  const onDragOver = (e: ReactDragEvent) => {
     if (!props.onAttachFiles || !hasFiles(e)) return
     e.preventDefault()
     setDropping(true)
   }
-  const onDrop = (e: DragEvent) => {
+  const onDrop = (e: ReactDragEvent) => {
     setDropping(false)
     if (!props.onAttachFiles || !hasFiles(e)) return
     e.preventDefault()
@@ -543,116 +679,103 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
     if (files.length) props.onAttachFiles(files)
   }
 
-  const [menuOpen, setMenuOpen] = createSignal(false)
-  const onMenuOpen = (open: boolean, details: { trigger: string | null }) => {
-    setMenuOpen(open)
-    if (open && details.trigger !== untrack(menuChar)) {
-      setMenuChar(details.trigger as TriggerChar)
-      setTab("All")
-    }
-  }
-  const onMenuSelect = (id: unknown, details: TriggerMenuSelectDetails<unknown>) => {
-    const char = details.trigger as TriggerChar
-    const item = itemsFor(char).find((i) => i.id === id)
-    if (item) props.onPick?.({ trigger: char, item })
-  }
-
   // ---------- the bottom row ----------
 
-  const effortIndex = () =>
-    Math.max(
-      0,
-      EFFORTS.findIndex((e) => e.id === (props.effort ?? "medium")),
-    )
+  const effortIndex = Math.max(
+    0,
+    EFFORTS.findIndex((e) => e.id === (props.effort ?? "medium")),
+  )
   const chosen = (list: ComposerOption[] | undefined, id: string | undefined) => list?.find((o) => o.id === id) ?? list?.[0]
   // On a phone the model, mode and effort are one compact control that opens a sheet, not a row of pickers.
-  const [options, setOptions] = createSignal(false)
-  const hasOptions = () => Boolean(props.models?.length || props.modes?.length || props.onEffortChange)
-  const optionsSummary = () =>
-    [
-      props.models?.length ? chosen(props.models, props.model)?.label : "",
-      props.modes?.length ? chosen(props.modes, props.mode)?.label : "",
-      props.onEffortChange ? EFFORTS[effortIndex()]?.label : "",
-    ]
-      .filter(Boolean)
-      .join(", ")
+  const [options, setOptions] = useState(false)
+  const hasOptions = Boolean(props.models?.length || props.modes?.length || props.onEffortChange)
+  const optionsSummary = [
+    props.models?.length ? chosen(props.models, props.model)?.label : "",
+    props.modes?.length ? chosen(props.modes, props.mode)?.label : "",
+    props.onEffortChange ? EFFORTS[effortIndex]?.label : "",
+  ]
+    .filter(Boolean)
+    .join(", ")
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the composer stops a run; the controls inside take the keys
     <div
       data-part="composer"
-      class="cr-composer"
+      className="cr-composer"
       data-running={props.running ? "" : undefined}
-      ref={setRoot}
+      ref={setRootEl}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented && (props.running || props.working)) props.onStop?.()
       }}
     >
-      <TriggerMenu editor={editorAdapter()} triggers={rules()} onSelect={onMenuSelect} onOpenChange={onMenuOpen}>
-        <Show
-          when={!props.running}
-          fallback={
-            <div class="cr-composer__box cr-composer__box--bar" role="status">
-              <StatusDot tone="info" pulse />
-              <span class="cr-composer__status">{props.runningLabel ?? "Working…"}</span>
-              <Kbd>Esc</Kbd>
-              <button
-                type="button"
-                class="cr-composer__send"
-                data-variant="stop"
-                aria-label="Stop"
-                onClick={() => props.onStop?.()}
-              >
-                <Icon name="square" />
-              </button>
-            </div>
-          }
-        >
-          <Show when={props.notice || dictNotice()}>
-            <div class="cr-composer__notice" data-part="composer-notice">
+      {props.running ? (
+        <div className="cr-composer__box cr-composer__box--bar" role="status">
+          <StatusDot tone="info" pulse />
+          <span className="cr-composer__status">{props.runningLabel ?? "Working…"}</span>
+          <Kbd>Esc</Kbd>
+          <button
+            type="button"
+            className="cr-composer__send"
+            data-variant="stop"
+            aria-label="Stop"
+            onClick={() => props.onStop?.()}
+          >
+            <Icon name="square" />
+          </button>
+        </div>
+      ) : (
+        <>
+          {props.notice || dictNotice ? (
+            <div className="cr-composer__notice" data-part="composer-notice">
               {props.notice}
-              <Show when={dictation()}>{(d) => <Dictation dictation={d()} piece="notice" />}</Show>
+              {dictation ? <Dictation dictation={dictation} piece="notice" /> : null}
             </div>
-          </Show>
+          ) : null}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target for files; the field inside is the control */}
           <div
-            class="cr-composer__box"
-            data-dictation={dictState()}
-            data-dropping={dropping() ? "" : undefined}
+            className="cr-composer__box"
+            data-dictation={dictState}
+            data-dropping={dropping ? "" : undefined}
             data-disabled={props.disabled ? "" : undefined}
             onDragOver={onDragOver}
             onDragLeave={() => setDropping(false)}
             onDrop={onDrop}
           >
-            <Show when={(props.attachments?.length ?? 0) > 0}>
+            {(props.attachments?.length ?? 0) > 0 ? (
               <ComposerAttachments
                 attachments={props.attachments ?? []}
                 onRemove={props.onRemoveAttachment ? (id) => props.onRemoveAttachment?.(id) : undefined}
               />
-            </Show>
+            ) : null}
 
             {/* The text heard so far takes the field's place, where the typed text will go. */}
-            <Show when={dictation()}>{(d) => <Dictation dictation={d()} piece="live" />}</Show>
+            {dictation ? <Dictation dictation={dictation} piece="live" /> : null}
 
-            <div class="cr-composer__field" hidden={!hasText()}>
-              <Show when={isBlank(value())}>
-                <span class="cr-composer__placeholder" aria-hidden="true">
+            <div className="cr-composer__field" hidden={!hasText}>
+              {isBlank(value) ? (
+                <span className="cr-composer__placeholder" aria-hidden="true">
                   {props.placeholder ?? "Ask anything…"}
                 </span>
-              </Show>
-              {/* biome-ignore lint/a11y/useFocusableInteractive: contenteditable makes it focusable */}
+              ) : null}
+              {/* A textbox that owns its suggestions through aria-activedescendant. ARIA gives a textbox no aria-expanded
+                  (only a combobox, which can't be multiline), so an open menu shows as aria-controls and the active
+                  option. The tabIndex states what contenteditable implies, and keeps it focusable when disabled. */}
               <div
-                ref={attach}
-                class="cr-composer__editor"
+                ref={editorRef}
+                className="cr-composer__editor"
                 data-part="composer-input"
-                contenteditable={props.disabled ? "false" : "true"}
+                contentEditable={props.disabled ? "false" : "true"}
+                suppressContentEditableWarning
                 role="textbox"
                 aria-multiline="true"
                 aria-label="Message"
                 aria-disabled={props.disabled ? "true" : undefined}
-                spellcheck={true}
-                onInput={() => sync({ typing: true })}
-                onBeforeInput={onBeforeInput}
+                aria-autocomplete="list"
+                aria-controls={menuOpen ? `${menuId}-list` : undefined}
+                aria-activedescendant={menuOpen && activeIdx >= 0 ? `${menuId}-opt-${activeIdx}` : undefined}
+                tabIndex={props.disabled ? -1 : 0}
+                spellCheck
+                onInput={(_e: FormEvent<HTMLDivElement>) => sync({ typing: true })}
                 onKeyDown={onKeyDown}
                 onKeyUp={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(e.key) && syncCaret()}
                 onMouseUp={syncCaret}
@@ -663,144 +786,131 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
                 }}
                 onBlur={() => setFocused(false)}
                 onCompositionStart={() => {
-                  composing = true
-                  editorAdapter()?.emit({ type: "compositionstart" })
+                  composingRef.current = true
+                  adapterRef.current?.emit({ type: "compositionstart" })
                 }}
                 onCompositionEnd={() => {
-                  composing = false
-                  editorAdapter()?.emit({ type: "compositionend" })
+                  composingRef.current = false
+                  adapterRef.current?.emit({ type: "compositionend" })
                   sync({ typing: true })
                 }}
               />
             </div>
 
-            <div class="cr-composer__bar">
-              <Show when={!dictBusy()} fallback={<Dictation dictation={dictation() as DictationState} piece="status" />}>
-                <Show when={props.onAttach}>
-                  <IconButton label="Attach" icon="plus" onClick={() => props.onAttach?.()} />
-                </Show>
-                <Show when={phone() && hasOptions()}>
-                  <button
-                    type="button"
-                    class="cr-composer__options"
-                    data-part="composer-options"
-                    aria-label={`Options: ${optionsSummary()}`}
-                    aria-haspopup="dialog"
-                    aria-expanded={options() ? "true" : "false"}
-                    onClick={() => setOptions(true)}
-                  >
-                    <Icon name="sliders-horizontal" size="sm" />
-                    <span class="cr-composer__options-text">
-                      {props.models?.length ? chosen(props.models, props.model)?.label : optionsSummary()}
-                    </span>
-                    <Show when={props.onEffortChange}>
-                      <EffortBars level={effortIndex()} />
-                    </Show>
-                  </button>
-                  <Sheet open={options()} title="Options" onClose={() => setOptions(false)}>
-                    <div class="cr-composer__sheet">
-                      <Show when={props.models?.length}>
-                        <OptionGroup
-                          title="Model"
-                          value={chosen(props.models, props.model)?.id}
-                          options={props.models ?? []}
-                          onChange={(id) => props.onModelChange?.(id)}
-                        />
-                      </Show>
-                      <Show when={props.modes?.length}>
-                        <OptionGroup
-                          title="Mode"
-                          value={chosen(props.modes, props.mode)?.id}
-                          options={props.modes ?? []}
-                          onChange={(id) => props.onModeChange?.(id)}
-                        />
-                      </Show>
-                      <Show when={props.onEffortChange}>
-                        <OptionGroup
-                          title="Effort"
-                          value={EFFORTS[effortIndex()]?.id}
-                          options={[...EFFORTS]}
-                          onChange={(id) => props.onEffortChange?.(id as EffortLevel)}
-                        />
-                      </Show>
-                    </div>
-                  </Sheet>
-                </Show>
-                <Show when={!phone() && props.models?.length}>
-                  <ComposerChoice
-                    label="Model"
-                    options={props.models ?? []}
-                    value={props.model}
-                    onChange={(id) => props.onModelChange?.(id)}
-                  />
-                </Show>
-                <Show when={!phone() && props.modes?.length}>
-                  <ComposerChoice
-                    label="Mode"
-                    options={props.modes ?? []}
-                    value={props.mode}
-                    onChange={(id) => props.onModeChange?.(id)}
-                  />
-                </Show>
-                <Show when={!phone() && props.onEffortChange}>
-                  <EffortMenu value={props.effort} onChange={(e) => props.onEffortChange?.(e)} />
-                </Show>
-                <Show when={props.tools}>
-                  <div class="cr-composer__tools" data-part="composer-tools">
-                    {props.tools}
-                  </div>
-                </Show>
-                <span class="cr-composer__spacer" />
-                <Show when={props.toolsEnd}>
-                  <div class="cr-composer__tools" data-part="composer-tools-end">
-                    {props.toolsEnd}
-                  </div>
-                </Show>
-              </Show>
-              <Show when={dictation()}>
-                <Show
-                  when={dictState() === "recording"}
-                  fallback={
-                    <IconButton
-                      label={dictState() === "transcribing" ? "Transcribing" : "Start dictation"}
-                      shortcut={props.dictation === undefined ? DICTATION_KEY.keys : undefined}
-                      icon="mic"
-                      disabled={dictState() === "transcribing" || dictState() === "blocked" || props.disabled}
-                      onClick={() => dictation()?.onStart?.()}
+            <div className="cr-composer__bar">
+              {!dictBusy ? (
+                <>
+                  {props.onAttach ? <IconButton label="Attach" icon="plus" onClick={() => props.onAttach?.()} /> : null}
+                  {isPhone && hasOptions ? (
+                    <>
+                      <button
+                        type="button"
+                        className="cr-composer__options"
+                        data-part="composer-options"
+                        aria-label={`Options: ${optionsSummary}`}
+                        aria-haspopup="dialog"
+                        aria-expanded={options ? "true" : "false"}
+                        onClick={() => setOptions(true)}
+                      >
+                        <Icon name="sliders-horizontal" size="sm" />
+                        <span className="cr-composer__options-text">
+                          {props.models?.length ? chosen(props.models, props.model)?.label : optionsSummary}
+                        </span>
+                        {props.onEffortChange ? <EffortBars level={effortIndex} /> : null}
+                      </button>
+                      <Sheet open={options} title="Options" onClose={() => setOptions(false)}>
+                        <div className="cr-composer__sheet">
+                          {props.models?.length ? (
+                            <OptionGroup
+                              title="Model"
+                              value={chosen(props.models, props.model)?.id}
+                              options={props.models}
+                              onChange={(id) => props.onModelChange?.(id)}
+                            />
+                          ) : null}
+                          {props.modes?.length ? (
+                            <OptionGroup
+                              title="Mode"
+                              value={chosen(props.modes, props.mode)?.id}
+                              options={props.modes}
+                              onChange={(id) => props.onModeChange?.(id)}
+                            />
+                          ) : null}
+                          {props.onEffortChange ? (
+                            <OptionGroup
+                              title="Effort"
+                              value={EFFORTS[effortIndex]?.id}
+                              options={[...EFFORTS]}
+                              onChange={(id) => props.onEffortChange?.(id as EffortLevel)}
+                            />
+                          ) : null}
+                        </div>
+                      </Sheet>
+                    </>
+                  ) : null}
+                  {!isPhone && props.models?.length ? (
+                    <ComposerChoice
+                      label="Model"
+                      options={props.models}
+                      value={props.model}
+                      onChange={(id) => props.onModelChange?.(id)}
                     />
-                  }
-                >
-                  <IconButton label="Cancel dictation" icon="x" onClick={() => dictation()?.onCancel?.()} />
-                  <button
-                    type="button"
-                    class="cr-composer__send"
-                    aria-label="Finish dictation"
-                    onClick={() => dictation()?.onFinish?.()}
-                  >
-                    <Icon name="check" />
-                  </button>
-                </Show>
-              </Show>
-              <Show when={dictState() !== "recording"}>
-                {/* While the assistant works and nothing is typed, the one round button stops it; with text it sends. */}
-                <Show
-                  when={props.working && !canSend()}
-                  fallback={
+                  ) : null}
+                  {!isPhone && props.modes?.length ? (
+                    <ComposerChoice
+                      label="Mode"
+                      options={props.modes}
+                      value={props.mode}
+                      onChange={(id) => props.onModeChange?.(id)}
+                    />
+                  ) : null}
+                  {!isPhone && props.onEffortChange ? (
+                    <EffortMenu value={props.effort} onChange={(e) => props.onEffortChange?.(e)} />
+                  ) : null}
+                  {props.tools ? (
+                    <div className="cr-composer__tools" data-part="composer-tools">
+                      {props.tools}
+                    </div>
+                  ) : null}
+                  <span className="cr-composer__spacer" />
+                  {props.toolsEnd ? (
+                    <div className="cr-composer__tools" data-part="composer-tools-end">
+                      {props.toolsEnd}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <Dictation dictation={dictation as DictationState} piece="status" />
+              )}
+              {dictation ? (
+                dictState === "recording" ? (
+                  <>
+                    <IconButton label="Cancel dictation" icon="x" onClick={() => dictation.onCancel?.()} />
                     <button
                       type="button"
-                      class="cr-composer__send"
-                      data-part="composer-send"
-                      aria-label="Send"
-                      disabled={!canSend()}
-                      onClick={submit}
+                      className="cr-composer__send"
+                      aria-label="Finish dictation"
+                      onClick={() => dictation.onFinish?.()}
                     >
-                      <Icon name="send" />
+                      <Icon name="check" />
                     </button>
-                  }
-                >
+                  </>
+                ) : (
+                  <IconButton
+                    label={dictState === "transcribing" ? "Transcribing" : "Start dictation"}
+                    shortcut={props.dictation === undefined ? DICTATION_KEY.keys : undefined}
+                    icon="mic"
+                    disabled={dictState === "transcribing" || dictState === "blocked" || props.disabled}
+                    onClick={() => dictation.onStart?.()}
+                  />
+                )
+              ) : null}
+              {dictState !== "recording" ? (
+                /* While the assistant works and nothing is typed, the one round button stops it; with text it sends. */
+                props.working && !canSend ? (
                   <button
                     type="button"
-                    class="cr-composer__send"
+                    className="cr-composer__send"
                     data-variant="stop"
                     aria-label="Stop"
                     title="Stop (Esc)"
@@ -809,63 +919,98 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
                   >
                     <Icon name="square" />
                   </button>
-                </Show>
-              </Show>
-            </div>
-          </div>
-        </Show>
-
-        <TriggerMenuContent
-          class="sp-ui sp-menu cr-composer-menu"
-          data-presentation={phone() ? "sheet" : "popover"}
-          anchor={root()}
-          side="top"
-          align="start"
-          sideOffset={6}
-          collisionPadding={8}
-        >
-          <Show when={tabs().length > 0}>
-            <div class="cr-composer-menu__tabs">
-              <For each={tabs()}>
-                {(t) => (
+                ) : (
                   <button
                     type="button"
-                    tabindex="-1"
-                    class="cr-composer-menu__tab"
-                    aria-pressed={tab() === t ? "true" : "false"}
-                    onClick={() => setTab(t)}
+                    className="cr-composer__send"
+                    data-part="composer-send"
+                    aria-label="Send"
+                    disabled={!canSend}
+                    onClick={submit}
                   >
-                    {t}
+                    <Icon name="send" />
                   </button>
-                )}
-              </For>
+                )
+              ) : null}
             </div>
-          </Show>
-          <TriggerMenuList class="cr-composer-menu__list" aria-label={MENU_NAMES[menuChar() ?? "/"]}>
-            {(state: { trigger: string | null; query: string }) => (
-              <For each={matches(state.trigger, state.query)}>
-                {(m) => (
-                  <TriggerMenuItem value={m.item.id} label={m.item.label} class="sp-menu__item cr-composer-menu__item">
-                    <Mark char={state.trigger as TriggerChar} item={m.item} />
-                    <span class="cr-composer-menu__text">
-                      <span class="cr-composer-menu__name" data-trigger={state.trigger}>
-                        {state.trigger !== "@" ? state.trigger : ""}
-                        <Matched label={m.item.label} range={m.range} />
+          </div>
+        </>
+      )}
+
+      <Popover.Root
+        open={menuOpen}
+        modal={false}
+        onOpenChange={(open) => {
+          if (!open) dismissMenu()
+        }}
+      >
+        <Popover.Portal>
+          <Popover.Positioner anchor={rootEl} side="top" align="start" sideOffset={6} collisionPadding={8}>
+            <Popover.Popup
+              className="sp-ui sp-menu cr-composer-menu"
+              data-presentation={isPhone ? "sheet" : "popover"}
+              initialFocus={false}
+              finalFocus={false}
+            >
+              {tabs.length > 0 ? (
+                <div className="cr-composer-menu__tabs">
+                  {tabs.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      tabIndex={-1}
+                      className="cr-composer-menu__tab"
+                      aria-pressed={tab === t ? "true" : "false"}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setTab(t)
+                        setHighlighted(0)
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div
+                id={`${menuId}-list`}
+                className="cr-composer-menu__list"
+                role="listbox"
+                aria-label={MENU_NAMES[menuChar ?? "/"]}
+              >
+                {matches.map((m, i) => {
+                  const isHi = i === activeIdx
+                  const char = menuChar ?? "/"
+                  return (
+                    // biome-ignore lint/a11y/useFocusableInteractive lint/a11y/useKeyWithClickEvents: options of an aria-activedescendant listbox keep focus in the textbox, whose arrow keys and Enter move and pick
+                    <div
+                      key={m.item.id}
+                      id={`${menuId}-opt-${i}`}
+                      role="option"
+                      aria-selected={isHi ? "true" : "false"}
+                      data-highlighted={isHi ? "" : undefined}
+                      className="sp-menu__item cr-composer-menu__item"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setHighlighted(i)}
+                      onClick={() => pickItem(m.item)}
+                    >
+                      <Mark char={char} item={m.item} />
+                      <span className="cr-composer-menu__text">
+                        <span className="cr-composer-menu__name" data-trigger={char}>
+                          {char !== "@" ? char : ""}
+                          <Matched label={m.item.label} range={m.range} />
+                        </span>
+                        {m.item.description ? <span className="cr-composer-menu__desc">{m.item.description}</span> : null}
                       </span>
-                      <Show when={m.item.description}>
-                        <span class="cr-composer-menu__desc">{m.item.description}</span>
-                      </Show>
-                    </span>
-                    <Show when={m.item.meta}>
-                      <span class="cr-composer-menu__meta">{m.item.meta}</span>
-                    </Show>
-                  </TriggerMenuItem>
-                )}
-              </For>
-            )}
-          </TriggerMenuList>
-        </TriggerMenuContent>
-      </TriggerMenu>
+                      {m.item.meta ? <span className="cr-composer-menu__meta">{m.item.meta}</span> : null}
+                    </div>
+                  )
+                })}
+              </div>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   )
 })

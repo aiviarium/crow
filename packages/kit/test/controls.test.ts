@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
-// The controls (kit/controls.tsx) and the field kinds built from them: names, values and the changes they hand back.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createComponent, flush, type Component } from 'solid-js';
-import { render } from '@solidjs/web';
+import { act, createElement, type ComponentType } from 'react';
+import { createRoot } from 'react-dom/client';
 import {
   Checkbox,
   Controls,
@@ -21,19 +20,25 @@ import {
   type FieldSpec,
 } from '../src/index.js';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
 
-function mountInto<P extends Record<string, any>>(C: Component<P>, props: P): HTMLElement {
+function mountInto<P extends Record<string, any>>(C: ComponentType<P>, props: P): HTMLElement {
   const el = document.createElement('div');
   el.className = 'sp-ui';
   document.body.appendChild(el);
-  const dispose = render(() => createComponent(C, props), el);
+  const root = createRoot(el);
+  act(() => {
+    root.render(createElement(C, props));
+  });
   cleanups.push(() => {
-    dispose();
+    act(() => {
+      root.unmount();
+    });
     el.remove();
   });
-  flush();
   return el;
 }
 
@@ -47,15 +52,27 @@ function nameOf(el: Element): string {
   return label?.textContent?.trim() ?? '';
 }
 
+const setNativeValue = (input: HTMLInputElement, text: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+};
+
 const type = (input: HTMLInputElement, text: string) => {
-  input.value = text;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  flush();
+  act(() => {
+    setNativeValue(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 };
 
 const key = (el: Element, k: string) => {
-  el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
-  flush();
+  act(() => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  });
+};
+
+const click = (el: HTMLElement) => {
+  act(() => {
+    el.click();
+  });
 };
 
 describe('controls', () => {
@@ -85,8 +102,7 @@ describe('controls', () => {
     const sw = el.querySelector('[role="switch"]')!;
     expect(sw.getAttribute('aria-checked')).toBe('false');
     expect(nameOf(sw)).toBe('Start with the host');
-    (sw as HTMLElement).click();
-    flush();
+    click(sw as HTMLElement);
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
@@ -109,19 +125,26 @@ describe('controls', () => {
     expect(nameOf(group)).toBe('Size');
     const radios = el.querySelectorAll<HTMLElement>('[role="radio"]');
     expect(radios[0]!.getAttribute('aria-checked')).toBe('true');
-    radios[1]!.click();
-    flush();
+    click(radios[1]!);
     expect(onChange).toHaveBeenCalledWith('l');
   });
 
-  it('moves a segmented control with the arrow keys', () => {
+  it('moves a segmented control with the arrow keys', async () => {
     const onChange = vi.fn();
     const el = mountInto(Segmented, { label: 'View', value: 'list', onChange, options: [{ value: 'list', label: 'List' }, { value: 'grid', label: 'Grid' }] });
-    expect(nameOf(el.querySelector('[role="radiogroup"]')!)).toBe('View');
-    const checked = el.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')!;
+    expect(nameOf(el.querySelector('[data-part="segmented"]')!)).toBe('View');
+    const checked = el.querySelector<HTMLElement>('[data-part="segmented"] [role="radio"][aria-checked="true"]')!;
     expect(checked.textContent).toBe('List');
-    checked.focus();
-    key(checked, 'ArrowRight');
+    await act(async () => {
+      checked.focus();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      checked.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(document.activeElement?.textContent).toBe('Grid');
+    click(document.activeElement as HTMLElement);
     expect(onChange).toHaveBeenCalledWith('grid');
   });
 
@@ -147,8 +170,7 @@ describe('controls', () => {
     expect(chips.map((c) => c.querySelector('.sp-chip__label')!.textContent)).toEqual(['ci', 'linux']);
     const remove = chips[1]!.querySelector<HTMLElement>('.sp-chip__remove')!;
     expect(nameOf(remove)).toBe('Remove linux');
-    remove.click();
-    flush();
+    click(remove);
     expect(onChange).toHaveBeenLastCalledWith(['ci']);
   });
 
@@ -161,8 +183,7 @@ describe('controls', () => {
     const el = mountInto(PasswordInput, { value: 'hunter2', onChange: () => {}, label: 'Token' });
     const input = el.querySelector('input')!;
     expect(input.type).toBe('password');
-    el.querySelector<HTMLElement>('button')!.click();
-    flush();
+    click(el.querySelector<HTMLElement>('button')!);
     expect(input.type).toBe('text');
   });
 
@@ -180,18 +201,24 @@ describe('controls', () => {
     const onCommit = vi.fn();
     const el = mountInto(InlineField, { value: 'Old', onCommit, label: 'Title' });
     const input = el.querySelector('input')!;
-    input.dispatchEvent(new FocusEvent('focus'));
+    act(() => {
+      input.focus();
+    });
     type(input, 'New');
     key(input, 'Enter');
-    input.dispatchEvent(new FocusEvent('blur'));
-    flush();
+    act(() => {
+      input.blur();
+    });
     expect(onCommit).toHaveBeenCalledWith('New');
     onCommit.mockClear();
-    input.dispatchEvent(new FocusEvent('focus'));
+    act(() => {
+      input.focus();
+    });
     type(input, 'Scrap');
     key(input, 'Escape');
-    input.dispatchEvent(new FocusEvent('blur'));
-    flush();
+    act(() => {
+      input.blur();
+    });
     expect(onCommit).not.toHaveBeenCalled();
     expect(input.value).toBe('Old');
   });
@@ -202,9 +229,7 @@ describe('field kinds on the controls', () => {
     mountInto(Field, {
       label: spec.title ?? spec.key,
       for: `f-${spec.key}`,
-      get children() {
-        return createComponent(Controls[spec.kind]!, { id: `f-${spec.key}`, spec, value, onChange });
-      },
+      children: createElement(Controls[spec.kind]!, { id: `f-${spec.key}`, spec, value, onChange }),
     });
 
   it('draws a boolean as a switch named by its field', () => {
@@ -216,7 +241,7 @@ describe('field kinds on the controls', () => {
 
   it('draws a segmented enum named by its field', () => {
     const el = inField({ key: 'size', kind: 'enum', title: 'Size', segmented: true, options: [{ value: 's' }, { value: 'm' }] }, 'm');
-    expect(nameOf(el.querySelector('[role="radiogroup"]')!)).toBe('Size');
+    expect(nameOf(el.querySelector('[data-part="segmented"]')!)).toBe('Size');
   });
 
   it('draws a slider number named by its field', () => {

@@ -1,11 +1,39 @@
-// The composer's contenteditable as an editor ui-sdk's trigger menu reads and writes (its TextEditorAdapter): text
-// and caret in flat positions, where a chip reads as U+FFFC just as ui-sdk's own token editors read a token.
+// The DOM side of the composer's editor adapter: text and caret in flat positions, where a chip reads as U+FFFC.
 
-import type { EditorChange, TextEditorAdapter, TextRange, TokenInsert } from "@ui-sdk/solid/trigger-menu"
 import { flatText, rangeOf, selectionFlat } from "./editor"
 
+export interface TextRange {
+  start: number
+  end: number
+}
+
+export interface TokenInsert {
+  type: string
+  value: string
+  label: string
+  data?: Record<string, unknown>
+}
+
+export type EditorChange =
+  | { type: "input"; range: TextRange; inserted: string; user: boolean }
+  | { type: "selection" }
+  | { type: "compositionstart" }
+  | { type: "compositionend" }
+
+export interface TextEditorAdapter {
+  element: HTMLElement
+  tokens?: boolean
+  textBefore(length: number): { text: string; offset: number } | null
+  selection(): TextRange | null
+  rectAt(offset: number): { x: number; y: number; width: number; height: number } | null
+  replace(range: TextRange, content: string | TokenInsert): void
+  subscribe(listener: (change: EditorChange) => void): () => void
+  composing(): boolean
+  submit?: (event?: Event) => void
+}
+
 export interface ComposerEditor extends TextEditorAdapter {
-  /** Tells the menu what changed: the composer calls it after every edit, caret move and composition event. */
+  /** Tells listeners what changed: the composer calls it after every edit, caret move and composition event. */
   emit(change: EditorChange): void
 }
 

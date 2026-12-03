@@ -1,5 +1,4 @@
-// The placeholder: shown while the field is empty, as a decoration on its only paragraph, so it is never content
-// and never moves the caret.
+// The placeholder is a decoration on the empty field's paragraph, so it isn't content and doesn't move the caret.
 
 import { Plugin } from "prosemirror-state"
 import { Decoration, DecorationSet } from "prosemirror-view"

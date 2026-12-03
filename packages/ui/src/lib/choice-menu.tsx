@@ -1,18 +1,15 @@
-// A menu of options, one of them chosen, behind a trigger of the caller's: the composer's model, mode and effort
-// pickers are drawn with it. The menu is ui-sdk's, drawn with the kit's sp-menu classes, so it is a bottom sheet on a
-// phone like every kit menu.
+// A menu with one option chosen, behind the caller's trigger. Uses the kit's sp-menu classes, so it is a sheet on a phone.
 
-import { Icon, sheetOr } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/solid/menu"
-import { For, Show } from "solid-js"
+import { Menu as MenuBase } from "@base-ui/react/menu"
+import { Icon, positionerStyle, usePhone } from "@crow/kit"
+import type { ReactElement, ReactNode } from "react"
 
 export interface ChoiceOption {
   id: string
   label: string
   description?: string
   /** Drawn before the label, such as the effort meter. */
-  leading?: JSX.Element
+  leading?: ReactNode
 }
 
 export function ChoiceMenu(props: {
@@ -21,34 +18,43 @@ export function ChoiceMenu(props: {
   options: ChoiceOption[]
   value: string | undefined
   onChange?: (id: string) => void
-  /** Draws the trigger from ui-sdk's trigger props, which it must spread on its button. */
-  trigger: (t: Record<string, unknown>) => JSX.Element
-}): JSX.Element {
+  /** Draws the trigger from Base UI's trigger props, which it must spread on its button. */
+  trigger: (t: Record<string, unknown>) => ReactNode
+}): ReactElement {
+  const isPhone = usePhone()
   return (
-    <Menu presentation={sheetOr("popover")}>
-      <MenuTrigger render={props.trigger} />
-      <MenuContent class="sp-ui sp-menu cr-choice" sideOffset={4} side="top" align="start" aria-label={props.label}>
-        <MenuRadioGroup value={props.value ?? ""} onValueChange={(id: string) => props.onChange?.(id)}>
-          <For each={props.options}>
-            {(o) => (
-              <MenuRadioItem value={o.id} label={o.label} class="sp-menu__item cr-choice__item">
-                <Show when={o.leading}>{o.leading}</Show>
-                <span class="cr-choice__text">
-                  <span>{o.label}</span>
-                  <Show when={o.description}>
-                    <span class="cr-choice__desc">{o.description}</span>
-                  </Show>
-                </span>
-                <span class="cr-choice__check" aria-hidden="true">
-                  <Show when={o.id === props.value}>
-                    <Icon name="check" size="sm" />
-                  </Show>
-                </span>
-              </MenuRadioItem>
-            )}
-          </For>
-        </MenuRadioGroup>
-      </MenuContent>
-    </Menu>
+    <MenuBase.Root>
+      <MenuBase.Trigger render={(t) => props.trigger(t as Record<string, unknown>) as ReactElement} />
+      <MenuBase.Portal>
+        <MenuBase.Positioner sideOffset={4} side="top" align="start" collisionPadding={8} style={positionerStyle(isPhone)}>
+          <MenuBase.Popup
+            className="sp-ui sp-menu cr-choice"
+            data-presentation={isPhone ? "sheet" : "popover"}
+            aria-label={props.label}
+          >
+            <MenuBase.RadioGroup value={props.value ?? ""} onValueChange={(id) => props.onChange?.(String(id))}>
+              {props.options.map((o) => (
+                <MenuBase.RadioItem
+                  key={o.id}
+                  value={o.id}
+                  label={o.label}
+                  closeOnClick
+                  className="sp-menu__item cr-choice__item"
+                >
+                  {o.leading}
+                  <span className="cr-choice__text">
+                    <span>{o.label}</span>
+                    {o.description ? <span className="cr-choice__desc">{o.description}</span> : null}
+                  </span>
+                  <span className="cr-choice__check" aria-hidden="true">
+                    {o.id === props.value ? <Icon name="check" size="sm" /> : null}
+                  </span>
+                </MenuBase.RadioItem>
+              ))}
+            </MenuBase.RadioGroup>
+          </MenuBase.Popup>
+        </MenuBase.Positioner>
+      </MenuBase.Portal>
+    </MenuBase.Root>
   )
 }

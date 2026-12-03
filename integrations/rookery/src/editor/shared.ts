@@ -1,6 +1,5 @@
-// The ProseMirror the editor module carries, shared with the collab module: y-prosemirror must make its plugins and
-// nodes with the same copy of ProseMirror as the field, so the collab module is built without one (tools/bundle.ts
-// points its prosemirror-* imports here) and reads this module's from a global the editor module sets on load.
+// The editor module's ProseMirror, shared with the collab module: y-prosemirror has to use the field's copy, so the
+// collab module is built without one (tools/bundle.ts points its prosemirror-* imports here) and reads it from a global.
 
 import * as keymap from "prosemirror-keymap"
 import * as model from "prosemirror-model"

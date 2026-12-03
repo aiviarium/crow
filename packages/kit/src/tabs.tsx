@@ -1,16 +1,15 @@
 /// <reference lib="dom" />
-// Tabs (docs/ui.md 3): a strip of tabs on ui-sdk's Tabs, with the chosen tab's panel under it, or the strip alone
-// for a caller that draws what the tab shows itself. When the tabs don't fit, the strip scrolls sideways with the
-// chosen tab kept in view, and a menu at its end lists the tabs that are out of sight.
+// A tab strip on Base UI's Tabs. When the tabs don't fit, the strip scrolls sideways and a menu at its end lists the
+// tabs out of sight.
 
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
-import type { JSX } from '@solidjs/web';
-import { TabsList, TabsPanel, Tabs as TabsRoot, TabsTab } from '@ui-sdk/solid/tabs';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { DirectionProvider } from '@base-ui/react/direction-provider';
+import { Tabs as TabsBase } from '@base-ui/react/tabs';
 import { def } from './def.js';
 import { Icon, Menu } from './kit.js';
 import { itemMenu } from './menus.js';
-import { Count } from './primitives.js';
 import type { MenuItem } from './nav.js';
+import { Count } from './primitives.js';
 import type { TabItem } from './types.js';
 
 type Span = { left: number; right: number };
@@ -33,15 +32,16 @@ export function scrollToReveal(view: Span, tab: Span, margin = 8): number {
 }
 
 export const Tabs = def('sparrow.tabs@1', (p) => {
-  const [inner, setInner] = createSignal(untrack(() => p.defaultValue));
-  const current = () => shownTab(p.tabs, p.value !== undefined ? p.value : inner());
+  const [inner, setInner] = useState<string | undefined>(() => p.defaultValue);
+  const current = shownTab(p.tabs, p.value !== undefined ? p.value : inner);
   const choose = (id: string) => {
-    if (id === current() || p.tabs.find((t) => t.id === id)?.disabled) return;
+    if (id === current || p.tabs.find((t) => t.id === id)?.disabled) return;
     setInner(id);
     p.onChange?.(id);
   };
-  const panels = () => p.tabs.some((t) => t.render);
+  const panels = p.tabs.some((t) => t.render);
   const label = (t: TabItem) => p.closeLabel?.(t) ?? `Close ${t.label}`;
+
   // A tab's context menu: the caller's actions for it, then Close and Close others when tabs close.
   const tabMenu = (t: TabItem): MenuItem[] => {
     const own = p.menu?.(t) ?? [];
@@ -55,158 +55,200 @@ export const Tabs = def('sparrow.tabs@1', (p) => {
   };
 
   // Overflow: which tabs are out of view, measured from their boxes whenever the strip scrolls or changes size.
-  const [out, setOut] = createSignal<string[]>([], { equals: (a, b) => a.join('\u0000') === b.join('\u0000') });
-  const [overflow, setOverflow] = createSignal(false);
-  let list: HTMLElement | undefined;
-  let ro: ResizeObserver | undefined;
-  onCleanup(() => ro?.disconnect());
-  const tabEls = () => (list ? Array.from(list.querySelectorAll<HTMLElement>('[data-tab]')) : []);
-  const measure = () => {
+  const [out, setOut] = useState<string[]>([]);
+  const [overflow, setOverflow] = useState(false);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  // The reading direction where the strip is drawn, so the arrow keys follow it (Base UI reads it from context).
+  const [dir, setDir] = useState<'ltr' | 'rtl'>('ltr');
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const d = getComputedStyle(el).direction === 'rtl' ? 'rtl' : 'ltr';
+    setDir((prev) => (prev === d ? prev : d));
+  });
+
+  const tabEls = () => (listRef.current ? Array.from(listRef.current.querySelectorAll<HTMLElement>('[data-tab]')) : []);
+  const measure = useCallback(() => {
+    const list = listRef.current;
     if (!list) return;
     const over = list.scrollWidth > list.clientWidth + 1;
     setOverflow(over);
     const view = list.getBoundingClientRect();
-    setOut(over ? tabsOutOfView(view, tabEls().map((el) => ({ id: el.dataset.tab!, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right }))) : []);
-  };
-  const reveal = () => {
-    const el = tabEls().find((e) => e.dataset.tab === current());
+    const next = over
+      ? tabsOutOfView(
+          view,
+          tabEls().map((el) => ({
+            id: el.dataset.tab!,
+            left: el.getBoundingClientRect().left,
+            right: el.getBoundingClientRect().right,
+          })),
+        )
+      : [];
+    setOut((prev) => (prev.join('\u0000') === next.join('\u0000') ? prev : next));
+  }, []);
+
+  const reveal = useCallback(() => {
+    const list = listRef.current;
+    const el = tabEls().find((e) => e.dataset.tab === current);
     if (!list || !el) return;
     const d = scrollToReveal(list.getBoundingClientRect(), el.getBoundingClientRect());
     if (d) list.scrollLeft += d;
-  };
-  const attach = (el: HTMLElement) => {
-    list = el;
-    ro?.disconnect();
-    if (typeof ResizeObserver === 'undefined') return;
-    ro = new ResizeObserver(() => {
+  }, [current]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
       reveal();
       measure();
     });
     ro.observe(el);
-  };
-  createEffect(
-    () => [current(), p.tabs.map((t) => `${t.id}\u0000${t.label}\u0000${t.count ?? ''}`).join('\u0001')],
-    () => {
-      requestAnimationFrame(() => {
-        reveal();
-        measure();
-      });
-    },
-  );
-  // A wheel turned up or down scrolls an overflowing strip sideways, toward its end in either direction of text.
-  const onWheel = (ev: WheelEvent) => {
-    if (!list || list.scrollWidth <= list.clientWidth || Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
-    ev.preventDefault();
-    list.scrollLeft += getComputedStyle(list).direction === 'rtl' ? -ev.deltaY : ev.deltaY;
-  };
+    return () => ro.disconnect();
+  }, [reveal, measure]);
+
+  const tabSig = p.tabs.map((t) => `${t.id}\u0000${t.label}\u0000${t.count ?? ''}`).join('\u0001');
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      reveal();
+      measure();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [current, tabSig, reveal, measure]);
+
+  const hasStrip = p.tabs.length > 1 || !!p.onClose || !!p.end;
+  // A wheel turned up or down scrolls an overflowing strip sideways, toward its end in either direction of text. A
+  // listener of its own, since React's wheel handlers are passive and could not keep the page from scrolling.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const onWheel = (ev: WheelEvent) => {
+      if (list.scrollWidth <= list.clientWidth || Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
+      ev.preventDefault();
+      list.scrollLeft += getComputedStyle(list).direction === 'rtl' ? -ev.deltaY : ev.deltaY;
+    };
+    list.addEventListener('wheel', onWheel, { passive: false });
+    return () => list.removeEventListener('wheel', onWheel);
+  }, [hasStrip]);
+
+
   // The menu's items keep their identity while their tab is unchanged, so an open menu isn't redrawn under the pointer.
-  const itemCache = new Map<string, { key: string; item: MenuItem }>();
-  const hiddenItems = createMemo(() =>
-    p.tabs
-      .filter((t) => out().includes(t.id))
-      .map((t) => {
-        const key = `${t.label}\u0000${t.icon ?? ''}\u0000${t.disabled ? 1 : 0}`;
-        const known = itemCache.get(t.id);
-        if (known?.key === key) return known.item;
-        const item: MenuItem = { label: t.label, ...(t.icon ? { icon: t.icon } : {}), ...(t.disabled ? { disabled: true } : {}), run: () => choose(t.id) };
-        itemCache.set(t.id, { key, item });
-        return item;
-      }),
+  const itemCacheRef = useRef(new Map<string, { key: string; item: MenuItem }>());
+  const hiddenItems = useMemo(
+    () =>
+      p.tabs
+        .filter((t) => out.includes(t.id))
+        .map((t) => {
+          const key = `${t.label}\u0000${t.icon ?? ''}\u0000${t.disabled ? 1 : 0}`;
+          const known = itemCacheRef.current.get(t.id);
+          if (known?.key === key) return known.item;
+          const item: MenuItem = {
+            label: t.label,
+            ...(t.icon ? { icon: t.icon } : {}),
+            ...(t.disabled ? { disabled: true } : {}),
+            run: () => choose(t.id),
+          };
+          itemCacheRef.current.set(t.id, { key, item });
+          return item;
+        }),
+    [p.tabs, out],
   );
 
   const content = (t: TabItem) => (
     <>
-      <Show when={t.icon}>{(n) => <Icon name={n()} size="sm" />}</Show>
-      <span class="sp-tabset__label">{t.label}</span>
-      <Show when={(t.count ?? 0) > 0}>
-        <Count value={t.count!} />
-      </Show>
+      {t.icon ? <Icon name={t.icon} size="sm" /> : null}
+      <span className="sp-tabset__label">{t.label}</span>
+      {(t.count ?? 0) > 0 ? <Count value={t.count!} /> : null}
     </>
   );
 
-  const strip = () => (
-    <div class="sp-tabset__strip" data-overflow={overflow() ? '' : undefined}>
-      <TabsList ref={attach} class="sp-tabset__list" aria-label={p.label} onScroll={measure} onWheel={onWheel}>
-        <For each={p.tabs}>
-          {(t) => (
-            <Show
-              when={p.onClose}
-              fallback={
-                <TabsTab value={t.id} disabled={t.disabled} class="sp-tabset__tab" data-tab={t.id} ref={itemMenu(() => tabMenu(t), { label: `${t.label} actions` })}>
-                  {content(t)}
-                </TabsTab>
-              }
+  const strip = (
+    <div className="sp-tabset__strip" data-overflow={overflow ? '' : undefined}>
+      <TabsBase.List
+        ref={listRef}
+        className="sp-tabset__list"
+        aria-label={p.label}
+        activateOnFocus={(p.activation ?? 'automatic') === 'automatic'}
+        onScroll={measure}
+      >
+        {p.tabs.map((t) =>
+          p.onClose ? (
+            <span
+              key={t.id}
+              className="sp-tabset__item"
+              data-tab={t.id}
+              ref={itemMenu(() => tabMenu(t), { label: `${t.label} actions` })}
+              data-selected={current === t.id ? '' : undefined}
+              onKeyDown={(ev: ReactKeyboardEvent<HTMLSpanElement>) => {
+                if (ev.key !== 'Delete' || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+                ev.preventDefault();
+                p.onClose?.(t.id);
+              }}
+              onMouseDown={(ev: ReactMouseEvent<HTMLSpanElement>) => {
+                if (ev.button === 1) ev.preventDefault();
+              }}
+              onAuxClick={(ev: ReactMouseEvent<HTMLSpanElement>) => {
+                if (ev.button !== 1) return;
+                ev.preventDefault();
+                p.onClose?.(t.id);
+              }}
             >
-              <span
-                class="sp-tabset__item"
-                data-tab={t.id}
-                ref={itemMenu(() => tabMenu(t), { label: `${t.label} actions` })}
-                data-selected={current() === t.id ? '' : undefined}
-                onKeyDown={(ev: KeyboardEvent) => {
-                  if (ev.key !== 'Delete' || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-                  ev.preventDefault();
-                  p.onClose?.(t.id);
-                }}
-                onMouseDown={(ev: MouseEvent) => ev.button === 1 && ev.preventDefault()}
-                onAuxClick={(ev: MouseEvent) => {
-                  if (ev.button !== 1) return;
-                  ev.preventDefault();
-                  p.onClose?.(t.id);
-                }}
-              >
-                <TabsTab value={t.id} disabled={t.disabled} class="sp-tabset__tab">
-                  {content(t)}
-                </TabsTab>
-                <button type="button" class="sp-tabset__close" tabindex={-1} aria-label={label(t)} title={label(t)} onClick={() => p.onClose?.(t.id)}>
-                  <Icon name="close" size="sm" />
-                </button>
-              </span>
-            </Show>
-          )}
-        </For>
-      </TabsList>
-      <Show when={overflow() && out().length > 0}>
-        <span class="sp-tabset__more">
-          <Menu items={hiddenItems()} icon="chevron-down" label="More tabs" />
+              <TabsBase.Tab value={t.id} disabled={t.disabled} className="sp-tabset__tab">
+                {content(t)}
+              </TabsBase.Tab>
+              <button type="button" className="sp-tabset__close" tabIndex={-1} aria-label={label(t)} title={label(t)} onClick={() => p.onClose?.(t.id)}>
+                <Icon name="close" size="sm" />
+              </button>
+            </span>
+          ) : (
+            <TabsBase.Tab
+              key={t.id}
+              value={t.id}
+              disabled={t.disabled}
+              className="sp-tabset__tab"
+              data-tab={t.id}
+              ref={itemMenu(() => tabMenu(t), { label: `${t.label} actions` })}
+            >
+              {content(t)}
+            </TabsBase.Tab>
+          ),
+        )}
+      </TabsBase.List>
+      {overflow && out.length > 0 ? (
+        <span className="sp-tabset__more">
+          <Menu items={hiddenItems} icon="chevron-down" label="More tabs" />
         </span>
-      </Show>
-      <Show when={p.end}>
-        <span class="sp-tabset__end">{p.end}</span>
-      </Show>
+      ) : null}
+      {p.end ? <span className="sp-tabset__end">{p.end}</span> : null}
     </div>
   );
 
   return (
-    <div class="sp-tabset" data-part="tabs" data-variant={p.variant ?? 'tabs'} data-fill={p.fill ? '' : undefined} data-closable={p.onClose ? '' : undefined}>
-      <Show
-        when={p.tabs.length > 1 || p.onClose || p.end}
-        fallback={
-          <Show when={panels() && p.tabs[0]?.render}>
-            {(r) => <div class="sp-tabset__panel">{r()()}</div>}
-          </Show>
-        }
-      >
-        <TabsRoot
-          value={current() ?? null}
-          activation={p.activation ?? 'automatic'}
-          onValueChange={(v: string | null) => v !== null && choose(v)}
+    <div ref={rootRef} className="sp-tabset" data-part="tabs" data-variant={p.variant ?? 'tabs'} data-fill={p.fill ? '' : undefined} data-closable={p.onClose ? '' : undefined}>
+      {hasStrip ? (
+        <DirectionProvider direction={dir}>
+        <TabsBase.Root
+          value={current ?? null}
+          onValueChange={(v) => {
+            if (typeof v === 'string') choose(v);
+          }}
         >
-          {strip()}
-          <Show when={panels()}>
-            <For each={p.tabs}>
-              {(t) => (
-                <Show when={t.render}>
-                  {(r) => (
-                    <TabsPanel value={t.id} keepMounted={p.keepMounted} class="sp-tabset__panel">
-                      {r()()}
-                    </TabsPanel>
-                  )}
-                </Show>
-              )}
-            </For>
-          </Show>
-        </TabsRoot>
-      </Show>
+          {strip}
+          {panels
+            ? p.tabs.map((t) =>
+                t.render ? (
+                  <TabsBase.Panel key={t.id} value={t.id} keepMounted={p.keepMounted} className="sp-tabset__panel">
+                    {t.render()}
+                  </TabsBase.Panel>
+                ) : null,
+              )
+            : null}
+        </TabsBase.Root>
+        </DirectionProvider>
+      ) : panels && p.tabs[0]?.render ? (
+        <div className="sp-tabset__panel">{p.tabs[0].render()}</div>
+      ) : null}
     </div>
   );
 });

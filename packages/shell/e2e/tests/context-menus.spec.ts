@@ -1,6 +1,5 @@
-// Context menus (docs/ui.md 3.4) in a real browser: a right-click, Shift+F10 and a long press open an item's menu
-// (table rows, tabs, nav entries), text fields get the kit's text menu, and the browser's own menu never shows in
-// the shell.
+// Context menus in a real browser: right-click, Shift+F10 and long press open an item's menu, text fields get the
+// kit's text menu, and the browser's own menu stays hidden in the shell.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const isPhone = (name: string) => name.startsWith('mobile');
@@ -15,7 +14,8 @@ const menu = (page: Page) => page.locator('[data-part="context-menu"][role="menu
 
 /** Holds a finger on the middle of an element for `ms`; returns where the finger was. */
 async function longPress(page: Page, el: Locator, ms = 800): Promise<{ x: number; y: number }> {
-  await el.scrollIntoViewIfNeeded();
+  // In the middle of the screen, clear of a toast at its foot (a short press before leaves one there).
+  await el.evaluate((node) => node.scrollIntoView({ block: 'center' }));
   const box = (await el.boundingBox())!;
   const point = { x: Math.round(box.x + Math.min(box.width / 2, 60)), y: Math.round(box.y + box.height / 2) };
   const cdp = await page.context().newCDPSession(page);
@@ -86,17 +86,15 @@ test('a right-click on a tab opens its actions with Close and Close others', asy
   await expect(d.getByRole('tab')).toHaveText(['kit.tsx']);
 });
 
-test('a right-click on a nav entry in the console opens the collection’s actions', async ({ page }, info) => {
+test('a right-click on a collection’s icon in the workbench opens its actions', async ({ page }, info) => {
   test.skip(isPhone(info.project.name), 'a phone gets the immersive shell');
-  await open(page, '#/shell/console');
-  const entry = page.locator('.pg-shell .sp-side__row', { hasText: 'Machines' }).first();
-  await entry.click({ button: 'right' });
+  await open(page, '#/shell/workbench');
+  await page.locator('.pg-shell .sp-bench__activity [aria-label="Machines"]').click({ button: 'right' });
   const m = menu(page);
-  await expect(m).toHaveAttribute('aria-label', 'Machines actions');
-  await expect(m.getByRole('menuitem')).toHaveText(['New machine']);
-  await m.getByRole('menuitem').click();
-  // The action runs at its collection, where its dialogs live.
-  await expect(page.locator('.pg-shell [data-part="trail"] .sp-trail__here')).toContainText('Machines');
+  await expect(m).toHaveAttribute('aria-label', 'Machines view');
+  // Its own actions, then the way to its table and to hide the side bar.
+  await expect(m.getByRole('menuitem')).toHaveText(['New machine', 'Open Machines as a tab', 'Hide the side bar']);
+  await m.getByRole('menuitem', { name: 'New machine' }).click();
   await expect(page.locator('[data-part="toast"]', { hasText: 'makes no machines' })).toBeVisible();
 });
 
@@ -155,8 +153,8 @@ test('the browser’s own menu never shows in the shell', async ({ page }, info)
   const about = page.locator('[data-page="sparrow.context-menu@1"] .pg-demo').first().getByRole('heading');
   expect(await browserMenuSuppressed(about)).toBe(true);
   await expect(menu(page)).toHaveCount(0);
-  await open(page, '#/shell/console');
-  expect(await browserMenuSuppressed(page.locator('.pg-shell .sp-main__head'))).toBe(true);
+  await open(page, '#/shell/workbench');
+  expect(await browserMenuSuppressed(page.locator('.pg-shell .sp-egroup__bar'))).toBe(true);
   await open(page, '#/shell/immersive');
   expect(await browserMenuSuppressed(page.locator('.pg-shell .sp-imm__top'))).toBe(true);
 });

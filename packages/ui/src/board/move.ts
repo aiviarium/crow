@@ -1,7 +1,4 @@
-// The board's decisions as pure functions, tested without a pointer: where a dragged card lands, where the keyboard
-// moves a grabbed card or the focus, which moves a card's menu offers, and the card list a lane draws while a card is
-// dragged. Positions are indices into a lane's cards with the moving card taken out, so `to` is the index the card
-// has afterwards, in the same lane or another.
+// The board's moves as pure functions. Positions index a lane's cards with the moving card taken out.
 
 /** A lane as the decisions see it: its id and its cards' ids, top to bottom. */
 export interface BoardLaneCards {

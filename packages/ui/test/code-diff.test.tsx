@@ -1,4 +1,4 @@
-// The diff logic (src/code/diff.ts), with Nocturne's diff tests ported.
+// The diff logic (src/code/diff.ts).
 
 import { describe, expect, test } from "bun:test"
 import {

@@ -8,7 +8,7 @@ export const asset = (path: string): string => new URL(path, import.meta.url).hr
 /** URL of sparrow-ui.css. */
 export const STYLESHEET = asset('./sparrow-ui.css');
 
-/** URLs of Crow's marks (from aiviarium/.github brand/). */
+/** URLs of Crow's marks. */
 export const BRAND = {
   icon: asset('./brand/crow-icon.svg'),
   pixel: asset('./brand/crow-16.svg'),
@@ -46,3 +46,21 @@ export function note(kind: 'info' | 'danger' | 'ok', text: string): string {
 export const q = <T extends Element = HTMLElement>(root: ParentNode, sel: string): T | null => root.querySelector<T>(sel);
 export const qa = <T extends Element = HTMLElement>(root: ParentNode, sel: string): T[] => Array.from(root.querySelectorAll<T>(sel));
 export const errText = (e: unknown): string => String(e instanceof Error ? e.message : e);
+
+/** Joins class names from strings, conditional maps, and nested arrays. */
+export function cx(...inputs: Array<string | false | null | undefined | Record<string, boolean | undefined> | unknown[]>): string {
+  const out: string[] = [];
+  const push = (v: unknown): void => {
+    if (!v) return;
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (s) out.push(s);
+    } else if (Array.isArray(v)) {
+      for (const item of v) push(item);
+    } else if (typeof v === 'object') {
+      for (const [k, on] of Object.entries(v as Record<string, unknown>)) if (on && k) out.push(k);
+    }
+  };
+  for (const input of inputs) push(input);
+  return out.join(' ');
+}

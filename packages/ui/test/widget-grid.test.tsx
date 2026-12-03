@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { root } from "@crow/kit"
-import { createSignal, flush } from "solid-js"
+import { root, cell as store, useCell } from "@crow/kit"
+import { act } from "react"
 import {
   clampGridItem,
   compactGrid,
@@ -25,7 +25,9 @@ afterEach(() => {
 })
 
 const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
-  el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init }))
+  act(() => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init }))
+  })
 const one = (sel: string) => document.querySelector<HTMLElement>(sel)!
 const cells = (items: GridItem[]) => Object.fromEntries(items.map((i) => [i.id, `${i.x},${i.y},${i.w},${i.h}`]))
 const noOverlap = (items: GridItem[]) => items.every((a) => items.every((b) => !gridOverlaps(a, b)))
@@ -159,25 +161,24 @@ const start: GridItem[] = [
 ]
 
 function grid(editing: boolean, stacked?: boolean) {
-  const [items, setItems] = createSignal<GridItem[]>(start)
+  const items = store<GridItem[]>(start)
   const changes: GridItem[][] = []
   const m = mount(() => (
     <WidgetGrid
       label="Widgets"
-      items={items()}
+      items={useCell(items)}
       editing={editing}
       stacked={stacked}
       onChange={(next) => {
         changes.push(next)
-        setItems(next)
-        flush()
+        items.set(next)
       }}
     >
-      {(item) => <span data-testid={`content-${item().id}`}>{item().id}</span>}
+      {(item) => <span data-testid={`content-${item.id}`}>{item.id}</span>}
     </WidgetGrid>
   ))
   cleanup.push(m.dispose)
-  return { changes, items }
+  return { changes, items: () => items.peek() }
 }
 
 const cell = (id: string) => one(`[data-widget-id=${id}]`).getAttribute("data-grid")
@@ -233,15 +234,15 @@ describe("crow.widget-grid@1", () => {
     // Sideways and Shift do nothing stacked.
     key(one("[data-widget-id=b]"), "ArrowRight", { shiftKey: true })
     expect(changes).toHaveLength(1)
-    one("[aria-label='Move b later']").click()
+    act(() => one("[aria-label='Move b later']").click())
     await tick()
     expect(order()).toEqual(["a", "b"])
     expect(changes).toHaveLength(2)
   })
 
   test("an empty item takes no space outside editing, keeps its cell while editing, and the layout is not changed", async () => {
-    const [editing, setEditing] = createSignal(false)
-    const [empty, setEmpty] = createSignal<string[]>(["a"])
+    const editing = store(false)
+    const empty = store<string[]>(["a"])
     const changes: GridItem[][] = []
     const items: GridItem[] = [
       { id: "a", x: 0, y: 0, w: 6, h: 2 },
@@ -251,12 +252,12 @@ describe("crow.widget-grid@1", () => {
       <WidgetGrid
         label="Widgets"
         items={items}
-        empty={empty()}
-        editing={editing()}
+        empty={useCell(empty)}
+        editing={useCell(editing)}
         stacked={false}
         onChange={(n) => changes.push(n)}
       >
-        {(item) => <span>{item().id}</span>}
+        {(item) => <span>{item.id}</span>}
       </WidgetGrid>
     ))
     cleanup.push(m.dispose)
@@ -267,15 +268,12 @@ describe("crow.widget-grid@1", () => {
     // b is drawn at the top, where a was; its stored cell is unchanged.
     expect(one("[data-widget-id=b]").style.getPropertyValue("--cr-wg-top")).toBe("0px")
     expect(cell("b")).toBe("0,2,6,2")
-    setEditing(true)
-    flush()
+    act(() => editing.set(true))
     await tick()
     expect(g.hasAttribute("data-fit")).toBe(false)
     expect(one("[data-widget-id=a]").hasAttribute("data-hidden")).toBe(false)
-    setEditing(false)
-    flush()
-    setEmpty([])
-    flush()
+    act(() => editing.set(false))
+    act(() => empty.set([]))
     await tick()
     expect(one("[data-widget-id=a]").hasAttribute("data-hidden")).toBe(false)
     expect(one("[data-widget-id=b]").style.getPropertyValue("--cr-wg-top")).toBe(`${2 * 80 + 12 + 12}px`)

@@ -1,6 +1,5 @@
-// The Esc stack, after Nocturne's lib/layers.ts: what a shell opened (a panel, the side segment, a drawer, a search)
-// registers here, and Escape closes only the topmost. Overlays from ui-sdk (dialogs, menus, popovers) handle Escape
-// themselves and mark the key as handled, so a layer under an open dialog stays.
+// The Esc stack: what a shell opened (a panel, a drawer, a search) registers here, and Escape closes the topmost.
+// Base UI overlays handle Escape themselves and mark the key handled, so a layer under an open dialog stays.
 
 import { cell } from './cell.js';
 import { keyTaken } from './nav.js';

@@ -1,28 +1,22 @@
-// crow.board@1: a kanban board. Lanes sit side by side, each BOARD_LANE_WIDTH wide, and scroll sideways inside the
-// board when they don't fit (never squeezed). Narrower than BOARD_STACK_WIDTH of its own width (a container query, and
-// `useBoard().stacked()` for code) the lanes stack as grouped lists: a section header per lane and its cards as rows.
-//
-// Given `lanes` and `onMove` the board moves cards itself: a mouse drags a card within its lane or to another (a
-// ghost follows the pointer and a dashed slot shows where it lands); the keyboard grabs the focused card with Space,
-// moves it with the arrows and drops it with Space or Enter; a touch screen long-presses a card for its menu, which
-// moves it up, down or to another lane. A click selects a card. crow.board-lane@1 and crow.board-card@1 are the lane
-// and the card it draws with, usable on their own for a board laid out by its caller.
+// crow.board@1: a kanban board, drawn with crow.board-lane@1 and crow.board-card@1.
 
-import { Avatar, Badge, Icon, IconButton, longPress, Menu, type MenuItem, type Tone } from "@crow/kit"
-import type { JSX } from "@solidjs/web"
+import { Avatar, Badge, cx, Icon, IconButton, longPress, Menu, type MenuItem, type Tone } from "@crow/kit"
 import {
   createContext,
-  createMemo,
-  createSignal,
-  For,
-  flush,
-  omit,
-  onSettled,
-  children as resolveChildren,
-  Show,
-  untrack,
+  type HTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  useCallback,
   useContext,
-} from "solid-js"
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { flushSync } from "react-dom"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
 import {
@@ -54,17 +48,15 @@ export type BoardHue = "neutral" | "sky" | "teal" | "mint" | "amber" | "ember" |
 
 interface BoardContextValue {
   /** The board is narrower than BOARD_STACK_WIDTH: lanes are grouped lists and cards are rows. */
-  stacked: () => boolean
+  stacked: boolean
 }
 
-const BoardContext = createContext<BoardContextValue>({ stacked: () => false })
+const BoardContext = createContext<BoardContextValue>({ stacked: false })
 
 /** What the board around a lane or card knows: whether it is stacked into grouped lists. */
 export function useBoard(): BoardContextValue {
   return useContext(BoardContext)
 }
-
-const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ")
 
 // ---------------------------------------------------------------------------------------------------------------
 // Lane
@@ -86,34 +78,27 @@ export interface BoardLaneHeadProps {
 }
 
 /** A lane's head: the dot or icon, the name, the count and the add control. */
-export function BoardLaneHead(props: BoardLaneHeadProps): JSX.Element {
+export function BoardLaneHead(props: BoardLaneHeadProps): ReactNode {
   return (
-    <div data-part="board-lane-head" class="cr-board-lane__head">
-      <Show
-        when={props.icon}
-        fallback={
-          <Show when={props.hue}>
-            <span class="cr-board-lane__dot" data-hue={props.hue} aria-hidden="true" />
-          </Show>
-        }
-      >
-        {(name) => (
-          <span class="cr-board-lane__icon">
-            <Icon name={name()} size="sm" />
-          </span>
-        )}
-      </Show>
-      <span class="cr-board-lane__name">{props.name}</span>
-      <Show when={props.count}>
-        <span class="cr-board-lane__count" data-part="board-lane-count">
+    <div data-part="board-lane-head" className="cr-board-lane__head">
+      {props.icon ? (
+        <span className="cr-board-lane__icon">
+          <Icon name={props.icon} size="sm" />
+        </span>
+      ) : props.hue ? (
+        <span className="cr-board-lane__dot" data-hue={props.hue} aria-hidden="true" />
+      ) : null}
+      <span className="cr-board-lane__name">{props.name}</span>
+      {props.count ? (
+        <span className="cr-board-lane__count" data-part="board-lane-count">
           {props.count}
         </span>
-      </Show>
-      <Show when={props.onAdd}>
-        <span class="cr-board-lane__add">
+      ) : null}
+      {props.onAdd ? (
+        <span className="cr-board-lane__add">
           <IconButton icon="plus" size="sm" label={props.addLabel ?? `New in ${props.name}`} onClick={() => props.onAdd?.()} />
         </span>
-      </Show>
+      ) : null}
     </div>
   )
 }
@@ -122,9 +107,9 @@ export interface BoardLaneProps extends BoardLaneHeadProps {
   /** A card is being dragged over this lane: the drop highlight. */
   drop?: boolean
   /** The lane's cards (BoardCards). */
-  children?: JSX.Element
+  children?: ReactNode
   /** Under the cards ("Show 12 more"). */
-  footer?: JSX.Element
+  footer?: ReactNode
 }
 
 /**
@@ -134,7 +119,7 @@ export interface BoardLaneProps extends BoardLaneHeadProps {
 export const BoardLane = part<BoardLaneProps>("crow.board-lane@1", (props) => {
   ensureCrowStyles()
   return (
-    <section aria-label={props.name} data-part="board-lane" data-drop={props.drop ? "" : undefined} class="cr-board-lane">
+    <section aria-label={props.name} data-part="board-lane" data-drop={props.drop ? "" : undefined} className="cr-board-lane">
       <BoardLaneHead
         name={props.name}
         count={props.count}
@@ -143,10 +128,8 @@ export const BoardLane = part<BoardLaneProps>("crow.board-lane@1", (props) => {
         onAdd={props.onAdd}
         addLabel={props.addLabel}
       />
-      <div class="cr-board-lane__body">{props.children}</div>
-      <Show when={props.footer}>
-        <div class="cr-board-lane__foot">{props.footer}</div>
-      </Show>
+      <div className="cr-board-lane__body">{props.children}</div>
+      {props.footer ? <div className="cr-board-lane__foot">{props.footer}</div> : null}
     </section>
   )
 })
@@ -155,17 +138,18 @@ export const BoardLane = part<BoardLaneProps>("crow.board-lane@1", (props) => {
 // Card
 // ---------------------------------------------------------------------------------------------------------------
 
-export interface BoardCardProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "title"> {
+export interface BoardCardProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
+  ref?: Ref<HTMLElement>
   /** The top row: a key or a little meta at the start, a person at the end. */
-  top?: JSX.Element
+  top?: ReactNode
   /** The title, clamped to two lines. */
-  title?: JSX.Element
+  title?: ReactNode
   /** An icon before the title. */
   icon?: string
   /** The meta row, on the card's bottom edge: labels, an estimate. */
-  meta?: JSX.Element
+  meta?: ReactNode
   /** The body laid out by the caller instead of top, title and meta. */
-  children?: JSX.Element
+  children?: ReactNode
   /** The card's menu: its actions, from a button at its top end. */
   menu?: MenuItem[]
   /** The menu's name. Default "Card actions". */
@@ -180,34 +164,32 @@ export interface BoardCardProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "t
 }
 
 /** A card's top row: a key or meta at the start, a person or a little state at the end. */
-export function BoardCardTop(props: { children: JSX.Element }): JSX.Element {
+export function BoardCardTop(props: { children: ReactNode }): ReactNode {
   return (
-    <div data-part="board-card-top" class="cr-board-card__top">
+    <div data-part="board-card-top" className="cr-board-card__top">
       {props.children}
     </div>
   )
 }
 
 /** A card's title, clamped to two lines, with an optional icon before it. */
-export function BoardCardTitle(props: { icon?: string; children: JSX.Element }): JSX.Element {
+export function BoardCardTitle(props: { icon?: string; children: ReactNode }): ReactNode {
   return (
-    <div data-part="board-card-title" class="cr-board-card__title">
-      <Show when={props.icon}>
-        {(name) => (
-          <span class="cr-board-card__icon">
-            <Icon name={name()} size="sm" />
-          </span>
-        )}
-      </Show>
-      <span class="cr-board-card__text">{props.children}</span>
+    <div data-part="board-card-title" className="cr-board-card__title">
+      {props.icon ? (
+        <span className="cr-board-card__icon">
+          <Icon name={props.icon} size="sm" />
+        </span>
+      ) : null}
+      <span className="cr-board-card__text">{props.children}</span>
     </div>
   )
 }
 
 /** A card's meta row, on its bottom edge whatever the title's length. */
-export function BoardCardMeta(props: { children: JSX.Element }): JSX.Element {
+export function BoardCardMeta(props: { children: ReactNode }): ReactNode {
   return (
-    <div data-part="board-card-meta" class="cr-board-card__meta">
+    <div data-part="board-card-meta" className="cr-board-card__meta">
       {props.children}
     </div>
   )
@@ -220,60 +202,46 @@ export function BoardCardMeta(props: { children: JSX.Element }): JSX.Element {
  */
 export const BoardCard = part<BoardCardProps>("crow.board-card@1", (props) => {
   ensureCrowStyles()
-  const rest = omit(
-    props,
-    "top",
-    "title",
-    "icon",
-    "meta",
-    "children",
-    "menu",
-    "menuLabel",
-    "selected",
-    "grabbed",
-    "lifted",
-    "ghost",
-    "class",
-  )
-  const body = resolveChildren(() => props.children)
+  const { ref, top, title, icon, meta, children, menu, menuLabel, selected, grabbed, lifted, ghost, className, ...rest } = props
   return (
     <article
+      ref={ref}
       data-part="board-card"
-      data-selected={props.selected ? "" : undefined}
-      data-grabbed={props.grabbed ? "" : undefined}
-      data-lifted={props.lifted ? "" : undefined}
-      data-ghost={props.ghost ? "" : undefined}
-      aria-hidden={props.ghost ? "true" : undefined}
-      class={cx("cr-board-card", props.class as string | undefined)}
+      data-selected={selected ? "" : undefined}
+      data-grabbed={grabbed ? "" : undefined}
+      data-lifted={lifted ? "" : undefined}
+      data-ghost={ghost ? "" : undefined}
+      aria-hidden={ghost ? "true" : undefined}
+      className={cx("cr-board-card", className)}
       {...rest}
     >
-      <div class="cr-board-card__body">
-        <Show when={body() == null} fallback={body()}>
-          <Show when={props.top}>
-            <BoardCardTop>{props.top}</BoardCardTop>
-          </Show>
-          <BoardCardTitle icon={props.icon}>{props.title}</BoardCardTitle>
-          <Show when={props.meta}>
-            <BoardCardMeta>{props.meta}</BoardCardMeta>
-          </Show>
-        </Show>
+      <div className="cr-board-card__body">
+        {children == null ? (
+          <>
+            {top ? <BoardCardTop>{top}</BoardCardTop> : null}
+            <BoardCardTitle icon={icon}>{title}</BoardCardTitle>
+            {meta ? <BoardCardMeta>{meta}</BoardCardMeta> : null}
+          </>
+        ) : (
+          children
+        )}
       </div>
-      <Show when={props.menu?.length && !props.ghost}>
-        <span class="cr-board-card__menu">
-          <Menu items={props.menu ?? []} label={props.menuLabel ?? "Card actions"} icon="ellipsis" />
+      {menu?.length && !ghost ? (
+        <span className="cr-board-card__menu">
+          <Menu items={menu} label={menuLabel ?? "Card actions"} icon="ellipsis" />
         </span>
-      </Show>
+      ) : null}
     </article>
   )
 })
 
 /** Where a dragged card would land: a dashed slot, as tall as the dragged card (`style.height`). */
-export function BoardDrop(props: { height?: number }): JSX.Element {
+export function BoardDrop(props: { height?: number }): ReactNode {
   return (
     <div
       aria-hidden="true"
       data-part="board-drop"
-      class="cr-board-drop"
+      className="cr-board-drop"
       style={props.height ? { height: `${props.height}px` } : undefined}
     />
   )
@@ -332,14 +300,14 @@ export interface BoardProps {
   /** A card's own actions, in its menu after the moves. */
   actions?: (card: BoardCardData, lane: BoardLaneData) => MenuItem[]
   /** Draws a card's body instead of the key, person, title and labels. */
-  renderCard?: (card: BoardCardData) => JSX.Element
+  renderCard?: (card: BoardCardData) => ReactNode
   /**
    * The board fills its frame's height and each lane scrolls inside itself (a board view). By default lanes are as
    * tall as their cards and the page scrolls (a board in a document).
    */
   fill?: boolean
   /** BoardLanes laid out by the caller, when there are no `lanes`. */
-  children?: JSX.Element
+  children?: ReactNode
 }
 
 interface Drag {
@@ -379,70 +347,185 @@ function scrollerOf(el: HTMLElement, axis: "x" | "y"): HTMLElement {
 
 const isPage = (s: HTMLElement) => s === document.scrollingElement || s === document.documentElement
 
+function cardContent(c: BoardCardData, renderCard?: (card: BoardCardData) => ReactNode) {
+  return renderCard
+    ? { children: renderCard(c) }
+    : {
+        title: c.title,
+        icon: c.icon,
+        top:
+          c.key || c.person ? (
+            <>
+              <span className="cr-board-card__key">{c.key}</span>
+              {c.person ? <Avatar name={c.person} size="sm" /> : null}
+            </>
+          ) : undefined,
+        meta: c.labels?.length
+          ? c.labels.map((l, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: stateless badges whose text may repeat on one card
+              <Badge key={i} tone={l.tone}>
+                {l.label}
+              </Badge>
+            ))
+          : undefined,
+      }
+}
+
+function openCardMenu(cardElement: HTMLElement) {
+  cardElement.querySelector<HTMLElement>(".cr-board-card__menu [data-part=menu]")?.click()
+}
+
+function CardItem(p: {
+  card: BoardCardData
+  menu: MenuItem[]
+  isTabStop: boolean
+  selected: boolean
+  grabbed: boolean
+  lifted: boolean
+  renderCard?: (card: BoardCardData) => ReactNode
+  onFocusCard: (id: string) => void
+  onPointerDownCard: (e: PointerEvent, id: string, el: HTMLElement) => void
+  onKeyDownCard: (e: ReactKeyboardEvent<HTMLElement>, id: string) => void
+  onSelectCard: (id: string) => void
+}): ReactNode {
+  const cardRef = useRef<HTMLElement | null>(null)
+  const longAtRef = useRef(0)
+
+  // The menu opens when the finger lifts after the long press: Base UI's trigger doesn't open while a touch is down.
+  useEffect(() => {
+    const cardElement = cardRef.current
+    if (!cardElement) return
+    let held = false
+    const stop = longPress(cardElement, () => {
+      longAtRef.current = Date.now()
+      held = true
+      cardElement.setAttribute("data-held", "")
+    })
+    const release = (e: PointerEvent) => {
+      if (!held) return
+      held = false
+      cardElement.removeAttribute("data-held")
+      if (e.type === "pointerup") setTimeout(() => openCardMenu(cardElement), 0)
+    }
+    cardElement.addEventListener("pointerup", release)
+    cardElement.addEventListener("pointercancel", release)
+    return () => {
+      stop()
+      cardElement.removeEventListener("pointerup", release)
+      cardElement.removeEventListener("pointercancel", release)
+    }
+  }, [])
+
+  const c = cardContent(p.card, p.renderCard)
+  return (
+    <BoardCard
+      ref={cardRef}
+      data-card-id={p.card.id}
+      tabIndex={p.isTabStop ? 0 : -1}
+      aria-roledescription="card"
+      aria-label={p.card.title}
+      top={"top" in c ? c.top : undefined}
+      title={"title" in c ? c.title : undefined}
+      icon={"icon" in c ? c.icon : undefined}
+      meta={"meta" in c ? c.meta : undefined}
+      menu={p.menu}
+      menuLabel={`Actions for ${p.card.title}`}
+      selected={p.selected}
+      grabbed={p.grabbed}
+      lifted={p.lifted}
+      onFocus={() => p.onFocusCard(p.card.id)}
+      onPointerDown={(e: ReactPointerEvent<HTMLElement>) => {
+        if (cardRef.current) p.onPointerDownCard(e.nativeEvent, p.card.id, cardRef.current)
+      }}
+      onKeyDown={(e: ReactKeyboardEvent<HTMLElement>) => p.onKeyDownCard(e, p.card.id)}
+      onClick={(e: ReactMouseEvent<HTMLElement>) => {
+        if ((e.target as Element).closest(".cr-board-card__menu")) return
+        p.onSelectCard(p.card.id)
+      }}
+      onContextMenu={(e: ReactMouseEvent<HTMLElement>) => {
+        if ((e.nativeEvent as unknown as PointerEvent).pointerType === "touch" || Date.now() - longAtRef.current < 1000) return
+        if ((e.target as Element).closest(".cr-board-card__menu")) return
+        e.preventDefault()
+        if (cardRef.current) openCardMenu(cardRef.current)
+      }}
+    >
+      {"children" in c ? c.children : undefined}
+    </BoardCard>
+  )
+}
+
 export const Board = part<BoardProps>("crow.board@1", (props) => {
   ensureCrowStyles()
-  const [stacked, setStacked] = createSignal(false)
-  const [drag, setDrag] = createSignal<Drag | null>(null)
-  const [ghost, setGhost] = createSignal<{ x: number; y: number; w: number; h: number } | null>(null)
-  const [focusId, setFocusId] = createSignal<string | null>(null)
-  const [said, setSaid] = createSignal("")
-  let el!: HTMLDivElement
-  let scroll!: HTMLDivElement
-  let press: Press | null = null
+  const [stacked, setStacked] = useState(false)
+  const [drag, setDragState] = useState<Drag | null>(null)
+  const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [said, setSaid] = useState("")
 
-  onSettled(() => {
-    const measure = () => setStacked(el.clientWidth > 0 && el.clientWidth < BOARD_STACK_WIDTH)
-    measure()
-    if (typeof ResizeObserver === "undefined") return
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => {
-      ro.disconnect()
-      stopListening()
-      if (press) cancelAnimationFrame(press.frame)
-    }
-  })
+  const elRef = useRef<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const pressRef = useRef<Press | null>(null)
+  const dragRef = useRef<Drag | null>(null)
+  const listeningRef = useRef(false)
 
-  const lanes = () => props.lanes ?? []
-  const counts = () => lanes().map((l) => ({ id: l.id, name: l.name, count: l.cards.length }))
-  const laneById = createMemo(() => new Map(lanes().map((l) => [l.id, l])))
-  const cardById = createMemo(() => new Map(lanes().flatMap((l) => l.cards.map((c) => [c.id, c] as const))))
-  const nameOf = (id: string) => cardById().get(id)?.title ?? "Card"
-  const laneName = (id: string) => laneById().get(id)?.name ?? id
+  const setDrag = useCallback((next: Drag | null) => {
+    dragRef.current = next
+    setDragState(next)
+  }, [])
+
+  const lanes = props.lanes ?? []
+  const counts = useMemo(() => lanes.map((l) => ({ id: l.id, name: l.name, count: l.cards.length })), [lanes])
+  const laneById = useMemo(() => new Map(lanes.map((l) => [l.id, l])), [lanes])
+  const cardById = useMemo(() => new Map(lanes.flatMap((l) => l.cards.map((c) => [c.id, c] as const))), [lanes])
+
+  const propsRef = useRef(props)
+  propsRef.current = props
+  const lanesRef = useRef(lanes)
+  lanesRef.current = lanes
+  const laneByIdRef = useRef(laneById)
+  laneByIdRef.current = laneById
+  const cardByIdRef = useRef(cardById)
+  cardByIdRef.current = cardById
+
+  const nameOf = (id: string) => cardByIdRef.current.get(id)?.title ?? "Card"
+  const laneName = (id: string) => laneByIdRef.current.get(id)?.name ?? id
 
   // While the keyboard holds a card the board shows it where it would land; the pointer leaves it in place, hidden,
   // and shows a slot instead.
-  const shown = createMemo(() => {
-    const d = drag()
-    return d?.mode === "keyboard" ? moveBoardCard(lanes(), { card: d.card, to: d.to }) : lanes()
-  })
-  const shownById = createMemo(() => new Map(shown().map((l) => [l.id, l])))
-  const laneIds = createMemo(() => lanes().map((l) => l.id))
-  const tabStop = () => {
-    const f = focusId()
-    if (f && cardById().has(f)) return f
-    return lanes().find((l) => l.cards.length)?.cards[0]?.id ?? null
-  }
+  const shown = useMemo(
+    () => (drag?.mode === "keyboard" ? moveBoardCard(lanes, { card: drag.card, to: drag.to }) : lanes),
+    [drag, lanes],
+  )
+  const shownById = useMemo(() => new Map(shown.map((l) => [l.id, l])), [shown])
+  const laneIds = useMemo(() => lanes.map((l) => l.id), [lanes])
+  const tabStop = focusId && cardById.has(focusId) ? focusId : (lanes.find((l) => l.cards.length)?.cards[0]?.id ?? null)
 
-  const announce = (text: string) => {
+  const announce = useCallback((text: string) => {
     setSaid("")
     queueMicrotask(() => setSaid(text))
-  }
-  const cardEl = (id: string) => [...el.querySelectorAll<HTMLElement>("[data-card-id]")].find((c) => c.dataset.cardId === id)
+  }, [])
+
+  const cardEl = (id: string) =>
+    elRef.current
+      ? [...elRef.current.querySelectorAll<HTMLElement>("[data-card-id]")].find((c) => c.dataset.cardId === id)
+      : undefined
+
   const focusCard = (id: string) => {
-    setFocusId(id)
-    flush()
+    flushSync(() => setFocusId(id))
     cardEl(id)?.focus()
   }
+
   const commit = (m: BoardMove) => {
     if (isBoardNoop(m)) return
-    props.onMove?.(m)
-    const n = (laneById().get(m.to.lane)?.cards.length ?? 0) + (m.from.lane === m.to.lane ? 0 : 1)
+    propsRef.current.onMove?.(m)
+    const n = (laneByIdRef.current.get(m.to.lane)?.cards.length ?? 0) + (m.from.lane === m.to.lane ? 0 : 1)
     announce(`${nameOf(m.card)} moved to ${laneName(m.to.lane)}, ${boardPosition(m.to.index, n)}.`)
   }
 
   // ---- Pointer ----
   const target = (x: number, y: number, card: string): BoardPos | null => {
+    const el = elRef.current
+    if (!el) return null
     const laneEls = [...el.querySelectorAll<HTMLElement>("[data-lane-id]")]
     const boxes = laneEls.map((l) => {
       const r = l.getBoundingClientRect()
@@ -459,17 +542,21 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
       })
     return { lane, index: boardDropIndex(mids, y) }
   }
+
   const follow = () => {
-    const p = press
-    const d = drag()
+    const p = pressRef.current
+    const d = dragRef.current
     if (!p || !d) return
     setGhost((g) => (g ? { ...g, x: p.lastX - p.dx, y: p.lastY - p.dy } : g))
     const to = target(p.lastX, p.lastY, p.card)
     if (to && (to.lane !== d.to.lane || to.index !== d.to.index)) setDrag({ ...d, to })
   }
+
   const autoScroll = () => {
-    const p = press
-    if (!p?.lifted) return
+    const p = pressRef.current
+    const el = elRef.current
+    const scroll = scrollRef.current
+    if (!p?.lifted || !el || !scroll) return
     let moved = false
     const sx = scroll.getBoundingClientRect()
     const vx = boardAutoScroll(p.lastX, sx.left, sx.right)
@@ -492,8 +579,9 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
     if (moved) follow()
     p.frame = requestAnimationFrame(autoScroll)
   }
+
   const lift = () => {
-    const p = press
+    const p = pressRef.current
     if (!p) return
     p.lifted = true
     try {
@@ -507,45 +595,7 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
     announce(`Moving ${nameOf(p.card)}.`)
     p.frame = requestAnimationFrame(autoScroll)
   }
-  // `released`: the pointer went up, so the click it ends with is swallowed; Escape leaves the next click alone.
-  const end = (drop: boolean, released = drop) => {
-    const p = press
-    press = null
-    stopListening()
-    if (p) cancelAnimationFrame(p.frame)
-    const d = drag()
-    setDrag(null)
-    setGhost(null)
-    if (!p?.lifted || !d) return
-    if (released) swallowClick()
-    if (drop) commit({ card: d.card, from: d.from, to: d.to })
-    else announce(`${nameOf(d.card)} is back in ${laneName(d.from.lane)}.`)
-  }
-  const onMove = (e: PointerEvent) => {
-    const p = press
-    if (!p || e.pointerId !== p.pointer) return
-    p.lastX = e.clientX
-    p.lastY = e.clientY
-    if (!p.lifted) {
-      if (!boardPastThreshold(e.clientX - p.x, e.clientY - p.y)) return
-      lift()
-    }
-    e.preventDefault()
-    follow()
-  }
-  const onUp = (e: PointerEvent) => {
-    if (press && e.pointerId === press.pointer) end(e.type === "pointerup", true)
-  }
-  const onEscape = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !press) return
-    e.preventDefault()
-    e.stopPropagation()
-    end(false)
-  }
-  const noNativeDrag = (e: DragEvent) => {
-    if (press) e.preventDefault()
-  }
-  // The click a drag ends with does not select what it ends on.
+
   const swallowClick = () => {
     const swallow = (e: MouseEvent) => {
       e.preventDefault()
@@ -559,32 +609,108 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
     window.addEventListener("click", swallow, true)
     const timer = setTimeout(done, 0)
   }
-  let listening = false
+
+  const handlersRef = useRef<{
+    onMove: (e: PointerEvent) => void
+    onUp: (e: PointerEvent) => void
+    onEscape: (e: KeyboardEvent) => void
+    noNativeDrag: (e: DragEvent) => void
+  } | null>(null)
+
+  const stopListening = useCallback(() => {
+    if (!listeningRef.current || !handlersRef.current) return
+    listeningRef.current = false
+    const h = handlersRef.current
+    window.removeEventListener("pointermove", h.onMove)
+    window.removeEventListener("pointerup", h.onUp)
+    window.removeEventListener("pointercancel", h.onUp)
+    window.removeEventListener("keydown", h.onEscape, true)
+    window.removeEventListener("dragstart", h.noNativeDrag, true)
+  }, [])
+
+  // `released`: the pointer went up, so the click it ends with is swallowed; Escape leaves the next click alone.
+  const end = (drop: boolean, released = drop) => {
+    const p = pressRef.current
+    pressRef.current = null
+    stopListening()
+    if (p) cancelAnimationFrame(p.frame)
+    const d = dragRef.current
+    setDrag(null)
+    setGhost(null)
+    if (!p?.lifted || !d) return
+    if (released) swallowClick()
+    if (drop) commit({ card: d.card, from: d.from, to: d.to })
+    else announce(`${nameOf(d.card)} is back in ${laneName(d.from.lane)}.`)
+  }
+
+  handlersRef.current = {
+    onMove: (e: PointerEvent) => {
+      const p = pressRef.current
+      if (!p || e.pointerId !== p.pointer) return
+      p.lastX = e.clientX
+      p.lastY = e.clientY
+      if (!p.lifted) {
+        if (!boardPastThreshold(e.clientX - p.x, e.clientY - p.y)) return
+        lift()
+      }
+      e.preventDefault()
+      follow()
+    },
+    onUp: (e: PointerEvent) => {
+      if (pressRef.current && e.pointerId === pressRef.current.pointer) end(e.type === "pointerup", true)
+    },
+    onEscape: (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !pressRef.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      end(false)
+    },
+    noNativeDrag: (e: DragEvent) => {
+      if (pressRef.current) e.preventDefault()
+    },
+  }
+
+  const [stableHandlers] = useState(() => ({
+    onMove: (e: PointerEvent) => handlersRef.current?.onMove(e),
+    onUp: (e: PointerEvent) => handlersRef.current?.onUp(e),
+    onEscape: (e: KeyboardEvent) => handlersRef.current?.onEscape(e),
+    noNativeDrag: (e: DragEvent) => handlersRef.current?.noNativeDrag(e),
+  }))
+
   const startListening = () => {
-    if (listening) return
-    listening = true
-    window.addEventListener("pointermove", onMove, { passive: false })
-    window.addEventListener("pointerup", onUp)
-    window.addEventListener("pointercancel", onUp)
-    window.addEventListener("keydown", onEscape, true)
-    window.addEventListener("dragstart", noNativeDrag, true)
+    if (listeningRef.current) return
+    listeningRef.current = true
+    window.addEventListener("pointermove", stableHandlers.onMove, { passive: false })
+    window.addEventListener("pointerup", stableHandlers.onUp)
+    window.addEventListener("pointercancel", stableHandlers.onUp)
+    window.addEventListener("keydown", stableHandlers.onEscape, true)
+    window.addEventListener("dragstart", stableHandlers.noNativeDrag, true)
   }
-  function stopListening() {
-    if (!listening) return
-    listening = false
-    window.removeEventListener("pointermove", onMove)
-    window.removeEventListener("pointerup", onUp)
-    window.removeEventListener("pointercancel", onUp)
-    window.removeEventListener("keydown", onEscape, true)
-    window.removeEventListener("dragstart", noNativeDrag, true)
-  }
+
+  useEffect(() => {
+    const el = elRef.current
+    if (!el) return
+    const measure = () => setStacked(el.clientWidth > 0 && el.clientWidth < BOARD_STACK_WIDTH)
+    measure()
+    let ro: ResizeObserver | undefined
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measure)
+      ro.observe(el)
+    }
+    return () => {
+      ro?.disconnect()
+      stopListening()
+      if (pressRef.current) cancelAnimationFrame(pressRef.current.frame)
+    }
+  }, [stopListening])
+
   const pointerDown = (e: PointerEvent, card: string, cardElement: HTMLElement) => {
     // A finger scrolls; it moves a card through the card's menu (a long press opens it).
-    if (!props.onMove || e.pointerType === "touch" || e.button !== 0 || press || drag()) return
+    if (!propsRef.current.onMove || e.pointerType === "touch" || e.button !== 0 || pressRef.current || dragRef.current) return
     if (!startsCardDrag(e.target as Element, cardElement)) return
-    const from = findBoardCard(lanes(), card)
+    const from = findBoardCard(lanesRef.current, card)
     if (!from) return
-    press = {
+    pressRef.current = {
       pointer: e.pointerId,
       card,
       from,
@@ -603,17 +729,18 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
 
   // ---- Keyboard ----
   const grab = (card: string) => {
-    const from = findBoardCard(lanes(), card)
+    const from = findBoardCard(lanes, card)
     if (!from) return
     setDrag({ card, from, to: from, mode: "keyboard" })
-    const n = laneById().get(from.lane)?.cards.length ?? 0
+    const n = laneById.get(from.lane)?.cards.length ?? 0
     announce(
       `Grabbed ${nameOf(card)} in ${laneName(from.lane)}, ${boardPosition(from.index, n)}. Arrow keys move it, Space or Enter drops it, Escape cancels.`,
     )
   }
-  const keyDown = (e: KeyboardEvent, card: string) => {
+
+  const keyDown = (e: ReactKeyboardEvent<HTMLElement>, card: string) => {
     if (e.target !== e.currentTarget) return
-    const d = drag()
+    const d = drag
     if (d?.mode === "keyboard") {
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault()
@@ -629,18 +756,18 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
         if (e.key === "Escape") focusCard(d.card)
         return
       }
-      const to = boardKeyMove(counts(), d.from, d.to, e.key)
+      const to = boardKeyMove(counts, d.from, d.to, e.key)
       if (!to) return
       e.preventDefault()
       setDrag({ ...d, to })
-      const n = (laneById().get(to.lane)?.cards.length ?? 0) + (to.lane === d.from.lane ? 0 : 1)
+      const n = (laneById.get(to.lane)?.cards.length ?? 0) + (to.lane === d.from.lane ? 0 : 1)
       announce(`${laneName(to.lane)}, ${boardPosition(to.index, n)}.`)
       focusCard(d.card)
       return
     }
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault()
-      openMenu(e.currentTarget as HTMLElement)
+      openCardMenu(e.currentTarget)
       return
     }
     if (e.key === " " && props.onMove) {
@@ -654,23 +781,20 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
       else props.onSelect?.(props.selected === card ? null : card)
       return
     }
-    const at = findBoardCard(lanes(), card)
-    const next = at && boardFocusMove(counts(), at, e.key)
+    const at = findBoardCard(lanes, card)
+    const next = at && boardFocusMove(counts, at, e.key)
     if (!next) return
     e.preventDefault()
-    const id = laneById().get(next.lane)?.cards[next.index]?.id
+    const id = laneById.get(next.lane)?.cards[next.index]?.id
     if (id) focusCard(id)
   }
 
   // ---- Menu ----
-  const openMenu = (cardElement: HTMLElement) => {
-    cardElement.querySelector<HTMLElement>(".cr-board-card__menu [data-part=menu]")?.click()
-  }
   const menuFor = (card: BoardCardData, lane: BoardLaneData): MenuItem[] => {
-    const at = findBoardCard(lanes(), card.id)
+    const at = findBoardCard(lanes, card.id)
     const moves: MenuItem[] =
       at && props.onMove
-        ? boardMoveChoices(counts(), at).map((c) => ({
+        ? boardMoveChoices(counts, at).map((c) => ({
             label: c.label,
             icon: c.kind === "up" ? "arrow-up" : c.kind === "down" ? "arrow-down" : "arrow-right",
             run: () => commit({ card: card.id, from: at, to: c.to }),
@@ -679,166 +803,85 @@ export const Board = part<BoardProps>("crow.board@1", (props) => {
     return [...moves, ...(props.actions?.(card, lane) ?? [])]
   }
 
-  const content = (c: BoardCardData) =>
-    props.renderCard
-      ? { children: props.renderCard(c) }
-      : {
-          title: c.title,
-          icon: c.icon,
-          top:
-            c.key || c.person ? (
-              <>
-                <span class="cr-board-card__key">{c.key}</span>
-                <Show when={c.person}>{(name) => <Avatar name={name()} size="sm" />}</Show>
-              </>
-            ) : undefined,
-          meta: c.labels?.length ? <For each={c.labels}>{(l) => <Badge tone={l.tone}>{l.label}</Badge>}</For> : undefined,
-        }
-
-  function CardItem(p: { card: BoardCardData; lane: string }): JSX.Element {
-    let cardElement!: HTMLElement
-    let longAt = 0
-    // The menu opens when the finger lifts after the long press: ui-sdk's trigger doesn't open while a touch is down.
-    onSettled(() => {
-      let held = false
-      const stop = longPress(cardElement, () => {
-        longAt = Date.now()
-        held = true
-        cardElement.setAttribute("data-held", "")
-      })
-      const release = (e: PointerEvent) => {
-        if (!held) return
-        held = false
-        cardElement.removeAttribute("data-held")
-        if (e.type === "pointerup") setTimeout(() => openMenu(cardElement), 0)
-      }
-      cardElement.addEventListener("pointerup", release)
-      cardElement.addEventListener("pointercancel", release)
-      return () => {
-        stop()
-        cardElement.removeEventListener("pointerup", release)
-        cardElement.removeEventListener("pointercancel", release)
-      }
-    })
-    const lane = () => laneById().get(p.lane) as BoardLaneData
-    const c = untrack(() => content(p.card))
-    const d = () => drag()
-    return (
-      <BoardCard
-        ref={(e: HTMLElement) => {
-          cardElement = e
-        }}
-        data-card-id={p.card.id}
-        tabindex={tabStop() === p.card.id ? "0" : "-1"}
-        aria-roledescription="card"
-        aria-label={p.card.title}
-        top={"top" in c ? c.top : undefined}
-        title={"title" in c ? c.title : undefined}
-        icon={"icon" in c ? c.icon : undefined}
-        meta={"meta" in c ? c.meta : undefined}
-        menu={menuFor(p.card, lane())}
-        menuLabel={`Actions for ${p.card.title}`}
-        selected={props.selected === p.card.id}
-        grabbed={d()?.mode === "keyboard" && d()?.card === p.card.id}
-        lifted={d()?.mode === "pointer" && d()?.card === p.card.id}
-        onFocus={() => setFocusId(p.card.id)}
-        onPointerDown={(e: PointerEvent) => pointerDown(e, p.card.id, cardElement)}
-        onKeyDown={(e: KeyboardEvent) => keyDown(e, p.card.id)}
-        onClick={(e: MouseEvent) => {
-          if ((e.target as Element).closest(".cr-board-card__menu")) return
-          props.onSelect?.(props.selected === p.card.id ? null : p.card.id)
-        }}
-        onContextMenu={(e: MouseEvent) => {
-          if ((e as PointerEvent).pointerType === "touch" || Date.now() - longAt < 1000) return
-          if ((e.target as Element).closest(".cr-board-card__menu")) return
-          e.preventDefault()
-          openMenu(cardElement)
-        }}
-      >
-        {"children" in c ? c.children : undefined}
-      </BoardCard>
-    )
-  }
-
-  const ghostCard = () => {
-    const d = drag()
-    return d?.mode === "pointer" ? cardById().get(d.card) : undefined
-  }
+  const ghostCard = drag?.mode === "pointer" ? cardById.get(drag.card) : undefined
+  const ghostBody = ghostCard ? cardContent(ghostCard, props.renderCard) : undefined
 
   return (
-    <BoardContext value={{ stacked }}>
+    <BoardContext.Provider value={{ stacked }}>
       <div
-        ref={el}
+        ref={elRef}
         role="group"
         aria-label={props.label}
         data-part="board"
         data-fill={props.fill ? "" : undefined}
-        data-stacked={stacked() ? "" : undefined}
-        data-dragging={drag()?.mode === "pointer" ? "" : undefined}
-        class="cr-board"
+        data-stacked={stacked ? "" : undefined}
+        data-dragging={drag?.mode === "pointer" ? "" : undefined}
+        className="cr-board"
       >
-        <div ref={scroll} class="cr-board__scroll">
-          <div class="cr-board__lanes">
-            <Show when={props.lanes} fallback={props.children}>
-              <For each={laneIds()}>
-                {(id) => {
-                  const lane = () => shownById().get(id) as BoardLaneData
-                  const entries = () => {
-                    const d = drag()
-                    return boardEntries(id, lane().cards, d?.mode === "pointer" ? d : null)
-                  }
+        <div ref={scrollRef} className="cr-board__scroll">
+          <div className="cr-board__lanes">
+            {props.lanes
+              ? laneIds.map((id) => {
+                  const lane = shownById.get(id) as BoardLaneData
+                  const origLane = laneById.get(id) as BoardLaneData
+                  const entries = boardEntries(id, lane.cards, drag?.mode === "pointer" ? drag : null)
                   return (
-                    <div class="cr-board__lane" data-lane-id={id}>
+                    <div key={id} className="cr-board__lane" data-lane-id={id}>
                       <BoardLane
-                        name={lane().name}
-                        hue={lane().hue}
-                        icon={lane().icon}
-                        count={lanes().find((l) => l.id === id)?.cards.length}
+                        name={lane.name}
+                        hue={lane.hue}
+                        icon={lane.icon}
+                        count={origLane?.cards.length}
                         onAdd={props.onAdd ? () => props.onAdd?.(id) : undefined}
-                        addLabel={lane().addLabel}
-                        drop={drag()?.mode === "pointer" && drag()?.to.lane === id}
+                        addLabel={lane.addLabel}
+                        drop={drag?.mode === "pointer" && drag.to.lane === id}
                       >
-                        <For each={entries()}>
-                          {(entry) =>
-                            entry === BOARD_DROP ? (
-                              <BoardDrop height={ghost()?.h} />
-                            ) : (
-                              <CardItem card={entry as BoardCardData} lane={id} />
-                            )
-                          }
-                        </For>
+                        {entries.map((entry) =>
+                          entry === BOARD_DROP ? (
+                            <BoardDrop key="__drop" height={ghost?.h} />
+                          ) : (
+                            <CardItem
+                              key={(entry as BoardCardData).id}
+                              card={entry as BoardCardData}
+                              menu={menuFor(entry as BoardCardData, origLane)}
+                              isTabStop={tabStop === (entry as BoardCardData).id}
+                              selected={props.selected === (entry as BoardCardData).id}
+                              grabbed={drag?.mode === "keyboard" && drag.card === (entry as BoardCardData).id}
+                              lifted={drag?.mode === "pointer" && drag.card === (entry as BoardCardData).id}
+                              renderCard={props.renderCard}
+                              onFocusCard={setFocusId}
+                              onPointerDownCard={pointerDown}
+                              onKeyDownCard={keyDown}
+                              onSelectCard={(cid) => props.onSelect?.(props.selected === cid ? null : cid)}
+                            />
+                          ),
+                        )}
                       </BoardLane>
                     </div>
                   )
-                }}
-              </For>
-            </Show>
+                })
+              : props.children}
           </div>
         </div>
-        <Show when={ghostCard()}>
-          {(c) => {
-            const g = untrack(() => content(c()))
-            return (
-              <BoardCard
-                ghost
-                style={{
-                  width: `${ghost()?.w ?? 0}px`,
-                  transform: `translate(${ghost()?.x ?? 0}px, ${ghost()?.y ?? 0}px)`,
-                }}
-                top={"top" in g ? g.top : undefined}
-                title={"title" in g ? g.title : undefined}
-                icon={"icon" in g ? g.icon : undefined}
-                meta={"meta" in g ? g.meta : undefined}
-              >
-                {"children" in g ? g.children : undefined}
-              </BoardCard>
-            )
-          }}
-        </Show>
-        <div class="sp-sr-only" aria-live="polite" aria-atomic="true">
-          {said()}
+        {ghostCard && ghostBody ? (
+          <BoardCard
+            ghost
+            style={{
+              width: `${ghost?.w ?? 0}px`,
+              transform: `translate(${ghost?.x ?? 0}px, ${ghost?.y ?? 0}px)`,
+            }}
+            top={"top" in ghostBody ? ghostBody.top : undefined}
+            title={"title" in ghostBody ? ghostBody.title : undefined}
+            icon={"icon" in ghostBody ? ghostBody.icon : undefined}
+            meta={"meta" in ghostBody ? ghostBody.meta : undefined}
+          >
+            {"children" in ghostBody ? ghostBody.children : undefined}
+          </BoardCard>
+        ) : null}
+        <div className="sp-sr-only" aria-live="polite" aria-atomic="true">
+          {said}
         </div>
       </div>
-    </BoardContext>
+    </BoardContext.Provider>
   )
 })

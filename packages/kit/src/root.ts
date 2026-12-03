@@ -1,7 +1,8 @@
-// The page's one UI root, and the handles modules and the shell use it through (docs/ui.md sections 2.3 and 6).
+/// <reference lib="dom" />
+// The page's UI root, and the handles modules and the shell use it through.
 
-import { createComponent, type Component } from 'solid-js';
-import { cell, once } from './cell.js';
+import { createElement, useSyncExternalStore, type ComponentType } from 'react';
+import { StoreHub, cell, once, useCell } from './cell.js';
 import { Contributions, Nav, type ForPage, type NavNode, type NavStore, type PageNode, type TreePage, type Command, type Panel, type StatusItem, type Widget } from './nav.js';
 import { PartRegistry, type LayerInfo, type Props, type PartImpl, type Rank } from './parts.js';
 import type { ConfirmRequest, KitParts, PromptRequest, Toast, ToastOptions } from './types.js';
@@ -15,9 +16,13 @@ export interface Modal {
 
 /** Queued toasts and the confirm and prompt dialogs waiting to be answered. The outlet draws them. */
 export class Overlays {
-  readonly toasts = cell<readonly Toast[]>([]);
-  readonly modals = cell<readonly Modal[]>([]);
+  private readonly hub = new StoreHub();
+  readonly toasts = cell<readonly Toast[]>([], this.hub.notify);
+  readonly modals = cell<readonly Modal[]>([], this.hub.notify);
   private next = 1;
+
+  subscribe = this.hub.subscribe;
+  version = this.hub.version;
 
   toast(opts: ToastOptions): number {
     const id = this.next++;
@@ -61,8 +66,10 @@ export class UiRoot {
   readonly overlays = new Overlays();
   /** Extra namespaces by module id, granted by the shell. */
   readonly grants = new Map<string, Set<string>>();
-  /** Which renderer draws the pages now: pages may lay themselves out for it (docs/ui.md 5.4). */
+  /** Which renderer draws the pages now: pages may lay themselves out for it. */
   readonly renderer = cell<Renderer>('console');
+  /** The shell's layouts and the one in use, for Appearance settings to offer. Unset outside a shell with layouts. */
+  readonly layout = cell<LayoutChoice | undefined>(undefined);
   /** Where a page's own rail buttons go (ViewRail), while the immersive renderer shows a thing. */
   readonly railEnd = cell<HTMLElement | undefined>(undefined);
 
@@ -77,8 +84,44 @@ export class UiRoot {
 /** The built-in renderers: the immersive full-screen one, or the dense console. */
 export type Renderer = 'immersive' | 'console';
 
+/** The layouts a shell offers, the one shown and how to pick another. */
+export interface LayoutChoice {
+  current: string;
+  choices: readonly { id: string; label: string; icon?: string }[];
+  choose: (id: string) => void;
+}
+
 /** The page's root. The client package is loaded once per page (through the import map), so this is shared. */
 export const root = new UiRoot();
+
+/** Subscribes to `overlays` (default: `root.overlays`) and returns `{ toasts, modals }`. */
+export function useOverlays(overlays: Overlays = root.overlays): { toasts: readonly Toast[]; modals: readonly Modal[] } {
+  const toasts = useCell(overlays.toasts);
+  const modals = useCell(overlays.modals);
+  return { toasts, modals };
+}
+
+/** Subscribes to `r.renderer` (default: `root.renderer`) and returns the active `Renderer`. */
+export function useRenderer(r: UiRoot = root): Renderer {
+  return useCell(r.renderer);
+}
+
+/** Subscribes to `r.railEnd` (default: `root.railEnd`) and returns the rail-end container element. */
+export function useRailEnd(r: UiRoot = root): HTMLElement | undefined {
+  return useCell(r.railEnd);
+}
+
+/** Subscribes to `nav` (default: `root.nav`) and returns it. */
+export function useNav(nav: Nav = root.nav): Nav {
+  useSyncExternalStore(nav.subscribe, nav.version, nav.version);
+  return nav;
+}
+
+/** Subscribes to `c` (default: `root.contributions`) and returns it. */
+export function useContributions(c: Contributions = root.contributions): Contributions {
+  useSyncExternalStore(c.subscribe, c.version, c.version);
+  return c;
+}
 
 export interface HandleOptions {
   /** Shown in overrides(), errors and debugging: a module id, or "shell". */
@@ -88,7 +131,7 @@ export interface HandleOptions {
   shell?: boolean;
 }
 
-/** What a module or the shell draws and registers through (docs/ui.md). Created by uiFor() or shellUi(). */
+/** What a module or the shell draws and registers through . Created by uiFor() or shellUi(). */
 export class UiHandle {
   readonly owner: string;
   readonly rank: Exclude<Rank, 'default'>;
@@ -116,16 +159,16 @@ export class UiHandle {
   }
 
   /**
-   * A part's component. With a default, adds it as the part's default layer (docs/ui.md 2.2); without, draws
+   * A part's component. With a default, adds it as the part's default layer; without, draws
    * whatever is registered under the name, and nothing while nothing is.
    */
-  part<N extends keyof KitParts>(name: N): Component<KitParts[N]>;
-  part<P extends Props>(name: string, Default?: Component<P>): Component<P>;
-  part<P extends Props>(name: string, Default?: Component<P>): Component<P> {
+  part<N extends keyof KitParts>(name: N): ComponentType<KitParts[N]>;
+  part<P extends Props>(name: string, Default?: ComponentType<P>): ComponentType<P>;
+  part<P extends Props>(name: string, Default?: ComponentType<P>): ComponentType<P> {
     if (Default) {
       if (name.startsWith('sparrow.')) throw new Error(`${this.owner}: sparrow.* parts are the kit's; override them instead`);
       this.check(name, 'define');
-      this.keep(this.r.parts.add<P>(name, 'default', this.owner, (props) => createComponent(Default, props)));
+      this.keep(this.r.parts.add<P>(name, 'default', this.owner, (props) => createElement(Default, props)));
     }
     return this.r.parts.component<P>(name);
   }
@@ -159,7 +202,7 @@ export class UiHandle {
   }
 
   /**
-   * Contributes a navigation node: a page, section, subject, collection or working set (docs/ui.md 5.2). A page `for`
+   * Contributes a navigation node: a page, section, subject, collection or working set. A page `for`
    * a kind is drawn with its thing as `target`; a page of the tree gets none.
    */
   node(n: ForPage): () => void;
@@ -205,7 +248,7 @@ export class UiHandle {
     this.r.overlays.dismiss(id);
   }
 
-  /** The renderer drawing the places now, tracked: a view shows the immersive one less chrome and less detail. */
+  /** The renderer drawing the places now, read synchronously. React components should use `useRenderer()`. */
   renderer(): Renderer {
     return this.r.renderer.get();
   }
