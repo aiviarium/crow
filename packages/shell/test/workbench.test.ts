@@ -297,10 +297,9 @@ describe('workbench', () => {
     const named = (list: HTMLButtonElement[], label: string) => list.find((b) => b.getAttribute('aria-label') === label)!;
     run(() => root.nav.go('hosts'));
     run(() => root.nav.open({ kind: 'host', id: 'h1', label: 'atelier' }));
-    await tick();
-    // The app bar has the way here; the side bar's head names what it lists.
+    // The app bar has the way here; the side bar's head names what it lists, once the workspace's side bar is up.
+    await until(() => expect(head(el).textContent).toBe('Sessions'));
     expect(appBar(el).querySelector('nav[aria-label="Where this is"]')?.textContent).toBe('/Hosts/atelier');
-    expect(head(el).textContent).toBe('Sessions');
     // Home and the foot stay; the middle of the activity bar is the workspace's local navigation, what there is to
     // browse. It only changes the side bar.
     expect(left().map((b) => b.getAttribute('aria-label'))).toEqual(['Sessions', 'Settings']);

@@ -303,8 +303,9 @@ async function run(browser: Browser, info: Info) {
 
   await step(page, "a grant on web-1", async () => {
     await thingView(page, "Access")
-    await page.getByRole("button", { name: "Grant", exact: true }).click()
-    const dlg = page.getByRole("dialog")
+    // The head's Grant opens the dialog, unless it is already open (the dialog's own button is Grant too).
+    const dlg = page.getByRole("dialog", { name: "Grant a level" })
+    if (!(await dlg.isVisible())) await page.getByRole("button", { name: "Grant", exact: true }).first().click()
     await dlg.getByLabel("Who").fill("mo")
     await dlg.getByRole("button", { name: "Grant", exact: true }).click()
     await sees(page, area, "mo", "use")
