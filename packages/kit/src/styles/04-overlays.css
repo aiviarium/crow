@@ -31,6 +31,8 @@
   :where(.sp-ui) :where(.sp-settings-win__title:not(:empty) + .sp-settings-win__name) { display: none; }
   :where(.sp-ui) :where(.sp-settings-win__tools) { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
   :where(.sp-ui) :where(.sp-settings-win__tools > .sp-search) { width: min(260px, 100%); }
+  :where(.sp-ui) :where(.sp-settings-win__own) { display: contents; }
+  :where(.sp-ui) :where(.sp-settings-win__row) { padding-inline: 20px; }
   :where(.sp-ui) :where(.sp-settings-win__body) { position: relative; flex: 1; min-height: 0; padding: 12px 20px 24px; overflow-y: auto; }
   :where(.sp-ui) :where(.sp-settings-win__body[data-fill]) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
   :where(.sp-ui) :where(.sp-settings-win[data-phone] .sp-settings-win__nav) { flex: 1; width: auto; border-right: 0; background: none; }
@@ -75,6 +77,9 @@
   :where(.sp-ui) :where(.sp-menu__item[data-disabled]) { color: var(--sp-text-4); cursor: not-allowed; }
   :where(.sp-ui) :where(.sp-menu__item--danger) { color: var(--sp-danger); }
   :where(.sp-ui) :where(.sp-menu__item > .sp-icon) { color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-menu__item > span) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-menu__item[data-popup-open]) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-menu__item[data-checked] > .sp-icon:last-child) { color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-menu__item:focus, .sp-menu__item:focus-visible) { outline: none; box-shadow: none; }
   :where(.sp-ui) :where(.sp-menu__sep) { height: 1px; margin: 4px 6px; background: var(--sp-line); }
   :where(.sp-ui) :where(.sp-menu__label) { padding: 8px 10px 4px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-weight: 600; letter-spacing: 0.02em; }

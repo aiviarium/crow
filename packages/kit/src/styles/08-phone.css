@@ -97,6 +97,9 @@
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) span { font-size: var(--sp-phone-fs-caption); }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage) { padding: 8px calc(var(--sp-phone-gutter) + var(--sp-safe-right)) var(--sp-safe-bottom) calc(var(--sp-phone-gutter) + var(--sp-safe-left)); scrollbar-gutter: auto; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage--fill) { padding: 0; }
+  /* A page's search and tools on a phone: a row over the page, as wide as the screen, that stays while the page scrolls. */
+  :where(.sp-ui) :where(.sp-imm__row) { position: sticky; top: -8px; z-index: 2; margin: -8px calc(-1 * (var(--sp-phone-gutter) + var(--sp-safe-right))) 8px calc(-1 * (var(--sp-phone-gutter) + var(--sp-safe-left))); padding: 8px calc(var(--sp-phone-gutter) + var(--sp-safe-right)) 8px calc(var(--sp-phone-gutter) + var(--sp-safe-left)); background: var(--sp-layer-0); }
+  :where(.sp-ui) :where(.sp-imm__row > [data-part="search-field"]) { flex: 1 1 100%; }
   :where(.sp-ui) :where(.sp-imm__stage--swiping) > .sp-imm__in { transform: translateX(var(--imm-swipe, 0px)); }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-home) { gap: 22px; padding-top: 2vh; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-hero__mark) { width: 40px; height: 40px; margin-bottom: 4px; }

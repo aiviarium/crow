@@ -1906,6 +1906,26 @@ export const PAGES: Record<keyof KitParts, Page> = {
           );
         },
       },
+      {
+        title: 'Stacked, as in a settings editor',
+        render: () => {
+          const [zone, setZone] = useState('Europe/Berlin');
+          const menu = [
+            { label: 'Reset', icon: 'rotate-ccw', run: () => setZone('') },
+            { label: 'Copy setting ID', icon: 'copy', group: 'copy', run: () => {} },
+          ];
+          return (
+            <div>
+              <SettingRow stack label="Time zone" description="An IANA time zone for times shown." for="pg-set-3" modified={!!zone} menu={menu} meta={<span className="sp-mono">rookery.timezone</span>}>
+                <TextField id="pg-set-3" value={zone} onChange={setZone} />
+              </SettingRow>
+              <SettingRow stack label="Locale" description="A language tag, such as en-GB." for="pg-set-4" menu={menu} meta={<span className="sp-mono">rookery.locale</span>}>
+                <TextField id="pg-set-4" value="" onChange={() => {}} />
+              </SettingRow>
+            </div>
+          );
+        },
+      },
     ],
   },
   'sparrow.field.text@1': controlPage('text'),

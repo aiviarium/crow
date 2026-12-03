@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Collection, Contributions, HeadActions, Nav, NavLevel, NavSet, PageHead, PageHeadSlots, foldItems, queryMenu, useNav, type ActionItem, type HeadSearch, type HeadSlots, type Item, type NavForm, type Ref } from '../src/index.js';
+import { Collection, Contributions, HeadActions, HeadRow, Nav, NavLevel, NavSet, PageHead, PageHeadSlots, foldItems, placeHead, queryMenu, queryNarrowed, sortPlaced, splitActions, useNav, type ActionItem, type HeadSearch, type HeadSlots, type Item, type NavForm, type PlacedTool, type Ref } from '../src/index.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
@@ -301,8 +301,11 @@ describe('queryMenu', () => {
     const items = queryMenu(s);
     expect(items.map((i) => i.label)).toEqual(['All', 'Open']);
     expect(items.map((i) => i.icon)).toEqual(['check', undefined]);
+    expect(queryNarrowed(s)).toBe(false);
     act(() => items[1]!.run());
     expect(queryMenu(s).map((i) => i.icon)).toEqual([undefined, 'check']);
+    // A folder other than the first narrows what shows.
+    expect(queryNarrowed(s)).toBe(true);
     const sorted = nav.collection('acme.sorted')!;
     expect(queryMenu(sorted).map((i) => i.label)).toEqual(['Their own order', 'Sort by name', 'Sort by size']);
     act(() => queryMenu(sorted)[2]!.run());
@@ -383,5 +386,83 @@ describe('PageHead search', () => {
     expect(taken.at(-1)).toBeUndefined();
     const plain = mount(() => <PageHead search={{ value: '', onChange, placeholder: 'Find a file' }} />);
     expect(plain.querySelector('input[type="search"]')!.getAttribute('placeholder')).toBe('Find a file');
+  });
+});
+
+describe('placeHead', () => {
+  const icon = (place?: ActionItem['place']) => ({ width: 28, menu: true, ...(place ? { place } : {}) });
+  it('keeps everything on the line while the room is unknown, and moves what wants width to a row that is always there', () => {
+    const tool = { width: 200, place: { layout: 'row' as const } };
+    expect(placeHead([icon(), tool], { row: 'fit' })).toEqual(['line', 'line']);
+    expect(placeHead([icon(), tool], { row: 'always' })).toEqual(['line', 'row']);
+  });
+
+  it('gives the line to the highest priority first, then the lowest order, and sends the rest to the menu or the row', () => {
+    const entries = [icon({ order: 1 }), icon({ priority: 1 }), icon(), { width: 120 }, { width: 60, place: { layout: 'row' as const, minWidth: 200 } }, icon({ layout: 'row' })];
+    // 60px: the priority one, then the first with order 0; the third icon goes to the menu, the tools and the wide action to the row.
+    expect(placeHead(entries, { room: 60, row: 'fit' })).toEqual(['menu', 'line', 'line', 'row', 'row', 'row']);
+    // Room enough for a tool, but not for what a tool needs at least.
+    expect(placeHead([{ width: 60, place: { minWidth: 200 } }], { room: 150, row: 'fit' })).toEqual(['row']);
+    expect(placeHead([{ width: 60, place: { minWidth: 200 } }], { room: 250, row: 'fit' })).toEqual(['line']);
+    // With no row, an action goes to the menu and a tool stays, squeezed.
+    expect(placeHead([icon({ layout: 'row' }), { width: 300 }], { room: 10, row: 'none' })).toEqual(['menu', 'line']);
+  });
+
+  it('orders by `order`, keeping the given order among equals', () => {
+    const items = [{ id: 'a', place: { order: 2 } }, { id: 'b' }, { id: 'c', place: { order: -1 } }, { id: 'd' }];
+    expect(sortPlaced(items, (x) => x.place).map((x) => x.id)).toEqual(['c', 'b', 'd', 'a']);
+  });
+
+  it('lets the actions with the highest priority keep their buttons, shown in their order', () => {
+    const run = () => {};
+    const items = [
+      { label: 'Export', primary: true, place: { order: 1 }, run },
+      { label: 'Refresh', primary: true, run },
+      { label: 'Invite', primary: true, place: { priority: 1, order: 2 }, run },
+    ];
+    expect(splitActions(items, 2).buttons.map((a) => a.label)).toEqual(['Refresh', 'Invite']);
+    expect(splitActions(items, 1).buttons.map((a) => a.label)).toEqual(['Invite']);
+    const el = mount(() => <HeadActions items={items} label="More" max={1} />);
+    expect(Array.from(el.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))).toEqual(['Invite', 'More']);
+  });
+});
+
+describe('PageHead tools', () => {
+  it('draws its tools in place outside a shell, and hands them as elements to a shell that places them, kept in the page', () => {
+    const tools = [
+      { id: 'role', node: <button type="button">Role</button>, place: { layout: 'row' as const, anchor: 'start' as const } },
+      { id: 'zoom', node: <button type="button">Zoom</button>, place: { order: -1 } },
+    ];
+    const plain = mount(() => <PageHead tools={tools} />);
+    expect(plain.querySelector('.sp-page-head__tools')!.textContent).toBe('ZoomRole');
+    const taken: (PlacedTool[] | undefined)[] = [];
+    const slots: HeadSlots = { title: null, tools: null, place: (t) => void taken.push(t) };
+    const page = mount(() => (
+      <PageHeadSlots slots={slots}>
+        <PageHead tools={tools}>
+          <span>Unsaved</span>
+        </PageHead>
+      </PageHeadSlots>
+    ));
+    expect(page.textContent).toBe('');
+    const list = taken.at(-1)!;
+    expect(list.map((t) => [t.id, t.place.layout, t.el.textContent])).toEqual([
+      ['role', 'row', 'Role'],
+      ['zoom', undefined, 'Zoom'],
+      ['\u0000children', undefined, 'Unsaved'],
+    ]);
+    // The shell puts each where it wants: the row draws them from the start, the ones keeping to the end at its end.
+    const row = mount(() => <HeadRow tools={list} label="Page tools" />);
+    expect(row.querySelector('[data-part="head-row"]')!.getAttribute('aria-label')).toBe('Page tools');
+    expect(row.querySelector('.sp-head-row__end')!.textContent).toBe('ZoomUnsaved');
+    expect(row.textContent).toBe('RoleZoomUnsaved');
+    cleanups.splice(-1)[0]!();
+    cleanups.pop()!();
+    expect(taken.at(-1)).toBeUndefined();
+  });
+
+  it('draws no row with nothing to show', () => {
+    const el = mount(() => <HeadRow tools={[]} />);
+    expect(el.querySelector('[data-part="head-row"]')).toBeNull();
   });
 });

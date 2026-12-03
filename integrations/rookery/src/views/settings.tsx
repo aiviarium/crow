@@ -3,7 +3,7 @@
 // and kept across the pages, opening at the machine or project the person came from.
 
 import type { FieldSpec, MenuItem } from "@crow/kit"
-import { Badge, Button, Checkbox, Control, cell, Empty, PageHead, Select, SettingRow, useCell } from "@crow/kit"
+import { Badge, Button, Checkbox, Control, cell, Empty, Icon, Menu, PageHead, SettingRow, submenu, useCell } from "@crow/kit"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import type { HostInfo, Setting, SettingLayer, SettingLayerRef, SettingPlace, SettingScope, Space } from "../api"
 import { type Loaded, useLoad } from "../load"
@@ -256,41 +256,61 @@ export function settingsPlace(p: SettingsPlace): void {
 const levelIcon = (scope: string) =>
   scope === "member" || scope === "user" ? "user" : scope === "space" ? "folder-kanban" : scope === "host" ? "server" : "globe"
 
-/** The level picker in the page's head: the levels of the place shown, and every other machine and project. */
+/**
+ * The level picker in the page's head: the person's own levels, then every project and machine, each kind in a submenu
+ * of its own (a team's projects in the team's), then the server's.
+ */
 function LevelPicker(p: { level: SettingsLevel; choices: LayerChoice[]; spaces: readonly Space[]; hosts: readonly HostInfo[] }) {
-  const options: { value: string; label: string; icon: string }[] = []
-  const seen = new Set<string>()
-  const add = (value: string, label: string, icon: string) => {
-    if (seen.has(value)) return
-    seen.add(value)
-    options.push({ value, label, icon })
+  const pick = (v: string) => {
+    const [scope, space, host] = v.split(":")
+    const place = { ...p.level.place }
+    if (scope === "space" && space && space !== place.space?.id) {
+      const s = p.spaces.find((x) => x.id === space)
+      place.space = { id: space, label: s?.name ?? space }
+    }
+    if (scope === "host" && host && host !== place.host?.id) {
+      const h = p.hosts.find((x) => x.id.replace(/-/g, "") === host)
+      place.host = { id: host, label: h?.name ?? host }
+    }
+    levelCell.set({ place, key: v })
   }
-  for (const c of p.choices) if (c.scope !== "global") add(levelKey(c), c.label, levelIcon(c.scope))
-  for (const s of p.spaces) if (!s.personal) add(`space:${s.id}:`, s.name, "folder-kanban")
-  for (const h of p.hosts) add(`host::${h.id.replace(/-/g, "")}`, h.name, "server")
-  add("global::", "Server", "globe")
+  const item = (key: string, label: string, icon: string, group?: string): MenuItem => ({
+    label,
+    icon,
+    checked: p.level.key === key,
+    ...(group ? { group } : {}),
+    run: () => pick(key),
+  })
+  const own = p.choices.filter((c) => c.scope === "user" || c.scope === "member")
+  const spaces = p.spaces.filter((s) => !s.personal)
+  const known = new Set(spaces.map((s) => s.id))
+  const spaceItems = (parent: string | undefined): MenuItem[] =>
+    spaces
+      .filter((s) => (s.parent && known.has(s.parent) ? s.parent : undefined) === parent)
+      .map((s) => {
+        const key = `space:${s.id}:`
+        const inner = spaceItems(s.id)
+        return inner.length
+          ? submenu(s.name, [item(key, s.name, "folder-kanban"), ...inner], { icon: "folder-kanban" })
+          : item(key, s.name, "folder-kanban")
+      })
+  const projects = spaceItems(undefined)
+  const hosts = p.hosts.map((h) => item(`host::${h.id.replace(/-/g, "")}`, h.name, "server"))
+  const items: MenuItem[] = [
+    ...own.map((c) => item(levelKey(c), c.label, levelIcon(c.scope), "own")),
+    ...(projects.length ? [submenu("Projects", projects, { icon: "folder-kanban", group: "all" })] : []),
+    ...(hosts.length ? [submenu("Hosts", hosts, { icon: "server", group: "all" })] : []),
+    item("global::", "Server", "globe", "server"),
+  ]
+  const current =
+    p.choices.find((c) => levelKey(c) === p.level.key) ??
+    (p.level.key === "global::" ? { scope: "global" as const, label: "Server" } : undefined)
   return (
-    <span>
-      <Select
-        id="settings-level"
-        label="Level"
-        options={options}
-        value={p.level.key}
-        onChange={(v) => {
-          const [scope, space, host] = v.split(":")
-          const place = { ...p.level.place }
-          if (scope === "space" && space && space !== place.space?.id) {
-            const s = p.spaces.find((x) => x.id === space)
-            place.space = { id: space, label: s?.name ?? space }
-          }
-          if (scope === "host" && host && host !== place.host?.id) {
-            const h = p.hosts.find((x) => x.id.replace(/-/g, "") === host)
-            place.host = { id: host, label: h?.name ?? host }
-          }
-          levelCell.set({ place, key: v })
-        }}
-      />
-    </span>
+    <Menu items={items} label="Level" className="sp-btn sp-btn--sm sp-btn--ghost rk-level" align="start">
+      <Icon name={levelIcon(current?.scope ?? "user")} size="sm" />
+      <span>{current?.label ?? "You"}</span>
+      <Icon name="chevron-down" size="sm" />
+    </Menu>
   )
 }
 
@@ -347,7 +367,7 @@ function SettingsInner(p: SettingsProps) {
         actions={[
           {
             label: `Only changed here (${changedHere})`,
-            ...(modified ? { icon: "check" } : {}),
+            checked: modified,
             group: "show",
             run: () => setModified((m) => !m),
           },

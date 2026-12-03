@@ -8,17 +8,19 @@ import { BRAND, ICONS, cx } from '@crow/kit/common.js';
 import { useCell } from '@crow/kit/cell.js';
 import { Guarded, Layers, ShownView } from '@crow/kit/area.js';
 import { keyTaken, keyTarget, type Level, type Tone } from '@crow/kit/nav.js';
-import { CollectionQuery, NavLevel, SwitchMenu } from '@crow/kit/nav-parts.js';
-import { flatten, folderOf, type QueryShape } from '@crow/kit/collection.js';
+import { CollectionQuery, NavLevel, SwitchMenu, queryNarrowed } from '@crow/kit/nav-parts.js';
+import { flatten } from '@crow/kit/collection.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { phone, usePhone } from '@crow/kit/phone.js';
 import { Avatar, Kbd } from '@crow/kit/primitives.js';
-import { Dialog, Icon, IconButton, Menu } from '@crow/kit/kit.js';
+import { Button, Dialog, Icon, IconButton, Menu } from '@crow/kit/kit.js';
 import { Sheet } from '@crow/kit/overlays.js';
 import { AppBar } from '@crow/kit/shell.js';
-import { PageHeadSlots } from '@crow/kit/page-head.js';
+import { HeadRow, PageHeadSlots, ToolHost, anchored, sortPlaced, type HeadSearch, type PlacedTool } from '@crow/kit/page-head.js';
+import { SearchField } from '@crow/kit/controls.js';
 import { appearance } from '@crow/kit/appearance.js';
 import type { CollectionState, MenuItem } from '@crow/kit/nav.js';
+import type { ActionItem } from '@crow/kit/types.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
 import type { HubContext } from './hub-ui.js';
 import type { LayoutProps } from './frame.js';
@@ -306,6 +308,34 @@ export function Immersive(props: LayoutProps): ReactElement {
   // Where a page's own head (PageHead) goes: the bar's end.
   const [headTitle, setHeadTitle] = useState<HTMLElement | null>(null);
   const [headTools, setHeadTools] = useState<HTMLElement | null>(null);
+  // The page's search and tools (PageHead): on a desktop what wants width (`layout: "row"`) and the search are the
+  // title's second line and the rest the bar's end; a phone's bar has room for neither, so they are a row over the page.
+  const [pageSearch, setPageSearch] = useState<HeadSearch | undefined>(undefined);
+  const [pageTools, setPageTools] = useState<PlacedTool[] | undefined>(undefined);
+  // A phone's bar has room for one menu: the page's actions join it.
+  const [pageActs, setPageActs] = useState<ActionItem[] | undefined>(undefined);
+  const wide = (t: { place?: { layout?: string } }) => t.place?.layout === 'row';
+  const tools = sortPlaced(pageTools ?? [], (t) => t.place);
+  const lineTools = onPhone ? [] : tools.filter((t) => !wide(t));
+  const rowTools = onPhone ? tools : tools.filter(wide);
+  const rowActions = onPhone ? [] : sortPlaced(barActions.filter((a) => wide(a) && !a.danger), (a) => a.place);
+  const endActions = barActions.filter((a) => !rowActions.includes(a));
+  const rowExtra =
+    rowTools.length || rowActions.length ? (
+      <>
+        {anchored(rowTools, (t) => t.place, 'start').map((t) => (
+          <ToolHost key={t.id} tool={t} />
+        ))}
+        {rowActions.map((a) => (
+          <Button key={a.label} size="sm" icon={a.icon} disabled={a.disabled} onClick={() => a.run()}>
+            {a.label}
+          </Button>
+        ))}
+        {anchored(rowTools, (t) => t.place, 'end').map((t) => (
+          <ToolHost key={t.id} tool={t} />
+        ))}
+      </>
+    ) : undefined;
   const [swipe, setSwipe] = useState(0);
   const onPhoneRef = useRef(onPhone);
   onPhoneRef.current = onPhone;
@@ -352,6 +382,8 @@ export function Immersive(props: LayoutProps): ReactElement {
               title={heading.title}
               sub={heading.sub && !identityInTrail ? heading.sub : undefined}
               query={barQuery}
+              {...(!onPhone && pageSearch ? { search: pageSearch } : {})}
+              {...(!onPhone && rowExtra ? { extra: rowExtra } : {})}
               switcher={titled?.siblings ? <SwitchMenu state={titled.siblings} noun={titled.noun ?? 'item'} className="sp-trail__switch sp-imm__switch" /> : null}
             />
           ) : null
@@ -360,12 +392,15 @@ export function Immersive(props: LayoutProps): ReactElement {
           <>
             {/* The page's own head (PageHead): its title and tools, before its actions. */}
             <span className="sp-imm__slot" ref={setHeadTitle} />
+            {lineTools.map((t) => (
+              <ToolHost key={t.id} tool={t} />
+            ))}
             <span className="sp-imm__slot" ref={setHeadTools} />
-            {!onPhone ? <BarActions items={barActions} label={`${heading?.title ?? 'Page'} actions`} /> : null}
+            {!onPhone ? <BarActions items={endActions} label={`${heading?.title ?? 'Page'} actions`} /> : null}
             {/* A phone's bar has room for the title only: the actions go in a menu. */}
-            {onPhone && barActions.length > 0 ? (
+            {onPhone && barActions.length + (pageActs?.length ?? 0) > 0 ? (
               <div className="sp-imm__actions">
-                <Menu items={barActions} label={`${heading?.title ?? 'Page'} actions`} />
+                <Menu items={[...(pageActs ?? []), ...barActions]} label={`${heading?.title ?? 'Page'} actions`} />
               </div>
             ) : null}
             {/* A phone has no keyboard for the palette, so its bar opens it; a desktop opens it with Ctrl K. */}
@@ -395,7 +430,12 @@ export function Immersive(props: LayoutProps): ReactElement {
         ref={stageRef}
         style={swipe > 0 ? ({ '--imm-swipe': `${swipe}px` } as CSSProperties) : undefined}
       >
-        <PageHeadSlots slots={{ title: headTitle, tools: headTools }}>
+        {onPhone && !atHome ? (
+          <HeadRow className="sp-imm__row" tools={rowTools} label="Page tools">
+            {pageSearch ? <SearchField value={pageSearch.value} onChange={pageSearch.onChange} label={pageSearch.placeholder} placeholder={pageSearch.placeholder} /> : null}
+          </HeadRow>
+        ) : null}
+        <PageHeadSlots slots={{ title: headTitle, tools: headTools, search: setPageSearch, place: setPageTools, ...(onPhone ? { actions: setPageActs } : {}) }}>
         <div key={stageKey} className="sp-imm__in" data-dir={direction}>
           {atHome ? (
             <ImmersiveHome
@@ -447,7 +487,10 @@ export function Immersive(props: LayoutProps): ReactElement {
 /** The actions of what is shown, as icons at the end of the bar: the first (the primary one, when there is one), then a menu of the rest. */
 function BarActions(p: { items: MenuItem[]; label: string }): ReactElement | null {
   if (!p.items.length) return null;
-  const first = p.items.find((a) => a.primary) ?? p.items[0]!;
+  // The one that keeps the icon: the primary one with the highest priority, then the lowest order.
+  const rank = (a: MenuItem) => a.place?.priority ?? 0;
+  const primaries = sortPlaced(p.items.filter((a) => a.primary && !a.danger), (a) => a.place).sort((a, b) => rank(b) - rank(a));
+  const first = primaries[0] ?? p.items[0]!;
   const rest = p.items.filter((a) => a !== first);
   return (
     <span className="sp-imm__actions" data-part="actions">
@@ -460,31 +503,22 @@ function BarActions(p: { items: MenuItem[]; label: string }): ReactElement | nul
 const noSubscribe = () => () => {};
 const noVersion = () => 0;
 
-/** Whether anything narrows or orders the items: a search, a filter, a folder other than the first, a grouping or a sort. */
-function querySet(state: CollectionState): boolean {
-  const q = state.query();
-  return (
-    !!q.text?.trim() ||
-    Object.values(q.facets ?? {}).some((v) => v.length > 0) ||
-    (q.toggles?.length ?? 0) > 0 ||
-    !!q.group ||
-    q.sort !== undefined ||
-    (q.folder !== undefined && q.folder !== folderOf(state.node() as QueryShape, {})?.id)
-  );
-}
 
 /**
- * The bar's title: the name, its switcher and, for a collection, a search icon. The collection's search and filters
- * are the title's second line while the icon has them open or any of them is set.
+ * The bar's title: the name, its switcher and, for a collection or a page with a search, a search icon. The search
+ * and filters are the title's second line while the icon has them open or any of them is set; the page's controls
+ * that want width (`extra`) are on that line too, and keep it open.
  */
-function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?: CollectionState }): ReactElement {
+function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?: CollectionState; search?: HeadSearch; extra?: ReactNode }): ReactElement {
   const s = p.query;
   useSyncExternalStore(s?.subscribe ?? noSubscribe, s?.version ?? noVersion, s?.version ?? noVersion);
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
-  const set = !!s && querySet(s);
-  const shown = !!s && (open || set);
-  const focusSearch = () => queueMicrotask(() => boxRef.current?.querySelector<HTMLInputElement>('input')?.focus());
+  const searchable = !!s || !!p.search;
+  const set = s ? queryNarrowed(s) : !!p.search?.value;
+  const searchOn = searchable && (open || set || !!p.extra);
+  const shown = searchOn || !!p.extra;
+  const focusSearch = () => queueMicrotask(() => boxRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
   return (
     <div className="sp-imm__title">
       <div className="sp-imm__line">
@@ -494,37 +528,39 @@ function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?:
         </h1>
         <span className="sp-imm__line-end">
           {p.switcher}
-          {s ? (
+          {searchable ? (
             <IconButton
               icon="search"
               size="sm"
               label={`Search ${p.title}`}
-              variant={shown ? 'default' : 'ghost'}
+              variant={searchOn ? 'default' : 'ghost'}
               onClick={() => {
-                if (!shown) {
+                if (!searchOn) {
                   setOpen(true);
                   focusSearch();
-                } else if (set) focusSearch();
+                } else if (set || p.extra) focusSearch();
                 else setOpen(false);
               }}
             />
           ) : null}
         </span>
       </div>
-      {s && shown ? (
+      {shown ? (
         <div
           className="sp-imm__query"
           ref={boxRef}
           onKeyDown={(e) => {
             // Escape with nothing set folds the line away, and leaves the place as it is.
-            if (e.key === 'Escape' && !querySet(s)) {
+            if (e.key === 'Escape' && !set) {
               e.preventDefault();
               e.stopPropagation();
               setOpen(false);
             }
           }}
         >
-          <CollectionQuery state={s} form="compact" />
+          {searchOn && s ? <CollectionQuery state={s} form="compact" /> : null}
+          {searchOn && !s && p.search ? <SearchField value={p.search.value} onChange={p.search.onChange} label={p.search.placeholder} placeholder={p.search.placeholder} /> : null}
+          {p.extra}
           {/* One way back to every item: the search, the filters, the folder, the grouping and the sort at once. */}
           {set ? (
             <button
@@ -532,7 +568,8 @@ function BarTitle(p: { title: string; sub?: string; switcher: ReactNode; query?:
               className="sp-btn sp-btn--ghost sp-btn--sm"
               onClick={() => {
                 setOpen(true);
-                s.setQuery({ text: '', folder: undefined, facets: {}, toggles: [], sort: undefined, group: undefined });
+                if (s) s.setQuery({ text: '', folder: undefined, facets: {}, toggles: [], sort: undefined, group: undefined });
+                else p.search?.onChange('');
               }}
             >
               Clear

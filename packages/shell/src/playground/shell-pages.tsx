@@ -60,9 +60,9 @@ export const SHELL_PAGES: Record<'sparrow.app-bar@1' | 'sparrow.command-palette@
             <AppBar
               size="sm"
               mark={
-                <button type="button" className="sp-appbar__mark" aria-label="Home">
+                <span className="sp-appbar__mark">
                   <img src={BRAND.icon} alt="" />
-                </button>
+                </span>
               }
               center={
                 <button type="button" className="sp-appbar__search" onClick={say('Search')}>

@@ -44,8 +44,8 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 |---|---|
 | An action | `Button`; icon only: `IconButton` (its `label` is its name and tooltip) |
 | A record's or section's actions | `Actions`: one or two buttons and a "more" menu, destructive ones in the menu (section Record head actions) |
-| A page's own controls (a picker, refresh, view settings, a filter of what it shows) | `PageHead` with `title`, `actions` and `search` (docs/ui.md 3.7): the shell puts them in its head, primary ones as icons where there is room and the rest in the "more" menu; never a toolbar row or a path bar of the page's own |
-| A setting | `SettingRow`: the control at the row's end for a short list (a switch); with `stack`, a settings editor's row (`category`, the control under the text at a field's width, `meta` for its key and source, `modified` for a bar on its edge, `marks`, a `menu` that shows on hover) |
+| A page's own controls (a picker, refresh, view settings, a filter of what it shows) | `PageHead` with `title`, `actions`, `search` and `tools` (docs/ui.md 3.7): the shell puts them in its head, primary ones as icons where there is room and the rest in the "more" menu; never a toolbar row or a path bar of the page's own. Say where each would like to go with `place` (order, priority, anchor, `layout: "row"` for what wants width, `minWidth`); the shell moves what doesn't fit to a row under its head, and immersive puts wide ones under the title |
+| A setting | `SettingRow`: the control at the row's end for a short list (a switch); with `stack`, a settings editor's row (`category`, the control under the text at a field's width, `meta` for its key and source, `modified` for a dot before the label, `marks`, a `menu` that is its context menu and a button that shows on hover) |
 | A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's `menu`, a node's `actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |

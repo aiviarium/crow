@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 // An in-memory hub for the playground, with sample navigation nodes, so both shells run with no hub.
 
-import { useEffect, type ReactNode } from 'react';
-import { Actions, Button, Callout, Empty, Props, RailButton, Rows, State, ViewRail, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Actions, Button, Callout, Empty, PageHead, Props, RailButton, Rows, Segmented, State, ViewRail, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
 import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
 import type { AdminConfig } from '../settings.js';
@@ -139,6 +139,50 @@ const PEOPLE = [
   { id: 'grace', name: 'Grace Hopper', handle: '@grace', role: 'member' },
   { id: 'alan', name: 'Alan Turing', handle: '@alan', role: 'member' },
 ];
+
+/**
+ * The people, with a head of the page's own: a search, a switch between roles that wants width (`layout: "row"`),
+ * and two primary actions of which Invite keeps its icon longer. Each shell places them as its head allows.
+ */
+function PeoplePage(p: { say: (title: string) => () => void }): ReactNode {
+  const [query, setQuery] = useState('');
+  const [role, setRole] = useState('all');
+  const [handles, setHandles] = useState(true);
+  const q = query.trim().toLowerCase();
+  const shown = PEOPLE.filter((x) => (role === 'all' || x.role === role) && (!q || x.name.toLowerCase().includes(q) || x.handle.includes(q)));
+  return (
+    <>
+      <PageHead
+        search={{ value: query, onChange: setQuery, placeholder: 'Find a person' }}
+        tools={[
+          {
+            id: 'role',
+            place: { layout: 'row', anchor: 'start', minWidth: 230 },
+            node: (
+              <Segmented
+                size="sm"
+                label="Role"
+                value={role}
+                options={[
+                  { value: 'all', label: 'Everyone' },
+                  { value: 'admin', label: 'Admins' },
+                  { value: 'member', label: 'Members' },
+                ]}
+                onChange={setRole}
+              />
+            ),
+          },
+        ]}
+        actions={[
+          { label: 'Export', icon: 'download', primary: true, place: { order: 1 }, run: p.say('The playground exports nothing') },
+          { label: 'Invite someone', icon: 'user-plus', primary: true, place: { priority: 1 }, run: p.say('The playground invites nobody') },
+          { label: 'Show handles', group: 'show', ...(handles ? { icon: 'check' } : {}), run: () => setHandles((x) => !x) },
+        ]}
+      />
+      <Rows items={shown.map((x) => ({ id: x.id, label: x.name, ...(handles ? { sub: x.handle } : {}), icon: 'user', end: x.role }))} empty={<Empty title="Nobody matches" />} />
+    </>
+  );
+}
 
 const GROUPS = [
   { id: 'ops', name: 'Operations', about: 'Runs the machines', members: ['ada', 'grace'] },
@@ -526,7 +570,7 @@ export function registerFakeHub(): void {
     icon: 'users',
     group: 'Team',
     order: 3,
-    render: () => <Rows items={PEOPLE.map((p) => ({ id: p.id, label: p.name, sub: p.handle, icon: 'user', end: p.role }))} />,
+    render: () => <PeoplePage say={say} />,
   });
   ui.node({
     kind: 'collection',

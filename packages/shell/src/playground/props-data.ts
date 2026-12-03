@@ -268,7 +268,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "modified",
         "type": "boolean",
         "optional": true,
-        "doc": "Set here, away from where it would come from: a bar on its edge says so."
+        "doc": "Set here, away from where it would come from: a dot before the label says so."
       },
       {
         "name": "dim",
@@ -292,7 +292,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "menu",
         "type": "readonly MenuItem[]",
         "optional": true,
-        "doc": "Its actions (reset, copy its key) behind a button that shows on hover and focus, and always on a touch screen."
+        "doc": "Its actions (reset, copy its key): its context menu, and behind a button that shows on hover and focus, always on a touch screen."
       }
     ]
   },

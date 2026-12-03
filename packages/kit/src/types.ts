@@ -70,6 +70,28 @@ export interface ActionItem extends MenuItem {
   busy?: boolean;
 }
 
+/**
+ * Where a control in a head would like to go: a page's action or tool, a collection's search. A preference, not a
+ * position: each shell honours it as far as its layout allows.
+ */
+export interface Placement {
+  /** Its place along the line, the row or the menu, lowest first. Default 0; equal ones keep the order given. */
+  order?: number;
+  /** Who keeps a place on the head's line when it runs short: the highest stays longest. Default 0. */
+  priority?: number;
+  /** The end it keeps to: `start` follows the title (or starts the row), `end` (default) is with the pane's own buttons. */
+  anchor?: 'start' | 'end';
+  /**
+   * `inline` (default): on the head's line while it fits, else in the "more" menu (an action) or on the row (a tool).
+   * `row`: something that wants width (a search field, filters, a switch). A head with a row of its own under the
+   * title (immersive) always puts it there; a compact head (the workbench) keeps it on the line while it fits and
+   * moves it to a row under its line, rather than into the menu, when it doesn't.
+   */
+  layout?: 'inline' | 'row';
+  /** The width in px it needs to be usable. A head line with less room left moves it to the row. */
+  minWidth?: number;
+}
+
 export interface ActionsProps {
   /** In order. Danger actions go in the overflow menu, last, behind a line. */
   items: ActionItem[];
@@ -1296,7 +1318,7 @@ export interface SettingRowProps {
   danger?: boolean;
   /** The control under the text, at the width of a field, as in a settings editor; else it sits at the row's end. */
   stack?: boolean;
-  /** Set here, away from where it would come from: a bar on its edge says so. */
+  /** Set here, away from where it would come from: a dot before the label says so. */
   modified?: boolean;
   /** Shown faint: it can't be set here. */
   dim?: boolean;
@@ -1304,7 +1326,7 @@ export interface SettingRowProps {
   marks?: ReactNode;
   /** A line under the control: its key, where its value comes from. */
   meta?: ReactNode;
-  /** Its actions (reset, copy its key) behind a button that shows on hover and focus, and always on a touch screen. */
+  /** Its actions (reset, copy its key): its context menu, and behind a button that shows on hover and focus, always on a touch screen. */
   menu?: readonly MenuItem[];
 }
 

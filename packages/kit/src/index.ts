@@ -34,7 +34,7 @@ export * from './menus.js';
 export * from './shell.js';
 export { escLayer, closeTopLayer, openLayers } from './layers.js';
 export { APPEARANCE_DEFAULTS, appearance, applyAppearance, createAppearance, resolveTheme, useAppearance, type Appearance, type AppearanceChoice, type ThemeChoice } from './appearance.js';
-export { HeadActions, PageHead, PageHeadSlots, type HeadSearch, type HeadSlots, type PageHeadProps } from './page-head.js';
+export { HeadActions, HeadRow, PageHead, PageHeadSlots, ToolHost, anchored, placeHead, sortPlaced, useElementWidth, useHeadLayout, type HeadEntry, type HeadLayout, type HeadRoom, type HeadSearch, type HeadSlots, type HeadSpot, type HeadTool, type PageHeadProps, type PlacedTool } from './page-head.js';
 export { Guarded, Layers, PanelView, RailButton, ShownView, SideView, Stage, ViewRail, ensureOutlet, mount } from './area.js';
 export { FIELD_KINDS, JsonText, fieldsFor, grouped, problemsAt, startValues, structValue, titleOf, validate, withChoices, type FieldKind, type FieldOption, type FieldSpec, type FieldsForOptions } from './fields.js';
 export {
@@ -68,6 +68,7 @@ export {
   type PageEntry,
   type PageNode,
   matchEntries,
+  submenu,
   type Purpose,
   type RootSlot,
   type Workspace,

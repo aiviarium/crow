@@ -8,17 +8,17 @@
 // along its strip to reorder it, onto another strip to move it, and onto the edge of a group to split it off; the
 // centre of another group takes it in. Right-click, the menu key or Shift+F10 on a tab opens its menu.
 
-import { useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from 'react';
 import { cx } from '@crow/kit/common.js';
 import { cell, useCell } from '@crow/kit/cell.js';
 import { Layers, ShownView, SideView } from '@crow/kit/area.js';
-import { HeadActions, PageHeadSlots } from '@crow/kit/page-head.js';
-import { Button, Icon, IconButton, splitActions } from '@crow/kit/kit.js';
+import { HeadActions, ICON, PageHeadSlots, ToolHost, useElementWidth, type PlacedTool } from '@crow/kit/page-head.js';
+import { Button, Icon, IconButton, Menu, splitActions } from '@crow/kit/kit.js';
 import type { ActionItem } from '@crow/kit/types.js';
 import { itemMenu, menuExtras } from '@crow/kit/menus.js';
-import { NavLevel } from '@crow/kit/nav-parts.js';
 import { keyTaken, keyTarget, typingIn, type Entry, type MenuItem, type Segment } from '@crow/kit/nav.js';
 import { root, useNav } from '@crow/kit/root.js';
+import { usePaneHead } from './pane-head.js';
 import { stackKey } from './recent.js';
 import {
   activate,
@@ -408,9 +408,23 @@ function TabStrip(p: {
   /** What can be done where the group is: the shown node's actions, and the page's own (PageHead). */
   actions?: ActionItem[];
   pageActions?: ActionItem[];
-  slots?: { title: (el: HTMLElement | null) => void; tools: (el: HTMLElement | null) => void };
+  /** The page's own head: its title's slot, the tools and icons that fit the bar, the search button and view options. */
+  head?: {
+    title: (el: HTMLElement | null) => void;
+    tools: (el: HTMLElement | null) => void;
+    line: PlacedTool[];
+    icons: ActionItem[];
+    search?: ReactNode;
+    view: MenuItem[];
+    /** The bar, whose width the head is laid out in, and what in it is the group's own. */
+    bar: (el: HTMLElement | null) => void;
+    own: (el: HTMLElement | null) => void;
+  };
+  /** What the + offers to open in a new tab, after an empty one. */
+  newMenu?: () => MenuItem[];
 }): ReactElement {
   const nodeActs = splitActions(p.actions ?? [], 2);
+  const head = p.head;
   const { g, e } = p;
   const [over, setOver] = useState<number | undefined>(undefined);
   const counts = new Map<string, number>();
@@ -423,7 +437,7 @@ function TabStrip(p: {
     setOver(dropIndex(ev.currentTarget, ev.clientX));
   };
   return (
-    <div className="sp-egroup__bar">
+    <div className="sp-egroup__bar" ref={head?.bar}>
       {p.start ? <div className="sp-egroup__start">{p.start}</div> : null}
       <div
         className="sp-egroup__tabs"
@@ -459,7 +473,7 @@ function TabStrip(p: {
         {g.blank || !g.tabs.length ? (
           <span className="sp-etab sp-etab--new" data-current="">
             <button type="button" role="tab" aria-selected="true" tabIndex={0} className="sp-etab__open" title="What you open here gets a tab of its own">
-              <Icon name="home" size="sm" />
+              <Icon name="file" size="sm" />
               <span className="sp-etab__label">New tab</span>
             </button>
             {g.tabs.length ? (
@@ -471,32 +485,60 @@ function TabStrip(p: {
         ) : null}
       </div>
       <span className="sp-egroup__new">
-        <IconButton icon="plus" size="sm" label="New tab" shortcut="alt+t" onClick={() => edit((s) => newTab(s, g.id))} />
+        {/* An empty tab, or a place opened in one: the views' places, each list's items in a submenu of its own. */}
+        <Menu
+          icon="plus"
+          label="New tab"
+          align="start"
+          className="sp-icon-btn sp-icon-btn--sm"
+          items={[{ label: 'New tab', icon: 'plus', group: 'new', run: () => edit((s) => newTab(s, g.id)) }, ...intoNewTab(p.newMenu?.() ?? [], g.id)]}
+        />
       </span>
       {/* The bar's empty end: a double-click there opens a new tab, as in a browser. */}
       <span className="sp-egroup__fill" onDoubleClick={() => edit((s) => newTab(s, g.id))} />
       <div className="sp-egroup__actions">
-        {/* The page's own head (PageHead): its title and tools, before what can be done here. */}
-        {p.slots ? (
+        {/* The page's own head (PageHead): its title and the tools that fit here, before what can be done here. */}
+        {head ? (
           <>
-            <span className="sp-egroup__slot" ref={p.slots.title} />
-            <span className="sp-egroup__slot" ref={p.slots.tools} />
+            <span className="sp-egroup__slot" ref={head.title} />
+            <span className="sp-egroup__slot" ref={head.tools} />
+            {head.line.map((t) => (
+              <ToolHost key={t.id} tool={t} />
+            ))}
           </>
         ) : null}
         {p.tools}
         {/* The node's main actions as buttons; everything else, the page's, the node's and the group's, in one menu. */}
-        {nodeActs.buttons.map((a, i) => (
-          <Button key={`${i}-${a.label}`} size="sm" variant={i === 0 && a.primary ? 'primary' : undefined} icon={a.icon} busy={a.busy} disabled={a.disabled} onClick={() => a.run()}>
-            {a.label}
-          </Button>
-        ))}
-        <HeadActions items={[...(p.pageActions ?? []), ...nodeActs.menu]} menu={groupMenu(g, p.e)} label="More actions">
+        <span className="sp-egroup__own" ref={head?.own}>
+          {nodeActs.buttons.map((a, i) => (
+            <Button key={`${i}-${a.label}`} size="sm" variant={i === 0 && a.primary ? 'primary' : undefined} icon={a.icon} busy={a.busy} disabled={a.disabled} onClick={() => a.run()}>
+              {a.label}
+            </Button>
+          ))}
+        </span>
+        <HeadActions items={[...(p.pageActions ?? []), ...nodeActs.menu]} icons={head?.icons ?? []} menu={[...(head?.view ?? []), ...groupMenu(g, p.e)]} label="More actions">
+          {head?.search}
           {g.active ? (
             <IconButton icon="columns-2" size="sm" label="Split right" shortcut="mod+\" onClick={() => edit((s) => split(s, g.id, g.active!, 'right', true))} />
           ) : null}
         </HeadActions>
       </div>
     </div>
+  );
+}
+
+/** Menu items that open their place in a new tab of group `g`: the tab first, so what they open lands in it. */
+function intoNewTab(items: readonly MenuItem[], g: string): MenuItem[] {
+  return items.map((m) =>
+    m.items
+      ? { ...m, items: intoNewTab(m.items, g) }
+      : {
+          ...m,
+          run: () => {
+            edit((s) => newTab(s, g));
+            m.run();
+          },
+        },
   );
 }
 
@@ -524,9 +566,18 @@ export interface EditorAreaProps {
   actions?: ActionItem[];
   /** Drawn under the focused group's tabs: a module's working set. */
   sub?: ReactNode;
-  /** What the focused group shows while nothing is open there. */
-  home: () => ReactNode;
+  /** What the + after a group's tabs offers to open in a new tab. */
+  newMenu?: () => MenuItem[];
 }
+
+/**
+ * The layers, apart from the group: its head redraws when the collection shown changes, and a layer that tells its
+ * collection it changed after each draw (Rookery's do) would redraw with it, without end.
+ */
+const GroupLayers = memo(Layers);
+
+/** What a group's tabs keep for themselves before the page's tools go to the row under the bar. */
+const TAB_ROOM = 200;
 
 function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactElement {
   useNav(nav);
@@ -534,17 +585,28 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
   const isFocus = e.focus === g.id;
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
-  // The page's own actions (PageHead) join the group's menu rather than drawing a second one.
-  const [pageActs, setPageActs] = useState<ActionItem[] | undefined>(undefined);
+  const [barEl, setBarEl] = useState<HTMLElement | null>(null);
+  const [ownEl, setOwnEl] = useState<HTMLElement | null>(null);
   const n = groupOrder(e.tile).length;
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [zone, setZone] = useState<Zone | undefined>(undefined);
   const tab = g.blank ? undefined : g.tabs.find((t) => t.key === g.active);
   const stack = nav.location().stack;
-  // A workspace whose last tab closed shows its home, though the location is the workspace itself.
+  // A workspace whose last tab closed shows nothing, though the location is the workspace itself.
   const held = isFocus && !tab && !!holding;
   const shown = isFocus ? (stack.length && !held ? nav.shown() : undefined) : tab ? nav.shownAt(tab.stack, tab.stack.length - 1) : undefined;
   const side = isFocus ? nav.side() : undefined;
+  // The page's own actions (PageHead) join the group's menu rather than drawing a second one; its search and tools
+  // are placed by the bar: on it while they fit, else on the row under it. A collection is searched from the bar too.
+  const ownW = useElementWidth(ownEl) ?? 0;
+  const ph = usePaneHead({
+    shown,
+    line: barEl,
+    // The tabs keep room of their own; the group's buttons (new tab, split, the menu) and the node's are fixed.
+    reserve: TAB_ROOM + ownW + ICON * 3,
+    active: isFocus,
+    className: 'sp-egroup__row',
+  });
 
   // A new place starts at the top, as a page does.
   const shownKey = shown?.key;
@@ -576,11 +638,29 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
         e={e}
         focusedGroup={isFocus}
         n={n}
+        {...(p.props.newMenu ? { newMenu: p.props.newMenu } : {})}
         start={isFocus ? p.props.start : undefined}
         tools={isFocus ? p.props.tools : undefined}
-        {...(isFocus ? { actions: p.props.actions, pageActions: pageActs, slots: { title: setTitleEl, tools: setToolsEl } } : {})}
+        {...(isFocus
+          ? {
+              actions: p.props.actions,
+              pageActions: ph.pageActions,
+              head: {
+                title: setTitleEl,
+                tools: setToolsEl,
+                line: ph.layout.line,
+                icons: ph.layout.icons,
+                view: ph.view,
+                bar: setBarEl,
+                own: setOwnEl,
+                search: ph.search,
+              },
+            }
+          : {})}
       />
       {isFocus ? p.props.sub : null}
+      {/* The row attached under the bar: the search and filters while they are open or narrow the list, and what didn't fit the bar. */}
+      {ph.row}
       <div
         className="sp-egroup__stage"
         onInput={() => {
@@ -612,15 +692,11 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
                 <div className="sp-area__main">
                   {shown ? (
                     // Only the focused group's page has a head: the others draw what their tab shows, without its tools.
-                    <PageHeadSlots slots={isFocus ? { title: titleEl, tools: toolsEl, actions: setPageActs } : null}>
-                      <ShownView shown={shown} layout="workbench" collectionOpen="side" />
+                    <PageHeadSlots slots={isFocus ? { title: titleEl, tools: toolsEl, ...ph.takes } : null}>
+                      <ShownView shown={shown} layout="workbench" collectionOpen="side" collectionQuery={false} />
                     </PageHeadSlots>
-                  ) : isFocus ? (
-                    p.props.home()
-                  ) : (
-                    <NavLevel level={nav.rootLevel()} form="home" label="Home" />
-                  )}
-                  {isFocus ? <Layers /> : null}
+                  ) : null}
+                  {isFocus ? <GroupLayers /> : null}
                 </div>
                 {side ? <SideView side={side} /> : null}
               </div>

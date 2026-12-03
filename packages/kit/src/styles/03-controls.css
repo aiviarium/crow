@@ -243,14 +243,16 @@
   :where(.sp-ui) :where(.sp-setting-row__meta) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--sp-text-4); font-size: var(--sp-fs-meta); }
   /* A settings editor's row: the name, what it does, then the control at a field's width, and its key and source.
      Rows are set apart by space and a hover, not lines; one set here has a bar on its edge. */
-  :where(.sp-ui) :where(.sp-setting-row[data-stack]) { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 20px 14px 24px; border-bottom: 0; border-radius: var(--sp-radius-md); transition: background-color 120ms ease; }
+  :where(.sp-ui) :where(.sp-setting-row[data-stack]) { flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; padding: 8px 12px; border-bottom: 0; border-radius: var(--sp-radius-md); transition: background-color 120ms ease; }
   :where(.sp-ui) :where(.sp-setting-row[data-stack]:hover) { background: var(--sp-hover); }
   :where(.sp-ui) :where(.sp-setting-row[data-stack]:focus-within) { background: var(--sp-hover); box-shadow: inset 0 0 0 1px var(--sp-line); }
-  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__label) { font-size: var(--sp-fs-body); }
-  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__description) { color: var(--sp-text-2); font-size: var(--sp-fs-small); max-width: 76ch; }
-  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__control) { flex-wrap: wrap; max-width: min(100%, 460px); }
+  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__text) { gap: 1px; }
+  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__head) { min-height: 20px; }
+  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__description) { color: var(--sp-text-3); max-width: 76ch; line-height: 1.4; }
+  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__control) { flex-wrap: wrap; max-width: min(100%, 400px); }
   :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__control > :first-child:not(.sp-choice, .sp-checkbox, .sp-switch, .sp-button)) { flex: 1 1 240px; min-width: 0; }
-  :where(.sp-ui) :where(.sp-setting-row[data-modified])::before { content: ''; position: absolute; top: 14px; bottom: 14px; left: 8px; width: 3px; border-radius: var(--sp-radius-full); background: var(--sp-accent); }
+  :where(.sp-ui) :where(.sp-setting-row[data-stack] .sp-setting-row__menu) { margin-block: -4px; }
+  :where(.sp-ui) :where(.sp-setting-row__modified) { flex: none; width: 6px; height: 6px; border-radius: var(--sp-radius-full); background: var(--sp-text-2); }
   :where(.sp-ui) :where(.sp-setting-row[data-dim] .sp-setting-row__text, .sp-setting-row[data-dim] .sp-setting-row__control) { opacity: 0.55; }
   @media (hover: none) { :where(.sp-ui) :where(.sp-setting-row__menu) { opacity: 1; } }
 }
