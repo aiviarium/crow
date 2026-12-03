@@ -346,6 +346,21 @@ describe('workbench', () => {
     expect(left().map((b) => b.getAttribute('aria-label'))).toContain('Team');
   });
 
+  it('opens what a list in a page opens as a tab after the list, never beside it in the page', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const tabs = () => Array.from(el.querySelectorAll('.sp-egroup[data-focused] .sp-etab')).map((t) => `${t.hasAttribute('data-preview') ? '~' : ''}${t.querySelector('.sp-etab__label')!.textContent}`);
+    run(() => root.nav.go('groups'));
+    await tick();
+    expect(tabs()).toEqual(['~Groups']);
+    const item = await until(() => Array.from(el.querySelectorAll<HTMLElement>('.sp-egroup__body :is(tr[data-key], [data-part="list-row"])')).find((r) => r.textContent!.includes('Developers'))!);
+    run(() => (item.querySelector<HTMLElement>('td, .sp-list__open, button') ?? item).click());
+    await tick();
+    expect(root.nav.side()).toBeUndefined();
+    expect(tabs()).toEqual(['Groups', '~Developers']);
+  });
+
   it('opens Settings over a workspace: the workspace keeps its place, rails and tabs', async () => {
     registerFakeHub();
     const { el } = mounted();

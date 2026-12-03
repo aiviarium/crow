@@ -263,6 +263,13 @@ let pendingFrom: From | undefined;
 /** The side of the click or key being handled, while it is: each location change takes it as `pendingFrom`. */
 let acting: From | undefined;
 
+/**
+ * A click or key in a page (a row of its list) is being handled: the place it opens is a tab after the page's, and the
+ * page's preview tab is kept, so opening from a list never takes the list's tab.
+ */
+let actingInPage = false;
+let pendingKeep = false;
+
 /** The side of the workbench an element is on: the activity bar and side bar, or the right rail and side bar. */
 function sideOf(el: Element | null): From | undefined {
   if (el?.closest('.sp-bench__activity--right, .sp-bench__right')) return 'right';
@@ -746,7 +753,7 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
                   {shown ? (
                     // Only the focused group's page has a head: the others draw what their tab shows, without its tools.
                     <PageHeadSlots slots={isFocus ? { title: titleEl, tools: toolsEl, ...ph.takes } : null}>
-                      <ShownView shown={shown} layout="workbench" collectionOpen="side" collectionQuery={false} />
+                      <ShownView shown={shown} layout="workbench" collectionQuery={false} />
                     </PageHeadSlots>
                   ) : null}
                   {isFocus ? <GroupLayers /> : null}
@@ -920,12 +927,15 @@ function useOpeners(): void {
       if (now === was) return;
       was = now;
       pendingFrom = acting;
+      pendingKeep = actingInPage;
     });
     const onAct = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
       const side = sideOf(e.target as Element);
       acting = side;
       if (side) setTimeout(() => acting === side && (acting = undefined));
+      actingInPage = !!(e.target as Element).closest?.('.sp-egroup__body');
+      if (actingInPage) setTimeout(() => (actingInPage = false));
     };
     document.addEventListener('click', onAct, true);
     document.addEventListener('keydown', onAct, true);
@@ -973,6 +983,7 @@ function useOpeners(): void {
     return () => {
       offNav();
       acting = pendingFrom = undefined;
+      actingInPage = pendingKeep = false;
       document.removeEventListener('click', onAct, true);
       document.removeEventListener('keydown', onAct, true);
       document.removeEventListener('auxclick', onAux, true);
@@ -1013,6 +1024,8 @@ export function EditorArea(props: EditorAreaProps): ReactElement {
     if (!started) return;
     const from = pendingFrom;
     pendingFrom = undefined;
+    const keepShown = pendingKeep;
+    pendingKeep = false;
     const here = nav.location().stack;
     // A place that prefers a split, opened plainly from a side, opens in the group at that side's edge.
     const as = pendingAs ?? (from && nav.node(shownNode(here) ?? '')?.opens === 'split' ? 'split' : undefined);
@@ -1026,7 +1039,10 @@ export function EditorArea(props: EditorAreaProps): ReactElement {
     // An empty workspace stays empty until a place of it is opened.
     if (holding && JSON.stringify(plain(here)) === holding && !as) return;
     holding = undefined;
-    const next = visit(editors.peek(), placeOf(here), as, from);
+    let base = editors.peek();
+    const shownTab = focused(base);
+    if (keepShown && shownTab?.preview && shownTab.key !== placeOf(here)?.key) base = keep(base, base.focus, shownTab.key);
+    const next = visit(base, placeOf(here), as, from);
     editors.set(next);
     save(next);
   }, [sig, started]);
