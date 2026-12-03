@@ -565,7 +565,9 @@ export function registerFakeHub(): void {
     noun: 'project',
     show: 'own',
     search: true,
-    items: () => PROJECTS.map((p) => ({ id: p.id, label: p.name, icon: 'folder', meta: `${p.machines} machines`, ref: { kind: 'project', id: p.id, label: p.name } })),
+    ops: { create: say('The playground makes no projects') },
+    items: (q) =>
+      PROJECTS.filter((p) => !q.text || p.name.toLowerCase().includes(q.text.toLowerCase())).map((p) => ({ id: p.id, label: p.name, icon: 'folder', meta: `${p.machines} machines`, ref: { kind: 'project', id: p.id, label: p.name } })),
   });
   ui.node({
     kind: 'page',

@@ -621,9 +621,13 @@ function ImmersiveHome(p: {
     };
     walk('manage');
     walk('apps');
+    // Places lead, so a name typed whole goes there with Enter, ahead of things that only mention it.
+    const places = out.filter((r) => r.group === 'Go to');
+    const things = out.filter((r) => r.group !== 'Go to');
+    const cmds: Result[] = [];
     for (const cmd of c.commands.list())
-      if (cmd.when?.() !== false && has(cmd.label)) out.push({ group: 'Commands', label: cmd.label, sub: cmd.shortcut, icon: cmd.icon ?? 'command', run: () => cmd.run() });
-    return out.slice(0, 40);
+      if (cmd.when?.() !== false && has(cmd.label)) cmds.push({ group: 'Commands', label: cmd.label, sub: cmd.shortcut, icon: cmd.icon ?? 'command', run: () => cmd.run() });
+    return [...places, ...things, ...cmds].slice(0, 40);
   }, [p.query]);
 
   const resultGroups = useMemo(() => {

@@ -41,48 +41,52 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   const head = shell.locator('.sp-bench__side .sp-bench__vhead');
   const appBar = shell.locator('.sp-bench [data-part="app-bar"]');
 
-  // Hub, then a view per group and one per top-level collection in no group, Settings at the foot; the app bar's mark
+  // Home, then a view per group and one per top-level collection in no group, Settings at the foot; the app bar's mark
   // over them goes nowhere, the search is its middle.
-  await expect(shell.locator('.sp-bench__activity .sp-bench__act')).toHaveCount(7);
+  await expect(shell.locator('.sp-bench__activity .sp-bench__act')).toHaveCount(6);
   await expect(appBar.locator('.sp-appbar__mark')).not.toHaveAttribute('href');
   await expect(appBar.locator('.sp-appbar__search')).toBeVisible();
   // The side bars and the editors are panes of one frame.
   await expect(shell.locator('.sp-bench__frame .sp-bench__side')).toHaveCount(1);
   await expect(shell.locator('.sp-bench__frame .sp-egroup')).toHaveCount(1);
-  // A collection's view is its items, its head one line with the search behind Ctrl+F; a thing of it is gone into,
-  // and its name goes back.
-  await view(page, 'Machines');
-  await expect(head).toContainText('Machines');
-  await expect(side.locator('.sp-side__label')).toHaveText(['build-01', 'db-primary', 'staging-web', 'gpu-lab']);
+  // A collection's view is its items, its head one line with the search behind Ctrl+F. Projects lead, shown from the
+  // start.
+  await view(page, 'Projects');
+  await expect(head).toContainText('Projects');
+  await expect(side.locator('.sp-side__label')).toHaveText(['Website', 'Data pipeline', 'Mobile app']);
   await expect(side.getByRole('searchbox')).toHaveCount(0);
-  await side.locator('.sp-side__open', { hasText: 'db-primary' }).focus();
+  await side.locator('.sp-side__open', { hasText: 'Website' }).focus();
   await page.keyboard.press('ControlOrMeta+f');
   await expect(head.getByRole('searchbox')).toBeFocused();
-  await page.keyboard.type('gpu');
-  await expect(side.locator('.sp-side__label')).toHaveText(['gpu-lab']);
+  await page.keyboard.type('mob');
+  await expect(side.locator('.sp-side__label')).toHaveText(['Mobile app']);
   await page.keyboard.press('Escape');
   await expect(side.getByRole('searchbox')).toHaveCount(0);
-  await expect(side.locator('.sp-side__label')).toHaveCount(4);
+  await expect(side.locator('.sp-side__label')).toHaveCount(3);
   // With focus in no pane, the key goes to the pane under the pointer.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await side.locator('.sp-side__label', { hasText: 'gpu-lab' }).hover();
+  await side.locator('.sp-side__label', { hasText: 'Mobile app' }).hover();
   await page.keyboard.press('ControlOrMeta+f');
   await expect(head.getByRole('searchbox')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(side.getByRole('searchbox')).toHaveCount(0);
-  await head.getByRole('button', { name: 'Machines view options' }).click();
-  await page.getByRole('menuitem', { name: 'Open Machines as a tab' }).click();
-  await expect(current).toContainText('Machines');
+  await head.getByRole('button', { name: 'Projects view options' }).click();
+  await page.getByRole('menuitem', { name: 'Open Projects as a tab' }).click();
+  await expect(current).toContainText('Projects');
   // No trail and no bar of the page's own.
   await expect(shell.locator('[data-part="trail"], .sp-main__head')).toHaveCount(0);
   await expect(shell.locator('.sp-area [aria-label="Commands"], .sp-area [aria-label="Back"]')).toHaveCount(0);
   await expect(bar.locator('[data-part="stepper"], [aria-label="Refresh"]')).toHaveCount(0);
   await expect(appBar.getByRole('button', { name: 'Immersive layout' })).toBeVisible();
+
+  // Mesh is a tree: Machines folds its items out under its row, and a machine opens under a strip of its pages, the side
+  // bar staying where it is.
+  await view(page, 'Mesh');
+  await side.locator('.sp-side__label', { hasText: /^Machines$/ }).click();
+  await expect(current).toContainText('Machines');
   await side.locator('.sp-side__label', { hasText: 'build-01' }).click();
-  await expect(head).toHaveText('Machines/build-01');
-  await expect(side.locator('.sp-side__label')).toHaveText(['Console', 'Details']);
-  await head.getByRole('button', { name: 'Machines', exact: true }).click();
-  await expect(side.locator('.sp-side__label')).toHaveText(['build-01', 'db-primary', 'staging-web', 'gpu-lab']);
+  await expect(head).toHaveText('Mesh');
+  await expect(shell.locator('.sp-bench__tabs--pages [role="tab"]')).toHaveText(['Console', 'Details']);
 
   // A collection in a group folds out under its row.
   await view(page, 'Team');
@@ -93,17 +97,18 @@ test('the workbench: a view per group, the history in the app bar, the trail in 
   await fold.click();
   await expect(side.locator('.sp-side__fold-out')).toHaveCount(0);
 
-  // A group drills in, and the app bar's arrows walk the history.
+  // A group opens under a strip of its pages, never drilling the side bar, and the app bar's arrows walk the history.
   await side.locator('.sp-side__label', { hasText: 'Groups' }).click();
   await expect(current).toContainText('Groups');
   await shell.locator('.sp-area').getByText('Operations').click();
-  await expect(head).toContainText('Operations');
-  await page.keyboard.press('Alt+ArrowDown');
-  await expect(head).toContainText('Operations');
+  const pages = shell.locator('.sp-bench__tabs--pages [role="tab"]');
+  await expect(pages).toHaveText(['Members', 'Settings']);
+  await expect(head).toHaveText('Team');
   await appBar.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(current).toContainText('Groups');
+  await expect(pages).toHaveCount(0);
   await page.keyboard.press('Control+]');
-  await expect(head).toContainText('Operations');
+  await expect(pages).toHaveText(['Members', 'Settings']);
 });
 
 test('the workbench opens Settings from the gear as a window, with the hub’s details as a page of it', async ({ page }, info) => {
@@ -111,14 +116,14 @@ test('the workbench opens Settings from the gear as a window, with the hub’s d
   await open(page, '#/shell/workbench');
   const shell = page.locator('.pg-shell');
   const side = shell.locator('.sp-bench__side .sp-sidebar');
-  await view(page, 'Hub');
+  await view(page, 'Mesh');
   await expect(side.locator('.sp-side__label', { hasText: /^(Settings|Overview)$/ })).toHaveCount(0);
   const tabs = await shell.locator('.sp-egroup__tabs [role="tab"]').allTextContents();
   await shell.locator('.sp-bench__activity [aria-label="Settings"]').click();
   // A window over the workbench: the tabs and the side bar under it stay as they were.
   const win = page.locator('.sp-settings-win');
   await expect(win).toBeVisible();
-  await expect(win.locator('.sp-side__label')).toHaveText(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'About']);
+  await expect(win.locator('.sp-side__label')).toHaveText(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'About']);
   expect(await shell.locator('.sp-egroup__tabs [role="tab"]').allTextContents()).toEqual(tabs);
   await win.locator('.sp-side__label', { hasText: /^Storage$/ }).click();
   await expect(win.locator('[aria-current="page"]')).toContainText('Storage');
@@ -135,7 +140,8 @@ test('the workbench cuts a workspace by purpose: its lists on the activity bar, 
   const shell = page.locator('.pg-shell');
   const side = shell.locator('.sp-bench__side .sp-sidebar');
   const right = shell.locator('.sp-bench__right');
-  await view(page, 'Hosts');
+  await view(page, 'Mesh');
+  await side.locator('.sp-side__label', { hasText: /^Hosts$/ }).click();
   await side.locator('.sp-side__label', { hasText: 'atelier' }).click();
   // The app bar has the way here; the side bar's head names what it lists.
   await expect(shell.locator('.sp-bench [data-part="app-bar"] nav[aria-label="Where this is"]')).toHaveText('/Hosts/atelier');
@@ -333,18 +339,16 @@ test('the workbench’s tabs are dragged to reorder them, to an edge to split a 
   await open(page, '#/shell/workbench');
   const shell = page.locator('.pg-shell');
   const names = (scope = shell) => scope.locator('.sp-egroup__tabs [role="tab"]');
-  await view(page, 'Machines');
-  await shell.locator('.sp-bench__side').getByRole('button', { name: 'Machines view options' }).click();
-  await page.getByRole('menuitem', { name: 'Open Machines as a tab' }).click();
+  await view(page, 'Mesh');
+  await shell.locator('.sp-bench__side .sp-side__label', { hasText: /^Machines$/ }).click();
   await names().filter({ hasText: 'Machines' }).dblclick();
-  await view(page, 'Hub');
-  await shell.locator('.sp-bench__side .sp-side__label', { hasText: /^Nodes & peers$/ }).click();
-  await names().filter({ hasText: 'Nodes & peers' }).dblclick();
+  await shell.locator('.sp-bench__side .sp-side__label', { hasText: /^Peers$/ }).click();
+  await names().filter({ hasText: 'Peers' }).dblclick();
   // The place it started on was a preview, so Machines took its place.
-  await expect(names()).toHaveText(['Machines', 'Nodes & peers']);
-  // Along the strip: Nodes & peers before Machines.
-  await names().filter({ hasText: 'Nodes & peers' }).dragTo(names().filter({ hasText: 'Machines' }), { targetPosition: { x: 4, y: 10 } });
-  await expect(names()).toHaveText(['Nodes & peers', 'Machines']);
+  await expect(names()).toHaveText(['Machines', 'Peers']);
+  // Along the strip: Peers before Machines.
+  await names().filter({ hasText: 'Peers' }).dragTo(names().filter({ hasText: 'Machines' }), { targetPosition: { x: 4, y: 10 } });
+  await expect(names()).toHaveText(['Peers', 'Machines']);
   // To the right edge of the group: a group of its own beside it.
   const stage = shell.locator('.sp-egroup__stage').first();
   const box = (await stage.boundingBox())!;
@@ -355,5 +359,5 @@ test('the workbench’s tabs are dragged to reorder them, to an edge to split a 
   // Into the middle of the other group: the group it left closes when empty.
   await names(groups.nth(1)).first().dragTo(groups.nth(0).locator('.sp-egroup__stage'));
   await expect(groups).toHaveCount(1);
-  await expect(names()).toHaveText(['Nodes & peers', 'Machines']);
+  await expect(names()).toHaveText(['Peers', 'Machines']);
 });

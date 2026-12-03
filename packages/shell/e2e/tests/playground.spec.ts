@@ -87,7 +87,7 @@ test('the phone shell: the sidebar as a drawer, full-screen search, a panel as a
   await page.getByRole('button', { name: 'Crow menu' }).click();
   await page.getByRole('menuitem', { name: 'Browse' }).click();
   const drawer = page.locator('[data-part="sheet"]');
-  await expect(drawer.getByText('Nodes & peers')).toBeVisible();
+  await expect(drawer.getByText('Peers')).toBeVisible();
   await drawer.locator('.sp-side__label', { hasText: 'Machines' }).click();
   await expect(drawer).toHaveCount(0);
   await expect(page.locator('.sp-imm__title', { hasText: 'Machines' })).toBeVisible();
@@ -120,7 +120,7 @@ test('the theme and the accent change the parts', async ({ page }, info) => {
 test('both shells run on the fake hub, and a phone gets the immersive one', async ({ page }, info) => {
   await open(page, '#/shell/workbench');
   if (isPhone(info.project.name)) await expect(page.locator('.pg-shell .sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
-  else await expect(page.locator('.pg-shell .sp-side__label', { hasText: 'Nodes & peers' }).first()).toBeAttached();
+  else await expect(page.locator('.pg-shell .sp-side__label', { hasText: 'Website' }).first()).toBeAttached();
   await open(page, '#/shell/immersive');
   // Both shells show the same location; home is a step back from it.
   await home(page);
