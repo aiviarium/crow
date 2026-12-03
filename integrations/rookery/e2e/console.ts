@@ -207,8 +207,9 @@ async function run(browser: Browser, info: Info) {
     await page.getByRole("cell", { name: "web-1" }).first().click()
     await thingView(page, "Overview")
     // webdev's rookeryd has no build, so updating it is the one button.
-    await page.getByRole("button", { name: "Update rookeryd" }).waitFor()
-    await page.getByRole("button", { name: "web-1 actions" }).click()
+    // The overview can show in the right side bar and the editors at once: either head's menu will do.
+    await page.getByRole("button", { name: "Update rookeryd" }).first().waitFor()
+    await page.getByRole("button", { name: "web-1 actions" }).first().click()
     await page.getByRole("menuitem").first().waitFor()
     const items = await page.getByRole("menuitem").allTextContents()
     if (items.map((t) => t.trim()).join(",") !== "Rename,Labels,Remove") throw new Error(`the menu is ${items}`)
@@ -304,7 +305,7 @@ async function run(browser: Browser, info: Info) {
   await step(page, "a grant on web-1", async () => {
     await thingView(page, "Access")
     // The head's Grant opens the dialog, unless it is already open (the dialog's own button is Grant too).
-    const dlg = page.getByRole("dialog", { name: "Grant a level" })
+    const dlg = page.getByRole("dialog", { name: "Grant a level" }).first()
     if (!(await dlg.isVisible())) await page.getByRole("button", { name: "Grant", exact: true }).first().click()
     await dlg.getByLabel("Who").fill("mo")
     await dlg.getByRole("button", { name: "Grant", exact: true }).click()

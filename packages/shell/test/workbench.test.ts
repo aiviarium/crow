@@ -17,6 +17,11 @@ afterEach(() => {
     editors.set(emptyEditors());
   });
   document.body.innerHTML = '';
+  // What the workbench keeps on the device (the view shown, a hidden side bar) starts afresh in each test. Node 25's own
+  // localStorage, which shadows happy-dom's there, throws without a file and keeps nothing anyway.
+  try {
+    localStorage.clear();
+  } catch {}
 });
 
 const row = (el: ParentNode, label: string) =>
