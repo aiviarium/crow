@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "shell-playground",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "packages/shell", "playground"],
+      "port": 7944
+    }
+  ]
+}
