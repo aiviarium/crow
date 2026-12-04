@@ -1,6 +1,7 @@
 package localhub
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -9,6 +10,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +23,7 @@ import (
 	"github.com/aiviarium/sparrow/go/cbor"
 	"github.com/aiviarium/sparrow/go/hub"
 	nd "github.com/aiviarium/sparrow/go/node"
+	"github.com/aiviarium/sparrow/go/schema"
 	"github.com/aiviarium/sparrow/go/session"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
 	"github.com/aiviarium/sparrow/go/web"
@@ -32,6 +36,9 @@ type remoteHub struct {
 	httpBase string
 	userTok  string
 	closers  []func()
+	// With claim: the echo facet implements an interface the remote hub holds the document of.
+	ifaceDoc  []byte
+	ifaceHash []byte
 }
 
 func (r *remoteHub) close() {
@@ -41,6 +48,11 @@ func (r *remoteHub) close() {
 }
 
 func startRemoteHub(t *testing.T, ctx context.Context, sessionLifetime time.Duration) *remoteHub {
+	t.Helper()
+	return startRemoteHubWith(t, ctx, sessionLifetime, false)
+}
+
+func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.Duration, claim bool) *remoteHub {
 	t.Helper()
 	r := &remoteHub{userTok: "alice-token"}
 	cert, certHash, err := webtransport.SelfSigned("127.0.0.1")
@@ -122,9 +134,6 @@ func startRemoteHub(t *testing.T, ctx context.Context, sessionLifetime time.Dura
 			hub.PolicyExtension: hub.EncodeGrants([]hub.Grant{{Principal: "user:alice", Facet: "*", Level: hub.LevelManage}}),
 		},
 	}
-	if _, err := adminCli.Commit(ctx, 0, doc, 0); err != nil {
-		t.Fatal(err)
-	}
 	fb := nd.NewFacet("echo", "1.0.0")
 	fb.Service("Echo").Method("ping", nd.String, nd.String, func(ctx context.Context, c *session.ServerCall) (any, error) {
 		in, _ := c.Input()
@@ -135,8 +144,23 @@ func startRemoteHub(t *testing.T, ctx context.Context, sessionLifetime time.Dura
 		in, _ := c.Input()
 		return "managed:" + in.(string), nil
 	}, nd.Annotate(adminiface.LevelAnnotation, cbor.AppendText(nil, "manage")))
+	ef := fb.MustBuild()
+	if claim {
+		iface := &schema.Interface{Name: "acme.echo", Version: "1.0.0", Types: ef.Def.Types, Services: ef.Def.Services, Sigils: ef.Def.Sigils}
+		if r.ifaceDoc, err = iface.Encode(); err != nil {
+			t.Fatal(err)
+		}
+		if r.ifaceHash, err = iface.Hash(); err != nil {
+			t.Fatal(err)
+		}
+		ef.Def.Implements = r.ifaceHash
+		doc.Extensions[hub.InterfacesExtension] = cbor.AppendBytes(cbor.AppendArrayHead(nil, 1), r.ifaceDoc)
+	}
+	if _, err := adminCli.Commit(ctx, 0, doc, 0); err != nil {
+		t.Fatal(err)
+	}
 	echo := nd.New(nd.Options{ID: "echo", Auth: &wire.Auth{Scheme: "link", Credentials: cbor.AppendText(nil, "echo-secret")}})
-	if _, err := echo.Add(ctx, fb.MustBuild()); err != nil {
+	if _, err := echo.Add(ctx, ef); err != nil {
 		t.Fatal(err)
 	}
 	if err := echo.Dial(ctx, wtURL, nd.DialOptions{CertHashes: [][]byte{certHash}}); err != nil {
@@ -394,5 +418,55 @@ func TestUserLinkCanBeAddedAgain(t *testing.T) {
 	add()
 	if s := secrets(); len(s) != 1 {
 		t.Fatalf("secrets after linking again: %v", s)
+	}
+}
+
+// A remote facet's claim to an interface reaches the page through the user link when the local hub holds the
+// interface's document (the web build's interfaces/), so integrations mounted for the interface find the facet. Without
+// the document the facet still comes through, without the claim, rather than the local hub refusing the schema.
+func TestUserLinkPassesInterfaceClaims(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	remote := startRemoteHubWith(t, ctx, time.Hour, true)
+	defer remote.close()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "echo.cbor"), remote.ifaceDoc, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "broken.cbor"), []byte("not an interface"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		dir  string
+		want []byte
+	}{
+		{"with the document", dir, remote.ifaceHash},
+		{"without it", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inst, err := Start(ctx, Config{InterfacesDir: tc.dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer inst.Close()
+			if _, err := inst.AddUserLink(ctx, UserLinkConfig{
+				ID:      "acme",
+				BaseURL: remote.httpBase,
+				Token:   func(context.Context, bool) (string, error) { return remote.userTok, nil },
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cli := localClient(t, ctx, inst)
+			defer cli.Close()
+			waitFacet(t, cli, "acme/echo")
+			if got := cli.Session().PeerFacet("acme/echo").Implements; !bytes.Equal(got, tc.want) {
+				t.Fatalf("acme/echo implements %x, want %x", got, tc.want)
+			}
+			if res, err := cli.Call(ctx, "acme/echo", "ping", "hi"); err != nil || res != "user:alice:hi" {
+				t.Fatalf("acme/echo.ping = %v, %v", res, err)
+			}
+		})
 	}
 }

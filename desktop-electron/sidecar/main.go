@@ -29,6 +29,7 @@ type inMsg struct {
 	ReqID      int64                 `json:"reqId,omitempty"`
 	DataDir    string                `json:"dataDir,omitempty"`
 	ModulesDir string                `json:"modulesDir,omitempty"`
+	Interfaces string                `json:"interfacesDir,omitempty"`
 	Principal  string                `json:"principal,omitempty"`
 	RootKeys   []string              `json:"rootKeys,omitempty"`
 	Peers      []localhub.PeerConfig `json:"peers,omitempty"`
@@ -109,14 +110,15 @@ func (d *daemon) handleInit(m inMsg) {
 		return
 	}
 	inst, err := localhub.Start(d.ctx, localhub.Config{
-		DataDir:    m.DataDir,
-		ModulesDir: m.ModulesDir,
-		Principal:  m.Principal,
-		RootKeys:   m.RootKeys,
-		Peers:      m.Peers,
-		Logger:     d.log,
-		Publish:    m.Publish,
-		PublishAs:  "electron",
+		DataDir:       m.DataDir,
+		ModulesDir:    m.ModulesDir,
+		InterfacesDir: m.Interfaces,
+		Principal:     m.Principal,
+		RootKeys:      m.RootKeys,
+		Peers:         m.Peers,
+		Logger:        d.log,
+		Publish:       m.Publish,
+		PublishAs:     "electron",
 	})
 	if err != nil {
 		d.replyResult(m.ID, nil, err)

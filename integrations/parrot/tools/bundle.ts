@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { agentsInterface } from "@aiviarium/parrot-api"
+import { agentsDocument, agentsInterface } from "@aiviarium/parrot-api"
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const out = join(pkgDir, "dist")
@@ -49,6 +49,10 @@ if (!js || res.outputs.length !== 1) throw new Error(`expected one output, got $
 const code = await js.text()
 writeFileSync(join(out, "agents.js"), code.endsWith("\n") ? code : `${code}\n`)
 console.log(`dist/agents.js: ${code.length} bytes, version ${pkg.version}`)
+
+// The interface's document, so a hub the page reaches through (the desktop app's local hub) can check a facet's claim
+// to it and pass the claim on.
+writeFileSync(join(out, "interface.cbor"), agentsDocument())
 
 // Mounted once while any facet implements parrot.agents@1 (the interface's hash), under parrot.agents as its namespace.
 writeFileSync(
