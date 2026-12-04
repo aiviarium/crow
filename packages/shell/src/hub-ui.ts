@@ -10,6 +10,8 @@ import { cell } from '@crow/kit/cell.js';
 import { appearance, ensureOutlet, mount, root as uiRoot } from '@crow/kit';
 import { keyTaken, keyTarget, typingIn } from '@crow/kit/nav.js';
 import { keepCustom, type HubPrefs } from '@crow/kit/nav-custom.js';
+import { keepWidgetLayout } from '@crow/kit/widget-store.js';
+import { createHomeBoard, homeBoard } from './home.js';
 import { openLayers } from '@crow/kit/layers.js';
 import { Shell as ShellView } from './frame.js';
 import { layoutOf, type LayoutId } from './layouts.js';
@@ -453,8 +455,20 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { 
   // The person's arrangement of the navigation: on the device for this hub, and on the hub when it keeps it.
   const kept = keepCustom(uiRoot.nav, { key: `sparrow.ui.nav.custom:${ctx.hub?.url ?? 'local'}`, store: deviceStore() });
   kept.use(ctx.prefs);
+  // Home's layout, the same way.
+  const homeKept = keepWidgetLayout({ key: `sparrow.ui.home:${ctx.hub?.url ?? 'local'}`, prefsKey: 'home', device: deviceStore() });
+  homeKept.use(ctx.prefs);
+  const home = createHomeBoard(homeKept);
+  homeBoard.set(home);
+  // The shell reads Home's actions when it draws: editing changes them.
+  let wasEditing = false;
+  const offHome = home.subscribe(() => {
+    if (home.editing() !== wasEditing) uiRoot.nav.refresh();
+    wasEditing = home.editing();
+  });
   async function refresh(o: RefreshOptions = {}): Promise<void> {
     kept.use(ctx.prefs);
+    homeKept.use(ctx.prefs);
     const session = ctx.session;
     if (session !== drawnSession || o.data) {
       drawnSession = session;
@@ -475,6 +489,10 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { 
       unmount();
       unhub();
       kept.dispose();
+      homeKept.dispose();
+      offHome();
+      home.dispose();
+      if (homeBoard.peek() === home) homeBoard.set(undefined);
       el.classList.remove('sp-shell-root');
     },
   };

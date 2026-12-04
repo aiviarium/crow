@@ -52,6 +52,7 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 | A message about the view | `Callout` |
 | Nothing to show | `Empty`: a title, one short line at most, and the action that starts it |
 | A figure | `Stat` |
+| A live summary for a dashboard | A widget contributed with `ui.widget`, drawn with `WidgetCard`, `Sparkline`, `Gauge`, `Ring`, `Uptime`, `Meters` |
 | A log | `LogViewer`; when it is all the pane shows (a side bar's Logs), `fill`: it fills the pane and its Wrap and Copy go to the pane's head |
 | Facts about one thing | `Props` |
 | A list of things | `Rows`; with columns, sorting, selection or reordering: `Table` (give it `persist: "<namespace>.<view>"` so its sort and column widths are kept). Both are the one list system of docs/ui.md 3.5: keys, selection, virtual rows past 100, and `loading`/`error`/`empty` states; never a list of your own. A table draws its own bordered box; don't wrap it in a card for that. A table in a narrow box (a side bar, a panel) draws as the list by itself: give its columns a `list` slot rather than a second view |
@@ -147,6 +148,11 @@ to move between things.
   Customise mode (`nav.customising()`) is in place: `NavLevel` with `arrange` draws the level for arranging,
   `bindArrange` makes what `slotData` marks draggable, and nothing drags outside it. Shells mark every entry and
   group they draw with `slotData`; the frame keeps the arrangement with `keepCustom` (device, and `sparrow.hub.prefs`).
+- **Widgets** (docs/ui.md 5.14): a module contributes a widget as data with `ui.widget(…)` (forms, grid `size`,
+  `fits`, `needs`, `settings` as `FieldSpec`s, `when`, `render({ form, config, context })`); it never draws a
+  dashboard of its own. A view with widgets makes a `WidgetArea` and a board (`createWidgetBoard`), draws it with
+  `WidgetDashboard` or places `WidgetZone`s itself, and keeps the layout with `keepWidgetLayout`. Editing is in place,
+  and `widgetVerdict` decides what goes where, as the navigation's arrangement does.
 - Modules move only through `nav`: `go(id)`, `open(ref, { from?, page?, as? })` (`from` is the collection or node it
   is opened from, default what is shown), `setPage(id)`, `up`, `back`, `forward`, `openPanel`. They never touch the
   page URL or history, and never choose how a move is shown.

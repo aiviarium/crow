@@ -209,13 +209,25 @@ export function withShows(c: NavCustom, id: string, show: 'inline' | 'own' | und
 // ---------- keeping it ----------
 
 /**
+ * Where a hub keeps a value: the person's own (default), the person's in a space (`space`), or the space's, shared by
+ * everyone in it (`space` and `shared`).
+ */
+export interface PrefsAt {
+  space?: string;
+  shared?: boolean;
+}
+
+/**
  * Settings the hub keeps for the person, offered by a hub's web module as the capability `sparrow.hub.prefs`. Values
- * are plain JSON. `get` gives undefined for a key that was never set; `has` says whether the hub keeps a key at all.
+ * are plain JSON. `has` says whether the hub keeps a key there at all. `get` gives the value as it resolves there (in a
+ * space, the person's own, else the shared one; with `shared`, only the shared one), undefined for none; `reset` takes
+ * the value there away, so the next one shows through.
  */
 export interface HubPrefs {
-  has(key: string): boolean;
-  get(key: string): Promise<unknown>;
-  set(key: string, value: unknown): Promise<void>;
+  has(key: string, at?: PrefsAt): boolean;
+  get(key: string, at?: PrefsAt): Promise<unknown>;
+  set(key: string, value: unknown, at?: PrefsAt): Promise<void>;
+  reset?(key: string, at?: PrefsAt): Promise<void>;
 }
 
 /** The key the navigation's arrangement is kept under, on the hub. */

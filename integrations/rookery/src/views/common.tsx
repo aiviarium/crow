@@ -46,6 +46,9 @@ export function useImmersive(ctx: Ctx): boolean {
   return (ctx.ui as { renderer?: () => string }).renderer ? renderer === "immersive" : false
 }
 
+/** A space as a resource of access grants. */
+export const spaceResource = (id: string) => `space://${id.replace(/-/g, "")}`
+
 export const kinds = (ns: string) => ({
   host: `${ns}.host`,
   session: `${ns}.session`,

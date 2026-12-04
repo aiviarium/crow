@@ -40,6 +40,7 @@ Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit
 | Part | Files |
 | --- | --- |
 | A collection or page and the pages of its things | `src/views/<area>.tsx` |
+| Widgets for dashboards (hosts, machines, jobs) and for a project's overview (people, projects inside) | `src/views/widgets.tsx`, registered with `ui.widget`; the project's area and boards in `src/views/project-dashboard.tsx` |
 | The rich-text editor | `src/editor/` (lazy module `rookery.console.editor`) |
 | The editor in a view | `src/views/richtext.tsx` (`RichText`) |
 | The code editor | `src/code/` (lazy module `rookery.console.code`) |

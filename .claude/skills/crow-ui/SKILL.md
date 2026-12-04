@@ -1,6 +1,6 @@
 ---
 name: crow-ui
-description: Builds and changes Crow's UI package (@crow/ui, packages/ui): the crow.*@1 parts on the kit (@crow/kit) (chat messages, tool steps, approvals, media, the composer and its pickers, dictation, diffs, the code editor, the board, widget boards and the editor's writing assistant), their playground pages, tests and browser tests. Covers where each part lives, the CSS and token rules, phones, and the commands. Use whenever a change touches packages/ui in Crow, or another module wants one of Crow's parts.
+description: Builds and changes Crow's UI package (@crow/ui, packages/ui): the crow.*@1 parts on the kit (@crow/kit) (chat messages, tool steps, approvals, media, the composer and its pickers, dictation, diffs, the code editor, the board and the editor's writing assistant), their playground pages, tests and browser tests. Covers where each part lives, the CSS and token rules, phones, and the commands. Use whenever a change touches packages/ui in Crow, or another module wants one of Crow's parts.
 ---
 
 # Build UI in Crow
@@ -23,8 +23,8 @@ it first; this skill only adds what is Crow's.
   `crow.<name>@1` on the page's UI root, and the returned component draws whatever layer is on top, so a shell can
   `ui.override` it. Export the props interface next to it.
 - A part calls `ensureCrowStyles()` when it draws. A change to a part's props that breaks callers is `@2`.
-- Pure logic (diffing, grid maths, card moves, editor segments, triggers) lives in plain `.ts` modules beside the
-  parts, exported and unit-tested. Exported names carry their area's word (`moveBoardCard`, `moveGridItem`,
+- Pure logic (diffing, card moves, editor segments, triggers) lives in plain `.ts` modules beside the
+  parts, exported and unit-tested. Exported names carry their area's word (`moveBoardCard`,
   `DiffSegment`) because `src/index.ts` re-exports every area with `export *`.
 - Use kit parts first. Where a kit part can't take what is needed (a custom trigger, a radio menu), use Base UI
   directly drawn with the kit's `sp-*` classes, as `src/lib/choice-menu.tsx` does. Don't hand-roll a role Base UI
@@ -32,12 +32,12 @@ it first; this skill only adds what is Crow's.
 
 | Area | Folder | Parts |
 |---|---|---|
+| Widgets | the kit | Widget boards and areas are the kit's (`WidgetDashboard`, `WidgetZone`, docs/ui.md 5.14); a chat view hosts its widget area there |
 | Chat | `src/chat` | chat-message, tool-step, tool-steps, approval-card, token, chat-media, media-viewer, context-widget, rate-widget, effort-menu, composer-choice |
 | Composer | `src/composer` | composer, composer-attachments (editor with atomic chips in `editor.ts`, trigger menus on a Base UI popover) |
 | Dictation | `src/dictation` | dictation, plus `Transcriber`, `TranscriberProvider`, `useDictation` |
 | Code | `src/code` | diff-view, diff-files, code-editor (`diff.ts`: parsePatch, diffStrings, diffWords) |
 | Board | `src/board` | board, board-lane, board-card (`move.ts`) |
-| Widgets | `src/widgets` | widget-grid, widget-board, widget-zone, widget-rows, widget-board-actions (`grid.ts`, `model.ts`); the widget contents are the kit's WidgetCard, Gauge, Ring, Sparkline, Meters, Uptime |
 | Writing assistant | `src/assistant` | writing-assistant, writing-assistant-panel, writing-suggestion |
 
 ## The writing assistant and Rookery's editor

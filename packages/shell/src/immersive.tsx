@@ -24,7 +24,7 @@ import type { ActionItem } from '@crow/kit/types.js';
 import { edgeSwipe } from '@crow/kit/gestures.js';
 import type { HubContext } from './hub-ui.js';
 import type { LayoutProps } from './frame.js';
-import { HomeBoard, withoutHome } from './home.js';
+import { HomeBoard, homeBoard, withoutHome } from './home.js';
 import { openRecent, useRecent, type Recent } from './recent.js';
 import { SlashTrail } from './slash-trail.js';
 import { openCustomise } from './customise.js';
@@ -264,6 +264,8 @@ export function Immersive(props: LayoutProps): ReactElement {
     ...(nav.node('settings') ? [{ label: 'Settings', icon: 'settings', run: () => nav.go('settings') }] : []),
     { label: 'Switch theme', icon: 'sun', run: () => appearance().toggleTheme() },
     { label: 'Customise navigation', icon: 'sliders-horizontal', run: openCustomise },
+    // Home's widgets are edited on the home itself, which has no head of its own here.
+    ...(atHome && homeBoard.peek() ? [{ label: 'Edit widgets', icon: 'layout-dashboard', run: () => homeBoard.peek()?.setEditing(true) }] : []),
     ...(onPhone ? [] : [{ label: 'Keys', icon: 'keyboard', run: () => setKeysShown(true) }]),
   ];
 

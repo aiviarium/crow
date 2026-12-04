@@ -1,7 +1,9 @@
 // Props of the sparrow.*@1 parts.
 
 import type { Appearance } from './appearance.js';
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { HTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { GridItem } from './widget-grid.js';
+import type { WidgetBoardState } from './widget-board.js';
 import type { Facet } from '@aiviarium/sparrow';
 import type { FieldSpec } from './fields.js';
 import type { Item } from './collection.js';
@@ -1404,6 +1406,83 @@ export interface TerminalProps {
 }
 
 /** Every sparrow.*@1 part and its props, for typed part() and override() calls. */
+export type WidgetGridState = 'idle' | 'moving' | 'resizing';
+
+/** sparrow.widget-grid@1: widgets placed by cell on a 12-column grid. */
+export interface WidgetGridProps<T extends GridItem = GridItem> extends Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onChange'> {
+  /** The layout. Items have a position and a size in cells (12 columns), and may name limits. */
+  items: T[];
+  /** Items can be arranged: dragged, resized by their corner, or moved with the arrow keys (Shift resizes). */
+  editing?: boolean;
+  /** Height of a row in px. Default 80. */
+  rowHeight?: number;
+  /** Names the grid for assistive technology. */
+  label: string;
+  /** Names an item while editing. Default its id. */
+  itemLabel?: (item: T) => string;
+  /**
+   * Items with nothing to show. Outside editing they take no space and the items below move up; while editing they
+   * keep their cell, so they can be moved and removed. The stored layout never changes for it.
+   */
+  empty?: readonly string[];
+  /**
+   * Outside editing each item is as tall as its content, never taller than its size, and the rest moves up. Default
+   * true. Off, every item keeps its size (charts that should keep the height the person gave them).
+   */
+  fit?: boolean;
+  /** Stacks the items at any width, as a phone does. Default: below 640px of the grid's own width. */
+  stacked?: boolean;
+  /** The layout after a move or a resize ended. Dragging shows the result without calling this. */
+  onChange?: (items: T[]) => void;
+  /** An item's content. */
+  children: (item: T, state: WidgetGridState) => ReactNode;
+}
+
+
+/** sparrow.widget-board@1: a board hosted around a view's content, whose zones sit anywhere inside it. */
+export interface WidgetBoardProps<X = unknown> {
+  /** The board (`createWidgetBoard`): a person's layout of an area. */
+  board: WidgetBoardState<X>;
+  children: ReactNode;
+}
+
+/** sparrow.widget-board-actions@1: the board's actions as buttons, for a view without a head of its own. */
+export interface WidgetBoardActionsProps<X = unknown> {
+  board: WidgetBoardState<X>;
+}
+
+/** sparrow.widget-zone@1: the widgets of one zone of a board, where the view puts it. */
+export interface WidgetZoneProps<X = unknown> {
+  board: WidgetBoardState<X>;
+  /** The zone's id, from the area's `zones`. */
+  zone: string;
+  /** Where a chip's card and the settings open. Default by the zone's layout. */
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  /** For a grid zone: the height of a row in px. */
+  rowHeight?: number;
+  className?: string;
+}
+
+/** sparrow.widget-rows@1: the widgets of some zones that grew to a full row while they have something to act on. */
+export interface WidgetRowsProps<X = unknown> {
+  board: WidgetBoardState<X>;
+  zones: string[];
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  className?: string;
+}
+
+/**
+ * sparrow.widget-dashboard@1: a whole area as one view (Home, a project's overview): the board, its zones in order,
+ * and while editing the bar with Reset, Share and Done.
+ */
+export interface WidgetDashboardProps<X = unknown> {
+  board: WidgetBoardState<X>;
+  /** For a grid zone: the height of a row in px. */
+  rowHeight?: number;
+  /** Drawn in place of the zones while no widget is placed and the board is not being edited. */
+  empty?: ReactNode;
+}
+
 export interface KitParts {
   'sparrow.terminal@1': TerminalProps;
   'sparrow.schema-form@1': SchemaFormProps;
@@ -1419,6 +1498,12 @@ export interface KitParts {
   'sparrow.ring@1': RingProps;
   'sparrow.uptime@1': UptimeProps;
   'sparrow.meters@1': MetersProps;
+  'sparrow.widget-grid@1': WidgetGridProps;
+  'sparrow.widget-board@1': WidgetBoardProps;
+  'sparrow.widget-board-actions@1': WidgetBoardActionsProps;
+  'sparrow.widget-zone@1': WidgetZoneProps;
+  'sparrow.widget-rows@1': WidgetRowsProps;
+  'sparrow.widget-dashboard@1': WidgetDashboardProps;
   'sparrow.list-row@1': ListRowProps;
   'sparrow.filter-bar@1': FilterBarProps;
   'sparrow.selection-bar@1': SelectionBarProps;

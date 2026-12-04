@@ -338,7 +338,7 @@ test('the immersive bar: each slash of the trail goes to what is before it, and 
   await expect(page.locator('.sp-imm-tile', { hasText: 'Machines' })).toBeVisible();
   // The app's mark is a menu on every screen.
   await top.getByRole('button', { name: 'Crow menu' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Switch theme', 'Customise navigation', 'Keys']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Settings', 'Switch theme', 'Customise navigation', 'Edit widgets', 'Keys']);
 });
 
 test('the workbench’s tabs are dragged to reorder them, to an edge to split a group off, and into another group', async ({ page }, info) => {
