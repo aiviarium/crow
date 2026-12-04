@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# apt-retries: makes apt give up on a stalled download after 20 s and try
+# again, up to five times, as the runners' Ubuntu mirror stalls now and
+# then. apt itself retries, so nothing is killed while holding dpkg's lock.
+set -eu
+printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' |
+  sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
