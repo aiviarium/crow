@@ -10,7 +10,7 @@ import { type Loaded, useLoad } from "../load"
 import { fromValue, show, toValue } from "../value"
 import { copyText } from "./clipboard"
 import { type Ctx, Loading, Missing, useAction } from "./common"
-import { UI_PREFIX } from "./prefs"
+import { CLIENT_PREFIX } from "./prefs"
 
 /** A layer the picker offers, with what it is called and who it reaches. */
 export interface LayerChoice extends SettingLayerRef {
@@ -329,9 +329,9 @@ interface SettingsProps {
 /** The category a setting is under: its declared one, else General. */
 const categoryOf = (s: Setting) => s.declaration?.category || "General"
 
-/** Whether a setting is shown in Settings: what the client keeps for the person (`hubPrefs`) is not set by hand. */
+/** Whether a setting is shown in Settings: what clients keep for the person (`hubPrefs`) is not set by hand. */
 export const listedSetting = (s: Pick<Setting, "namespace" | "key">) =>
-  !(s.namespace === "rookery" && s.key.startsWith(UI_PREFIX))
+  !(s.namespace === "rookery" && s.key.startsWith(CLIENT_PREFIX))
 
 function SettingsInner(p: SettingsProps) {
   const ctx = p.ctx

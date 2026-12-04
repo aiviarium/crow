@@ -479,7 +479,7 @@ These values stay on the device: a module shows and sets them, and never sends t
 
 The client draws its own screens as React components that load what they show when they mount and again when the shell refreshes, keeping what they showed meanwhile; `renderOverview(el, ctx)` and the other `render*` functions mount one into an element for code that has its own DOM.
 
-**Settings kept for the person.** A module of one of the hub's own facets may offer the capability `sparrow.hub.prefs`, `{has(key), get(key), set(key, value)}`, where the client keeps a person's choices on that hub as plain JSON (the navigation's arrangement under `navigation`, section 5.13). `has` says whether the hub keeps a key; `get` gives undefined for one never set. Rookery offers it for the keys it declares as user-scoped settings `rookery.ui.<key>`, and leaves them out of its Settings pages. Without it the client keeps them on the device.
+**Settings kept for the person.** A module of one of the hub's own facets may offer the capability `sparrow.hub.prefs`, `{has(key), get(key), set(key, value)}`, where the client keeps a person's choices on that hub as plain JSON under keys it picks (the navigation's arrangement under `navigation`, section 5.13, Home's layout under `home`, a project's under `project`). `has` says whether the hub keeps a key there; `get` gives undefined for one never set. Crow's Rookery integration offers it where Rookery keeps clients' values under its generic `client.` prefix, as `client.crow.<key>` at user, space and member scope, and leaves them out of its Settings pages; Rookery declares nothing for Crow. Without it the client keeps them on the device.
 
 ### 5.12 The navigation parts
 
