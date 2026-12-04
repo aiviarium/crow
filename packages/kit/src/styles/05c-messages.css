@@ -1,0 +1,59 @@
+/* Messages: a timeline of what people wrote, and the reactions under one. */
+
+@layer components {
+  :where(.sp-ui) :where(.sp-messages-box) { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+  :where(.sp-ui) :where(.sp-messages) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 48px; }
+  :where(.sp-ui) :where(.sp-messages--state) { display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; }
+  :where(.sp-ui) :where(.sp-messages__list) { display: flex; flex-direction: column; margin: 0; padding: 8px 0 12px; list-style: none; }
+  :where(.sp-ui) :where(.sp-messages__older) { display: flex; justify-content: center; padding: 8px; }
+
+  /* A day's and the unread line: a rule with its word on it. */
+  :where(.sp-ui) :where(.sp-messages__day, .sp-messages__unread) { display: flex; align-items: center; gap: 12px; padding: 12px 16px 4px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-messages__day, .sp-messages__unread)::before,
+  :where(.sp-ui) :where(.sp-messages__day, .sp-messages__unread)::after { flex: 1; height: 1px; background: var(--sp-line); content: ''; }
+  :where(.sp-ui) :where(.sp-messages__unread) { color: var(--sp-danger); }
+  :where(.sp-ui) :where(.sp-messages__unread)::before { display: none; }
+  :where(.sp-ui) :where(.sp-messages__unread)::after { background: var(--sp-danger); opacity: 0.5; }
+
+  :where(.sp-ui) :where(.sp-messages__jump) { position: absolute; right: 16px; bottom: 8px; }
+
+  :where(.sp-ui) :where(.sp-msg) { position: relative; display: flex; gap: 12px; padding: 4px 16px; outline: none; }
+  :where(.sp-ui) :where(.sp-msg:hover, .sp-msg:focus-within) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-msg[data-focus]) { background: var(--sp-active); }
+  :where(.sp-ui) :where(.sp-msg[data-mention]) { background: var(--sp-accent-soft); }
+  :where(.sp-ui) :where(.sp-msg[data-pending]) { opacity: 0.6; }
+  :where(.sp-ui) :where(.sp-msg[data-deleted] .sp-msg__body) { color: var(--sp-text-4); font-style: italic; }
+  :where(.sp-ui) :where(.sp-msg:focus-visible) { box-shadow: inset 0 0 0 2px var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-msg__mark) { display: flex; flex: none; justify-content: center; width: 28px; padding-top: 2px; }
+  :where(.sp-ui) :where(.sp-msg__stamp) { color: var(--sp-text-4); font-size: var(--sp-fs-micro); font-variant-numeric: tabular-nums; line-height: 20px; visibility: hidden; }
+  :where(.sp-ui) :where(.sp-msg:hover .sp-msg__stamp, .sp-msg:focus-within .sp-msg__stamp) { visibility: visible; }
+  :where(.sp-ui) :where(.sp-msg__main) { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-msg__head) { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-msg__author) { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-msg__time, .sp-msg__edited) { flex: none; color: var(--sp-text-4); font-size: var(--sp-fs-meta); }
+  :where(.sp-ui) :where(.sp-msg__body) { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  :where(.sp-ui) :where(.sp-msg__body > :first-child) { margin-top: 0; }
+  :where(.sp-ui) :where(.sp-msg__body > :last-child) { margin-bottom: 0; }
+  :where(.sp-ui) :where(.sp-msg__more) { flex: none; align-self: flex-start; opacity: 0; }
+  :where(.sp-ui) :where(.sp-msg:hover .sp-msg__more, .sp-msg:focus-within .sp-msg__more) { opacity: 1; }
+  :where(.sp-ui) :where(.sp-msg__replies) { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-width: 0; max-width: 100%; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--sp-radius-md); background: none; color: var(--sp-accent-text); white-space: nowrap; font: inherit; font-size: var(--sp-fs-label); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-msg__replies:hover) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-msg__replies-last) { overflow: hidden; color: var(--sp-text-4); font-size: var(--sp-fs-meta); text-overflow: ellipsis; }
+
+  :where(.sp-ui) :where(.sp-reactions) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-top: 2px; }
+  :where(.sp-ui) :where(.sp-reaction) { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 8px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-full); background: none; color: var(--sp-text-2); font: inherit; font-size: var(--sp-fs-label); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-reaction:hover) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-reaction[aria-pressed='true']) { border-color: var(--sp-accent); background: var(--sp-accent-soft); color: var(--sp-accent-text); }
+  :where(.sp-ui) :where(.sp-reaction__count) { font-variant-numeric: tabular-nums; }
+  :where(.sp-ui) :where(.sp-reaction-picker) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  :where(.sp-ui) :where(.sp-reaction-picker__item) { min-width: 36px; min-height: 36px; border: 0; border-radius: var(--sp-radius-md); background: none; font-size: var(--sp-fs-large); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-reaction-picker__item:hover) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-reaction-picker__item[aria-pressed='true']) { background: var(--sp-active); }
+
+  @media (hover: none) {
+    :where(.sp-ui) :where(.sp-msg__more) { display: none; }
+    :where(.sp-ui) :where(.sp-msg:hover) { background: none; }
+    :where(.sp-ui) :where(.sp-msg[data-mention]:hover) { background: var(--sp-accent-soft); }
+    :where(.sp-ui) :where(.sp-msg__stamp) { display: none; }
+  }
+}
