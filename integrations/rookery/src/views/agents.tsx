@@ -2,7 +2,7 @@
 // Parrot's service on the host reports. People add an agent from those not installed and remove one from its own
 // actions; the profile's feature config and the apply behind it stay out of sight but for the apply's progress.
 
-import { type ActionItem, Actions, Button, Callout, Empty, Icon, Menu, State, Table, type Tone } from "@crow/kit"
+import { type ActionItem, Actions, Callout, Empty, Icon, Menu, State, Table, type Tone } from "@crow/kit"
 import { useEffect, useState } from "react"
 import { START_SESSION, type StartSession } from "../agentcaps"
 import type { Catalogue, FeatureUse, HostInfo, PluginInfo, Profile } from "../api"
@@ -11,7 +11,6 @@ import { atLeast } from "../format"
 import { useLoad } from "../load"
 import type { FormSchema } from "../schema"
 import { fromValueMap } from "../value"
-import { ApiKeysDialog, type SecretWrites, secretFields } from "./apikeys"
 import { type Ctx, Loading, Missing, Page, Section, useAction } from "./common"
 import { featureDraft, featureForm } from "./features"
 import { ApplyDialog } from "./profile"
@@ -47,15 +46,13 @@ export function enabledIn(all: readonly Installable[], features: readonly Featur
 
 /**
  * The profile's features with the agents set: every switch explicit, so a later default of the plugin changes nothing
- * on this host. The feature is added after what it needs when the profile doesn't use it yet. Secrets are written as
- * given: a value sets one, "" clears it, and one left out is kept.
+ * on this host. The feature is added after what it needs when the profile doesn't use it yet.
  */
 export function withAgents(
   catalogue: Catalogue,
   features: readonly FeatureUse[],
   all: readonly Installable[],
   enabled: ReadonlySet<string>,
-  secrets: SecretWrites = {},
 ): FeatureUse[] {
   const draft = featureDraft(catalogue, features)
   if (!draft.has(AGENTS_FEATURE)) draft.add(AGENTS_FEATURE)
@@ -63,7 +60,6 @@ export function withAgents(
   draft.setConfig(entry.key, {
     ...draft.config(entry.key),
     ...Object.fromEntries(all.map((a) => [a.key, enabled.has(a.key)])),
-    ...secrets,
   })
   return draft.uses()
 }
@@ -75,6 +71,8 @@ export interface AgentStatus {
   status: string
   version?: string
   detail?: string
+  /** What a ready agent is signed in with, when the service says: an account or an API key. */
+  credential?: string
   /** The ways to sign in, when the agent has more than one to pick from. */
   signInMethods?: { id: string; label: string; help?: string }[]
 }
@@ -125,6 +123,7 @@ async function statuses(ctx: Ctx, host: string): Promise<Found | undefined> {
       status: unknown
       version?: string
       detail?: string
+      credential?: unknown
       signInMethods?: { id: string; label: string; help?: string }[]
     }[]
     return {
@@ -136,6 +135,7 @@ async function statuses(ctx: Ctx, host: string): Promise<Found | undefined> {
         status: typeof p.status === "string" ? p.status : "error",
         version: p.version,
         detail: p.detail,
+        credential: typeof p.credential === "string" ? p.credential : undefined,
         signInMethods: p.signInMethods?.length ? p.signInMethods : undefined,
       })),
     }
@@ -197,7 +197,6 @@ function AgentsList(p: {
   const act = useAction(ctx)
   const [applying, setApplying] = useState<number | undefined>()
   const [signingIn, setSigningIn] = useState<AgentRow | undefined>()
-  const [keysOpen, setKeysOpen] = useState(false)
   const form = featureForm(data.catalogue, data.plugins, AGENTS_FEATURE)
   const all = installables(form)
   const feature = data.catalogue.features.find((f) => f.feature === AGENTS_FEATURE)
@@ -207,21 +206,16 @@ function AgentsList(p: {
   const rows = agentRows(all, enabled, p.found?.list ?? [])
   const addable = all.filter((a) => !enabled.has(a.key))
 
-  const keyFields = secretFields(form?.fields)
-  const storedKeys = data.profile.features.find((u) => u.feature === AGENTS_FEATURE)?.secrets ?? []
-
-  const change = (next: Set<string>, secrets?: SecretWrites) =>
+  const change = (next: Set<string>) =>
     act.run("Saving the profile", async () => {
       const draft = {
         type: data.profile.type,
-        features: withAgents(data.catalogue, data.profile.features, all, next, secrets),
+        features: withAgents(data.catalogue, data.profile.features, all, next),
         settings: data.profile.settings,
       }
       const found = await ctx.api.profiles.check(draft, p.host)
       if (found.length) throw new Error(found.map((x) => x.message).join("; "))
       const saved = await ctx.api.profiles.put(p.host, data.profile.revision, draft)
-      // The keys' dialog stays open when the save fails, with what was typed.
-      setKeysOpen(false)
       setApplying(saved.revision)
     })
   const add = (key: string) => change(new Set([...enabled, key]))
@@ -265,16 +259,14 @@ function AgentsList(p: {
         ? [{ label: "Sign in", icon: "log-in", primary: true, run: () => setSigningIn(r) }]
         : []),
       ...(r.enabled && status === "missing" ? [{ label: "Install", icon: "download", primary: true, run: apply }] : []),
+      // An agent that can be signed in to in several ways may be signed in again another way while it is ready.
+      ...(signing && status === "ready" && r.status?.signInMethods
+        ? [{ label: "Sign in", icon: "log-in", run: () => setSigningIn(r) }]
+        : []),
       ...(signing && status === "ready" ? [{ label: "Sign out", icon: "log-out", run: () => void signOut(r) }] : []),
       ...(r.enabled ? [{ label: "Remove", icon: "trash", danger: true, run: () => void remove(r) }] : []),
     ]
   }
-  const keysButton =
-    manage && fits && keyFields.length ? (
-      <Button size="sm" icon="key" onClick={() => setKeysOpen(true)}>
-        API keys
-      </Button>
-    ) : null
   const addMenu =
     manage && fits && addable.length ? (
       <Menu
@@ -290,17 +282,7 @@ function AgentsList(p: {
 
   return (
     <>
-      <Section
-        title="Agents"
-        end={
-          keysButton || addMenu ? (
-            <span className="rk-row">
-              {keysButton}
-              {addMenu}
-            </span>
-          ) : null
-        }
-      >
+      <Section title="Agents" end={addMenu}>
         {!fits && feature ? <Callout tone="info">A {data.profile.type} host takes no agent CLIs.</Callout> : null}
         {!feature ? <Callout tone="info">The Parrot plugin's agent CLIs are not installed on this hub.</Callout> : null}
         {p.found?.error ? (
@@ -331,7 +313,12 @@ function AgentsList(p: {
               title: "Status",
               render: (r) =>
                 r.status ? (
-                  <State tone={statusOf(r.status.status).tone}>{statusOf(r.status.status).text}</State>
+                  <span className="rk-row rk-row--tight">
+                    <State tone={statusOf(r.status.status).tone}>{statusOf(r.status.status).text}</State>
+                    {r.status.status === "ready" && r.status.credential === "apiKey" ? (
+                      <span className="sp-muted">API key</span>
+                    ) : null}
+                  </span>
                 ) : (
                   <State tone="neutral">{p.found ? "Not reported" : "Installs on apply"}</State>
                 ),
@@ -359,15 +346,6 @@ function AgentsList(p: {
           methods={signingIn.status?.signInMethods}
           onDone={p.reloadFound}
           onClose={() => setSigningIn(undefined)}
-        />
-      ) : null}
-      {keysOpen ? (
-        <ApiKeysDialog
-          fields={keyFields}
-          stored={storedKeys}
-          busy={act.busy()}
-          onSave={(w) => void change(enabled, w)}
-          onClose={() => setKeysOpen(false)}
         />
       ) : null}
       {applying !== undefined ? (

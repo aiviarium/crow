@@ -125,16 +125,6 @@ export const parrotAgents = facetOf("parrot.agents", {
     { name: "opencode", type: T.bool, ann: { "rookery.ui.label": "opencode", "rookery.ui.default": false } },
     { name: "pi", type: T.bool, ann: { "rookery.ui.label": "Pi", "rookery.ui.default": false } },
     { name: "gemini", type: T.bool, ann: { "rookery.ui.label": "Gemini CLI", "rookery.ui.default": false } },
-    {
-      name: "anthropic_api_key",
-      type: T.string,
-      ann: { "rookery.ui.label": "Anthropic API key", "rookery.ui.secret": true, "rookery.ui.default": "" },
-    },
-    {
-      name: "openai_api_key",
-      type: T.string,
-      ann: { "rookery.ui.label": "OpenAI API key", "rookery.ui.secret": true, "rookery.ui.default": "" },
-    },
   ],
 })
 
