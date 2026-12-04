@@ -29,6 +29,13 @@ deps/                  Submodules: Sparrow (its JS packages are workspace member
 An integration is optional: `packages/web/package.json` lists them under `crow.integrations`, and one that is
 not installed is not mounted.
 
+## Releases
+
+A tag `vX.Y.Z` publishes the desktop apps and the web page by itself as `crow-web-X.Y.Z.tar.gz`, with the file's
+checksum beside it as `crow-web-X.Y.Z.tar.gz.sha256` and in `SHA256SUMS`. The archive holds the page's files at its
+root, so a Rookery hub can name it as its web source: the URL of the archive and its checksum. Every build says its
+version in `version.json`, which a hub shows and a client compares with the page it ships.
+
 ## Working on it
 
 ```sh

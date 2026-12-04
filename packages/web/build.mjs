@@ -2,6 +2,9 @@
 //
 //   node build.mjs              into dist/
 //   node build.mjs --out <dir>  into <dir> instead
+//
+// The build says which release it is in version.json: $CROW_VERSION, which the release sets from its tag, or the
+// version in package.json. A hub shows it, and a client compares it with the one it ships.
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { importMap, integrationsModule, libTree, webDir, withImportMap } from './lib.mjs';
@@ -45,4 +48,6 @@ for (const f of ['host.js', 'integrations.js']) cpSync(join(webDir, 'page', f), 
 writeFileSync(join(out, 'integrations.gen.js'), integrationsModule());
 mkdirSync(join(out, 'playground'), { recursive: true });
 writeFileSync(join(out, 'playground', 'index.html'), withImportMap(readFileSync(join(out, 'lib', 'crow', 'shell', 'playground', 'index.html'), 'utf8'), map));
+const version = process.env.CROW_VERSION || JSON.parse(readFileSync(join(webDir, 'package.json'), 'utf8')).version;
+writeFileSync(join(out, 'version.json'), `${JSON.stringify({ name: 'crow-web', version })}\n`);
 console.log(`web: built ${out}`);
