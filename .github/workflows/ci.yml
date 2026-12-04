@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 # Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours;
-# apt and the browser downloads retry, since the runners' mirrors stall now and then.
+# the system packages come from apt only when Chromium lacks a library, since the runners' mirror stalls now and then.
 jobs:
   # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests,
   # then the kit's playground and @crow/ui's pages in headless Chromium.
@@ -40,10 +40,9 @@ jobs:
       - name: Chromium
         timeout-minutes: 6
         run: |
-          .github/scripts/apt-retries
-          npx -y playwright@1.63.0 install-deps chromium
           .github/scripts/retry 100 npx -y playwright@1.63.0 install chromium
           .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
+          .github/scripts/chromium-deps npx -y playwright@1.63.0
       - name: The kit's playground, at desktop and phone size
         working-directory: packages/shell
         run: bun run e2e
@@ -68,9 +67,8 @@ jobs:
       - name: Chromium
         timeout-minutes: 6
         run: |
-          .github/scripts/apt-retries
-          bunx playwright-core install-deps chromium
           .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
+          .github/scripts/chromium-deps bunx playwright-core
       - name: The console
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e
@@ -95,9 +93,8 @@ jobs:
       - name: Chromium
         timeout-minutes: 6
         run: |
-          .github/scripts/apt-retries
-          bunx playwright-core install-deps chromium
           .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
+          .github/scripts/chromium-deps bunx playwright-core
       - name: The agents
         working-directory: integrations/parrot
         run: timeout 300 bun run e2e

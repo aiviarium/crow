@@ -2,7 +2,7 @@
 # retry SECONDS COMMAND...: runs COMMAND for at most SECONDS, up to three
 # times, for the browsers' downloads, which stall now and then. Not for
 # apt: a try that is killed leaves its root apt-get holding dpkg's lock
-# (apt-retries makes apt retry instead).
+# (chromium-deps uses apt only when it must, apt-retries makes it retry).
 set -u
 limit=$1
 shift
