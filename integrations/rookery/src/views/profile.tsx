@@ -3,7 +3,7 @@
 
 import type { FieldSpec } from "@crow/kit"
 import { Actions, Button, Callout, Control, Dialog, Field, useVersion } from "@crow/kit"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { Catalogue, HostType, JobRef, PluginInfo, Problem, Profile, ProfileDraft } from "../api"
 import { atLeast, jobDone } from "../format"
 import { useLoad } from "../load"
@@ -18,7 +18,17 @@ const TYPES = HOST_TYPES.map((x) => ({ value: x, label: HOST_TYPE_LABEL[x] }))
  * Applying the saved revision: first the offer (Apply now or Later), then the job, followed until it ends.
  * again says it re-runs a revision already applied rather than one just saved.
  */
-function ApplyDialog(p: { ctx: Ctx; host: string; revision: number; again: boolean; onClose: () => void }) {
+export function ApplyDialog(p: {
+  ctx: Ctx
+  host: string
+  revision: number
+  again: boolean
+  /** Applies at once, with no offer first: the person already asked for it. */
+  now?: boolean
+  /** Called when the job ends, however it ended. */
+  onDone?: () => void
+  onClose: () => void
+}) {
   const k = kinds(p.ctx.ns)
   const act = useAction(p.ctx)
   const job = useFollowJob(p.ctx)
@@ -27,8 +37,12 @@ function ApplyDialog(p: { ctx: Ctx; host: string; revision: number; again: boole
     act.run("Applying", async () => {
       const j = await p.ctx.api.hosts.apply(p.host)
       setStarted(j)
-      job.start(j.id)
+      job.start(j.id, () => p.onDone?.())
     })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the dialog opens
+  useEffect(() => {
+    if (p.now) void apply()
+  }, [])
   const jState = job.state()?.job
   const running = !!startedRef && !(jState && jobDone(jState.state))
   const close = () => {
@@ -36,7 +50,8 @@ function ApplyDialog(p: { ctx: Ctx; host: string; revision: number; again: boole
     p.onClose()
   }
   const title = (() => {
-    if (!startedRef) return p.again ? `Apply revision ${p.revision} again?` : `Saved revision ${p.revision}. Apply it now?`
+    if (!startedRef)
+      return p.now ? "Applying" : p.again ? `Apply revision ${p.revision} again?` : `Saved revision ${p.revision}. Apply it now?`
     if (!jState || !jobDone(jState.state)) return `Applying revision ${p.revision}`
     return jState.state === "succeeded" ? `Revision ${p.revision} is applied` : `Revision ${p.revision} was not applied`
   })()
