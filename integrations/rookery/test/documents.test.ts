@@ -3,8 +3,10 @@
 // real hub are in e2e/documents.ts.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
+import { highlight } from "@crow/kit/highlight.js"
 import * as decoding from "lib0/decoding"
 import * as encoding from "lib0/encoding"
+import { EditorState } from "prosemirror-state"
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import * as authProtocol from "y-protocols/auth"
@@ -13,7 +15,7 @@ import * as syncProtocol from "y-protocols/sync"
 import * as Y from "yjs"
 import { Api, type DocumentInfo } from "../src/api"
 import { frame, syncRefused, Unframer } from "../src/docsync"
-import { headingsOf } from "../src/editor/docs"
+import { codeColour, headingsOf, type Tokenizer } from "../src/editor/docs"
 import { createField, type Features } from "../src/editor/field"
 import { parseMarkdown, toMarkdown } from "../src/editor/markdown"
 import { textOf } from "../src/editor/plain"
@@ -424,10 +426,12 @@ group("provider", () => {
     const t = r.doc.getText("t")
     for (let i = 0; i < 2000; i++) t.insert(t.length, `Line ${i} of a long page, with some words in it.\n`)
     const a = client(r)
-    const at = performance.now()
+    // The page arrives as one update, not a line at a time.
+    let updates = 0
+    a.doc.on("update", () => updates++)
     await a.p.ready
     expect(a.text.length).toBe(t.length)
-    expect(performance.now() - at).toBeLessThan(1000)
+    expect(updates).toBe(1)
   })
 })
 
@@ -606,19 +610,29 @@ group("editor for pages", () => {
     done()
   })
 
-  test("a long page takes an edit quickly, colouring only the code block it touched", () => {
+  test("an edit on a long page colours only the code block it touched", () => {
     const parts: string[] = []
     for (let i = 0; i < 400; i++) parts.push(`## Part ${i}`, `Some **text** for part ${i}.`, "```ts\nconst x = 1\n```")
-    const at = performance.now()
     const { f, done } = field(parts.join("\n\n"))
-    const opened = performance.now() - at
-    const start = performance.now()
-    for (let i = 0; i < 20; i++) f.view.dispatch(f.view.state.tr.insertText("x", 4))
-    const per = (performance.now() - start) / 20
     expect(f.headings().length).toBe(400)
-    // Generous for a slow runner: what matters is that an edit doesn't redo the whole page.
-    expect(opened).toBeLessThan(5000)
-    expect(per).toBeLessThan(50)
+    let calls = 0
+    const counting: Tokenizer = (code, language) => {
+      calls++
+      return highlight(code, language)
+    }
+    let state = EditorState.create({ doc: f.view.state.doc, plugins: [codeColour(counting)] })
+    expect(calls).toBe(400)
+    // Text in a heading touches no code block: nothing is coloured again, however many edits.
+    for (let i = 0; i < 20; i++) state = state.apply(state.tr.insertText("x", 4))
+    expect(calls).toBe(400)
+    // An edit inside a block colours that block again, and no other.
+    let block = -1
+    state.doc.descendants((n, pos) => {
+      if (block < 0 && n.type.name === "code_block") block = pos
+      return block < 0
+    })
+    state = state.apply(state.tr.insertText("y", block + 1))
+    expect(calls).toBe(401)
     done()
   })
 
