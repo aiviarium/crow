@@ -2,7 +2,8 @@
 // checkout made in web-1's files root is registered from the project's Sources, which then lists it; its page shows the
 // files at a revision, the history with a revision's diff, the branches and tags, and the working copy's changes; a
 // change request is opened on a branch and gets a comment, and a check set on it from a session of its own (the
-// namespace of a person, as a plugin's is its id) is listed with where it stands, and moves with it. The same on a phone.
+// namespace of a person, as a plugin's is its id) is listed with where it stands, and moves with it; the dev hub's demo
+// plugin's action is run on it, passing and failing. The same on a phone.
 //
 // ROOKERY_TEST_POSTGRES=postgres://… bun e2e/sources.ts [--keep] [--shots], after bun run build at the root, with
 // Bun 1.4.3 on the PATH (webdev's extension host) and git on it (web-1's version control).
@@ -235,6 +236,36 @@ async function run(browser: Browser, info: Info) {
   } finally {
     await ada.close()
   }
+
+  // The dev hub's demo plugin offers an action on change requests and answers its runs: passing or failing as the
+  // form asks, with the note as its output.
+  const runDemo = async (outcome: "pass" | "fail", note: string) => {
+    await page.getByRole("button", { name: "Change request actions" }).click()
+    // The action's group is a submenu of the menu.
+    await page.getByRole("menuitem", { name: "Demo" }).click()
+    await page.getByRole("menuitem", { name: "Run the demo check" }).click()
+    const dialog = page.locator(".sp-dialog")
+    await expectOne(dialog)
+    if (outcome === "fail") {
+      await dialog.getByRole("combobox", { name: "Outcome" }).click()
+      await page.getByRole("option", { name: "fail" }).click()
+    }
+    await dialog.getByLabel("Note").fill(note)
+    await dialog.getByRole("button", { name: "Run the demo check" }).click()
+    await dialog.waitFor({ state: "detached" })
+  }
+
+  await step(page, "the demo's action is run from the change request, and the run finishes as done", async () => {
+    await runDemo("pass", "all green")
+    await page.getByText("The demo check passed: all green").first().waitFor()
+    await page.getByText("Done", { exact: true }).first().waitFor()
+  })
+
+  await step(page, "a run that fails finishes as failed, with what the plugin said", async () => {
+    await runDemo("fail", "a red light")
+    await page.getByText("The demo check failed: a red light").first().waitFor()
+    await page.getByText("Failed", { exact: true }).first().waitFor()
+  })
 
   if (errors.length) throw new Error(`page errors: ${errors.slice(0, 5).join("; ")}`)
   await ctx.close()
