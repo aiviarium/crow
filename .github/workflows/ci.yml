@@ -1,7 +1,9 @@
 name: ci
 
 on:
+  # main only: a branch's pushes run as its pull request's.
   push:
+    branches: [main]
   pull_request:
     # labeled too, so adding the platforms label runs the macOS and Windows jobs.
     types: [opened, synchronize, reopened, labeled]
@@ -18,6 +20,11 @@ on:
 
 permissions:
   contents: read
+
+# A pull request's newer push cancels its older run; every push to main runs to the end.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours;
 # the system packages come from apt only when Chromium lacks a library, since the runners' mirror stalls now and then.
