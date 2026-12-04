@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Menu as MenuBase } from '@base-ui/react/menu';
+import { openWeb, webUrl } from './external.js';
 import { cell, useCell } from './cell.js';
 import { LONG_PRESS_MS } from './gestures.js';
 import { MenuEntries, ordered } from './kit.js';
@@ -434,7 +435,8 @@ export function textMenuFor(target: Element | null, at?: { x: number; y: number 
 
 function linkMenu(a: HTMLAnchorElement): MenuItem[] {
   return [
-    { label: 'Open in a new tab', run: () => void window.open(a.href, '_blank', 'noopener') },
+    // Only the web: a link can be anything its page was written with, a script included.
+    ...(webUrl(a.href) ? [{ label: 'Open in a new tab', run: () => void openWeb(a.href) }] : []),
     { label: 'Copy link', run: () => void writeClipboard(a.href) },
   ];
 }

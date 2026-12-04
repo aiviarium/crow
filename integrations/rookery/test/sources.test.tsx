@@ -10,7 +10,9 @@ import { Api, type SourceAction, type SourceStatus } from "../src/api"
 import { toValueMap } from "../src/value"
 import { kinds, useNotifyCollection } from "../src/views/common"
 import { sourcesPlace } from "../src/views/sources"
+import { eventRow } from "../src/views/sources-changes"
 import { sourcesStore } from "../src/views/sources-store"
+import { Statuses } from "../src/views/sources-ui"
 import {
   actionApplies,
   actionFields,
@@ -468,5 +470,66 @@ group("a project's sources", () => {
     place.spaceCollection.actions(target)
     await flush(10)
     expect(place.spaceCollection.actions(target)).toEqual([])
+  })
+})
+
+group("addresses that come from data", () => {
+  const status = (name: string, detailsUrl: string): SourceStatus => ({
+    target: { repository: "r1", kind: "repository" },
+    namespace: "user.mo",
+    name,
+    state: "success",
+    summary: `${name} ran`,
+    detailsUrl,
+    by: "user:mo",
+    at: new Date("2026-12-02T10:00:00Z"),
+  })
+
+  test("a status's details open only when they are on the web", async () => {
+    const opened: unknown[] = []
+    const was = window.open
+    window.open = ((...a: unknown[]) => void opened.push(a)) as unknown as typeof window.open
+    live.push(() => {
+      window.open = was
+    })
+    const el = show(Statuses, {
+      statuses: [
+        status("script", "javascript:alert(1)"),
+        status("page", "data:text/html,<script>1</script>"),
+        status("run", "https://ci.example.test/run/7"),
+      ],
+    })
+    const row = (name: string) =>
+      [...el.querySelectorAll<HTMLElement>("[data-part=list-row]")].find((r) => r.textContent?.includes(`${name} ran`))!
+    // Only the web address is a row to open, and it alone has an action in the row's menu.
+    expect(row("script").classList.contains("sp-list__row--open")).toBe(false)
+    expect(row("page").classList.contains("sp-list__row--open")).toBe(false)
+    expect(row("run").classList.contains("sp-list__row--open")).toBe(true)
+    const menuOf = async (name: string) => {
+      act(() => {
+        row(name).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }))
+      })
+      await flush(20)
+      const labels = [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent)
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      })
+      await flush(20)
+      return labels
+    }
+    expect(await menuOf("script")).not.toContain("Open details")
+    expect(await menuOf("run")).toContain("Open details")
+    press(row("script"))
+    press(row("page"))
+    expect(opened).toEqual([])
+    press(row("run"))
+    expect(opened).toEqual([["https://ci.example.test/run/7", "_blank", "noopener,noreferrer"]])
+  })
+
+  test("an event's link is opened only when it is on the web", () => {
+    const who = (p: string) => p
+    const repo = repository("Garden", HOST_VCS)
+    expect(eventRow(event(1, repo, "ci.run", "ran", { link: "javascript:alert(1)" }), who).onOpen).toBeUndefined()
+    expect(eventRow(event(2, repo, "ci.run", "ran", { link: "https://example.test/x" }), who).onOpen).toBeDefined()
   })
 })

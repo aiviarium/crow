@@ -12,12 +12,14 @@ import {
   Form,
   type Item,
   type MenuItem,
+  openWeb,
   type Ref,
   Segmented,
   State,
   Tabs,
   useCell,
   useVersion,
+  webUrl,
 } from "@crow/kit"
 import { type ReactNode, useEffect, useState } from "react"
 import type { Repository, SourceAction, SourceTarget, SpaceSource } from "../api"
@@ -386,10 +388,10 @@ export function sourcesPlace(ctx: Ctx, store: SourcesStore) {
     if (!target) return []
     const t = repoTarget(target.id)
     store.ensureActions(t)
-    const web = store.repoState(target.id)?.info?.webUrl
+    const web = webUrl(store.repoState(target.id)?.info?.webUrl)
     return [
       { label: "Refresh", icon: "refresh-cw", run: () => void store.refresh(target.id) },
-      ...(web ? [{ label: "Open on the web", icon: "external-link", run: () => window.open(web, "_blank", "noopener") }] : []),
+      ...(web ? [{ label: "Open on the web", icon: "external-link", run: () => void openWeb(web) }] : []),
       ...actionMenu(store.actionsOn(t), (a) => run(a, t)),
     ]
   }

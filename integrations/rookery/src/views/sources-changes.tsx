@@ -11,6 +11,7 @@ import {
   Empty,
   Form,
   type MenuItem,
+  openWeb,
   Props,
   type Ref,
   type RowItem,
@@ -19,6 +20,7 @@ import {
   State,
   TextArea,
   useVersion,
+  webUrl,
 } from "@crow/kit"
 import { useEffect, useState } from "react"
 import type { ChangeCategory, ChangeComment, ChangeRequest, RepoInfo, Repository, SourceEvent, SourceTarget } from "../api"
@@ -207,13 +209,13 @@ export function RequestsView(p: {
 
 /** An event of a timeline as a row: what happened, who did it, and where to read more. */
 export function eventRow(e: SourceEvent, who: (p: string) => string): RowItem {
-  const link = e.link && /^https?:\/\//i.test(e.link) ? e.link : undefined
+  const link = webUrl(e.link)
   return {
     id: String(e.seq),
     label: e.summary,
     sub: `${who(e.actor)} · ${ago(e.at)}${e.namespace && e.namespace !== "rookery" ? ` · ${e.namespace}` : ""}`,
     icon: eventIcon(e),
-    onOpen: link ? () => window.open(link, "_blank", "noopener") : undefined,
+    onOpen: link ? () => void openWeb(link) : undefined,
   }
 }
 
@@ -366,9 +368,9 @@ export function ChangeView(p: { env: Env; target: Ref; actions: (t: SourceTarget
         sub={`${c.source} → ${c.target}`}
         end={
           <>
-            {c.external?.url ? (
-              <Button size="sm" icon="external-link" onClick={() => window.open(c.external?.url, "_blank", "noopener")}>
-                {c.external.system}
+            {webUrl(c.external?.url) ? (
+              <Button size="sm" icon="external-link" onClick={() => void openWeb(c.external?.url)}>
+                {c.external!.system}
               </Button>
             ) : c.external ? (
               <Badge>{`${c.external.system} ${c.external.id}`}</Badge>

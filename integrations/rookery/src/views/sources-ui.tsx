@@ -1,7 +1,7 @@
 // The parts the repository screens share: statuses and runs drawn from their data, the form of a plugin's action,
 // diffs, and the locks of a repository.
 
-import { Badge, Button, CodeBlock, Dialog, Empty, Form, type RowItem, Rows, State } from "@crow/kit"
+import { Badge, Button, CodeBlock, Dialog, Empty, Form, openWeb, type RowItem, Rows, State, webUrl } from "@crow/kit"
 import { DiffFiles, parsePatch, type FileDiff as UiFileDiff } from "@crow/ui/code"
 import { useMemo, useState } from "react"
 import type { Repository, SourceAction, SourceStatus, SourceTarget, VcsFileDiff, VcsLock } from "../api"
@@ -37,20 +37,21 @@ function OutputDialog(p: { status: SourceStatus | undefined; onClose: () => void
 export function Statuses(p: { statuses: readonly SourceStatus[]; label?: string }) {
   const [showing, setShowing] = useState<SourceStatus>()
   if (p.statuses.length === 0) return null
-  const items: RowItem[] = p.statuses.map((s) => ({
-    id: `${s.namespace}/${s.name}`,
-    label: statusName(s),
-    sub: s.summary || undefined,
-    tone: statusTone(s.state),
-    end: <State tone={statusTone(s.state)}>{statusWord(s.state)}</State>,
-    menu: [
-      ...(s.detailsUrl
-        ? [{ label: "Open details", icon: "external-link", run: () => window.open(s.detailsUrl, "_blank", "noopener") }]
-        : []),
-      ...(s.log ? [{ label: "Show output", icon: "scroll-text", run: () => setShowing(s) }] : []),
-    ],
-    onOpen: s.log ? () => setShowing(s) : s.detailsUrl ? () => window.open(s.detailsUrl, "_blank", "noopener") : undefined,
-  }))
+  const items: RowItem[] = p.statuses.map((s) => {
+    const details = webUrl(s.detailsUrl)
+    return {
+      id: `${s.namespace}/${s.name}`,
+      label: statusName(s),
+      sub: s.summary || undefined,
+      tone: statusTone(s.state),
+      end: <State tone={statusTone(s.state)}>{statusWord(s.state)}</State>,
+      menu: [
+        ...(details ? [{ label: "Open details", icon: "external-link", run: () => void openWeb(details) }] : []),
+        ...(s.log ? [{ label: "Show output", icon: "scroll-text", run: () => setShowing(s) }] : []),
+      ],
+      onOpen: s.log ? () => setShowing(s) : details ? () => void openWeb(details) : undefined,
+    }
+  })
   return (
     <>
       <Rows items={items} label={p.label ?? "Statuses"} />
