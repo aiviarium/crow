@@ -40,6 +40,7 @@ Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit
 | Part | Files |
 | --- | --- |
 | A collection or page and the pages of its things | `src/views/<area>.tsx` |
+| Widgets for dashboards (hosts, machines, jobs) and for a project's overview (people, projects inside) | `src/views/widgets.tsx`, registered with `ui.widget`; the project's area and boards in `src/views/project-dashboard.tsx` |
 | The rich-text editor | `src/editor/` (lazy module `rookery.console.editor`) |
 | The editor in a view | `src/views/richtext.tsx` (`RichText`) |
 | The code editor | `src/code/` (lazy module `rookery.console.code`) |
@@ -115,7 +116,7 @@ The hub's settings are pages of Settings, under the Hub heading: `settingsPages`
 
 A page (`SettingsPage`, `fill`, the rows spanning its editor group as a list does) puts everything it controls in its `PageHead`: the level as its title (a `Select` of the levels of the place shown, every project and machine, and Server; kept across the pages), the search, and "Only changed here" in the menu. It opens at the place the person is in: `registerConsole` follows `nav.workspace()` and tells the pages with `settingsPlace`; the workbench shows Settings in a window over the workspace, which stays the location. A level lists only what can be set at it. A row is the kit's `SettingRow` with `stack`: the title, the description, the control at a field's width, the key and where the value comes from under it, a bar on its edge when it is set at the level shown, and Reset, Lock and Copy in its menu. A switch or a choice saves as it changes; text gets Save and Discard while it differs. The desktop app's own settings are This app's pages in the shell, not a level here.
 
-The person's choices the shell keeps on the hub (the navigation's arrangement) are Rookery's user-scoped settings `rookery.ui.<key>`: `views/prefs.ts` offers the keys Rookery declares as `sparrow.hub.prefs`, and `listedSetting` leaves them out of the Settings pages.
+The person's choices the shell keeps on the hub (the navigation's arrangement, Home's and a project's layouts) go under Rookery's generic `client.` prefix as `client.crow.<key>`, opaque JSON at user, space and member scope: `views/prefs.ts` offers them as `sparrow.hub.prefs` once a read there answers, and `listedSetting` leaves every `client.` key out of the Settings pages. Rookery never references Crow, so never ask it to declare a setting for Crow; a key Crow needs is one it picks under `client.crow.`.
 
 ## Files
 

@@ -82,3 +82,12 @@ html, body { height: 100%; margin: 0; background: var(--sp-bg); color-scheme: va
 /* The fake hub's remote desktop: a surface that fills the stage. */
 .pg-desktop { display: flex; align-items: center; justify-content: center; height: 100%; min-height: 320px; background: linear-gradient(135deg, var(--sp-raised), var(--sp-bg)); color: var(--sp-text-3); font-size: var(--sp-fs-large); }
 .pg-terminal { height: 280px; }
+
+/* The widget pages' frame: a column beside the main area, with a bar over it; one column on a phone. */
+.pg-wdemo { display: flex; flex-direction: column; gap: 12px; }
+.pg-wdemo__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pg-wdemo__title { margin: 0; color: var(--sp-text); font-size: var(--sp-fs-item); font-weight: 600; }
+.pg-wdemo__split { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+.pg-wdemo__main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pg-wdemo__chat { padding: 16px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-1); color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+:root[data-phone] .pg-wdemo__split { grid-template-columns: minmax(0, 1fr); }

@@ -27,6 +27,11 @@ export * from './overlays.js';
 export * from './data.js';
 export * from './text.js';
 export * from './widgets.js';
+export * from './widget-model.js';
+export * from './widget-grid.js';
+export { WIDGET_GRID_GAP, WIDGET_GRID_STACK_BELOW, WidgetGrid } from './widget-grid-view.js';
+export { WidgetBoard, WidgetBoardActions, WidgetDashboard, WidgetRows, WidgetZone, createWidgetBoard, type WidgetBoardAction, type WidgetBoardOptions, type WidgetBoardState } from './widget-board.js';
+export { keepWidgetLayout, type WidgetLayoutStore, type WidgetShare } from './widget-store.js';
 export * from './forms.js';
 export * from './navigation.js';
 export * from './tabs.js';
@@ -88,8 +93,6 @@ export {
   type Segment,
   type StatusItem,
   type Tone,
-  type Widget,
-  type WidgetForm,
   type ArrangedEntry,
   type ArrangedItem,
   type ArrangedSection,
@@ -119,6 +122,7 @@ export {
   type OpenMode,
   type CustomHolder,
   type HubPrefs,
+  type PrefsAt,
   type NavCustom,
 } from './nav-custom.js';
 export { applyQuery, cleanQuery, facetOptions, flatten, folderCounts, folderOf, formFor, groupItems, narrowed, type CollectionForm, type CollectionPlace, type Filter, type Grouping, type Item, type ItemBadge, type ItemFact, type ItemMark, type ItemGroup, type Query, type QueryShape, type SortKey } from './collection.js';

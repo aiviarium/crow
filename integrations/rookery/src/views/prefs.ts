@@ -1,65 +1,69 @@
-// Settings the hub keeps for the person on behalf of the client, such as the navigation's arrangement: Rookery's
-// user-scoped settings `rookery.ui.<key>`, offered to the shell as the capability sparrow.hub.prefs. Only the keys
-// the hub declares are offered, so the shell keeps the rest on the device.
+// Settings the hub keeps for the person on behalf of the client, such as the navigation's arrangement and the layouts
+// of their dashboards, offered to the shell as the capability sparrow.hub.prefs. Rookery keeps a client's values as
+// opaque JSON under keys the client picks behind its generic `client.` prefix; Crow's are `client.crow.<key>`. The
+// person's own value is at user scope, theirs in a space at member scope, and a space's shared one at space scope. A
+// hub that keeps no client values says so on the first read, and the shell keeps them on the device.
 
-import type { HubPrefs } from "@crow/kit"
-import type { Setting } from "../api"
+import { type HubPrefs, NAV_PREFS_KEY, type PrefsAt } from "@crow/kit"
+import type { SettingScope } from "../api"
 import { fromValue, toValue } from "../value"
 import type { Ctx } from "./common"
 
 const NS = "rookery"
-/** The settings of Rookery's namespace that are the client's. */
-export const UI_PREFIX = "rookery.ui."
+/** Rookery's prefix for the values clients keep, which its Settings pages don't list. */
+export const CLIENT_PREFIX = "client."
+/** Crow's keys under it. */
+export const CROW_PREFIX = `${CLIENT_PREFIX}crow.`
 
-/** The client's keys a hub declares, for the person: those of `settings` under `UI_PREFIX` they may set. */
-export function uiKeys(settings: readonly Setting[]): Set<string> {
-  const out = new Set<string>()
-  for (const s of settings) {
-    if (!s.key.startsWith(UI_PREFIX)) continue
-    const scopes = s.declaration?.scopes
-    if (!scopes?.length || scopes.includes("user")) out.add(s.key.slice(UI_PREFIX.length))
-  }
-  return out
-}
+/** The scope a value lives at: the space's shared one, the person's in a space, or the person's own. */
+const scopeOf = (at?: PrefsAt): SettingScope => (at?.shared ? "space" : at?.space ? "member" : "user")
 
-/** The person's settings for the client on this hub, for the keys it declares. */
-export function hubPrefs(ctx: Ctx, keys: ReadonlySet<string>): HubPrefs {
+/** The person's values for the client on this hub. A value in a space needs the space. */
+export function hubPrefs(ctx: Ctx): HubPrefs {
+  const has = (_key: string, at?: PrefsAt) => scopeOf(at) === "user" || !!at?.space
+  const layer = (at?: PrefsAt) => ({ scope: scopeOf(at), ...(at?.space ? { space: at.space } : {}) })
   return {
-    has: (key) => keys.has(key),
-    async get(key) {
-      if (!keys.has(key)) return undefined
-      const s = await ctx.api.settings.get(NS, UI_PREFIX + key)
+    has,
+    async get(key, at) {
+      if (!has(key, at)) return undefined
+      const s = await ctx.api.settings.get(NS, CROW_PREFIX + key, at?.space ? { space: at.space } : {})
+      if (at?.shared) {
+        const v = s.layers?.find((l) => l.scope === "space" && l.space === at.space && l.set)?.value
+        return v === undefined ? undefined : fromValue(v)
+      }
       return s.value === undefined ? undefined : fromValue(s.value)
     },
-    async set(key, value) {
-      if (!keys.has(key)) throw new Error(`The hub keeps no ${key} for you.`)
-      await ctx.api.settings.set(NS, UI_PREFIX + key, toValue(value), { scope: "user" })
+    async set(key, value, at) {
+      if (!has(key, at)) throw new Error(`The hub keeps no ${key} there for you.`)
+      await ctx.api.settings.set(NS, CROW_PREFIX + key, toValue(value), layer(at))
+    },
+    async reset(key, at) {
+      if (!has(key, at)) return
+      await ctx.api.settings.reset(NS, CROW_PREFIX + key, layer(at))
     },
   }
 }
 
 /**
- * Offers the person's settings on the capability bus while the hub declares any, reading what it declares again
- * when asked (on reconnecting). Returns `refresh` and the disposer.
+ * Offers the person's values on the capability bus while the hub keeps them: a read of the navigation's key answers
+ * (with nothing set, or a value) where Rookery has its client prefix, and fails where it doesn't. Asks again when told
+ * (on reconnecting). Returns `refresh` and the disposer.
  */
 export function provideHubPrefs(ctx: Ctx, provide: (prefs: HubPrefs) => () => void) {
   let withdraw: (() => void) | undefined
   let asked = 0
-  let shown = ""
   const refresh = () => {
     if (!ctx.api.has("rookery.settings")) return
     const n = ++asked
-    ctx.api.settings.list(NS).then(
-      (list) => {
-        if (n !== asked) return
-        const keys = uiKeys(list)
-        const sig = [...keys].sort().join(",")
-        if (sig === shown) return
-        shown = sig
-        withdraw?.()
-        withdraw = keys.size ? provide(hubPrefs(ctx, keys)) : undefined
+    ctx.api.settings.get(NS, CROW_PREFIX + NAV_PREFS_KEY, {}).then(
+      () => {
+        if (n === asked && !withdraw) withdraw = provide(hubPrefs(ctx))
       },
-      () => {},
+      () => {
+        if (n !== asked) return
+        withdraw?.()
+        withdraw = undefined
+      },
     )
   }
   refresh()

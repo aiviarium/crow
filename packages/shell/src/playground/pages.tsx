@@ -6,6 +6,7 @@ import { TABS_PAGES } from './tabs-pages.js';
 import { MENU_PAGES } from './menu-pages.js';
 import { SHELL_PAGES } from './shell-pages.js';
 import { TERMINAL_PAGES } from './terminal-pages.js';
+import { WIDGET_PAGES } from './widget-pages.js';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { T, type Facet } from '@aiviarium/sparrow';
 import {
@@ -1995,4 +1996,5 @@ export const PAGES: Record<keyof KitParts, Page> = {
   ...TABS_PAGES,
   ...SHELL_PAGES,
   ...TERMINAL_PAGES,
+  ...WIDGET_PAGES,
 };

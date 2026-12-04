@@ -18,6 +18,7 @@ import {
   type SortKey,
 } from './collection.js';
 import type { Column, Placement } from './types.js';
+import type { Widget } from './widget-model.js';
 import { OK, fitsIn, refuse, type Verdict } from './placement.js';
 import {
   byOrder,
@@ -273,15 +274,7 @@ export interface StatusItem {
   render: ComponentType;
 }
 
-export type WidgetForm = 'card' | 'line' | 'chip' | 'tile' | 'row';
-
-export interface Widget {
-  id: string;
-  label: string;
-  icon?: string;
-  forms: WidgetForm[];
-  render: ComponentType<{ form: WidgetForm }>;
-}
+export type { Widget, WidgetForm } from './widget-model.js';
 
 export interface OpenOptions {
   page?: string;

@@ -698,6 +698,198 @@ export const PART_PROPS: Record<string, PartDoc> = {
       }
     ]
   },
+  "sparrow.widget-grid@1": {
+    "type": "WidgetGridProps",
+    "doc": "sparrow.widget-grid@1: widgets placed by cell on a 12-column grid.",
+    "props": [
+      {
+        "name": "items",
+        "type": "GridItem[]",
+        "optional": false,
+        "doc": "The layout. Items have a position and a size in cells (12 columns), and may name limits."
+      },
+      {
+        "name": "editing",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Items can be arranged: dragged, resized by their corner, or moved with the arrow keys (Shift resizes)."
+      },
+      {
+        "name": "rowHeight",
+        "type": "number",
+        "optional": true,
+        "doc": "Height of a row in px. Default 80."
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "optional": false,
+        "doc": "Names the grid for assistive technology."
+      },
+      {
+        "name": "itemLabel",
+        "type": "(item: GridItem) => string",
+        "optional": true,
+        "doc": "Names an item while editing. Default its id."
+      },
+      {
+        "name": "empty",
+        "type": "readonly string[]",
+        "optional": true,
+        "doc": "Items with nothing to show. Outside editing they take no space and the items below move up; while editing they keep their cell, so they can be moved and removed. The stored layout never changes for it."
+      },
+      {
+        "name": "fit",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Outside editing each item is as tall as its content, never taller than its size, and the rest moves up. Default true. Off, every item keeps its size (charts that should keep the height the person gave them)."
+      },
+      {
+        "name": "stacked",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Stacks the items at any width, as a phone does. Default: below 640px of the grid's own width."
+      },
+      {
+        "name": "menu",
+        "type": "(item: GridItem) => MenuItem[]",
+        "optional": true,
+        "doc": "An item's actions while editing: a menu button in the row under it, where it covers nothing, and its context menu (right-click, long press, Shift+F10)."
+      },
+      {
+        "name": "onChange",
+        "type": "(items: GridItem[]) => void",
+        "optional": true,
+        "doc": "The layout after a move or a resize ended. Dragging shows the result without calling this."
+      },
+      {
+        "name": "children",
+        "type": "(item: GridItem, state: WidgetGridState) => ReactNode",
+        "optional": false,
+        "doc": "An item's content."
+      }
+    ]
+  },
+  "sparrow.widget-board@1": {
+    "type": "WidgetBoardProps",
+    "doc": "sparrow.widget-board@1: a board hosted around a view's content, whose zones sit anywhere inside it.",
+    "props": [
+      {
+        "name": "board",
+        "type": "WidgetBoardState<unknown>",
+        "optional": false,
+        "doc": "The board (`createWidgetBoard`): a person's layout of an area."
+      },
+      {
+        "name": "children",
+        "type": "ReactNode",
+        "optional": false,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.widget-board-actions@1": {
+    "type": "WidgetBoardActionsProps",
+    "doc": "sparrow.widget-board-actions@1: the board's actions as buttons, for a view without a head of its own.",
+    "props": [
+      {
+        "name": "board",
+        "type": "WidgetBoardState<unknown>",
+        "optional": false,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.widget-zone@1": {
+    "type": "WidgetZoneProps",
+    "doc": "sparrow.widget-zone@1: the widgets of one zone of a board, where the view puts it.",
+    "props": [
+      {
+        "name": "board",
+        "type": "WidgetBoardState<unknown>",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "zone",
+        "type": "string",
+        "optional": false,
+        "doc": "The zone's id, from the area's `zones`."
+      },
+      {
+        "name": "side",
+        "type": "'top' | 'right' | 'bottom' | 'left'",
+        "optional": true,
+        "doc": "Where a chip's card and the settings open. Default by the zone's layout."
+      },
+      {
+        "name": "rowHeight",
+        "type": "number",
+        "optional": true,
+        "doc": "For a grid zone: the height of a row in px."
+      },
+      {
+        "name": "className",
+        "type": "string",
+        "optional": true,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.widget-rows@1": {
+    "type": "WidgetRowsProps",
+    "doc": "sparrow.widget-rows@1: the widgets of some zones that grew to a full row while they have something to act on.",
+    "props": [
+      {
+        "name": "board",
+        "type": "WidgetBoardState<unknown>",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "zones",
+        "type": "string[]",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "side",
+        "type": "'top' | 'right' | 'bottom' | 'left'",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "className",
+        "type": "string",
+        "optional": true,
+        "doc": ""
+      }
+    ]
+  },
+  "sparrow.widget-dashboard@1": {
+    "type": "WidgetDashboardProps",
+    "doc": "sparrow.widget-dashboard@1: a whole area as one view (Home, a project's overview): the board, its zones in order, and while editing the bar with Reset, Share and Done.",
+    "props": [
+      {
+        "name": "board",
+        "type": "WidgetBoardState<unknown>",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "rowHeight",
+        "type": "number",
+        "optional": true,
+        "doc": "For a grid zone: the height of a row in px."
+      },
+      {
+        "name": "empty",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "Drawn in place of the zones while no widget is placed and the board is not being edited."
+      }
+    ]
+  },
   "sparrow.list-row@1": {
     "type": "ListRowProps",
     "doc": "",

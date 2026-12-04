@@ -58,7 +58,7 @@ describe('workbench', () => {
     expect(root.nav.location().stack[0]?.node).toBe('hub.home');
     expect(title(el)).toBe('Home');
     const board = el.querySelector('.sp-egroup[data-focused] [data-part="home"]')!;
-    expect(Array.from(board.querySelectorAll('section')).map((s) => s.getAttribute('aria-label'))).toEqual(['Hosts online', 'Machines']);
+    expect(Array.from(board.querySelectorAll('[data-part="widget-item"]')).map((s) => s.getAttribute('aria-label'))).toEqual(['Hosts online', 'Machines']);
     expect(act(el, 'Home').hasAttribute('data-here')).toBe(true);
     run(() => root.nav.home());
     await tick();

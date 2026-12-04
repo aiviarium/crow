@@ -24,6 +24,7 @@ import { hostServicesPlace, serviceRevisionsPlace, servicesPlace, servicesStore,
 import { sessionPage } from "./views/session"
 import { settingsPages, settingsPlace } from "./views/settings"
 import { hostVolumesPlace } from "./views/volumes"
+import { dashboardWidgets, projectWidgets } from "./views/widgets"
 
 /** The ids of the console's places under a namespace. */
 export const placeIds = (ns: string) => ({
@@ -453,6 +454,9 @@ export function registerConsole(
   // declares them. As with the person's name, only the hub's own Rookery does.
   const prefs = nameHub && caps ? provideHubPrefs(ctx, (p) => caps.provide("sparrow.hub.prefs", p)) : undefined
   const unwatchPrefs = prefs ? api.rpc.onChange(prefs.refresh) : undefined
+
+  // Rookery's widgets, for Home and the dashboards of other areas, and for a project's overview.
+  for (const w of [...dashboardWidgets(ctx, hosts), ...projectWidgets(ctx)]) ui.widget(w)
 
   const hv = hostViews(ctx, ids)
   // A host's eleven pages in three groups: using it, running what is on it, and setting it up. Its lists are

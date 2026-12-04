@@ -6,7 +6,7 @@ import { cell, useCell, type Cell } from '@crow/kit/cell.js';
 import { root } from '@crow/kit/root.js';
 import type { HubContext } from './hub-ui.js';
 import type { ScreenComponent } from './hub-screens.js';
-import { HomeBoard } from './home.js';
+import { HomeBoard, homeActions } from './home.js';
 
 /** A screen of the hub itself, drawn as a subject with its own page. */
 export interface HubScreen {
@@ -76,7 +76,7 @@ export function useHubNodes(all: readonly HubScreen[], src: HubSource): () => vo
   const offered = (id: string) => !!source.peek()?.screens().some((s) => s.id === id);
   if (!registered.has(HOME)) {
     registered.add(HOME);
-    root.contributions.nodes.add({ kind: 'page', id: HOME, label: 'Home', icon: 'home', in: 'manage', purpose: 'home', order: -1, render: () => createElement(HomeBoard) });
+    root.contributions.nodes.add({ kind: 'page', id: HOME, label: 'Home', icon: 'home', in: 'manage', purpose: 'home', order: -1, render: () => createElement(HomeBoard), actions: homeActions });
   }
   all.forEach((s, i) => {
     const key = screenKey(s.id);

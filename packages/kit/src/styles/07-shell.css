@@ -175,8 +175,7 @@
   :where(.sp-ui) :where(.sp-main__inner:has(.sp-area__side--thing)) { max-width: calc(1040px + min(440px, 40%)); }
   :where(.sp-ui) :where(.sp-main .sp-card, .sp-main .sp-stat) { background: var(--sp-layer-0); }
   /* Home's board: the widgets as cards in columns that fill the width, one column on a phone. */
-  :where(.sp-ui) :where(.sp-home) { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
-  :where(.sp-ui) :where(.sp-home__cell) { min-width: 0; }
+  :where(.sp-ui) :where(.sp-home) { align-self: stretch; width: 100%; min-width: 0; }
   /* Cards and tables in a place of Settings are drawn on the window's own background, with only their lines, so no
      surface in it is darker than another. */
   :where(.sp-ui) :where(.sp-settings-win__place) :where(.sp-card, .sp-stat, .sp-widget) { background: transparent; }
@@ -670,7 +669,10 @@
   :where(.sp-ui.sp-arrange-ghost[data-refused]) { color: var(--sp-danger); }
   /* The customise bar, over the layout at its foot: the way out and Reset all. */
   :where(.sp-ui) :where(.sp-arrange-bar) { position: fixed; left: 50%; bottom: calc(16px + var(--sp-safe-bottom, 0px)); z-index: 50; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; transform: translateX(-50%); border-radius: var(--sp-radius-full); background: var(--sp-layer-3); box-shadow: 0 0 0 1px var(--sp-line-strong); }
-  :where(.sp-ui) :where(.sp-arrange-bar__title) { font-size: var(--sp-fs-small); font-weight: 600; }
+  /* A dashboard's edit bar is in the flow at the top of its area, so it covers nothing there, and stays in view while
+     the area scrolls under it. */
+  :where(.sp-ui) :where(.sp-arrange-bar.sp-wdash__bar) { position: sticky; top: 8px; bottom: auto; left: auto; width: max-content; max-width: 100%; box-sizing: border-box; margin: 0 auto 12px; transform: none; }
+  :where(.sp-ui) :where(.sp-arrange-bar__title) { font-size: var(--sp-fs-small); font-weight: 600; white-space: nowrap; }
   :where(:root[data-phone]) :where(.sp-ui) :where(.sp-arrange__grip) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
   :where(:root[data-phone]) :where(.sp-ui) :where(.sp-arrange__add > [data-part="menu"]) { min-height: var(--sp-phone-hit); }
 }

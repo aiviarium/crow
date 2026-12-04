@@ -2,20 +2,35 @@
 // from the enclosing spaces. Personal spaces aren't listed.
 
 import type { Column, Filter, Item, Ref } from "@crow/kit"
-import { Actions, Badge, Button, cell, Dialog, Empty, Form, type MenuItem, Props, Rows, useCell, useVersion } from "@crow/kit"
+import {
+  Actions,
+  Badge,
+  Button,
+  cell,
+  Dialog,
+  Empty,
+  Form,
+  type MenuItem,
+  Props,
+  useCell,
+  useVersion,
+  WidgetDashboard,
+} from "@crow/kit"
 import { type CSSProperties, useEffect, useState } from "react"
 import type { Space, SpaceKind } from "../api"
 import { ago, atLeast } from "../format"
 import { load, useLoad } from "../load"
 import { grantsPlace } from "./access"
-import { type Ctx, kinds, Loading, Page, Section, useAction, useNotifyCollection, usePeople } from "./common"
+import { type Ctx, kinds, Loading, Page, Section, spaceResource, useAction, useNotifyCollection, usePeople } from "./common"
 import { imageSource } from "./images"
 import { peopleSource } from "./people"
+import { projectDashboards } from "./project-dashboard"
 import { RichText } from "./richtext"
 import { spaceChain } from "./settings"
 
+export { spaceResource }
+
 /** A space's resource, for grants: space://<hex>. */
-export const spaceResource = (id: string) => `space://${id.replace(/-/g, "")}`
 
 /** Spaces in tree order: each top-level one, then the spaces in it, with their depth. */
 export function spaceTree(spaces: readonly Space[]): { space: Space; depth: number }[] {
@@ -109,6 +124,7 @@ function NewSpace(p: {
 export function projectsPlace(ctx: Ctx) {
   const k = kinds(ctx.ns)
   const store = spacesStore(ctx)
+  const dashboards = projectDashboards(ctx, () => store.spaces.value() ?? [])
   const making = cell<{ kind: string; parent?: string } | undefined>(undefined)
   const open = (s: Space) => ctx.ui.nav.open({ kind: k.space, id: s.id, label: s.name })
   const shown = () => (store.spaces.value() ?? []).filter((s) => !s.personal)
@@ -248,7 +264,6 @@ export function projectsPlace(ctx: Ctx) {
         {(s) => {
           const all = () => store.spaces.value() ?? []
           const path = () => spaceChain(all(), s.id).slice(0, -1)
-          const inside = () => all().filter((x) => x.parent === s.id)
           const manage = () => atLeast(s.level, "manage")
           return (
             <Page label={s.name}>
@@ -298,15 +313,7 @@ export function projectsPlace(ctx: Ctx) {
                 {s.archived ? <div className="sp-small sp-muted">Archived</div> : null}
               </Section>
               <About key={s.id} space={s} editable={manage() && !s.archived} />
-              {!s.personal ? (
-                <Section title="Inside">
-                  <Rows
-                    label="Inside"
-                    items={inside().map((x) => ({ id: x.id, label: x.name, sub: x.kind, onOpen: () => open(x) }))}
-                    empty={<Empty title="Nothing inside" />}
-                  />
-                </Section>
-              ) : null}
+              {!s.personal ? <ProjectWidgets space={s} /> : null}
               <Dialog open={editing} onClose={() => setEditing(false)} title={`Edit ${s.name}`}>
                 <Form
                   fields={[{ key: "name", kind: "text", title: "Name", required: true }]}
@@ -323,6 +330,18 @@ export function projectsPlace(ctx: Ctx) {
           )
         }}
       </Loading>
+    )
+  }
+
+  /** The project's widgets, arranged in place: what is inside it and who has access, until someone changes them. */
+  function ProjectWidgets(p: { space: Space }) {
+    const board = dashboards.boardFor(p.space)
+    useVersion(board)
+    return (
+      <WidgetDashboard
+        board={board}
+        empty={<Empty title="No widgets" actions={<Button onClick={() => board.setEditing(true)}>Add widgets</Button>} />}
+      />
     )
   }
 
@@ -390,7 +409,10 @@ export function projectsPlace(ctx: Ctx) {
   const overviewActions = (target?: Ref): MenuItem[] => {
     if (!target || !store.has()) return []
     const s = store.spaces.value()?.find((x) => x.id === target.id)
-    if (s && (s.personal || s.archived || !atLeast(s.level, "manage"))) return []
+    const board = s && !s.personal ? dashboards.boardFor(s) : undefined
+    const edit: MenuItem[] =
+      board && !board.editing() ? [{ label: "Edit widgets", icon: "layout-dashboard", run: () => board.setEditing(true) }] : []
+    if (s && (s.personal || s.archived || !atLeast(s.level, "manage"))) return edit
     return [
       {
         label: "New project in it",
@@ -398,6 +420,7 @@ export function projectsPlace(ctx: Ctx) {
         primary: true,
         run: () => makingIn.set({ kind: "project", parent: target.id }),
       },
+      ...edit,
     ]
   }
   // The place's layer is not drawn on a space's own page, so the overview has its own dialog for a space in it.
