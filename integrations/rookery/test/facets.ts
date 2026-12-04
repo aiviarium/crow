@@ -116,3 +116,27 @@ export const dockerEngine = facetOf("docker.engine", { Config: [] }, [
     ann: { "rookery.ui.label": "Docker", "rookery.ui.help": "The version of the Docker engine." },
   },
 ])
+
+/** parrot/agents' facet: one switch per agent CLI. */
+export const parrotAgents = facetOf("parrot.agents", {
+  Config: [
+    { name: "claude", type: T.bool, ann: { "rookery.ui.label": "Claude Code", "rookery.ui.default": true } },
+    { name: "codex", type: T.bool, ann: { "rookery.ui.label": "Codex", "rookery.ui.default": true } },
+    { name: "opencode", type: T.bool, ann: { "rookery.ui.label": "opencode", "rookery.ui.default": false } },
+    { name: "pi", type: T.bool, ann: { "rookery.ui.label": "Pi", "rookery.ui.default": false } },
+    { name: "gemini", type: T.bool, ann: { "rookery.ui.label": "Gemini CLI", "rookery.ui.default": false } },
+  ],
+})
+
+/** The part of Parrot's service these tests read: its Providers service. */
+export const parrotService: Facet = {
+  ...facetOf("parrot.agents", {}),
+  services: [
+    {
+      id: 0,
+      name: "Providers",
+      annotations: {},
+      methods: [{ id: 0, name: "list", input: T.unit, output: T.string, errors: [], flags: 0, annotations: {} }],
+    },
+  ],
+}

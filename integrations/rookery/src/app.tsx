@@ -6,6 +6,7 @@ import { avatarUrl } from "./avatar"
 import type { CodeModule } from "./code/api"
 import type { CollabModule, EditorModule } from "./editor/api"
 import { accessPlace } from "./views/access"
+import { agentsView } from "./views/agents"
 import { type Caps, type Ctx, kinds, peopleOf } from "./views/common"
 import { documentsPlace, documentsStore } from "./views/documents"
 import { hostViews } from "./views/host"
@@ -759,6 +760,7 @@ export function registerConsole(
     ["overview", "Overview", "activity", "Use", 0, hv.HostOverview],
     ["files", "Files", "folder", "Use", 2, hv.HostFiles],
     ["desktop", "Remote desktop", "monitor", "Use", 3, remoteDesktopView(ctx)],
+    ["agents", "Agents", "bot", "Use", 3.2, agentsView(ctx)],
     ["profile", "Profile", "file-cog", "Set up", 7, profileView(ctx)],
   ] as const
   // The desktop is one big thing; the other pages keep the immersive renderer's reading column. Picked from a rail it
