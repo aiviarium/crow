@@ -87,8 +87,11 @@ test('the workbench: entries drag across groups and onto a view only while custo
   await page.reload();
   await expect.poll(labels).toEqual(['Home', 'Projects', 'Chats', 'Team', 'Mesh', 'Settings']);
   await page.keyboard.press('ControlOrMeta+Shift+P');
+  const palette = page.locator('[data-part="command-palette"]');
+  await expect(palette).toBeVisible();
   await page.keyboard.type('>Customise navigation');
-  await page.keyboard.press('Enter');
+  // Pick the command once the palette lists it: Enter on a list still filling picks nothing.
+  await palette.locator('.sp-palette__item', { hasText: 'Customise navigation' }).first().click();
   await page.getByRole('button', { name: 'Reset all' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reset' }).click();
   await expect.poll(labels).toEqual(['Home', 'Projects', 'Chats', 'Mesh', 'Team', 'Settings']);
