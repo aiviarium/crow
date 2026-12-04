@@ -5,3 +5,4 @@ export function libTree(): [string, string][]
 export function importMap(): { imports: Record<string, string> }
 export function withImportMap(html: string, map?: { imports: Record<string, string> }): string
 export function integrationsModule(): string
+export function buildIsStale(): boolean

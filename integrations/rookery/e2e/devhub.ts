@@ -6,6 +6,7 @@ import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import type { BrowserContext } from "playwright-core"
+import { buildIsStale } from "../../../packages/web/lib.mjs"
 import { rookeryDir, webDir } from "../tools/shared"
 
 export const repo = join(webDir, "..", "..")
@@ -24,9 +25,11 @@ export interface Info {
 
 const since = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)} s`
 
-/** Builds webdev from the Rookery checkout into `out`, and Crow's web client when it has no build. */
+/** Builds webdev from the Rookery checkout into `out`, and Crow's web client when it has no build or an old one. */
 export async function build(out: string, log: (s: string) => void): Promise<string> {
-  if (!existsSync(join(webDist, "index.html"))) {
+  // A build older than its sources is made again, so a run after a pull tests what is checked out. CI builds before it
+  // runs, so there it is only ever missing.
+  if (!existsSync(join(webDist, "index.html")) || (!process.env.CI && buildIsStale())) {
     const t = Date.now()
     const p = Bun.spawn(["bun", "run", "build"], { cwd: repo, stderr: "inherit", stdout: "inherit" })
     if ((await p.exited) !== 0) throw new Error("bun run build failed")

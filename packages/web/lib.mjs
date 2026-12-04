@@ -7,7 +7,7 @@
 //   /lib/crow/runtime/       the shared runtime the kit builds: React 19, Base UI, cmdk, xterm
 //   /lib/crow/shell/         @crow/shell: the stock shells, the hub screens and the playground
 //   /lib/crow/integrations/<name>/   each integration in package.json's crow.integrations
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,4 +89,43 @@ export function integrationsModule() {
     `export default [${list.map((_, n) => `m${n}`).join(', ')}];`,
     '',
   ].join('\n');
+}
+
+/** The newest change in a folder's files, in ms; 0 for a folder that isn't there. Builds and installs are left out. */
+function newestIn(dir) {
+  let newest = 0;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const e of entries) {
+    if (e.name === 'node_modules' || e.name === 'dist' || e.name === 'out') continue;
+    const path = join(dir, e.name);
+    newest = Math.max(newest, e.isDirectory() ? newestIn(path) : statSync(path).mtimeMs);
+  }
+  return newest;
+}
+
+/**
+ * Whether the web build in dist/ is missing or older than the sources it is made from: the packages' and the
+ * integrations' src, the page and the build's own files. A test that serves dist/ builds again when it is.
+ */
+export function buildIsStale() {
+  let built;
+  try {
+    built = statSync(join(webDir, 'dist', 'index.html')).mtimeMs;
+  } catch {
+    return true;
+  }
+  const root = join(webDir, '..', '..');
+  const folders = [];
+  for (const group of ['packages', 'integrations']) {
+    for (const e of readdirSync(join(root, group), { withFileTypes: true })) if (e.isDirectory()) folders.push(join(root, group, e.name, 'src'));
+  }
+  folders.push(join(webDir, 'page'));
+  const files = ['build.mjs', 'lib.mjs'].map((f) => join(webDir, f));
+  const newest = Math.max(...folders.map(newestIn), ...files.map((f) => statSync(f).mtimeMs));
+  return newest > built;
 }

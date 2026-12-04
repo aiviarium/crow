@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url"
 import { AgentsClient, agentsDocument, agentsFacets } from "@aiviarium/parrot-api"
 import { cbor, connectWebSocket, Session } from "@aiviarium/sparrow"
 import type { BrowserContext } from "playwright-core"
+import { buildIsStale } from "../../../packages/web/lib.mjs"
 
 export const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 export const repo = join(pkgDir, "..", "..")
@@ -48,9 +49,11 @@ async function waitFor(cond: () => boolean | Promise<boolean>, what: string, ms 
   }
 }
 
-/** Builds Crow's web client when it has none, and the hub into `out`; returns the hub's binary. */
+/** Builds Crow's web client when it has none or an old one, and the hub into `out`; returns the hub's binary. */
 export async function build(out: string, log: (s: string) => void): Promise<string> {
-  if (!existsSync(join(webDist, "index.html"))) {
+  // A build older than its sources is made again, so a run after a pull tests what is checked out. CI builds before it
+  // runs, so there it is only ever missing.
+  if (!existsSync(join(webDist, "index.html")) || (!process.env.CI && buildIsStale())) {
     const t = Date.now()
     await run(["bun", "run", "build"], { cwd: repo })
     log(`built Crow's web client in ${since(t)}`)
