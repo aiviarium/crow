@@ -124,6 +124,8 @@ export function registerAgents(
               })
               return
             }
+            // The dialog is drawn by the sessions list's layer, which draws while the list is shown: go there first.
+            ui.nav.go(ids.sessions)
             ctx.starting.set({ from: ids.sessions, machine: machine.facet, provider })
           }),
         ]

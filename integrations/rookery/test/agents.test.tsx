@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { act } from "react"
 import { OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "../src/agentcaps"
 import { Api, type FeatureUse } from "../src/api"
 import { registerConsole } from "../src/app"
@@ -339,6 +340,21 @@ describe("signing an agent in", () => {
     await until(() => s.cancelled(), "the call cancelled")
     expect(fake.called("Providers.answerSignIn")).toHaveLength(0)
   })
+  test("a code shown in one step stays on the screen while the next asks for the paste", async () => {
+    const fake = withSignIn()
+    const s = scripted()
+    fake.serverStreams.set("host Providers.signIn", () => s.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    button(d.el, "Sign in").click()
+    s.push(step({ expectsCode: false }))
+    await until(() => text(document.body).includes("FAKE-1234"), "the first step")
+    s.push({ variant: "step", value: { id: "s2", expectsCode: true, auth: { text: "Paste the code the page shows." } } })
+    await until(() => !!document.body.querySelector("#signin-code"), "the second step")
+    expect(text(document.body)).toContain("FAKE-1234")
+    expect(text(document.body)).toContain("Open the page and sign in.")
+    expect(document.body.querySelectorAll("a[href^='https://example.com']")).toHaveLength(1)
+  })
   test("a failed sign-in says why, with no code in it", async () => {
     const fake = withSignIn()
     const s = scripted()
@@ -380,9 +396,13 @@ describe("signing an agent in", () => {
 
 describe("the steps of a sign-in", () => {
   test("a step, then the end; an event it doesn't know changes nothing", () => {
-    const s0 = { answering: false }
+    const s0 = { steps: [], answering: false }
     const a = signInReduce(s0, step({ expectsCode: true }) as never)
     expect(a.step?.id).toBe("s1")
+    const next = signInReduce(a, { variant: "step", value: { id: "s2", expectsCode: true, auth: { text: "Paste it." } } })
+    // The first step stays, and the last is the one that asks.
+    expect(next.steps.map((x) => x.id)).toEqual(["s1", "s2"])
+    expect(next.step?.id).toBe("s2")
     expect(signInReduce(a, { variant: "newer" })).toBe(a)
     const b = signInReduce(a, { variant: "finished", value: provider("claude", "signedOut") } as never)
     expect(b.step).toBeUndefined()
@@ -408,10 +428,13 @@ function bus(offered: Record<string, unknown> = {}) {
         const set = listeners.get(key) ?? new Set()
         listeners.set(key, set)
         set.add(cb as (v: unknown) => void)
+        // As the hub's bus does: what is there is told at once.
+        if (have.has(key)) cb(have.get(key) as T)
         return () => set.delete(cb as (v: unknown) => void)
       },
       provide: <T,>(key: string, v: T) => {
         have.set(key, v)
+        for (const cb of listeners.get(key) ?? []) cb(v)
         return () => have.delete(key)
       },
     },
@@ -431,6 +454,17 @@ describe("using an agent that is ready", () => {
     await until(() => text(d.el).includes("Ready"), "the page")
     button(d.el, "Start a session").click()
     expect(started).toEqual([{ host: HOST_HEX, provider: "claude" }])
+  })
+  test("Parrot's side that comes after the page is picked up", async () => {
+    const started: unknown[] = []
+    const b = bus()
+    const d = keep(draw((c) => agentsView(c), target, ready(), b.caps))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    expect(() => button(d.el, "Start a session")).toThrow()
+    act(() => {
+      b.caps.provide(START_SESSION, ((o) => started.push(o)) as StartSession)
+    })
+    await until(() => !!button(d.el, "Start a session"), "the action")
   })
   test("without Parrot's side on the page there is no way to start", async () => {
     const d = keep(draw((c) => agentsView(c), target, ready(), bus().caps))

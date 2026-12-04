@@ -24,6 +24,7 @@
     "e2e:sources": "bun e2e/sources.ts",
     "e2e:notify": "bun e2e/notify.ts",
     "e2e:messages": "bun e2e/messages.ts",
+    "e2e:agents": "bun e2e/agents.ts",
     "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src"
   },
   "dependencies": {

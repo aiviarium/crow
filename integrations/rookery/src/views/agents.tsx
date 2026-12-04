@@ -173,7 +173,8 @@ interface Loaded {
 /** What another module offers on the client's bus, now and as it comes and goes. */
 function useCapability<T>(ctx: Ctx, key: string): T | undefined {
   const [value, setValue] = useState<T | undefined>(() => ctx.caps?.get<T>(key))
-  useEffect(() => ctx.caps?.on<T>(key, setValue), [ctx.caps, key])
+  // The value is a function: a state setter would call it, so it is wrapped.
+  useEffect(() => ctx.caps?.on<T>(key, (v) => setValue(() => v)), [ctx.caps, key])
   return value
 }
 
@@ -291,7 +292,7 @@ function AgentsList(p: {
                 <span>
                   {r.title}
                   {r.status?.detail && r.status.status !== "ready" ? (
-                    <span className="sp-muted"> · {r.status.detail}</span>
+                    <span className="sp-muted rk-agent-detail">{r.status.detail}</span>
                   ) : null}
                 </span>
               ),

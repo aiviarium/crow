@@ -35,6 +35,8 @@ export function safeUrl(url: string | undefined): string | undefined {
 
 /** What a sign-in is doing, as the dialog draws it. */
 export interface SignInState {
+  /** The steps so far: an earlier one stays on the screen (its page, its code) while the next asks for the paste. */
+  steps: SignInStep[]
   /** The step a person has to do, until the service goes on or ends. */
   step?: SignInStep
   /** The agent's status once the sign-in ended well or not. */
@@ -46,7 +48,10 @@ export interface SignInState {
 
 /** The state after one more event. A variant it doesn't know changes nothing. */
 export function signInReduce(s: SignInState, ev: SignInEvent): SignInState {
-  if (ev.variant === "step") return { ...s, step: ev.value as SignInStep, answering: false }
+  if (ev.variant === "step") {
+    const step = ev.value as SignInStep
+    return { ...s, steps: [...s.steps.filter((x) => x.id !== step.id), step], step, answering: false }
+  }
   if (ev.variant === "finished") {
     const p = ev.value as { status: unknown; detail?: string }
     return {
@@ -59,10 +64,18 @@ export function signInReduce(s: SignInState, ev: SignInEvent): SignInState {
   return s
 }
 
-function Step(p: { ctx: Ctx; step: SignInStep; answering: boolean; onAnswer: (code: string) => void }) {
+function Step(p: {
+  ctx: Ctx
+  step: SignInStep
+  before: SignInStep[]
+  active: boolean
+  answering: boolean
+  onAnswer: (code: string) => void
+}) {
   const [code, setCode] = useState("")
-  const url = safeUrl(p.step.auth.url)
-  const shown = p.step.auth.code
+  // What an earlier step showed stays where it was: the same page or code is not drawn twice.
+  const url = p.before.some((b) => b.auth.url === p.step.auth.url) ? undefined : safeUrl(p.step.auth.url)
+  const shown = p.before.some((b) => b.auth.code === p.step.auth.code) ? undefined : p.step.auth.code
   const copy = async () => {
     p.ctx.ui.toast((await copyText(shown ?? "")) ? { title: "Copied", tone: "ok" } : { title: "Could not copy", tone: "danger" })
   }
@@ -88,7 +101,7 @@ function Step(p: { ctx: Ctx; step: SignInStep; answering: boolean; onAnswer: (co
           </span>
         </Field>
       ) : null}
-      {p.step.expectsCode ? (
+      {p.active && p.step.expectsCode ? (
         <form
           className="sp-stack"
           onSubmit={(e) => {
@@ -130,7 +143,7 @@ export function SignInDialog(p: {
   onDone: () => void
   onClose: () => void
 }) {
-  const [state, setState] = useState<SignInState>({ answering: false })
+  const [state, setState] = useState<SignInState>({ steps: [], answering: false })
   const choices = p.methods ?? []
   // Without a choice to make, the sign-in starts at once.
   const [method, setMethod] = useState<string | undefined>(choices.length ? undefined : "")
@@ -154,9 +167,11 @@ export function SignInDialog(p: {
           if (ev.variant === "finished") onDone.current()
         }
         if (live)
-          setState((s) => (s.finished || s.error ? s : { ...s, step: undefined, error: "The sign-in ended before it finished." }))
+          setState((s) =>
+            s.finished || s.error ? s : { ...s, steps: [], step: undefined, error: "The sign-in ended before it finished." },
+          )
       } catch (e) {
-        if (live) setState((s) => ({ ...s, step: undefined, error: describe(e) }))
+        if (live) setState((s) => ({ ...s, steps: [], step: undefined, error: describe(e) }))
       }
     })()
     return () => {
@@ -210,7 +225,19 @@ export function SignInDialog(p: {
           ))}
         </div>
       ) : state.step ? (
-        <Step key={state.step.id} ctx={p.ctx} step={state.step} answering={state.answering} onAnswer={(c) => void answer(c)} />
+        <div className="sp-stack">
+          {state.steps.map((step, i) => (
+            <Step
+              key={step.id}
+              ctx={p.ctx}
+              step={step}
+              before={state.steps.slice(0, i)}
+              active={step === state.step}
+              answering={state.answering}
+              onAnswer={(c) => void answer(c)}
+            />
+          ))}
+        </div>
       ) : (
         <div className="sp-muted" role="status">
           Starting the sign-in…
