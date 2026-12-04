@@ -66,6 +66,8 @@ group("names of things opened by a link", () => {
     const { nameOf, fetched } = setup({ conversations: [conversation("c1", ["user:ada", "user:mo"])] })
     expect(nameOf({ kind: k.conversation, id: "c1" })).toBe("Mo")
     expect(nameOf({ kind: k.conversation, id: "c9" })).toBe("Conversation")
+    // Asked again before the read is back, it isn't read again.
+    expect(nameOf({ kind: k.conversation, id: "c9" })).toBe("Conversation")
     expect(fetched).toEqual(["c9"])
   })
 

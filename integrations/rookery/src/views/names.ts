@@ -55,14 +55,17 @@ export function refLabels(s: NameSources): RefLabel[] {
     const i = await s.api.issues.get(id)
     return `${i.key} ${i.title}`
   })
+  // The list may not hold one a link names: read it once, and the store's change redraws the name. A redraw asks
+  // again before the read is back, and one that can't be read keeps its noun.
+  const askedConversations = new Set<string>()
   const conversation = (id: string) => {
     const c = s.messages.get(id)
-    if (!c) {
-      // The list may not hold one a link names: read it, and the store's change redraws the name.
+    if (c) return titleOf(c, s.person, s.messages.me())
+    if (!askedConversations.has(id)) {
+      askedConversations.add(id)
       void s.messages.fetch(id)
-      return undefined
     }
-    return titleOf(c, s.person, s.messages.me())
+    return undefined
   }
   const named = (kind: string, noun: string, name?: (id: string) => string | undefined): RefLabel => ({
     id: `${kind}.name`,
