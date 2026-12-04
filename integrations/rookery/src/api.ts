@@ -24,9 +24,11 @@ import type {
   secrets,
   services,
   settings,
+  sources,
   spaces,
   users,
   Value,
+  vcs,
 } from "@rookery/api"
 import type { Call, Rpc } from "./rpc"
 import { toValueMap } from "./value"
@@ -77,6 +79,32 @@ export type IssueRelationKind = issues.RelationKind
 export type StateCategory = issues.StateCategory
 export type WorkflowState = issues.WorkflowState
 export type SpaceKind = spaces.SpaceKind
+export type Repository = sources.Repository
+export type ChangeRequest = sources.Change
+export type ChangeCategory = sources.ChangeCategory
+export type ChangeComment = sources.Comment
+export type Reviewer = sources.Reviewer
+export type Verdict = sources.Verdict
+export type SourceTarget = sources.Target
+export type SourceStatus = sources.Status
+export type StatusState = sources.StatusState
+export type SourceAction = sources.Action
+export type ActionField = sources.FormField
+export type Invocation = sources.Invocation
+export type SourceEvent = sources.Event
+export type SpaceSource = sources.Source
+export type SourceKind = sources.SourceKind
+export type Ability = vcs.Ability
+export type RepoInfo = vcs.RepoInfo
+export type VcsBranch = vcs.Branch
+export type VcsTag = vcs.Tag
+export type VcsRevision = vcs.Revision
+export type VcsFileDiff = vcs.FileDiff
+export type VcsPathChange = vcs.PathChange
+export type VcsTreeEntry = vcs.TreeEntry
+export type VcsFile = vcs.FileContent
+export type WorkingState = vcs.WorkingState
+export type VcsLock = vcs.Lock
 /** Where settings are read: in a space, on a machine. */
 export interface SettingPlace {
   space?: string
@@ -807,6 +835,87 @@ export class Api {
     /** Each change in these conversations after the version given (from now when none), as ConversationEvent. */
     watch: (from: { conversation: string; version?: number }[]): Call =>
       this.open("rookery.messages", "rookery.messages", "Messages.watch", from),
+  }
+
+  /** Repositories registered as providers' locators, their change requests, statuses, actions and timelines. */
+  readonly sources = {
+    repositories: (spaceIds: string[] = []) => this.call("rookery.sources", "Repositories.repositories", { spaces: spaceIds }),
+    repository: (id: string) => this.call("rookery.sources", "Repositories.repository", id),
+    register: (r: sources.RegisterRepository) => this.call("rookery.sources", "Repositories.register", r),
+    updateRepository: (r: sources.UpdateRepository) => this.call("rookery.sources", "Repositories.updateRepository", r),
+    removeRepository: (id: string) => this.call("rookery.sources", "Repositories.removeRepository", id),
+    /** A repository's change requests, the most recently changed first, up to `limit`. */
+    changes: async (repository: string, categories: ChangeCategory[] = [], limit = 200) => {
+      const out: ChangeRequest[] = []
+      let after: Uint8Array | undefined
+      for (;;) {
+        const page = await this.call("rookery.sources", "Changes.changes", {
+          repository,
+          categories,
+          limit: Math.min(100, limit - out.length),
+          after,
+        })
+        out.push(...page.changes)
+        if (!page.next || page.changes.length === 0 || out.length >= limit) return out
+        after = page.next
+      }
+    },
+    change: (id: string) => this.call("rookery.sources", "Changes.change", id),
+    createChange: (r: Omit<sources.CreateChange, "reviewers" | "draft"> & { reviewers?: string[]; draft?: boolean }) =>
+      this.call("rookery.sources", "Changes.createChange", { reviewers: [], draft: false, ...r }),
+    updateChange: (r: sources.UpdateChange) => this.call("rookery.sources", "Changes.updateChange", r),
+    review: (change: string, verdict: Verdict, body?: string) =>
+      this.call("rookery.sources", "Changes.review", { change, verdict, ...(body ? { body } : {}) }),
+    comment: (r: sources.PostComment) => this.call("rookery.sources", "Changes.comment", r),
+    comments: (change: string) => this.call("rookery.sources", "Changes.comments", change),
+    statuses: (target: SourceTarget) => this.call("rookery.sources", "Statuses.statuses", target),
+    actions: (target: SourceTarget) => this.call("rookery.sources", "Actions.actions", target),
+    invoke: (namespace: string, action: string, target: SourceTarget, input: Record<string, unknown>) =>
+      this.call("rookery.sources", "Actions.invoke", { namespace, action, target, input: toValueMap(input) }),
+    events: (q: sources.EventQuery) => this.call("rookery.sources", "Timeline.events", q),
+    /** A space's sources in its order: repositories, folders on hosts and documents. */
+    spaceSources: (space: string) => this.call("rookery.sources", "Spaces.sources", space),
+    addSource: (r: sources.AddSource) => this.call("rookery.sources", "Spaces.addSource", r),
+    updateSource: (r: sources.UpdateSource) => this.call("rookery.sources", "Spaces.updateSource", r),
+    removeSource: (id: string) => this.call("rookery.sources", "Spaces.removeSource", id),
+    /** The timeline after a seq, then each new event, as SourceEvent. */
+    watchEvents: (q: sources.EventQuery): Call => this.open("rookery.sources", "rookery.sources", "Timeline.watchEvents", q),
+  }
+
+  /** A repository at its provider: any facet that implements rookery.vcs, told apart by the repository's locator. */
+  vcs(provider: string, repo: string) {
+    const c = <M extends MethodOf<"rookery.vcs">>(method: M, input: In<"rookery.vcs", M>) =>
+      this.callAs("rookery.vcs", provider, method, input)
+    return {
+      info: () => c("Repository.info", { repo }),
+      branches: () => c("Repository.branches", { repo }),
+      tags: () => c("Repository.tags", { repo }),
+      log: (q: { from?: string; path?: string; limit?: number; after?: Uint8Array } = {}) => c("Repository.log", { repo, ...q }),
+      revision: (revision: string) => c("Repository.revision", { repo, revision }),
+      diff: (q: { from?: string; to?: string; paths?: string[]; group?: string; maxBytes?: number } = {}) =>
+        c("Repository.diff", { repo, paths: [], ...q }),
+      tree: (revision?: string, path?: string) =>
+        c("Repository.tree", { repo, ...(revision ? { revision } : {}), ...(path ? { path } : {}) }),
+      read: (path: string, revision?: string, limit?: number) =>
+        c("Repository.read", { repo, path, ...(revision ? { revision } : {}), ...(limit ? { limit } : {}) }),
+      status: () => c("WorkingCopy.status", { repo }),
+      stage: (paths: string[] = []) => c("WorkingCopy.stage", { repo, paths }),
+      unstage: (paths: string[] = []) => c("WorkingCopy.unstage", { repo, paths }),
+      commit: (message: string, paths: string[] = []) => c("WorkingCopy.commit", { repo, message, paths }),
+      amend: (message: string, paths: string[] = []) => c("WorkingCopy.amend", { repo, message, paths }),
+      push: (branch?: string) => c("WorkingCopy.push", { repo, ...(branch ? { branch } : {}) }),
+      switchBranch: (branch: string) => c("WorkingCopy.switchBranch", { repo, branch }),
+      createBranch: (name: string, from?: string, switchTo = false) =>
+        c("WorkingCopy.createBranch", { repo, name, ...(from ? { from } : {}), switch: switchTo }),
+      deleteBranch: (branch: string) => c("WorkingCopy.deleteBranch", { repo, branch }),
+      merge: (source: string, target: string, message?: string) =>
+        c("WorkingCopy.merge", { repo, source, target, ...(message ? { message } : {}) }),
+      stack: () => c("WorkingCopy.stack", { repo }),
+      locks: () => c("WorkingCopy.locks", { repo }),
+      lock: (paths: string[]) => c("WorkingCopy.lock", { repo, paths }),
+      unlock: (paths: string[]) => c("WorkingCopy.unlock", { repo, paths }),
+      setSparse: (paths: string[]) => c("WorkingCopy.setSparse", { repo, paths }),
+    }
   }
 
   readonly spaces = {

@@ -202,6 +202,25 @@ const css = `
 .rk-issue__comment .rk-editor[aria-readonly=true] { min-height: 0; padding: 0; border: 0; line-height: 1.5; }
 /* A phone keeps the editor's 16px, so focusing the page doesn't zoom it. */
 @media (max-width: 760px) { .rk-doc__column .rk-editor { font-size: var(--sp-fs-mark); } .rk-doc__column .rk-editor > h1:first-child { font-size: var(--sp-fs-title-lg); line-height: 30px; } }
+/* A repository: its head, the files beside their viewer, a change request's conversation. Phones stack them. */
+.rk-src-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 28px; }
+.rk-src-head__name { font-weight: 600; font-size: var(--sp-fs-title); }
+.rk-src-view { display: flex; flex-direction: column; gap: 16px; padding-top: 12px; min-width: 0; }
+.rk-src-label { color: var(--sp-text-3); font-family: var(--sp-mono); font-size: var(--sp-fs-small); }
+.rk-src-files { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rk-src-files__view { min-width: 0; }
+.rk-src-file { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rk-src-file__head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rk-src-file__path { flex: 1; min-width: 0; overflow: hidden; font-family: var(--sp-mono); font-size: var(--sp-fs-small); text-overflow: ellipsis; white-space: nowrap; }
+.rk-src-diff { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rk-src-body { margin: 0; white-space: pre-wrap; color: var(--sp-text-2); }
+.rk-src-parents { display: flex; flex-wrap: wrap; gap: 8px; color: var(--sp-text-3); }
+.rk-src-comments { display: flex; flex-direction: column; gap: 12px; }
+.rk-src-comment { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); }
+.rk-src-comment__head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--sp-fs-small); }
+.rk-src-review { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rk-src-review__buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 760px) { .rk-src-files { grid-template-columns: minmax(0, 1fr); } }
 `
 
 let installed = false

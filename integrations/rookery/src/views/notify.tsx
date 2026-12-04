@@ -254,6 +254,8 @@ const LINKED: Record<string, { kind: (k: ReturnType<typeof kinds>) => string; ic
   issue: { kind: (k) => k.issue, icon: "ticket", noun: "issue" },
   conversation: { kind: (k) => k.conversation, icon: "messages-square", noun: "conversation" },
   message: { kind: (k) => k.message, icon: "message-square", noun: "message" },
+  repository: { kind: (k) => k.repository, icon: "layers", noun: "repository" },
+  change: { kind: (k) => k.change, icon: "git-pull-request", noun: "change request" },
 }
 
 /** 32 hex digits as a UUID, as the console's refs name things; anything else as it is. */
