@@ -116,6 +116,9 @@ jobs:
         env:
           ROOKERY_TEST_POSTGRES: postgres://rookery:rookery-test@127.0.0.1:5432/postgres?sslmode=disable
         run: timeout 300 bun run e2e:messages
+      - name: Agents
+        working-directory: integrations/rookery
+        run: timeout 300 bun run e2e:agents
 
   # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
   parrot:
