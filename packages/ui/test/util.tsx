@@ -41,3 +41,12 @@ export async function tick(ms = 0): Promise<void> {
     await new Promise((r) => setTimeout(r, ms))
   })
 }
+
+/** Ticks until `check` holds, failing after `ms` milliseconds: for what settles after a timer, on a busy machine too. */
+export async function until(check: () => boolean, ms = 2000): Promise<void> {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`not true within ${ms} ms`)
+    await tick(10)
+  }
+}

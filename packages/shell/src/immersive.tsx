@@ -27,6 +27,7 @@ import type { LayoutProps } from './frame.js';
 import { HomeBoard, withoutHome } from './home.js';
 import { openRecent, useRecent, type Recent } from './recent.js';
 import { SlashTrail } from './slash-trail.js';
+import { openCustomise } from './customise.js';
 
 export type { HubScreen } from './hub-nodes.js';
 
@@ -262,6 +263,7 @@ export function Immersive(props: LayoutProps): ReactElement {
     ...(onPhone ? [{ label: 'Browse', icon: 'menu', run: () => setDrawer(true) }] : []),
     ...(nav.node('settings') ? [{ label: 'Settings', icon: 'settings', run: () => nav.go('settings') }] : []),
     { label: 'Switch theme', icon: 'sun', run: () => appearance().toggleTheme() },
+    { label: 'Customise navigation', icon: 'sliders-horizontal', run: openCustomise },
     ...(onPhone ? [] : [{ label: 'Keys', icon: 'keyboard', run: () => setKeysShown(true) }]),
   ];
 
@@ -461,7 +463,7 @@ export function Immersive(props: LayoutProps): ReactElement {
       </main>
       <Sheet open={drawer} onClose={() => setDrawer(false)} side="start" title={hub?.name ?? 'Crow'}>
         <div className="sp-imm-drawer">
-          <NavLevel level={level} form="drawer" label="Navigation" onPick={() => setDrawer(false)} />
+          <NavLevel level={level} form="drawer" label="Navigation" onPick={() => setDrawer(false)} {...(nav.customising() ? { arrange: nav } : {})} />
         </div>
       </Sheet>
       <Sheet
@@ -703,7 +705,7 @@ function ImmersiveHome(p: {
         <>
           {/* Home's board, then the root's places; Home's own page is this. */}
           <HomeBoard quiet />
-          <NavLevel level={{ ...nav.rootLevel(), entries: withoutHome(nav.rootLevel().entries) }} form="home" label="Home" />
+          <NavLevel level={{ ...nav.rootLevel(), entries: withoutHome(nav.rootLevel().entries) }} form="home" label="Home" {...(nav.customising() ? { arrange: nav } : {})} />
           {p.recent.length > 0 ? (
             <section className="sp-imm-shelf">
               <h2>Recent</h2>
@@ -778,7 +780,7 @@ function ImmersiveLeveled(p: { level: Level; rootRef: RefObject<HTMLDivElement |
   return (
     <div className="sp-imm-thing">
       <div className="sp-imm-rail-box" ref={railBoxRef}>
-        <NavLevel level={p.level} form="rail" label="Pages" />
+        <NavLevel level={p.level} form="rail" label="Pages" {...(nav.customising() ? { arrange: nav } : {})} />
       </div>
       <section className="sp-imm-view">
         <div className={cx('sp-imm-view__col', { 'sp-imm-view__col--fill': fill })}>

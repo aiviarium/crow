@@ -17,7 +17,7 @@ import {
   WidgetZone,
   type WidgetZoneDef,
 } from "../src"
-import { mount, press, tick } from "./util"
+import { mount, press, tick, until } from "./util"
 
 let cleanup: Array<() => void> = []
 afterEach(() => {
@@ -223,9 +223,8 @@ describe("crow.widget-board@1", () => {
     const labels = all("[role=menuitem]").map((m) => m.textContent?.trim())
     expect(labels).toEqual(["Settings", "Move earlier", "Move later", "Move to Bar", "Edit widgets", "Remove"])
     press(all("[role=menuitem]").find((m) => m.textContent?.includes("Settings")))
-    await tick(20)
+    await until(() => b.settingsOf() === "context")
     expect(b.editing()).toBe(true)
-    expect(b.settingsOf()).toBe("context")
   })
 
   test("fit shows a zone's widgets in another zone at a width, without changing the layout", async () => {

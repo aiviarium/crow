@@ -1027,8 +1027,10 @@ export function EditorArea(props: EditorAreaProps): ReactElement {
     const keepShown = pendingKeep;
     pendingKeep = false;
     const here = nav.location().stack;
-    // A place that prefers a split, opened plainly from a side, opens in the group at that side's edge.
-    const as = pendingAs ?? (from && nav.node(shownNode(here) ?? '')?.opens === 'split' ? 'split' : undefined);
+    // A place opened plainly from a side opens as it says (or as the person has it): in the group at that side's edge,
+    // in a tab of its own, or in the tab shown.
+    const opens = from ? nav.node(shownNode(here) ?? '')?.opens : undefined;
+    const as = pendingAs ?? (opens === 'split' ? 'split' : opens === 'keep' ? 'tab' : undefined);
     pendingAs = undefined;
     // A place of another workspace brings that workspace's tabs. Home (a new tab) and the app's own places (Settings)
     // stay in the workspace they were opened in, and a place whose module is not loaded yet changes nothing.

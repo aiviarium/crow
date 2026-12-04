@@ -16,6 +16,7 @@ import { MeView, meActions } from "./views/me"
 import { meshInvitesPlace, meshMembersPlace, meshPlace } from "./views/mesh"
 import { overviewPlace } from "./views/overview"
 import { pluginsPlace, pluginView } from "./views/plugins"
+import { provideHubPrefs } from "./views/prefs"
 import { profileView } from "./views/profile"
 import { projectsPlace } from "./views/projects"
 import { remoteDesktopView } from "./views/remotedesktop"
@@ -448,6 +449,10 @@ export function registerConsole(
   describeMe?.()
   // The console can start before the hub answers, so it asks again when the connection comes back.
   const unwatchMe = describeMe ? api.rpc.onChange(describeMe) : undefined
+  // The shell keeps the person's arrangement of the navigation (and the like) in their settings on this hub, where it
+  // declares them. As with the person's name, only the hub's own Rookery does.
+  const prefs = nameHub && caps ? provideHubPrefs(ctx, (p) => caps.provide("sparrow.hub.prefs", p)) : undefined
+  const unwatchPrefs = prefs ? api.rpc.onChange(prefs.refresh) : undefined
 
   const hv = hostViews(ctx, ids)
   // A host's eleven pages in three groups: using it, running what is on it, and setting it up. Its lists are
@@ -687,6 +692,8 @@ export function registerConsole(
     pp.stop()
     settings.dispose()
     unwatchMe?.()
+    unwatchPrefs?.()
+    prefs?.dispose()
     asked++
     described?.()
   }

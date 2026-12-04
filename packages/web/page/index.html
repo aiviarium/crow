@@ -188,6 +188,11 @@
           const f = activeHull?.capabilities?.get('sparrow.app.settings.view');
           return typeof f === 'function' ? f : undefined;
         },
+        // Settings the hub keeps for the person, when one of its web modules offers them (sparrow.hub.prefs).
+        get prefs() {
+          const p = activeHull?.capabilities?.get('sparrow.hub.prefs');
+          return p && typeof p.get === 'function' && typeof p.set === 'function' && typeof p.has === 'function' ? p : undefined;
+        },
       };
       // This app's settings, for a hub's settings view to show next to its own.
       const appSettings = ui.appSettings(context);
@@ -301,6 +306,7 @@
         window.__sparrowHull = hull;
         hull.capabilities.on('sparrow.hub.name', () => workspace?.refresh());
         hull.capabilities.on('sparrow.hub.user', () => workspace?.refresh());
+        hull.capabilities.on('sparrow.hub.prefs', () => workspace?.refresh());
 
         let startError = null;
         try {

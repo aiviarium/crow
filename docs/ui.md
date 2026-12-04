@@ -322,7 +322,8 @@ Modules contribute nodes with `ui.node(node)`, which returns a disposer; all are
 - `when?(): boolean`: listed only while true (what the person may use).
 - `keywords?: string[]`: more words a search finds the node by, for a page that holds settings ("theme", "accent"): the palette's Go to and a side bar's search match them as they match the label.
 - `badge?(): number | { tone, label }`: a count above zero, or a state that marks something unusual (a failed job, an agent waiting on you). Nothing else.
-- `opens?: "tab" | "split"`: where it opens in a layout with editor groups when picked from a side. `"tab"` (the default) is a tab of the focused group; `"split"` is a group of its own at that side's edge of the editors (a remote desktop beside what is being worked on), which the next such place from that side reuses.
+- `opens?: "tab" | "keep" | "split"`: where it opens in a layout with editor groups when picked from a side. `"tab"` (the default) is the focused group's tab shown, a preview the next place replaces; `"keep"` is a tab of its own; `"split"` is a group of its own at that side's edge of the editors (a remote desktop beside what is being worked on), which the next such place from that side reuses. A person may pick another of `opensAs?` (default all three for a place; section 5.13).
+- `fits?: string[]`, `fixed?: boolean`: how a person's arrangement may place it (section 5.13): the tags a section or subject's `accepts?: string[]` matches (default its kind), and whether it stays where the module put it.
 
 The kinds:
 
@@ -345,6 +346,7 @@ type Collection = NodeBase & {
   kind: "collection"
   noun: string                                  // "machine": "New machine", "3 machines", "Switch machine"
   show: "inline" | "own"
+  shows?: ("inline" | "own")[]                // the forms a person may switch it between (section 5.13)
   items: (q: Query, target?: Ref) => Item[]     // tracked; with `remote`, already filtered and sorted for q
   remote?: boolean
   search?: { placeholder?: string } | true
@@ -422,7 +424,7 @@ The navigation shows one **level** at a time: the root, or the deepest subject o
 type Level = { key: string; depth: number; title?: string; icon?: string;
                up?: { label: string; go(): void };
                switcher?: { noun: string; collection: CollectionState };
-               entries: Entry[] }
+               entries: Entry[]; container?: string }
 type Entry =
   | { kind: "page" | "subject"; id; label; icon?; badge?; current: boolean; within: boolean; key?: number; open(); menu? }
   | { kind: "section"; id; label?; fold; current: boolean; entries: Entry[] }
@@ -430,6 +432,7 @@ type Entry =
   | { kind: "set"; id; label; items: Item[]; active?: string; open(item); ops }
 ```
 
+- Every entry carries its `slot?: { in, key }`, its place in the person's arrangement (section 5.13), and `container` names what the level's own entries are arranged in.
 - `key` changes with the level, so a shell keeps folds and scroll per level. `depth` is the segment the level belongs to, -1 for the root. `title` and `icon` name the subject or thing; `up` leads out of it; `switcher` is the collection a thing was opened from, so the person switches to a sibling and stays on the same page.
 - At the root the entries are a section `manage` (the hub's screens and what extends them), then the `apps` slot: the nodes without a group in a section `apps`, then one section per group, `group:<label>`. Inside a subject or thing they are its children, a section per group.
 - `current` marks the entry shown, `within` one whose subtree holds it. An inline collection marks the item shown through its state's `current()`.
@@ -476,13 +479,15 @@ These values stay on the device: a module shows and sets them, and never sends t
 
 The client draws its own screens as React components that load what they show when they mount and again when the shell refreshes, keeping what they showed meanwhile; `renderOverview(el, ctx)` and the other `render*` functions mount one into an element for code that has its own DOM.
 
+**Settings kept for the person.** A module of one of the hub's own facets may offer the capability `sparrow.hub.prefs`, `{has(key), get(key), set(key, value)}`, where the client keeps a person's choices on that hub as plain JSON (the navigation's arrangement under `navigation`, section 5.13). `has` says whether the hub keeps a key; `get` gives undefined for one never set. Rookery offers it for the keys it declares as user-scoped settings `rookery.ui.<key>`, and leaves them out of its Settings pages. Without it the client keeps them on the device.
+
 ### 5.12 The navigation parts
 
 A shell draws navigation only through these parts. Each takes a `form` that says where it is drawn; a custom shell or style overrides them, and branches on `form` where it wants a renderer of its own.
 
 | Part | Props | Draws |
 |---|---|---|
-| `sparrow.nav-level@1` | `level: Level`, `form: "sidebar" \| "rail" \| "home" \| "drawer"`, `label?`, `scope?` | The level: its head (`title`, `up`, `switcher`; left out with `scope: false`, where the shell says where it is itself), then its entries through the parts below. `sidebar`: the workbench side bar's rows under section headings. `rail`: icon tiles at the start edge, each section a box that folds into one tile, the least recently used folding first when they do not all fit (section 7.1). `home`: a shelf of tiles per section, and an inline collection as a shelf of its own under its name, with its latest items up to `limit` and its primary action as the last tile. `drawer`: the sidebar in a sheet on a phone. |
+| `sparrow.nav-level@1` | `level: Level`, `form: "sidebar" \| "rail" \| "home" \| "drawer"`, `label?`, `scope?`, `arrange?` (section 5.13) | The level: its head (`title`, `up`, `switcher`; left out with `scope: false`, where the shell says where it is itself), then its entries through the parts below. `sidebar`: the workbench side bar's rows under section headings. `rail`: icon tiles at the start edge, each section a box that folds into one tile, the least recently used folding first when they do not all fit (section 7.1). `home`: a shelf of tiles per section, and an inline collection as a shelf of its own under its name, with its latest items up to `limit` and its primary action as the last tile. `drawer`: the sidebar in a sheet on a phone. |
 | `sparrow.nav-section@1` | `entry`, `form`, `children` | A section: its heading and, when `fold` allows, its fold. A section holding the entry shown does not fold. |
 | `sparrow.nav-entry@1` | `entry` (a page, subject or collection with `show: "own"`), `form` | One destination: a row (with its badge, a chevron when it `drills` into a level of its own, and its `menu` behind a button and as its context menu; in the `sidebar` form there is no chevron: a collection's row folds its items out under it and a subject's its own entries, as a tree), a tile, a rail tile. |
 | `sparrow.nav-collection@1` | `entry` (a collection with `show: "inline"`), `form`, `bare?` | The collection in the navigation: its heading with its primary action and the rest in a menu, its search and folders when it has them, its dynamic groups with their actions, its items through `nav-item`, "Show N more" past `limit` (the item shown always shows). `bare`: the whole of a pane that names it and holds its actions itself (a tool in the workbench's right side bar): no heading, every item. `query={false}`: the pane draws the search and folders too (the workbench's pane head), so the collection draws neither. |
@@ -498,6 +503,23 @@ The trail (`sparrow.trail@1`) and history arrows (`sparrow.history-arrows@1`) ar
 **The immersive renderer** draws back and the way here at the start of its bar, `nav.here()` in the middle and the page's actions at the end (a menu on a phone). Home is the root level in the `home` form; inside a subject or thing the level is a `rail` at the start edge; a collection shown is tiles. Section 7.1 has the rest.
 
 The console has one place for hubs: Settings, under Hubs, lists this computer and the saved hubs, and switches, adds, renames, signs out of and forgets them. No sidebar list, header button or key switches hubs; the palette's Hubs command opens Settings.
+
+### 5.13 A person's arrangement
+
+A person arranges the navigation in place, as an IDE lets one arrange its tool windows. What they change is data layered over what modules contribute (`nav.custom()`, a `NavCustom`), keyed by the nodes' ids and never by a position, so a module update keeps it and a node it doesn't know yet lands right after the node before it in the module's order (`mergeOrder`). The model applies it, so every layout, the number keys and the palette see the same navigation:
+
+- **Order** per container: a slot (`manage`, `apps`), a subject's or section's id, `kind:<kind>` for the pages of every thing of a kind, `root` for the root's sections, `pinned`, and `<container>#<group>` for a group in a container (`apps#group:Team`).
+- **Moved**: a node put in another section or group of its own level. A node never moves to another level, since the location's segments name where it is. The default page of a subject or thing is the first of its arranged pages.
+- **Removed**: an entry or group taken out of the navigation. It stays reachable through links and the palette, and its group's Add brings it back.
+- **Groups** of the person's (`<container>#mine:<n>`), named by them, which stay while empty.
+- **Pinned**: places of the tree with a shortcut at the top of the root (the root's first section; the workbench's buttons after Home).
+- **Opens** and **shows**: how a place opens (`opens`, of the node's `opensAs`) and whether a collection lists its items in the navigation or opens a page of its own (`show`, of its `shows`; none for a tool).
+
+Whether something may go somewhere is data on both sides: a node `fits` tags (default its kind), a section or subject `accepts` tags (default anything of its level), and a node that is `fixed`, or is the app's own place (a root node whose purpose is `home` or `configure`), stays. `nav.canPlace(id, container)` and `nav.canDrop(drag, target)` answer with a `Verdict` (`placement.ts`), and a refusal says why in words a drop target shows. The same concepts place widgets in a dashboard's areas.
+
+**Customise mode** (`nav.customising()`, `setCustomising`) turns the navigation a layout draws into the arrangement: `NavLevel` with `arrange` draws its level for arranging in its form, each group a box that takes drops (`data-drop-into`) with an Add of what it takes and doesn't hold (`nav.candidates`), each entry with a grip and a menu (Opens, Shows, Move to, Pin, Remove), each group with its own (Move, Reset group, Rename and Remove for the person's). `bindArrange(nav)` makes what `slotData` marks draggable while it is on: with a mouse from anywhere on it, with a finger from its grip or a tile; Alt with the arrows moves what has focus past its neighbour or over a group's edge into the next that takes it (`nav.nudge`). During a drag every group says whether it takes what is dragged, and a refused drop says why where the pointer is. Outside customise mode nothing drags. The workbench shows the root's (or the workspace's) whole arrangement in its side bar while customising, its activity bar's buttons taking drops into their groups; the immersive layout arranges its home, rail and drawer in place. A bar at the foot has Reset all and Done; Escape leaves too.
+
+The frame keeps the arrangement with `keepCustom`: on the device per hub, read at once, and through `sparrow.hub.prefs` when the hub keeps it for the person (section 5.11). The hub's copy wins; a hub with none takes the device's; a change made before the hub answered is sent rather than lost.
 
 ## 6. Choosing the shell
 

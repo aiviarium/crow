@@ -92,8 +92,8 @@ test('a right-click on a collection’s icon in the workbench opens its actions'
   await page.locator('.pg-shell .sp-bench__activity [aria-label="Projects"]').click({ button: 'right' });
   const m = menu(page);
   await expect(m).toHaveAttribute('aria-label', 'Projects view');
-  // Its own actions, then the way to its table and to hide the side bar.
-  await expect(m.getByRole('menuitem')).toHaveText(['New project', 'Open Projects as a tab', 'Hide the side bar']);
+  // Its own actions, then the way to its table and to hide the side bar, and the way into customising.
+  await expect(m.getByRole('menuitem')).toHaveText(['New project', 'Open Projects as a tab', 'Hide the side bar', 'Customise navigation']);
   await m.getByRole('menuitem', { name: 'New project' }).click();
   await expect(page.locator('[data-part="toast"]', { hasText: 'makes no projects' })).toBeVisible();
 });
@@ -195,7 +195,7 @@ test('a long press on a tab and on a nav entry opens their menus', async ({ page
   const back = page.locator('.pg-shell .sp-imm__back');
   while (await back.isVisible()) await back.click();
   await longPress(page, page.locator('.pg-shell .sp-imm-tile', { hasText: 'Machines' }));
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['New machine']);
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['New machine', 'Customise navigation']);
 });
 
 test('a long press in a text field leaves the system its own selection', async ({ page }, info) => {

@@ -24,11 +24,14 @@ import { SearchField } from '@crow/kit/controls.js';
 import { Kbd } from '@crow/kit/primitives.js';
 import { HistoryArrows } from '@crow/kit/navigation.js';
 import { CollectionQuery, NavCollection, NavLevel, NavSet, queryMenu } from '@crow/kit/nav-parts.js';
+import { arrangeMenu, slotData } from '@crow/kit/arrange.js';
+import { openMenu } from '@crow/kit/menus.js';
+import { openCustomise } from './customise.js';
 import { HeadActions, HeadRow, ICON, PageHeadSlots, TITLE_ROOM, ToolHost, anchored, useHeadLayout, type HeadSearch, type PlacedTool } from '@crow/kit/page-head.js';
 import type { ActionItem } from '@crow/kit/types.js';
 import { escLayer } from '@crow/kit/layers.js';
 import { itemMenu } from '@crow/kit/menus.js';
-import { keyTaken, keyTarget, matchEntries, submenu, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
+import { keyTaken, keyTarget, matchEntries, submenu, typingIn, type CollectionEntry, type Crumb, type Entry, type EntrySlot, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { appearance } from '@crow/kit/appearance.js';
 import { AppBar } from '@crow/kit/shell.js';
@@ -54,6 +57,8 @@ export interface View {
   entries: Entry[];
   /** A top-level collection that is a view of its own: the side bar lists its items. */
   collection?: CollectionEntry;
+  /** Where it is in the person's arrangement: a root section, or a collection of the apps. */
+  slot?: EntrySlot;
 }
 
 /** Icons for the groups the hub itself makes; a module's group takes its first entry's. */
@@ -74,30 +79,38 @@ const firstIcon = (entries: readonly Entry[]): string | undefined => {
 };
 
 /**
- * The views, from the root level: the hub's own group with whatever is loose at the root, then each group in its
- * order. Settings is left out of them: it has a view of its own on the activity bar.
+ * The views, from the root level, in its order: the hub's own group, the apps (each top-level collection a view of
+ * its own, then Apps for the rest), then each group. Settings is left out of them: it has a view of its own on the
+ * activity bar; so are the pins, which are buttons of their own.
  */
 export function viewsOf(rootEntries: readonly Entry[]): View[] {
   const home = homeOf(rootEntries);
   const entries = placesOf(without(home ? without(rootEntries, home.id) : rootEntries, SETTINGS));
-  const loose = entries.filter((e) => e.kind !== 'section');
   const out: View[] = [];
-  const manage = entries.find((e) => e.kind === 'section' && e.id === 'manage');
-  const hub = [...loose, ...(manage?.kind === 'section' ? manage.entries : [])];
-  if (hub.length) out.push({ id: 'manage', label: GROUP_LABELS.manage!, icon: GROUP_ICONS.manage!, entries: hub });
   for (const e of entries) {
-    if (e.kind !== 'section' || e.id === 'manage' || !e.entries.length) continue;
+    if (e.kind !== 'section' || e.id === 'pinned' || !e.entries.length) continue;
+    const slot = e.slot ?? { in: 'root', key: e.id };
+    if (e.id === 'manage') {
+      out.push({ id: 'manage', label: GROUP_LABELS.manage!, icon: GROUP_ICONS.manage!, entries: e.entries, slot });
+      continue;
+    }
     // A top-level collection in no group is a view of its own, its icon on the activity bar and its items the side
     // bar's list; what is left of the loose entries is Apps.
     if (e.id === 'apps') {
-      for (const x of e.entries) if (x.kind === 'collection') out.push({ id: x.id, label: x.label, icon: x.icon ?? 'list', entries: [x], collection: x });
+      for (const x of e.entries) if (x.kind === 'collection') out.push({ id: x.id, label: x.label, icon: x.icon ?? 'list', entries: [x], collection: x, ...(x.slot ? { slot: x.slot } : {}) });
       const rest = e.entries.filter((x) => x.kind !== 'collection');
-      if (rest.length) out.push({ id: e.id, label: e.label ?? 'Apps', icon: GROUP_ICONS.apps!, entries: rest });
+      if (rest.length) out.push({ id: e.id, label: e.label ?? 'Apps', icon: GROUP_ICONS.apps!, entries: rest, slot });
       continue;
     }
-    out.push({ id: e.id, label: e.label ?? GROUP_LABELS[e.id] ?? e.id, icon: e.icon ?? GROUP_ICONS[e.id] ?? firstIcon(e.entries) ?? 'folder', entries: e.entries });
+    out.push({ id: e.id, label: e.label ?? GROUP_LABELS[e.id] ?? e.id, icon: e.icon ?? GROUP_ICONS[e.id] ?? firstIcon(e.entries) ?? 'folder', entries: e.entries, slot });
   }
   return out;
+}
+
+/** The person's pins: the root's Pinned section, each a button of its own on the activity bar. */
+export function pinsOf(rootEntries: readonly Entry[]): Place[] {
+  const s = rootEntries.find((e) => e.kind === 'section' && e.id === 'pinned');
+  return s?.kind === 'section' ? s.entries.filter((e): e is Place => e.kind === 'page' || e.kind === 'subject' || e.kind === 'collection') : [];
 }
 
 /** Home, the root's dashboard: the root's page whose purpose is home. It is the activity bar's first item, not a view. */
@@ -270,6 +283,9 @@ export function Workbench(props: LayoutProps): ReactElement {
   }, [ctx]);
 
   const views = viewsOf(nav.rootLevel().entries);
+  const pins = pinsOf(nav.rootLevel().entries);
+  // Customising: the side bar is the level's whole arrangement, and the bars' buttons take what is dragged onto them.
+  const arranging = nav.customising();
   // Settings is a window over the workbench (settings-dialog.tsx): every move into it opens that.
   useSettingsWindow();
   const settingsOpen = !!useCell(settingsAt);
@@ -278,6 +294,10 @@ export function Workbench(props: LayoutProps): ReactElement {
   const byId = (id: string | undefined) => all.find((v) => v.id === id);
   const leftViews = views;
   const leftView = byId(state.view) ?? leftViews[0];
+  // The view shown by default (the first) is kept as the one picked, so reordering the views doesn't change it.
+  useEffect(() => {
+    if (leftView && stateRef.current.view !== leftView.id && !byId(stateRef.current.view)) put({ ...stateRef.current, view: leftView.id });
+  }, [leftView?.id]);
   const stack = nav.location().stack;
   const owner = ownerOf(views, stack);
 
@@ -410,9 +430,11 @@ export function Workbench(props: LayoutProps): ReactElement {
       key={v.id}
       icon={v.icon}
       label={v.label}
+      slot={v.slot}
+      {...(arranging ? { into: v.collection ? 'apps' : v.id === 'apps' || v.id === 'manage' ? v.id : v.slot?.key } : {})}
       pressed={leftOn && leftView?.id === v.id}
       mark={owner === v.id}
-      onClick={() => pick(v.id)}
+      onClick={() => (arranging ? reveal(v.collection ? 'apps' : (v.slot?.key ?? v.id)) : pick(v.id))}
       menu={[
         // A collection's view has its actions on its icon, and a way to its table.
         ...(v.collection
@@ -425,9 +447,9 @@ export function Workbench(props: LayoutProps): ReactElement {
       ]}
     />
   );
-  const rightTabs: { id: string; label: string; icon: string }[] = [
+  const rightTabs: { id: string; label: string; icon: string; slot?: EntrySlot }[] = [
     // A workspace's local side bar, in its order; tools of a thing gone into deeper come after.
-    ...(parts ? [...parts.right, ...tools.filter((t) => !parts.right.includes(t))] : tools).map((e) => ({ id: e.id, label: e.label, icon: e.icon ?? (e.kind === 'collection' ? 'list' : 'file') })),
+    ...(parts ? [...parts.right, ...tools.filter((t) => !parts.right.includes(t))] : tools).map((e) => ({ id: e.id, label: e.label, icon: e.icon ?? (e.kind === 'collection' ? 'list' : 'file'), ...(e.slot ? { slot: e.slot } : {}) })),
     ...(rightPanel && !panelTool ? [{ id: PANEL, label: rightPanel.label, icon: rightPanel.icon ?? 'panel-right' }] : []),
   ];
   // Until one is picked, the right side bar shows the first that is not the home page, which the editors open on.
@@ -449,7 +471,9 @@ export function Workbench(props: LayoutProps): ReactElement {
     </>
   );
   const max = (axis: 'x' | 'y', share: number) => () => (axis === 'x' ? window.innerWidth : window.innerHeight) * share;
-  const leftOn = state.side && !!leftView;
+  const leftOn = arranging || (state.side && !!leftView);
+  // Picking a view while customising shows its group in the side bar, which holds them all.
+  const reveal = (key: string) => document.querySelector(`.sp-bench__side [data-drop-into="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'nearest' });
   // What can be opened from here: the workspace's places, else each view's.
   const newItems = (): MenuItem[] =>
     parts ? [...parts.left, ...parts.right, ...parts.out].flatMap((e) => placeItems(e)) : views.flatMap((v) => (v.collection ? placeItems(v.collection) : [submenu(v.label, entriesMenu(v.entries), { icon: v.icon })]));
@@ -474,6 +498,7 @@ export function Workbench(props: LayoutProps): ReactElement {
           ...(rightTabs.length ? [{ label: 'Right side bar', icon: 'panel-right', shortcut: 'mod+alt+b', checked: rightOn, run: () => put({ ...stateRef.current, rightOpen: !rightOn }) }] : []),
           ...(fullscreenable() ? [{ label: 'Full screen', icon: 'maximize', checked: !!document.fullscreenElement, run: toggleFullscreen }] : []),
           { label: 'Switch theme', icon: 'sun', group: 'look', run: () => appearance().toggleTheme() },
+          { label: 'Customise navigation', icon: 'sliders-horizontal', group: 'look', checked: arranging, run: () => (arranging ? nav.setCustomising(false) : openCustomise()) },
         ],
         { icon: 'app-window', group: 'go' },
       ),
@@ -519,6 +544,22 @@ export function Workbench(props: LayoutProps): ReactElement {
           {/* Home, the root's dashboard, leads at the root only: a workspace is left through the trail. It opens in the
               editors, so it is marked while it shows, never pressed. */}
           {home && !inWs ? <Act icon="home" label="Home" mark={home.current} onClick={goHome} open={goHome} /> : null}
+          {/* The person's pins, each going straight to its place. */}
+          {!inWs && pins.length ? (
+            <div className="sp-bench__acts" role="group" aria-label="Pinned" {...(arranging ? { 'data-drop-into': 'pinned' } : {})}>
+              {pins.map((e) => (
+                <Act
+                  key={e.id}
+                  icon={e.icon ?? 'pin'}
+                  label={e.label}
+                  mark={e.current || e.within}
+                  slot={e.slot}
+                  onClick={(el) => (arranging && e.slot ? openMenu(el, arrangeMenu(nav, e.slot), { label: `Arrange ${e.label}`, sheet: true }) : e.open())}
+                  open={() => e.open()}
+                />
+              ))}
+            </div>
+          ) : null}
           {/* A workspace's local navigation only changes the side bar: a list shows there, a page draws there. */}
           {inWs && parts
             ? parts.left.map((e) =>
@@ -527,6 +568,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     key={e.id}
                     icon={e.icon ?? 'list'}
                     label={e.label}
+                    slot={e.slot}
                     pressed={leftOn && leftShown?.id === e.id}
                     mark={e.kind !== 'set' && (e.within || e.current)}
                     onClick={() => pickList(e.id)}
@@ -540,6 +582,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     key={e.id}
                     icon={e.icon ?? 'file'}
                     label={e.label}
+                    slot={e.slot}
                     pressed={leftOn && leftShown?.id === e.id}
                     onClick={() => pickList(e.id)}
                     open={() => (e as Place).open()}
@@ -547,7 +590,11 @@ export function Workbench(props: LayoutProps): ReactElement {
                   />
                 ),
               )
-            : views.map(viewAct)}
+            : (
+              <div className="sp-bench__acts" role="group" aria-label="Views">
+                {views.map(viewAct)}
+              </div>
+            )}
           <span className="sp-bench__act-fill" />
           {hasSettings ? <Act icon="settings" label="Settings" pressed={settingsOpen} onClick={() => openSettings()} /> : null}
         </nav>
@@ -555,9 +602,20 @@ export function Workbench(props: LayoutProps): ReactElement {
         <div className="sp-bench__frame">
           {leftOn ? (
             <div className="sp-bench__side" style={{ width: sideW }}>
-              <aside className="sp-sidebar" aria-label={inWs && leftShown ? leftShown.label : leftView!.label}>
-                <ViewBody view={leftView!} {...(inWs ? { list: leftShown ?? null, ...(ws?.ref ? { target: ws.ref } : {}) } : {})} />
-              </aside>
+              {arranging ? (
+                <aside className="sp-sidebar" aria-label="Customise navigation">
+                  <div className="sp-bench__vhead">
+                    <h2 className="sp-bench__vtitle">{ws ? ws.title : 'Navigation'}</h2>
+                  </div>
+                  <div className="sp-sidebar__body">
+                    <NavLevel level={ws ? ws.level : nav.rootLevel()} form="sidebar" arrange={nav} label={ws ? ws.title : 'Navigation'} />
+                  </div>
+                </aside>
+              ) : (
+                <aside className="sp-sidebar" aria-label={inWs && leftShown ? leftShown.label : leftView!.label}>
+                  <ViewBody view={leftView!} {...(inWs ? { list: leftShown ?? null, ...(ws?.ref ? { target: ws.ref } : {}) } : {})} />
+                </aside>
+              )}
             </div>
           ) : null}
           {leftOn ? <Grip axis="x" before size={sideW} min={200} max={max('x', 0.4)} onSize={setSideW} label="Resize the side bar" /> : null}
@@ -620,6 +678,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                 key={t.id}
                 icon={t.icon}
                 label={t.label}
+                slot={t.slot}
                 pressed={rightOn && rightShown === t.id}
                 end
                 shortcut={t.id === rightShown ? 'mod+alt+b' : undefined}
@@ -753,7 +812,7 @@ function LevelPane(p: { label: string; title?: ReactNode; level: Level; onPick?:
 function PlaceAct(p: { entry: Place; end?: boolean }): ReactElement {
   const e = p.entry;
   const label = typeof e.badge === 'number' ? `${e.label} (${e.badge})` : e.label;
-  return <Act icon={e.icon ?? 'file'} label={label} end={p.end} current={e.current} mark={e.within} onClick={() => e.open()} open={() => e.open()} {...(e.menu?.length ? { menu: e.menu } : {})} />;
+  return <Act icon={e.icon ?? 'file'} label={label} slot={e.slot} end={p.end} current={e.current} mark={e.within} onClick={() => e.open()} open={() => e.open()} {...(e.menu?.length ? { menu: e.menu } : {})} />;
 }
 
 /** The pages of a thing gone into inside a workspace, as a strip over the editor: the side bars stay the workspace's. */
@@ -957,14 +1016,20 @@ function Act(p: {
   mark?: boolean;
   current?: boolean;
   shortcut?: string;
-  onClick: () => void;
+  onClick: (el: HTMLButtonElement) => void;
   /** Opens what it stands for in the editors: a middle-click does it as a tab of its own. */
   open?: () => void;
   menu?: { label: string; icon?: string; run: () => void }[];
+  /** Its place in the person's arrangement, for the customising entries of its context menu. */
+  slot?: EntrySlot | undefined;
+  /** While customising, the container an entry dragged onto it goes into. */
+  into?: string | undefined;
 }): ReactElement {
   const open = p.open;
   return (
     <button
+      {...slotData(p.slot)}
+      {...(p.into ? { 'data-drop-into': p.into } : {})}
       type="button"
       className="sp-bench__act"
       aria-label={p.label}
@@ -974,7 +1039,7 @@ function Act(p: {
       data-tip={p.label}
       data-tip-keys={p.shortcut}
       data-tip-side={p.end ? 'left' : 'right'}
-      onClick={p.onClick}
+      onClick={(e) => p.onClick(e.currentTarget)}
       // The middle button's autoscroll would start on press.
       onMouseDown={open ? (e) => e.button === 1 && e.preventDefault() : undefined}
       onAuxClick={

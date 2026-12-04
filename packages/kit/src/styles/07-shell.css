@@ -617,4 +617,60 @@
   :where(.sp-ui) :where(.sp-bench__side > .sp-sidebar, .sp-bench__right) { flex: 1; width: auto; min-width: 0; }
   /* The right rail mirrors the activity bar: its tips open to the left, its marks are on its right edge. */
   :where(.sp-ui) :where(.sp-bench__activity--right .sp-bench__act[data-here]:not([aria-pressed="true"]), .sp-bench__activity--right .sp-bench__act[aria-pressed="true"])::before { left: auto; right: -6px; }
+
+  /* The activity bar's pins and views: each a run of buttons of its own, laid out as the bar's. */
+  :where(.sp-ui) :where(.sp-bench__acts) { display: contents; }
+
+  /* Arranging the navigation in place (arrange.tsx). Every group is a box that takes drops; entries have a grip. */
+  /* Room at the foot for the customise bar over it. */
+  :where(.sp-ui) :where(.sp-arrange) { display: flex; flex-direction: column; gap: 10px; padding: 8px 8px 72px; user-select: none; -webkit-user-select: none; }
+  :where(:root[data-arranging]) { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+  :where(.sp-ui) :where(.sp-imm-rail.sp-arrange) { padding: 8px 4px 72px; gap: 8px; }
+  :where(.sp-ui) :where(.sp-arrange__list) { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  :where(.sp-ui) :where(.sp-arrange__section) { display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px dashed var(--sp-line-strong); border-radius: var(--sp-radius-md); }
+  :where(.sp-ui) :where(.sp-arrange__section + .sp-arrange__section) { margin-top: 6px; }
+  :where(.sp-ui) :where(.sp-arrange__head) { display: flex; align-items: center; gap: 6px; min-height: var(--sp-row-sm); margin: 0; padding: 0 2px; color: var(--sp-text-2); font-size: var(--sp-fs-label); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-arrange__label) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-arrange__row) { gap: 6px; padding: 0 2px; cursor: grab; }
+  :where(.sp-ui) :where(.sp-arrange__item[data-fixed] > .sp-arrange__row) { cursor: default; color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-arrange__grip) { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--sp-radius-sm); background: transparent; color: var(--sp-text-4); cursor: grab; touch-action: none; }
+  :where(.sp-ui) :where(.sp-arrange__grip:hover) { color: var(--sp-text-2); }
+  :where(.sp-ui) :where(.sp-arrange__grip:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-arrange__add) { display: flex; }
+  :where(.sp-ui) :where(.sp-arrange__add > [data-part="menu"]) { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 8px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
+  :where(.sp-ui) :where(.sp-arrange__add--tile) { align-self: flex-start; }
+  :where(.sp-ui) :where(.sp-arrange__add--tile > [data-part="menu"]) { width: 48px; height: 48px; padding: 0; justify-content: center; border: 1px dashed var(--sp-line-strong); border-radius: var(--sp-radius-md); }
+  :where(.sp-ui) :where(.sp-imm-rail .sp-arrange__add--tile) { align-self: center; }
+  :where(.sp-ui) :where(.sp-imm-rail .sp-arrange__add--tile > [data-part="menu"]) { width: 40px; height: 40px; }
+  :where(.sp-ui) :where(.sp-arrange__foot) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  :where(.sp-ui) :where(.sp-arrange__shelf) { padding: 6px; border: 1px dashed var(--sp-line-strong); border-radius: var(--sp-radius-lg); }
+  :where(.sp-ui) :where(.sp-arrange__cell) { display: contents; }
+  :where(.sp-ui) :where(.sp-arrange__tile) { cursor: grab; touch-action: none; }
+  :where(.sp-ui) :where(.sp-arrange__tile[data-fixed]) { cursor: default; touch-action: auto; }
+  :where(.sp-ui) :where(.sp-arrange__box) { border: 1px dashed var(--sp-line-strong); }
+  /* A level's own entries take drops too: its list, the rail, the home's loose shelf are boxes like its groups. */
+  :where(.sp-ui) :where(.sp-arrange > .sp-arrange__list[data-drop-into]) { padding: 4px; border: 1px dashed var(--sp-line-strong); border-radius: var(--sp-radius-md); }
+  :where(.sp-ui) :where(.sp-imm-rail.sp-arrange[data-drop-into]) { outline: 1px dashed var(--sp-line-strong); outline-offset: -2px; border-radius: var(--sp-radius-lg); }
+  :where(.sp-ui) :where(.sp-arrange__box-head) { display: flex; justify-content: center; }
+  :where(.sp-ui) :where(.sp-bench__acts[data-drop-into], .sp-bench__act[data-drop-into]) { outline: 1px dashed var(--sp-line-strong); outline-offset: 1px; }
+  /* While a drag is on: the groups that take it stand out, the ones that don't fade, and a line shows where it lands. */
+  :where(.sp-ui) :where([data-drop-into][data-takes="yes"]) { border-color: var(--sp-accent-text); outline-color: var(--sp-accent-text); }
+  :where(.sp-ui) :where([data-drop-into][data-takes="no"]) { opacity: 0.45; cursor: not-allowed; }
+  :where(.sp-ui) :where([data-slot-key][data-dragging]) { opacity: 0.4; }
+  :where(.sp-ui) :where([data-slot-key][data-drop]) { position: relative; }
+  :where(.sp-ui) :where([data-slot-key][data-drop="before"], [data-slot-key][data-drop="after"])::after { content: ""; position: absolute; left: 2px; right: 2px; height: 2px; border-radius: var(--sp-radius-xs); background: var(--sp-accent-text); pointer-events: none; }
+  :where(.sp-ui) :where([data-slot-key][data-drop="before"])::after { top: -2px; }
+  :where(.sp-ui) :where([data-slot-key][data-drop="after"])::after { bottom: -2px; }
+  :where(.sp-ui) :where([data-arrange-axis="x"] [data-slot-key][data-drop="before"])::after { inset: 2px auto 2px -3px; width: 2px; height: auto; }
+  :where(.sp-ui) :where([data-arrange-axis="x"] [data-slot-key][data-drop="after"])::after { inset: 2px -3px 2px auto; width: 2px; height: auto; }
+  :where(.sp-ui) :where([data-drop="into"]:not([data-drop-refused])) { background: var(--sp-accent-soft); }
+  :where(.sp-ui) :where([data-drop-refused])::after { background: var(--sp-danger); }
+  :where(.sp-ui) :where([data-drop="into"][data-drop-refused]) { background: var(--sp-danger-soft); }
+  :where(.sp-ui.sp-arrange-ghost) { position: fixed; top: 0; left: 0; z-index: 1000; max-width: 260px; padding: 4px 10px; border-radius: var(--sp-radius-full); background: var(--sp-layer-3); box-shadow: 0 0 0 1px var(--sp-line-strong); color: var(--sp-text); font-size: var(--sp-fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  :where(.sp-ui.sp-arrange-ghost[data-refused]) { color: var(--sp-danger); }
+  /* The customise bar, over the layout at its foot: the way out and Reset all. */
+  :where(.sp-ui) :where(.sp-arrange-bar) { position: fixed; left: 50%; bottom: calc(16px + var(--sp-safe-bottom, 0px)); z-index: 50; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; transform: translateX(-50%); border-radius: var(--sp-radius-full); background: var(--sp-layer-3); box-shadow: 0 0 0 1px var(--sp-line-strong); }
+  :where(.sp-ui) :where(.sp-arrange-bar__title) { font-size: var(--sp-fs-small); font-weight: 600; }
+  :where(:root[data-phone]) :where(.sp-ui) :where(.sp-arrange__grip) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
+  :where(:root[data-phone]) :where(.sp-ui) :where(.sp-arrange__add > [data-part="menu"]) { min-height: var(--sp-phone-hit); }
 }

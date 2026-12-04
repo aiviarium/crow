@@ -10,6 +10,7 @@ import { type Loaded, useLoad } from "../load"
 import { fromValue, show, toValue } from "../value"
 import { copyText } from "./clipboard"
 import { type Ctx, Loading, Missing, useAction } from "./common"
+import { UI_PREFIX } from "./prefs"
 
 /** A layer the picker offers, with what it is called and who it reaches. */
 export interface LayerChoice extends SettingLayerRef {
@@ -328,6 +329,10 @@ interface SettingsProps {
 /** The category a setting is under: its declared one, else General. */
 const categoryOf = (s: Setting) => s.declaration?.category || "General"
 
+/** Whether a setting is shown in Settings: what the client keeps for the person (`hubPrefs`) is not set by hand. */
+export const listedSetting = (s: Pick<Setting, "namespace" | "key">) =>
+  !(s.namespace === "rookery" && s.key.startsWith(UI_PREFIX))
+
 function SettingsInner(p: SettingsProps) {
   const ctx = p.ctx
   const level = useCell(levelCell)
@@ -352,6 +357,7 @@ function SettingsInner(p: SettingsProps) {
   const setHere = (s: Setting) => !!s.layers?.find((l) => sameLayer(l, layer))?.set
   // A level lists what can be set at it: the rest is another level's.
   const keep = (s: Setting) =>
+    listedSetting(s) &&
     categoryOf(s) === p.category &&
     !!s.layers?.some((l) => sameLayer(l, layer)) &&
     (!modified || setHere(s)) &&
@@ -447,7 +453,7 @@ export function settingsCategories(
   const out: SettingsCategory[] = []
   for (const g of groups) {
     const cats = new Map<string, Setting[]>()
-    for (const s of g.settings) cats.set(categoryOf(s), [...(cats.get(categoryOf(s)) ?? []), s])
+    for (const s of g.settings) if (listedSetting(s)) cats.set(categoryOf(s), [...(cats.get(categoryOf(s)) ?? []), s])
     for (const [category, settings] of cats) {
       const own = g.namespace === "rookery"
       out.push({
