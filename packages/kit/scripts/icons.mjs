@@ -6,7 +6,7 @@ export const NAMES = [
   'activity', 'archive', 'arrow-down', 'arrow-down-up', 'app-window', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-up-right',
   'at-sign', 'ban', 'bell', 'bird', 'bookmark', 'bot', 'box', 'boxes', 'cable', 'calendar', 'chart-column', 'check',
   'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up', 'chevrons-up-down', 'circle', 'circle-alert',
-  'circle-check', 'circle-x', 'clipboard', 'clock', 'cloud', 'code', 'cog', 'columns-2', 'command', 'compass', 'contact',
+  'circle-check', 'circle-dashed', 'circle-dot', 'circle-x', 'clipboard', 'clock', 'cloud', 'code', 'cog', 'columns-2', 'command', 'compass', 'contact',
   'container', 'copy', 'cpu', 'database', 'download', 'ellipsis', 'ellipsis-vertical', 'external-link', 'eye',
   'eye-off', 'factory', 'file', 'file-cog', 'file-text', 'filter', 'flag', 'folder', 'folder-kanban', 'folder-open', 'folder-plus',
   'git-branch', 'git-pull-request', 'globe', 'grip-vertical', 'hard-drive', 'hash', 'history', 'house', 'image',
@@ -16,7 +16,7 @@ export const NAMES = [
   'palette', 'panel-bottom', 'panel-left', 'panel-left-close', 'panel-right', 'panel-right-close',
   'panel-right-open', 'paperclip', 'pause', 'pencil', 'pin', 'pin-off', 'play', 'plug', 'plus', 'power', 'puzzle', 'refresh-cw',
   'rocket', 'rotate-ccw', 'save', 'scan', 'scroll-text', 'search', 'send', 'server', 'settings', 'share-2', 'shield',
-  'shield-check', 'sliders-horizontal', 'sparkles', 'square', 'square-terminal', 'star', 'sun', 'tag', 'terminal',
+  'shield-check', 'signal', 'signal-high', 'signal-low', 'signal-medium', 'sliders-horizontal', 'sparkles', 'square', 'square-kanban', 'square-terminal', 'star', 'sun', 'table', 'tag', 'terminal',
   'ticket', 'trash-2', 'trending-up', 'triangle-alert', 'unplug', 'upload', 'user', 'user-plus', 'users', 'video',
   'waypoints', 'wifi', 'wifi-off', 'wrap-text', 'wrench', 'x', 'zap',
 ];

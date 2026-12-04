@@ -34,6 +34,8 @@ export interface Item {
   label: string;
   icon?: string;
   avatar?: { name: string; src?: string };
+  /** Who it is for, such as an issue's assignees: avatars on a board's card. */
+  people?: { name: string; src?: string }[];
   /** A short fact beside the label, in words; prefer `marks`, which say it with an icon. */
   meta?: string;
   /** Its subtitle (what a group is for): a second line where there is room. */
@@ -64,6 +66,8 @@ export interface Item {
 
 export interface Query {
   text?: string;
+  /** The form the person picked, of those the collection offers (`forms`). */
+  form?: CollectionForm;
   folder?: string;
   facets?: Record<string, string[]>;
   /** The toggles that are on. */
@@ -75,7 +79,16 @@ export interface Query {
 
 export type Filter =
   | { kind: 'folder'; id: string; label: string; icon?: string; match?: (it: Item) => boolean }
-  | { kind: 'facet'; id: string; label: string; field: string; options?: () => { value: string; label: string }[]; multi?: boolean }
+  | {
+      kind: 'facet';
+      id: string;
+      label: string;
+      field: string;
+      options?: () => { value: string; label: string }[];
+      multi?: boolean;
+      /** The item's values, for a field that holds several (assignees, labels); an item matches when one is chosen. */
+      values?: (it: Item) => readonly string[];
+    }
   | { kind: 'toggle'; id: string; label: string; reveals: (it: Item) => boolean };
 
 export interface SortKey {
@@ -84,17 +97,33 @@ export interface SortKey {
   compare?: (a: Item, b: Item) => number;
 }
 
+/** One of a grouping's fixed groups: a board's column, shown even while it holds nothing. */
+export interface GroupLane {
+  /** What `by` gives for the items in it. */
+  value: string;
+  label: string;
+  /** A colour of its own, such as a workflow state's (#4c9aff), drawn as a dot. */
+  color?: string;
+  icon?: string;
+}
+
 export interface Grouping {
   id: string;
   label: string;
   by: (it: Item) => string | undefined;
   order?: (a: string, b: string) => number;
+  /** Its groups in order, those with no items too, as a board's columns; items in none of them go last, in Other. */
+  lanes?: () => GroupLane[];
 }
 
 export interface ItemGroup {
   id: string;
   label: string;
   items: Item[];
+  /** What the grouping's `by` gives for its items. */
+  value?: string;
+  color?: string;
+  icon?: string;
 }
 
 /** The parts of a collection the query reads. */
@@ -133,7 +162,10 @@ function matchesFacets(it: Item, shape: QueryShape, q: Query): boolean {
     if (f.kind !== 'facet') continue;
     const want = q.facets?.[f.id];
     if (!want || want.length === 0) continue;
-    if (!want.includes(String(it.fields?.[f.field] ?? ''))) return false;
+    if (f.values) {
+      const has = f.values(it);
+      if (!want.some((w) => has.includes(w))) return false;
+    } else if (!want.includes(String(it.fields?.[f.field] ?? ''))) return false;
   }
   return true;
 }
@@ -208,19 +240,38 @@ export function folderCounts(items: readonly Item[], shape: QueryShape, q: Query
   return out;
 }
 
-/** The dynamic groups of the grouping the query picks, in the order their first item comes (or `order`). */
-export function groupItems(items: readonly Item[], shape: QueryShape, q: Query): ItemGroup[] | undefined {
-  const g = (shape.groupBy ?? []).find((x) => x.id === q.group);
+/** The grouping the query picks; a board, which needs one, takes the first when the query picks none. */
+export function groupingOf(shape: QueryShape, q: Query, form?: CollectionForm): Grouping | undefined {
+  const all = shape.groupBy ?? [];
+  return all.find((x) => x.id === q.group) ?? (form === 'board' ? all[0] : undefined);
+}
+
+/**
+ * The groups of the grouping the query picks: its lanes in order, empty ones too, then any other values; without
+ * lanes, the values in the order their first item comes (or `order`).
+ */
+export function groupItems(items: readonly Item[], shape: QueryShape, q: Query, form?: CollectionForm): ItemGroup[] | undefined {
+  const g = groupingOf(shape, q, form);
   if (!g) return undefined;
   const groups = new Map<string, ItemGroup>();
+  const lanes = g.lanes?.() ?? [];
+  for (const l of lanes)
+    groups.set(l.value, {
+      id: `${g.id}:${l.value}`,
+      label: l.label,
+      value: l.value,
+      items: [],
+      ...(l.color ? { color: l.color } : {}),
+      ...(l.icon ? { icon: l.icon } : {}),
+    });
   for (const it of items) {
     const value = g.by(it) ?? '';
     let grp = groups.get(value);
-    if (!grp) groups.set(value, (grp = { id: `${g.id}:${value}`, label: value || 'Other', items: [] }));
+    if (!grp) groups.set(value, (grp = { id: `${g.id}:${value}`, label: value || 'Other', value, items: [] }));
     grp.items.push(it);
   }
   const list = [...groups.values()];
-  if (g.order) list.sort((a, b) => g.order!(a.label, b.label));
+  if (g.order && !lanes.length) list.sort((a, b) => g.order!(a.label, b.label));
   return list;
 }
 
@@ -230,7 +281,8 @@ export function facetOptions(items: readonly Item[], f: Extract<Filter, { kind: 
   const seen = new Set<string>();
   const walk = (list: readonly Item[]) => {
     for (const it of list) {
-      const v = it.fields?.[f.field];
+      if (f.values) for (const v of f.values(it)) seen.add(v);
+      const v = f.values ? undefined : it.fields?.[f.field];
       if (v !== undefined && v !== '') seen.add(String(v));
       if (it.children) walk(it.children);
     }
@@ -262,6 +314,7 @@ export function cleanQuery(q: Query): Query {
   if (q.toggles && q.toggles.length > 0) out.toggles = [...q.toggles];
   if (q.sort !== undefined) out.sort = q.sort;
   if (q.group) out.group = q.group;
+  if (q.form) out.form = q.form;
   return out;
 }
 
@@ -280,11 +333,18 @@ export type CollectionPlace = 'stage' | 'side' | 'nav';
  * How a collection lays out. A collection is part of the navigation, so the shell decides from the layout and the
  * place: tiles in the immersive stage, a table in the workbench's, a list beside the stage or in the navigation. A
  * collection's own `layout` still wins, but first-party collections leave it unset; a board is the exception, since
- * its lanes are what the items mean.
+ * its lanes are what the items mean. A collection with `forms` lets the person pick one of them (`query.form`) on the
+ * stage, and starts on the first.
  */
-export function formFor(node: { layout?: CollectionForm }, where: { layout?: string; place?: CollectionPlace } = {}): CollectionForm {
+export function formFor(
+  node: { layout?: CollectionForm; forms?: readonly CollectionForm[] },
+  where: { layout?: string; place?: CollectionPlace; query?: Query } = {},
+): CollectionForm {
+  const picked = where.query?.form;
+  if (picked && node.forms?.includes(picked) && where.place !== 'side' && where.place !== 'nav') return picked;
   if (node.layout) return node.layout;
   if (where.place === 'side' || where.place === 'nav') return 'list';
+  if (node.forms?.length) return node.forms[0]!;
   if (where.layout === 'immersive') return 'tiles';
   if (where.layout === 'workbench') return 'table';
   return 'list';

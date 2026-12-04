@@ -142,15 +142,12 @@
   :where(.sp-ui) :where(.sp-coll-query > [data-part="filter-bar"]) { flex: 1; min-width: 0; }
   :where(.sp-ui) :where(.sp-coll-query--compact) { gap: 4px; }
   :where(.sp-ui) :where(.sp-coll__groups) { display: flex; flex-direction: column; gap: 20px; }
-  :where(.sp-ui) :where(.sp-coll__board) { flex-direction: row; align-items: flex-start; gap: 12px; overflow-x: auto; }
-  :where(.sp-ui) :where(.sp-coll__board > .sp-coll__group) { flex: 0 0 280px; padding: 8px; border-radius: var(--sp-radius-lg); background: var(--sp-fill-faint); }
   :where(.sp-ui) :where(.sp-coll__group) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   :where(.sp-ui) :where(.sp-coll__group-head) { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; }
   :where(.sp-ui) :where(.sp-coll__group-head > h3) { margin: 0; color: var(--sp-text-2); font-size: var(--sp-fs-label); font-weight: 600; }
+  :where(.sp-ui) :where(.sp-coll__arrange) { display: flex; justify-content: flex-end; gap: 8px; }
   :where(.sp-ui) :where(.sp-coll__group-count) { flex: 1; color: var(--sp-text-4); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; }
-  :where(.sp-ui) :where(.sp-coll--tiles .sp-imm-tiles, .sp-coll--board .sp-imm-tiles) { justify-content: flex-start; }
-  :where(.sp-ui) :where(.sp-coll__board .sp-imm-tiles) { flex-direction: column; }
-  :where(.sp-ui) :where(.sp-coll__board .sp-imm-tile) { flex-direction: row; width: 100%; padding: 8px; text-align: start; }
+  :where(.sp-ui) :where(.sp-coll--tiles .sp-imm-tiles) { justify-content: flex-start; }
 
   /* ---------- Immersive navigation helpers ---------- */
   :where(.sp-ui) :where(.sp-nav-home) { display: contents; }

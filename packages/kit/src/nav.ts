@@ -9,6 +9,7 @@ import {
   flatten,
   folderCounts,
   groupItems,
+  type CollectionForm,
   type Filter,
   type Grouping,
   type Item,
@@ -200,6 +201,22 @@ export interface CollectionOps {
   archive?: (items: Item[], on: boolean) => void | Promise<void>;
   pin?: (item: Item, on: boolean) => void | Promise<void>;
   reorder?: (ids: string[]) => void;
+  /**
+   * Moves an item while the collection is arranged: into a group (a board's column) and between two of its items.
+   * The collection draws the new order once its items have it.
+   */
+  move?: (item: Item, to: ItemMove) => void | Promise<void>;
+  /** Whether an item may go there: false, or why not, refuses it. */
+  canMove?: (item: Item, to: ItemMove) => boolean | string;
+}
+
+/** Where an item moved in a collection goes: the group (by the grouping shown) and its new neighbours there. */
+export interface ItemMove {
+  /** The grouping's id and the group's value, when the collection is grouped. */
+  grouping?: string;
+  group?: string;
+  after?: string;
+  before?: string;
 }
 
 export interface CollectionNode extends NodeBase, QueryShape {
@@ -214,6 +231,8 @@ export interface CollectionNode extends NodeBase, QueryShape {
   remote?: boolean;
   search?: true | { placeholder?: string };
   layout?: 'list' | 'table' | 'tiles' | 'board';
+  /** The forms a person may switch it between where it has the stage, such as a list and a board. */
+  forms?: readonly ('list' | 'table' | 'tiles' | 'board')[];
   columns?: Column<Item>[];
   /** What can be done with the collection; one `for` a kind gets its thing. */
   actions?: (target?: Ref) => MenuItem[];
@@ -576,7 +595,14 @@ export interface CollectionState {
   all(): Item[];
   /** The items the query shows, in order. */
   items(): Item[];
-  groups(): ItemGroup[] | undefined;
+  /** The groups of the grouping chosen; a board takes the first grouping when none is. */
+  groups(form?: CollectionForm): ItemGroup[] | undefined;
+  /** Whether a person is arranging it: its items move with a drag or the keys (`ops.move`). */
+  arranging(): boolean;
+  setArranging(on: boolean): void;
+  /** Moves an item, through `ops.move`, when the collection has one. */
+  move?: (item: Item, to: ItemMove) => void;
+  canMove?: (item: Item, to: ItemMove) => boolean | string;
   counts(): Record<string, number>;
   total(): number;
   loading(): boolean;
@@ -1975,6 +2001,7 @@ export class Nav {
     const node = () => (last = (nav.nodeAt(id) as CollectionNode | undefined) ?? last) as CollectionNode;
     const selected = cell<readonly string[]>([], hub.notify);
     const renaming = cell<string | undefined>(undefined, hub.notify);
+    const arranging = cell(false, hub.notify);
     // The query: the one in the location while this collection is shown, else the one kept for it.
     const shownSeg = (): Segment | undefined => {
       const stack = nav.location().stack;
@@ -2011,7 +2038,9 @@ export class Nav {
       },
       all,
       items,
-      groups: () => groupItems(items(), node() ?? {}, query()),
+      groups: (form) => groupItems(items(), node() ?? {}, query(), form),
+      arranging: () => arranging.get(),
+      setArranging: (on) => arranging.set(on),
       counts: () => folderCounts(all(), node() ?? {}, query()),
       total: () => flatten(all()).length,
       loading: () => node()?.loading?.(target) ?? false,
@@ -2083,6 +2112,12 @@ export class Nav {
       },
       cancelRename: () => renaming.set(undefined),
       ...(node()?.ops?.reorder ? { reorder: (ids: string[]) => node()?.ops?.reorder?.(ids) } : {}),
+      ...(node()?.ops?.move
+        ? {
+            move: (item: Item, to: ItemMove) => void node()?.ops?.move?.(item, to),
+            canMove: (item: Item, to: ItemMove) => node()?.ops?.canMove?.(item, to) ?? true,
+          }
+        : {}),
       subscribe: (listener) => {
         const off1 = hub.subscribe(listener);
         const off2 = nav.subscribe(listener);

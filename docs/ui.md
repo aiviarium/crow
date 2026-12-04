@@ -127,7 +127,7 @@ The entries are drawn as in `sparrow.menu@1`: destructive ones last behind a lin
 
 ### 3.5 Lists and tables
 
-Lists and tables are one system: `sparrow.table@1`, its list layout on a phone, `sparrow.rows@1` with `sparrow.list-row@1`, and the immersive shell's collections share one rows model, one list layout, one set of keys and one selection, the same virtual window and the same states. `sparrow.tree@1` and `sparrow.log-viewer@1` share the window. A tree a person arranges takes `arranging`, `onMove` and `canMove`: only while it is arranged, a node moves with a drag (a finger by its grip), marked before, after or into the row under it, or with Alt and the arrows; `treeDropAt` and `treeNudge` work out the new parent and neighbours. The model is in `kit/lists.ts` and `kit/virtual.ts` as pure functions, exported for a module that draws a list of its own: `sortRows`, `compareValues`, `nextSort`, `canSort`, `selectRows`, `gestureOf`, `allState`, `moveIndex`, `typeahead`, `resizeWidth`, `listSlots`, `offsetsOf`, `windowAt`, `indexAt`, `revealDelta`, and `rowKeys`, the controller the kit's lists use.
+Lists and tables are one system: `sparrow.table@1`, its list layout on a phone, `sparrow.rows@1` with `sparrow.list-row@1`, and the immersive shell's collections share one rows model, one list layout, one set of keys and one selection, the same virtual window and the same states. `sparrow.tree@1` and `sparrow.log-viewer@1` share the window. A tree a person arranges takes `arranging`, `onMove` and `canMove`: only while it is arranged, a node moves with a drag (a finger by its grip), marked before, after or into the row under it, or with Alt and the arrows; `treeDropAt` and `treeNudge` work out the new parent and neighbours. `sparrow.board@1` (columns of cards) takes the same three, with `boardDropAt` and `boardNudge`. The model is in `kit/lists.ts` and `kit/virtual.ts` as pure functions, exported for a module that draws a list of its own: `sortRows`, `compareValues`, `nextSort`, `canSort`, `selectRows`, `gestureOf`, `allState`, `moveIndex`, `typeahead`, `resizeWidth`, `listSlots`, `offsetsOf`, `windowAt`, `indexAt`, `revealDelta`, and `rowKeys`, the controller the kit's lists use.
 
 **Data model.** A list is rows with a stable key (`key(row)` for a table, `id` for rows) in the order the module gives, optionally cut into runs by a group (a heading before each run of the same `group`). Selection is a list of keys, owned by the module (`selected` and `onSelect`), kept in the list's order; keys no longer in the list drop out of it. A table's columns say how each is drawn, sorted, sized and laid out on a phone.
 
@@ -354,40 +354,46 @@ type Collection = NodeBase & {
   sort?: SortKey[]
   groupBy?: Grouping[]
   layout?: "list" | "table" | "tiles" | "board"
+  forms?: ("list" | "table" | "tiles" | "board")[] // the forms a person may pick between on the stage; the first is where it starts
   columns?: Column<Item>[]                      // section 3.1, for the table layout
   actions?: (target?) => MenuItem[]             // on the collection: New, Import, Roll out
   bulk?: () => BulkAction[]                     // on a selection
   groupActions?: (g: ItemGroup) => MenuItem[]   // on one dynamic group
   ops?: { create?(target?): void; rename?(it, label): void | Promise<void>; remove?(its): void | (() => void);
-          archive?(its, on: boolean): void; pin?(it, on: boolean): void; reorder?(ids: string[]): void }
+          archive?(its, on: boolean): void; pin?(it, on: boolean): void; reorder?(ids: string[]): void;
+          move?(it, to: ItemMove): void | Promise<void>; canMove?(it, to: ItemMove): boolean | string }
   limit?: number                                // inline: how many show before "Show N more"; default 8
   beside?: string                               // the panel its items open in, with the item's ref as its target
   page?: Component<{ collection: CollectionState; target?: Ref }>
   layer?: Component<{ target? }>               // for a kind: with its thing
 }
-type Item = { id: string; label: string; icon?: string; avatar?: { name: string; src?: string }; meta?: string;
+type Item = { id: string; label: string; icon?: string; avatar?: { name: string; src?: string }; people?: { name: string; src?: string }[]; meta?: string;
               status?: { tone: Tone; label?: string }; unread?: boolean | number; pinned?: boolean; archived?: boolean;
               dirty?: boolean; ref?: Ref; open?(): void; menu?: MenuItem[];
               fields?: Record<string, string | number | boolean | undefined>; children?: Item[] }
-type Query = { text?: string; folder?: string; facets?: Record<string, string[]>; toggles?: string[];
+type Query = { text?: string; form?: CollectionForm; folder?: string; facets?: Record<string, string[]>; toggles?: string[];
                sort?: { key: string; dir: "asc" | "desc" } | null; group?: string }
 type Filter =
   | { kind: "folder"; id: string; label: string; icon?: string; match?(it: Item): boolean }
-  | { kind: "facet"; id: string; label: string; field: string; options?(): { value: string; label: string }[]; multi?: boolean }
+  | { kind: "facet"; id: string; label: string; field: string; options?(): { value: string; label: string }[]; multi?: boolean;
+      values?(it: Item): readonly string[] }                      // a field with several values: assignees, labels
   | { kind: "toggle"; id: string; label: string; reveals(it: Item): boolean }
 type SortKey = { key: string; label: string; compare?(a: Item, b: Item): number }
-type Grouping = { id: string; label: string; by(it: Item): string | undefined; order?(a: string, b: string): number }
-type ItemGroup = { id: string; label: string; items: Item[] }
+type Grouping = { id: string; label: string; by(it: Item): string | undefined; order?(a: string, b: string): number;
+                 lanes?(): { value: string; label: string; color?: string; icon?: string }[] }
+type ItemGroup = { id: string; label: string; items: Item[]; value?: string; color?: string; icon?: string }
+type ItemMove = { grouping?: string; group?: string; after?: string; before?: string }
 type BulkAction = Omit<MenuItem, "run"> & { run(items: Item[]): void }
 ```
 
 - **Items** open their `ref` (or run `open` when they have no ref). `fields` hold what filters, sorting and columns read. `children` make a tree (a project's sub-projects, an agent's sub-agents); a search keeps the ancestors of a match. `status` is a live state with a tone (working, blocked, failed); `unread` a count or a dot. A pinned item comes first; an archived one is hidden unless a toggle reveals it.
 - **The query** is search text, the folder, the facet values, the toggles on, the sort and the grouping. A shell draws its controls from `search`, `filters`, `sort` and `groupBy` (section 5.12); a page never draws them. The query is part of the location (`q` on the segment showing the collection), so back, forward and links restore it, and it is kept per collection (and per thing for a collection `for` a kind) across reloads. Without `remote` the kit filters, sorts and groups `items` itself; with it, `items(q)` gets the query and returns the rows to show.
 - **Folders** are filters with one meaning: views of the same set, one at a time, the first the default (All, Running, Failed). A shell may draw them as rows under the collection, chips, or a strip, with their counts. A **facet** narrows by the values of one field (a host, an owner, a state). A **toggle** reveals what is hidden by default (archived projects, hidden files).
-- **Grouping** cuts the items into **dynamic groups** by a field: by project, by date, by state. The groups are headings with their items, each with its `groupActions` ("New chat in this project", "Archive these"). `groupBy` lists the groupings offered; the query picks one.
+- **Grouping** cuts the items into **dynamic groups** by a field: by project, by date, by state. The groups are headings with their items, each with its `groupActions` ("New chat in this project", "Archive these"). `groupBy` lists the groupings offered; the query picks one. A grouping with `lanes` names its groups and their order (a workflow's states, with their colours), and its empty groups still show.
+- **A board** is a collection drawn in columns, one per group (`sparrow.board@1`): the grouping picked, else the first. A collection offers it with `forms` (`["list", "board"]`), and the query bar switches between them (`query.form`, kept with the query). With `ops.move` the board has Arrange: only while it is arranged, and not while sorted, a card moves with a drag (a finger by its grip), marked where it would go, or with Alt and the arrows. `ops.move` gets the item and where it goes, as the grouping and the group's value with its new neighbours; `canMove` refuses a place, and its reason shows where the pointer is. Cards show an item's `meta` over its label, its `people`, `marks`, `badges` and `status`.
 - **Actions** have four levels, and the shell places each: `actions` on the collection (its first one, or `ops.create`, is its primary: the "+"), `bulk` on a selection, `groupActions` on a dynamic group, and an item's `menu` on the item (its menu button and context menu, section 3.4). `ops` are the common ones, which the kit adds to every item's menu with the same words and keys: Rename (in place), Pin, Archive, Remove (with Undo when the collection gives `restore`, else after a confirm). A collection's actions are its entry's menu too: an inline one runs them in place, an own one goes to its page first, where its `layer` draws their dialogs. With `ops.reorder` and no sort, items can be dragged into a new order.
 - **`show`**: `"inline"` lists the items in the navigation itself, under the collection's heading, with its search, folders and actions: chats, pinned hosts, a thing's sessions. `"own"` makes the collection one entry that opens its own page, whose body is the collection drawn by the shell: laid out by the layout and place (section 6), `layout` an override first-party collections leave unset. A collection that has more to show than its items (a summary over the list) gives `page`, drawn in place of the default body; it gets the collection's state, and the shell still draws the query and actions.
-- `nav.collection(id, target?)` gives a collection's **state**: `query()`, `setQuery(patch)`, `items()` (filtered and sorted), `groups()`, `counts()` (per folder), `total()`, `selected()`, `select(ids)`, `open(item)`, `itemMenu(item)`, `actions()`, `bulk()`, `current()` (the item shown, if any). The navigation parts and a collection's `page` read it; nothing else keeps a list's filter or selection.
+- `nav.collection(id, target?)` gives a collection's **state**: `query()`, `setQuery(patch)`, `items()` (filtered and sorted), `groups(form?)`, `arranging()` and `setArranging(on)`, `move` and `canMove` (with `ops.move`), `counts()` (per folder), `total()`, `selected()`, `select(ids)`, `open(item)`, `itemMenu(item)`, `actions()`, `bulk()`, `current()` (the item shown, if any). The navigation parts and a collection's `page` read it; nothing else keeps a list's filter or selection.
 
 A page that shows something other than a set of things (a desktop, a terminal, a form, a chat transcript) stays a page.
 

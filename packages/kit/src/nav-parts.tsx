@@ -7,7 +7,8 @@ import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { useAppearance } from './appearance.js';
 import { cell, useCell } from './cell.js';
 import { cx } from './common.js';
-import { facetOptions, flatten, folderOf, type Item, type ItemGroup, type ItemMark } from './collection.js';
+import { facetOptions, flatten, folderOf, formFor, groupingOf, type CollectionForm, type Item, type ItemGroup, type ItemMark } from './collection.js';
+import { Board } from './board.js';
 import { Segmented } from './controls.js';
 import { FilterBar, Rows, SelectionBar, Table } from './data.js';
 import { def } from './def.js';
@@ -18,7 +19,7 @@ import { useCollection, type Badge as BadgeValue, type CollectionEntry, type Col
 import { positionerStyle, usePhone } from './phone.js';
 import { Avatar, Count, Tooltip } from './primitives.js';
 import { foldToFit } from './rail-fold.js';
-import type { Column, NavForm, RowItem, TableProps } from './types.js';
+import type { BoardCard, BoardColumn, BoardDrop, Column, NavForm, RowItem, TableProps } from './types.js';
 
 const DOT: Record<string, string> = { info: 'sp-dot--live', ok: 'sp-dot--ok', warn: 'sp-dot--warn', danger: 'sp-dot--error' };
 const narrow = (f: NavForm) => f === 'sidebar' || f === 'drawer';
@@ -1211,6 +1212,9 @@ export function queryNarrowed(state: CollectionState): boolean {
   );
 }
 
+const FORM_LABEL: Record<CollectionForm, string> = { list: 'List', table: 'Table', tiles: 'Tiles', board: 'Board' };
+const FORM_ICON: Record<CollectionForm, string> = { list: 'list', table: 'table', tiles: 'layout-grid', board: 'square-kanban' };
+
 export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
   const s = useCollection(p.state);
   const node = s.node();
@@ -1242,7 +1246,9 @@ export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
     { label: 'No grouping', ...(!s.query().group ? { icon: 'check' } : {}), run: () => s.setQuery({ group: undefined }) },
     ...(node.groupBy ?? []).map((g) => ({ label: g.label, ...(s.query().group === g.id ? { icon: 'check' } : {}), run: () => s.setQuery({ group: g.id }) })),
   ];
-  const hasAny = !!node.search || folders.length > 1 || defs.length > 0 || !!(node.sort && node.sort.length > 0) || !!(node.groupBy && node.groupBy.length > 0);
+  const forms = node.forms ?? [];
+  const hasAny =
+    !!node.search || folders.length > 1 || defs.length > 0 || !!(node.sort && node.sort.length > 0) || !!(node.groupBy && node.groupBy.length > 0) || forms.length > 1;
   if (!hasAny) return null;
 
   const counts = s.counts();
@@ -1273,6 +1279,15 @@ export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
           : {})}
         end={
           <>
+            {forms.length > 1 && (
+              <Segmented
+                size="sm"
+                label="Show as"
+                value={formFor(node, { query: s.query() })}
+                options={forms.map((f) => ({ value: f, label: FORM_LABEL[f], icon: FORM_ICON[f] }))}
+                onChange={(v) => s.setQuery({ form: v as CollectionForm })}
+              />
+            )}
             {node.groupBy && node.groupBy.length > 0 && <Menu items={groupMenu} label="Group by" icon="layers" />}
             {node.sort && node.sort.length > 0 && <Menu items={sortItems} label="Sort" icon="arrow-down-up" />}
           </>
@@ -1281,6 +1296,21 @@ export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
     </div>
   );
 });
+
+/** An item as a board's card: its short fact (an issue's key) over its title, its people and marks at its foot. */
+const boardCard = (it: Item): BoardCard => {
+  const people = it.people ?? (it.avatar ? [it.avatar] : undefined);
+  return {
+    id: it.id,
+    label: it.label,
+    ...(it.meta ? { kicker: it.meta } : {}),
+    ...(it.icon && !it.meta ? { icon: it.icon } : {}),
+    ...(people?.length ? { people } : {}),
+    ...(it.marks?.length ? { marks: it.marks } : {}),
+    ...(it.badges?.length ? { badges: it.badges } : {}),
+    ...(it.status ? { status: it.status } : {}),
+  };
+};
 
 /** The default columns of a collection with none: the name, what it is when items say, then its short fact. */
 const nameColumn: Column<Item> = { key: 'label', title: 'Name', value: (it) => it.label };
@@ -1391,7 +1421,7 @@ export const Collection = def('sparrow.collection@1', (p) => {
         />
       );
     }
-    if (p.form === 'tiles' || p.form === 'board') {
+    if (p.form === 'tiles') {
       return renderTiles(items);
     }
     return (
@@ -1407,14 +1437,99 @@ export const Collection = def('sparrow.collection@1', (p) => {
     );
   };
 
-  const groups = s.groups();
+  // A board's columns are the groups of the grouping shown (the first when none is picked); a move between columns
+  // takes the item into that group.
+  const renderBoard = () => {
+    if (err) return renderTiles([]);
+    const grouping = groupingOf(node, s.query(), 'board');
+    const groups = s.groups('board') ?? [{ id: '', label: p.label ?? node.label, items: s.items() }];
+    // Lanes stay as empty columns to move cards into; without them, an empty board is the collection's empty state.
+    if (!isLoading && !grouping?.lanes && groups.every((g) => g.items.length === 0)) return empty;
+    const byId = new Map(s.items().map((it) => [it.id, it]));
+    const groupOf = new Map(groups.map((g) => [g.id, g]));
+    const columns: BoardColumn[] = groups.map((g) => ({
+      id: g.id,
+      label: g.label,
+      ...(g.color ? { color: g.color } : {}),
+      ...(g.icon ? { icon: g.icon } : {}),
+      cards: g.items.map(boardCard),
+    }));
+    const moveOf = (to: BoardDrop) => {
+      const g = groupOf.get(to.column);
+      return {
+        ...(grouping && g?.value !== undefined ? { grouping: grouping.id, group: g.value } : {}),
+        ...(to.after ? { after: to.after } : {}),
+        ...(to.before ? { before: to.before } : {}),
+      };
+    };
+    const arranging = !!s.move && s.arranging() && !s.query().sort;
+    return (
+      <Board
+        columns={columns}
+        label={p.label ?? node.label}
+        onOpen={(id) => {
+          const it = byId.get(id);
+          if (it) s.open(it, p.openAs ? { as: p.openAs } : undefined);
+        }}
+        menu={(c) => {
+          const it = byId.get(c.id);
+          return it ? s.itemMenu(it) : [];
+        }}
+        columnMenu={(c) => {
+          const g = groupOf.get(c.id);
+          return g ? s.groupMenu(g) : [];
+        }}
+        {...(p.openAs && current ? { current } : {})}
+        loading={isLoading}
+        {...(arranging
+          ? {
+              arranging: true,
+              onMove: (id: string, to: BoardDrop) => {
+                const it = byId.get(id);
+                if (it) s.move!(it, moveOf(to));
+              },
+              canMove: (id: string, to: BoardDrop) => {
+                const it = byId.get(id);
+                return it ? s.canMove!(it, moveOf(to)) : false;
+              },
+            }
+          : {})}
+      />
+    );
+  };
+
+  const board = p.form === 'board';
+  const groups = board ? undefined : s.groups();
+  // A sorted board shows the sort, not its order, so it can't be arranged until the sort is cleared.
+  const sorted = !!s.query().sort;
 
   return (
     <div ref={boxRef} className={cx('sp-coll', `sp-coll--${p.form}`)} data-part="collection">
       {p.query !== false && <CollectionQuery state={s} form="bar" />}
+      {board && s.move && (
+        <div className="sp-coll__arrange">
+          {s.arranging() && !sorted ? (
+            <Button size="sm" variant="primary" onClick={() => s.setArranging(false)}>
+              Done
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              icon="move"
+              disabled={sorted}
+              {...(sorted ? { title: 'Clear the sort to arrange' } : {})}
+              onClick={() => s.setArranging(true)}
+            >
+              Arrange
+            </Button>
+          )}
+        </div>
+      )}
       <SelectionBar count={sel.length} actions={s.bulk()} onClear={() => s.select([])} noun={(n) => (n === 1 ? `1 ${node.noun} selected` : `${n} ${node.noun}s selected`)} />
-      {groups ? (
-        <div className={cx('sp-coll__groups', { 'sp-coll__board': p.form === 'board' })}>
+      {board ? (
+        renderBoard()
+      ) : groups ? (
+        <div className="sp-coll__groups">
           {groups.map((g) => (
             <section key={g.id} className="sp-coll__group" data-group={g.id}>
               <header className="sp-coll__group-head">
