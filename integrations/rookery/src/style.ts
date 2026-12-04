@@ -131,6 +131,11 @@ const css = `
     .rk-doc__versions { width: 100%; border-left: 0; padding: 0; }
     .rk-doc__column { padding-bottom: 32px; }
   }
+  /* A notification's page: who and when, what it says, its answers. */
+  .rk-note { display: flex; flex-direction: column; gap: 16px; max-width: 640px; }
+  .rk-note__from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
+  .rk-note__body { margin: 0; color: var(--sp-text); font-size: var(--sp-fs-large); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rk-note__answers { display: flex; flex-wrap: wrap; gap: 8px; }
   .rk-set__value { padding: 4px 8px; border-radius: var(--sp-radius-sm); background: var(--sp-fill-faint); color: var(--sp-text-2); font-family: var(--sp-mono); font-size: var(--sp-fs-small); overflow-wrap: anywhere; }
 }
 /* A page's field, over the editor's own look, which is unlayered: no box, the reading size. */

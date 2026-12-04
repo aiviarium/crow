@@ -1,7 +1,9 @@
 name: ci
 
 on:
+  # main only: a branch's pushes run as its pull request's.
   push:
+    branches: [main]
   pull_request:
     # labeled too, so adding the platforms label runs the macOS and Windows jobs.
     types: [opened, synchronize, reopened, labeled]
@@ -19,12 +21,20 @@ on:
 permissions:
   contents: read
 
+# A pull request's newer push cancels its older run; every push to main runs to the end.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours;
+# the system packages come from apt only when Chromium lacks a library, since the runners' mirror stalls now and then.
 jobs:
   # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests,
   # then the kit's playground and @crow/ui's pages in headless Chromium.
   packages:
     name: packages (lint, typecheck, tests, playground in Chromium)
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,9 +45,11 @@ jobs:
       - run: bun run test
       # @playwright/test 1.63 drives the playground's tests, playwright-core 1.65 @crow/ui's: each has its Chromium.
       - name: Chromium
+        timeout-minutes: 6
         run: |
-          npx -y playwright@1.63.0 install --with-deps chromium
-          bunx playwright-core install --only-shell chromium
+          .github/scripts/retry 100 npx -y playwright@1.63.0 install chromium
+          .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
+          .github/scripts/chromium-deps npx -y playwright@1.63.0
       - name: The kit's playground, at desktop and phone size
         working-directory: packages/shell
         run: bun run e2e
@@ -49,6 +61,7 @@ jobs:
   rookery:
     name: rookery (the console against Rookery's dev hub)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Documents live on Postgres, edited through the extension host webdev runs with the Bun the web action installs.
     services:
       postgres:
@@ -69,13 +82,19 @@ jobs:
           cache-dependency-path: deps/rookery/go.work.sum
       - uses: ./.github/actions/web
       - name: Chromium
-        run: bunx playwright-core install --with-deps --only-shell chromium
+        timeout-minutes: 6
+        run: |
+          .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
+          .github/scripts/chromium-deps bunx playwright-core
       - name: The console
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e
       - name: The code editor
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:code
+      - name: Notifications
+        working-directory: integrations/rookery
+        run: timeout 300 bun run e2e:notify
       - name: Documents
         working-directory: integrations/rookery
         env:
@@ -86,6 +105,7 @@ jobs:
   parrot:
     name: parrot (the agents against a hub with Parrot's fake agent)
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,7 +116,10 @@ jobs:
           cache-dependency-path: deps/sparrow/go/go.sum
       - uses: ./.github/actions/web
       - name: Chromium
-        run: bunx playwright-core install --with-deps --only-shell chromium
+        timeout-minutes: 6
+        run: |
+          .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
+          .github/scripts/chromium-deps bunx playwright-core
       - name: The agents
         working-directory: integrations/parrot
         run: timeout 300 bun run e2e
@@ -107,6 +130,7 @@ jobs:
   electron:
     name: electron (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 12 || 40 }}
     strategy:
       fail-fast: false
       matrix:

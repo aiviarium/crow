@@ -15,6 +15,7 @@ import { auditPlace, jobsPlace, jobView } from "./views/jobs"
 import { machinesPlace, provisionersPlace } from "./views/machines"
 import { MeView, meActions } from "./views/me"
 import { meshInvitesPlace, meshMembersPlace, meshPlace } from "./views/mesh"
+import { notifyPlace, notifyStore } from "./views/notify"
 import { overviewPlace } from "./views/overview"
 import { pluginsPlace, pluginView } from "./views/plugins"
 import { provideHubPrefs } from "./views/prefs"
@@ -43,6 +44,8 @@ export const placeIds = (ns: string) => ({
   jobs: `${ns}.jobs`,
   audit: `${ns}.audit`,
   plugins: `${ns}.plugins`,
+  inbox: `${ns}.inbox`,
+  notifications: `${ns}.notifications`,
   // Older ids, which links may still name.
   infrastructure: `${ns}.services`,
   access: `${ns}.people`,
@@ -227,6 +230,54 @@ export function registerConsole(
     loading: mp.loading,
     error: mp.error,
   })
+  // The person's notifications: the inbox leads the views, its icon counting the unread ones.
+  const notes = notifyStore(ctx)
+  const np = notifyPlace(ctx, notes, ids.inbox)
+  ui.node({
+    kind: "collection",
+    id: ids.inbox,
+    label: "Inbox",
+    icon: "inbox",
+    order: -2,
+    noun: "notification",
+    show: "own",
+    // A list on every screen: each notification's title and text, newest first.
+    layout: "list",
+    search: { placeholder: "Find a notification" },
+    when: np.collection.has,
+    items: np.collection.items,
+    filters: np.collection.filters,
+    actions: np.collection.actions,
+    loading: np.collection.loading,
+    error: np.collection.error,
+    badge: np.collection.badge,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.notification.page`,
+    for: k.notification,
+    label: "Notification",
+    icon: "bell",
+    render: np.View,
+    actions: np.actions,
+  })
+  ui.node({
+    kind: "page",
+    id: ids.notifications,
+    label: "Notifications",
+    icon: "bell",
+    in: "settings",
+    group: HUB,
+    order: 13,
+    keywords: ["mute", "notifications", "inbox", "system notifications"],
+    when: np.collection.has,
+    render: np.Settings,
+  })
+  // The collection reads the store, and the shell reads the badge and the names when it redraws.
+  const stopNotes = notes.onChange(() => {
+    ui.nav.collection(ids.inbox)?.refresh()
+    ui.nav.refresh()
+  })
   const pp = projectsPlace(ctx)
   ui.node({
     kind: "collection",
@@ -282,6 +333,8 @@ export function registerConsole(
   const unwatchDocs = docs.onChange(() => {
     ui.nav.collection(docIds.own)?.refresh()
     for (const t of dp.targets()) ui.nav.collection(docIds.space, t)?.refresh()
+    // A page given its title: the trail and its tabs take it.
+    ui.nav.refresh()
   })
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
   const users = () => api.has("rookery.users")
@@ -754,6 +807,9 @@ export function registerConsole(
     unwatchDocs()
     docs.stop()
     dp.stop()
+    stopNotes()
+    np.stop()
+    notes.stop()
     hosts.stop()
     pp.stop()
     settings.dispose()

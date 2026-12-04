@@ -23,7 +23,7 @@ import { Button, Empty, Icon, IconButton, Menu } from '@crow/kit/kit.js';
 import { SearchField } from '@crow/kit/controls.js';
 import { Kbd } from '@crow/kit/primitives.js';
 import { HistoryArrows } from '@crow/kit/navigation.js';
-import { CollectionQuery, NavCollection, NavLevel, NavSet, queryMenu } from '@crow/kit/nav-parts.js';
+import { BadgeMark, CollectionQuery, NavCollection, NavLevel, NavSet, badgeText, queryMenu } from '@crow/kit/nav-parts.js';
 import { arrangeMenu, slotData } from '@crow/kit/arrange.js';
 import { openMenu } from '@crow/kit/menus.js';
 import { openCustomise } from './customise.js';
@@ -31,7 +31,7 @@ import { HeadActions, HeadRow, ICON, PageHeadSlots, TITLE_ROOM, ToolHost, anchor
 import type { ActionItem } from '@crow/kit/types.js';
 import { escLayer } from '@crow/kit/layers.js';
 import { itemMenu } from '@crow/kit/menus.js';
-import { keyTaken, keyTarget, matchEntries, submenu, typingIn, type CollectionEntry, type Crumb, type Entry, type EntrySlot, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
+import { combineBadges, keyTaken, keyTarget, matchEntries, submenu, typingIn, type Badge, type CollectionEntry, type Crumb, type Entry, type EntrySlot, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
 import { appearance } from '@crow/kit/appearance.js';
 import { AppBar } from '@crow/kit/shell.js';
@@ -59,6 +59,8 @@ export interface View {
   collection?: CollectionEntry;
   /** Where it is in the person's arrangement: a root section, or a collection of the apps. */
   slot?: EntrySlot;
+  /** Its entries' badges as one, for its icon. */
+  badge?: Badge;
 }
 
 /** Icons for the groups the hub itself makes; a module's group takes its first entry's. */
@@ -91,18 +93,18 @@ export function viewsOf(rootEntries: readonly Entry[]): View[] {
     if (e.kind !== 'section' || e.id === 'pinned' || !e.entries.length) continue;
     const slot = e.slot ?? { in: 'root', key: e.id };
     if (e.id === 'manage') {
-      out.push({ id: 'manage', label: GROUP_LABELS.manage!, icon: GROUP_ICONS.manage!, entries: e.entries, slot });
+      out.push({ id: 'manage', label: GROUP_LABELS.manage!, icon: GROUP_ICONS.manage!, entries: e.entries, slot, ...badgeOf(e.entries) });
       continue;
     }
     // A top-level collection in no group is a view of its own, its icon on the activity bar and its items the side
     // bar's list; what is left of the loose entries is Apps.
     if (e.id === 'apps') {
-      for (const x of e.entries) if (x.kind === 'collection') out.push({ id: x.id, label: x.label, icon: x.icon ?? 'list', entries: [x], collection: x, ...(x.slot ? { slot: x.slot } : {}) });
+      for (const x of e.entries) if (x.kind === 'collection') out.push({ id: x.id, label: x.label, icon: x.icon ?? 'list', entries: [x], collection: x, ...(x.slot ? { slot: x.slot } : {}), ...badgeOf([x]) });
       const rest = e.entries.filter((x) => x.kind !== 'collection');
-      if (rest.length) out.push({ id: e.id, label: e.label ?? 'Apps', icon: GROUP_ICONS.apps!, entries: rest, slot });
+      if (rest.length) out.push({ id: e.id, label: e.label ?? 'Apps', icon: GROUP_ICONS.apps!, entries: rest, slot, ...badgeOf(rest) });
       continue;
     }
-    out.push({ id: e.id, label: e.label ?? GROUP_LABELS[e.id] ?? e.id, icon: e.icon ?? GROUP_ICONS[e.id] ?? firstIcon(e.entries) ?? 'folder', entries: e.entries, slot });
+    out.push({ id: e.id, label: e.label ?? GROUP_LABELS[e.id] ?? e.id, icon: e.icon ?? GROUP_ICONS[e.id] ?? firstIcon(e.entries) ?? 'folder', entries: e.entries, slot, ...badgeOf(e.entries) });
   }
   return out;
 }
@@ -117,6 +119,12 @@ export function pinsOf(rootEntries: readonly Entry[]): Place[] {
 export function homeOf(rootEntries: readonly Entry[]): PageEntry | undefined {
   return flat(rootEntries).find((e): e is PageEntry => e.kind === 'page' && e.purpose === 'home');
 }
+
+/** The badges of a view's entries, as one. */
+const badgeOf = (entries: readonly Entry[]): { badge?: Badge } => {
+  const b = combineBadges(flat(entries).map((e) => (e.kind === 'section' || e.kind === 'set' ? undefined : e.badge)));
+  return b === undefined ? {} : { badge: b };
+};
 
 const flat = (entries: readonly Entry[]): Entry[] => entries.flatMap((e) => (e.kind === 'section' ? flat(e.entries) : [e]));
 
@@ -430,6 +438,7 @@ export function Workbench(props: LayoutProps): ReactElement {
       key={v.id}
       icon={v.icon}
       label={v.label}
+      badge={v.badge}
       slot={v.slot}
       {...(arranging ? { into: v.collection ? 'apps' : v.id === 'apps' || v.id === 'manage' ? v.id : v.slot?.key } : {})}
       pressed={leftOn && leftView?.id === v.id}
@@ -552,6 +561,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                   key={e.id}
                   icon={e.icon ?? 'pin'}
                   label={e.label}
+                  badge={e.badge}
                   mark={e.current || e.within}
                   slot={e.slot}
                   onClick={(el) => (arranging && e.slot ? openMenu(el, arrangeMenu(nav, e.slot), { label: `Arrange ${e.label}`, sheet: true }) : e.open())}
@@ -568,6 +578,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     key={e.id}
                     icon={e.icon ?? 'list'}
                     label={e.label}
+                    {...(e.kind === 'collection' ? { badge: e.badge } : {})}
                     slot={e.slot}
                     pressed={leftOn && leftShown?.id === e.id}
                     mark={e.kind !== 'set' && (e.within || e.current)}
@@ -582,6 +593,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     key={e.id}
                     icon={e.icon ?? 'file'}
                     label={e.label}
+                    badge={(e as Place).badge}
                     slot={e.slot}
                     pressed={leftOn && leftShown?.id === e.id}
                     onClick={() => pickList(e.id)}
@@ -1011,6 +1023,8 @@ const noVersion = () => 0;
 function Act(p: {
   icon: string;
   label: string;
+  /** A count above zero, or a state that marks something unusual, on the icon. */
+  badge?: Badge | undefined;
   end?: boolean;
   pressed?: boolean;
   mark?: boolean;
@@ -1026,6 +1040,8 @@ function Act(p: {
   into?: string | undefined;
 }): ReactElement {
   const open = p.open;
+  // The name stays the label, what the shell and keys find it by; the badge is said after it.
+  const said = badgeText(p.badge);
   return (
     <button
       {...slotData(p.slot)}
@@ -1033,10 +1049,11 @@ function Act(p: {
       type="button"
       className="sp-bench__act"
       aria-label={p.label}
+      aria-description={said}
       aria-pressed={p.pressed === undefined ? undefined : p.pressed}
       aria-current={p.current ? 'page' : undefined}
       data-here={p.mark || p.current ? '' : undefined}
-      data-tip={p.label}
+      data-tip={said ? `${p.label} · ${said}` : p.label}
       data-tip-keys={p.shortcut}
       data-tip-side={p.end ? 'left' : 'right'}
       onClick={(e) => p.onClick(e.currentTarget)}
@@ -1054,6 +1071,11 @@ function Act(p: {
       ref={p.menu?.length ? itemMenu(p.menu, { label: `${p.label} view` }) : undefined}
     >
       <Icon name={p.icon} />
+      {p.badge !== undefined ? (
+        <span className="sp-bench__act-badge" aria-hidden="true">
+          <BadgeMark badge={p.badge} />
+        </span>
+      ) : null}
     </button>
   );
 }

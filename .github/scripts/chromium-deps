@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# chromium-deps PLAYWRIGHT...: installs the system packages Playwright's
+# Chromium needs, with PLAYWRIGHT's install-deps (such as `bunx
+# playwright-core`), only when a browser it downloaded lacks a library.
+# The runners' image has them, so apt and its mirror, which stalls now and
+# then, are left out.
+set -eu
+bins=$(find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome -o -name chrome-headless-shell \) 2>/dev/null || true)
+if [ -z "$bins" ]; then
+  echo "chromium-deps: no Chromium downloaded; install the browser first" >&2
+  exit 1
+fi
+# shellcheck disable=SC2086 # one path a word
+missing=$(ldd $bins 2>/dev/null | grep 'not found' | sort -u || true)
+if [ -z "$missing" ]; then
+  echo "Chromium has every library it needs"
+  exit 0
+fi
+echo "Chromium lacks:"
+echo "$missing"
+"$(dirname "$0")/apt-retries"
+"$@" install-deps chromium

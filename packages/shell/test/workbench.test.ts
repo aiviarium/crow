@@ -69,6 +69,18 @@ describe('workbench', () => {
     expect(el.querySelector('.sp-egroup[data-focused] .sp-area__main')!.textContent).toBe('');
   });
 
+  it("marks a view's icon with its entries' badge, and says it after its name", async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    // Hosts says one is offline; Mesh, which holds it, shows that.
+    const mesh = act(el, 'Mesh');
+    expect(mesh.querySelector('.sp-bench__act-badge .sp-dot--error')).not.toBeNull();
+    expect(mesh.getAttribute('aria-description')).toBe('A host is offline');
+    expect(mesh.dataset.tip).toBe('Mesh · A host is offline');
+    expect(act(el, 'Team').querySelector('.sp-bench__act-badge')).toBeNull();
+  });
+
   it('has Home, then a view per group on the activity bar, and Settings only on the gear', async () => {
     registerFakeHub();
     const { el } = mounted();
@@ -675,6 +687,36 @@ describe('workbench editor groups', () => {
     await tick();
     expect(group().querySelector('.sp-egroup__stage')!.textContent).toContain('Grace Hopper');
     expect(group().querySelector('.sp-egroup__stage')!.textContent).not.toContain('Ada Lovelace');
+  });
+
+  it('names a tab as its thing is named now, shown or not', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    run(() => root.nav.go('machines'));
+    await tick();
+    run(() => root.nav.open({ kind: 'machine', id: 'm1', label: 'build-01' }, { from: 'machines' }));
+    await tick();
+    run(() => strip(el).find((t) => t.getAttribute('aria-selected') === 'true')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    await tick();
+    expect(tab(el, 'build-01')).toBeDefined();
+    const rename = (label: string) => {
+      const c = root.nav.collection('machines')!;
+      run(() => void c.node().ops!.rename!(c.all().find((i) => i.id === 'm1')!, label));
+    };
+    // Renamed while it shows: its tab follows.
+    rename('build-renamed');
+    await tick();
+    expect(tab(el, 'build-renamed')).toBeDefined();
+    // Renamed while another tab shows: its tab follows too.
+    run(() => root.nav.go('hub.nodes'));
+    await tick();
+    rename('build-final');
+    await tick();
+    expect(tab(el, 'build-final')).toBeDefined();
+    expect(tab(el, 'build-renamed')).toBeUndefined();
+    rename('build-01');
+    await tick();
   });
 
   it('pins a tab to the front and spares it from Close others', async () => {

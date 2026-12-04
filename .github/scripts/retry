@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# retry SECONDS COMMAND...: runs COMMAND for at most SECONDS, up to three
+# times, for the browsers' downloads, which stall now and then. Not for
+# apt: a try that is killed leaves its root apt-get holding dpkg's lock
+# (chromium-deps uses apt only when it must, apt-retries makes it retry).
+set -u
+limit=$1
+shift
+for try in 1 2 3; do
+  timeout "$limit" "$@" && exit 0
+  echo "::warning::try $try of '$*' failed or took over ${limit}s"
+done
+exit 1

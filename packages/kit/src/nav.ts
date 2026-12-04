@@ -89,6 +89,23 @@ export interface Location {
 export type Badge = number | { tone: Tone; label: string };
 
 /**
+ * One badge for several places, as a group's icon shows them: a state that warns or fails wins, then the counts added
+ * up, then any other state. Undefined when none has one.
+ */
+export function combineBadges(badges: readonly (Badge | undefined)[]): Badge | undefined {
+  let count = 0;
+  let worst: { tone: Tone; label: string } | undefined;
+  let other: { tone: Tone; label: string } | undefined;
+  for (const b of badges) {
+    if (b === undefined) continue;
+    if (typeof b === 'number') count += b;
+    else if (b.tone === 'danger' || (b.tone === 'warn' && worst?.tone !== 'danger')) worst = b.tone === 'danger' && worst?.tone === 'danger' ? worst : b;
+    else other ??= b;
+  }
+  return worst ?? (count > 0 ? count : other);
+}
+
+/**
  * What a node is to the scope it is in, so each layout places it without guessing from its kind or its group:
  * - `home`: the scope's landing page, what opening the scope shows first (an overview).
  * - `browse`: the scope's content, the lists and pages the person works in and moves through (sessions, files,
@@ -566,7 +583,10 @@ export interface CollectionState {
   error(): CollectionError | undefined;
   selected(): readonly string[];
   select(ids: readonly string[]): void;
-  /** Redraws what draws it: a module calls it when the stores its `items`, `loading` or `error` read changed. */
+  /**
+   * Redraws what draws it: a module calls it when the stores its `items`, `loading` or `error` read changed. When a
+   * thing's name changed, `nav.refresh()` too, so the trail, the title and tabs take it.
+   */
   refresh(): void;
   /** The item shown, if any: in the side, or on the stack under the collection. */
   current(): string | undefined;
@@ -656,8 +676,8 @@ export class Nav {
 
   /**
    * Redraws whatever reads the navigation, without moving. A module calls it when its own state changes what a
-   * node's `actions`, `badge` or `when` give (a job that finished has no Cancel), since the shell reads those only
-   * when it redraws.
+   * node's `actions`, `badge` or `when` give (a job that finished has no Cancel), or the name of a thing it lists (a
+   * page given a title), since the shell reads those only when it redraws.
    */
   refresh(): void {
     this.hub.notify();
@@ -1353,14 +1373,16 @@ export class Nav {
   private itemAt(stack: readonly Segment[], i: number): Item | undefined {
     const seg = stack[i]!;
     if (!seg.ref) return undefined;
-    return this.collectionOfSeg(stack, i)?.all().find((it) => sameRef(it.ref, seg.ref));
+    const c = this.collectionOfSeg(stack, i);
+    return c ? flatten(c.all()).find((it) => sameRef(it.ref, seg.ref)) : undefined;
   }
 
   labelAt(stack: readonly Segment[], i: number): string {
     const seg = stack[i];
     if (!seg) return '';
     if (!seg.ref) return this.nodeAt(seg.node)?.label ?? seg.node;
-    return seg.ref.label ?? this.itemAt(stack, i)?.label ?? seg.ref.id;
+    // The item's name first: the ref keeps the name it had when opened, and the thing may have been renamed since.
+    return this.itemAt(stack, i)?.label ?? seg.ref.label ?? seg.ref.id;
   }
 
   iconAt(stack: readonly Segment[], i: number): string | undefined {

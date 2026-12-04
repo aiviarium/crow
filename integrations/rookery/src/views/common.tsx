@@ -62,6 +62,7 @@ export const kinds = (ns: string) => ({
   machine: `${ns}.machine`,
   space: `${ns}.space`,
   document: `${ns}.document`,
+  notification: `${ns}.notification`,
 })
 
 export function Section(p: { title: ReactNode; sub?: ReactNode; end?: ReactNode; children?: ReactNode }) {

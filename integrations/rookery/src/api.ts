@@ -14,6 +14,7 @@ import type {
   Level,
   machines,
   mesh,
+  notify,
   plugins,
   profiles,
   provisioners,
@@ -159,6 +160,9 @@ export type ContainerHealth = services.ContainerHealth
 export type TerminalTarget = services.TerminalTarget
 export type Volume = services.Volume
 export type SecretInfo = secrets.SecretInfo
+export type Notification = notify.Notification
+export type NotificationPage = notify.NotificationPage
+export type NotifyPreference = notify.Preference
 
 export type Detail = provisioners.Detail
 export type ProvisionerState = provisioners.ProvisionerState
@@ -689,6 +693,22 @@ export class Api {
     resolve: (uris: string[]) => this.call("rookery.entities", "Entities.resolve", uris),
     references: (uri: string, direction: entities.Direction) =>
       this.call("rookery.entities", "Entities.references", { uri, direction }),
+  }
+
+  /** The caller's notifications: their inbox, answers, the kinds they muted, and new ones as they come. */
+  readonly notify = {
+    list: (q: { unreadOnly?: boolean; limit?: number; after?: Uint8Array } = {}) =>
+      this.call("rookery.notify", "Notify.list", {
+        unreadOnly: q.unreadOnly ?? false,
+        ...(q.limit ? { limit: q.limit } : {}),
+        ...(q.after ? { after: q.after } : {}),
+      }),
+    /** No ids: all of them. */
+    markRead: (ids: string[]) => this.call("rookery.notify", "Notify.markRead", { ids }),
+    answer: (id: string, action: string) => this.call("rookery.notify", "Notify.answer", { id, action }),
+    setPreference: (p: notify.Preference) => this.call("rookery.notify", "Notify.setPreference", p),
+    preferences: () => this.call("rookery.notify", "Notify.preferences", null),
+    watch: (): Call => this.open("rookery.notify", "rookery.notify", "Notify.watch", null),
   }
 
   readonly spaces = {

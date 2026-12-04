@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { Contributions, Nav, bindNavKeys, keyTaken, matchEntries, typingIn, decodeLocation, encodeLocation, type Entry, type Item, type Ref } from '../src/index.js';
+import { Contributions, Nav, bindNavKeys, combineBadges, keyTaken, matchEntries, typingIn, decodeLocation, encodeLocation, type Entry, type Item, type Ref } from '../src/index.js';
 
 const host = (id: string): Ref => ({ kind: 'acme.host', id });
 const job = (id: string): Ref => ({ kind: 'acme.job', id });
@@ -747,5 +747,21 @@ describe('matchEntries', () => {
   it('keeps all of a section whose name matches, and everything for an empty search', () => {
     expect(labels(matchEntries(entries, 'this app'))).toEqual(['[This app]', 'Appearance', 'Hubs']);
     expect(matchEntries(entries, '  ')).toHaveLength(2);
+  });
+});
+
+describe('combineBadges', () => {
+  it('lets a failing or warning state win, then adds the counts, then takes another state', () => {
+    const info = { tone: 'info' as const, label: 'Syncing' };
+    const warn = { tone: 'warn' as const, label: 'Low disk' };
+    const danger = { tone: 'danger' as const, label: 'A host is offline' };
+    expect(combineBadges([])).toBeUndefined();
+    expect(combineBadges([undefined, 0])).toBeUndefined();
+    expect(combineBadges([2, undefined, 3])).toBe(5);
+    expect(combineBadges([info, 2])).toBe(2);
+    expect(combineBadges([info])).toBe(info);
+    expect(combineBadges([2, warn, info])).toBe(warn);
+    expect(combineBadges([warn, danger, 1])).toBe(danger);
+    expect(combineBadges([danger, warn])).toBe(danger);
   });
 });
