@@ -18,6 +18,7 @@
     "e2e:editor-console": "bun e2e/editor-console.ts",
     "e2e:code": "bun e2e/code.ts",
     "e2e:documents": "bun e2e/documents.ts",
+    "e2e:notify": "bun e2e/notify.ts",
     "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src"
   },
   "dependencies": {

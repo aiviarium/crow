@@ -139,6 +139,16 @@ The person's choices the shell keeps on the hub (the navigation's arrangement, H
 - A new page is made with an empty level-1 heading and no title: the hub titles it from its first line. The field's schema names must be the hub's (`host/src/documents/schema.ts` in Rookery), or y-prosemirror drops the nodes it doesn't know; a test holds them.
 - `DocProvider` is plain code with no React: test it against the fake replica in `test/documents.test.ts`.
 
+## Notifications
+
+`src/views/notify.tsx` is the person's notifications on `rookery.notify`.
+
+- `notifyStore` holds the inbox's newest page (`Notify.list`, 50 at a time, "Load older" for more) and the unread count, kept up to date by one `Notify.watch` that starts again when it ends; on each start it reads the first page again for what came meanwhile. Marking read is optimistic, and a refusal reads the inbox again. Its `onNew` gives each new one once.
+- The **Inbox** (`${ns}.inbox`, a list, first among the views) counts the unread on its icon (the collection's `badge`); `app.tsx` refreshes the collection and calls `nav.refresh()` on the store's changes. Folders: All, Unread, Asks you. A row's menu opens what its link names, answers it, marks it read and mutes its kind.
+- A notification's page (`${ns}.notification.page`, for `k.notification`) reads it when opened, and shows its answers as buttons until one is given. A link (`host://`, `document://`, …) opens the console's page for it, only where a page is registered `for` that kind (`linkTarget`).
+- A new one is a toast: with its one answer as the button, "Answer" when it has several, else "Open". Where the person asked for a kind on the system and the console isn't in front, it is the system's notification instead.
+- Settings' **Notifications** page (`in: "settings"`, under the hub) lists the kinds the person has had: a switch to mute each, and a checkbox to have it on the system too (`Preference.native`), which asks the browser's permission when turned on.
+
 ## Lazy modules
 
 A heavy part ships as a lazy module next to the console's. `tools/bundle.ts` builds each entry into `dist/` and writes `dist/index.js`, the module the page mounts, whose `lazy` table names them. The console loads it with `host.loadLazy(id)`; the module provides its API on the capability bus with `host.provide`.
@@ -157,6 +167,7 @@ Every part works at 375px wide when it lands: touch targets of at least 44px, no
 | The editor in the console in the shell, real keys and its menu, on Postgres | `e2e/editor-console.ts` | `bun run e2e:editor-console` |
 | The code editor in Chromium | `e2e/code.ts` | `bun run e2e:code` |
 | Documents: two windows editing one page, offline, versions, links, on Postgres | `e2e/documents.ts` | `bun run e2e:documents` |
+| Notifications: toasts, the inbox's badge, answering, Settings, the phone, against webdev | `e2e/notify.ts` | `bun run e2e:notify` |
 
 Caret, selection, composition (IME), paste and drag need a real browser: test them in `e2e/editor.ts`, not happy-dom. Then the checks:
 

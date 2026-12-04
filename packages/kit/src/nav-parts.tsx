@@ -25,10 +25,10 @@ const narrow = (f: NavForm) => f === 'sidebar' || f === 'drawer';
 const entryKey = (e: Entry) => `${e.kind}:${e.id}`;
 
 /** What a badge says, for a screen reader where the badge itself is hidden. */
-const badgeText = (b?: BadgeValue): string | undefined => (b === undefined ? undefined : typeof b === 'number' ? String(b) : b.label);
+export const badgeText = (b?: BadgeValue): string | undefined => (b === undefined ? undefined : typeof b === 'number' ? String(b) : b.label);
 
 /** A badge: a count, or a dot with its words for a state. */
-function BadgeMark(p: { badge?: BadgeValue }): ReactNode {
+export function BadgeMark(p: { badge?: BadgeValue }): ReactNode {
   const b = p.badge;
   if (!b) return null;
   if (typeof b === 'number') return <Count value={b} />;

@@ -37,6 +37,7 @@ import {
   neighbour,
   newTab,
   pin,
+  relabel,
   closeEverywhere,
   emptyEditors,
   readEditors,
@@ -195,6 +196,19 @@ function placeOf(stack: readonly Segment[]): Tab | undefined {
     path: stack.slice(0, -1).map((_, j) => nav.labelAt(stack, j)),
     stack: plain(stack),
   };
+}
+
+/**
+ * A tab's place as the navigation names it now: undefined while that can't be told (its module isn't loaded, or a
+ * thing isn't among its collection's items and its ref carries no name), so the tab keeps the name it has.
+ */
+function livePlace(t: Tab): Tab | undefined {
+  const last = t.stack[t.stack.length - 1];
+  if (!last || !nav.node(last.node)) return undefined;
+  const place = placeOf(t.stack);
+  if (!place || place.key !== t.key) return undefined;
+  if (last.ref && place.label === last.ref.id && !last.ref.label) return undefined;
+  return place;
 }
 
 /** The node a location shows: on a workspace, its page shown; else the last thing's page, or the last node. */
@@ -1048,6 +1062,17 @@ export function EditorArea(props: EditorAreaProps): ReactElement {
     editors.set(next);
     save(next);
   }, [sig, started]);
+
+  // A place's name changed (a page titled, a thing renamed): its tabs, shown or not, follow it.
+  const navVersion = nav.version();
+  useEffect(() => {
+    if (!started) return;
+    const now = editors.peek();
+    const next = relabel(now, livePlace);
+    if (next === now) return;
+    editors.set(next);
+    save(next);
+  }, [navVersion, started]);
 
   return (
     <div className={cx('sp-main', 'sp-editors')} data-groups={groupOrder(e.tile).length}>

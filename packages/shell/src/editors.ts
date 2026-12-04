@@ -72,6 +72,30 @@ function withGroup(e: Editors, g: Group): Editors {
   return { ...e, groups: { ...e.groups, [g.id]: g } };
 }
 
+/**
+ * Gives each tab the name, icon and path its place has now, as `live` reads them (undefined where it can't tell, as
+ * for a place whose module isn't loaded). The same state comes back when nothing changed.
+ */
+export function relabel(e: Editors, live: (t: Tab) => Pick<Tab, 'label' | 'icon' | 'path'> | undefined): Editors {
+  let changed = false;
+  const groups: Record<string, Group> = {};
+  for (const [id, g] of Object.entries(e.groups)) {
+    let tabsChanged = false;
+    const tabs = g.tabs.map((t) => {
+      const now = live(t);
+      if (!now) return t;
+      const same = now.label === t.label && now.icon === t.icon && (now.path ?? []).join('\u0000') === (t.path ?? []).join('\u0000');
+      if (same) return t;
+      tabsChanged = true;
+      const { icon: _icon, path: _path, ...rest } = t;
+      return { ...rest, label: now.label, ...(now.icon ? { icon: now.icon } : {}), ...(now.path ? { path: now.path } : {}) };
+    });
+    groups[id] = tabsChanged ? { ...g, tabs } : g;
+    changed ||= tabsChanged;
+  }
+  return changed ? { ...e, groups } : e;
+}
+
 /** Pinned tabs first, keeping each kind's order. */
 function ordered(tabs: Tab[]): Tab[] {
   return [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
