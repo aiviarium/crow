@@ -1,6 +1,7 @@
 // A machine's Rookery host as the integration sees it, scripted in memory: terminals that are listed, opened and
 // joined, and a version control provider over a few folders. The wire itself is the Rookery console's to test.
 
+import { mkdirSync } from "node:fs"
 import type { TerminalStream } from "@crow/kit"
 import type { Branch, HostAccess, HostTerminal, HostTerminals, Joined, RepoInfo, TreeEntry, Vcs, WorkingState } from "../src/host"
 
@@ -66,6 +67,7 @@ export interface FakeRepo {
 export class FakeVcs implements Vcs {
   repos = new Map<string, FakeRepo>()
   created: { repo: string; name: string; switchTo: boolean }[] = []
+  worktrees: { repo: string; path: string; branch: string; create: boolean }[] = []
   reads: string[] = []
 
   private repo(r: string): FakeRepo {
@@ -98,6 +100,14 @@ export class FakeVcs implements Vcs {
     r.branches.push(b)
     if (o.switchTo) r.info = { ...r.info, current: name }
     return b
+  }
+
+  async addWorktree(repo: string, o: { path: string; branch: string; create: boolean }) {
+    this.repo(repo)
+    this.worktrees.push({ repo, ...o })
+    // A real provider leaves a folder behind, which is where the session then works.
+    mkdirSync(o.path, { recursive: true })
+    return { path: o.path, branch: o.branch, head: "abc", main: false }
   }
 
   async tree(repo: string, path?: string): Promise<TreeEntry[]> {

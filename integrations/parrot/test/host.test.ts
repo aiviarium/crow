@@ -94,6 +94,12 @@ describe("a machine's host", () => {
       method: "WorkingCopy.createBranch",
       input: { repo: "/srv/game", name: "feature/x", from: undefined, switch: true },
     })
+    await h.vcs!.addWorktree("/srv/game", { path: "/srv/game-x", branch: "feature/x", create: true })
+    expect(calls.at(-1)).toEqual({
+      facet: "host.web-1.vcs",
+      method: "WorkingCopy.addWorktree",
+      input: { repo: "/srv/game", path: "/srv/game-x", branch: "feature/x", create: true, from: undefined },
+    })
     expect(calls.find((c) => c.method === "Terminals.run")?.input).toMatchObject({
       cwd: "/srv/game",
       labels: { "parrot.session": "s1" },
