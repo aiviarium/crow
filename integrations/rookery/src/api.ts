@@ -85,6 +85,8 @@ export type ChangeCategory = sources.ChangeCategory
 export type ChangeComment = sources.Comment
 export type Reviewer = sources.Reviewer
 export type Verdict = sources.Verdict
+/** A version control provider a repository can be registered with. */
+export type RepoProvider = sources.Provider
 export type SourceTarget = sources.Target
 export type SourceStatus = sources.Status
 export type StatusState = sources.StatusState
@@ -841,6 +843,8 @@ export class Api {
   readonly sources = {
     repositories: (spaceIds: string[] = []) => this.call("rookery.sources", "Repositories.repositories", { spaces: spaceIds }),
     repository: (id: string) => this.call("rookery.sources", "Repositories.repository", id),
+    /** What a repository can be registered with, as far as the caller may use it. */
+    providers: () => this.call("rookery.sources", "Repositories.providers", null),
     register: (r: sources.RegisterRepository) => this.call("rookery.sources", "Repositories.register", r),
     updateRepository: (r: sources.UpdateRepository) => this.call("rookery.sources", "Repositories.updateRepository", r),
     removeRepository: (id: string) => this.call("rookery.sources", "Repositories.removeRepository", id),

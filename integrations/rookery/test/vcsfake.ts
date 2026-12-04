@@ -7,6 +7,7 @@ import type {
   ChangeRequest,
   Invocation,
   RepoInfo,
+  RepoProvider,
   Repository,
   SourceAction,
   SourceEvent,
@@ -342,6 +343,8 @@ export class SourcesRpc extends FakeRpc {
   invoked: { action: string; target: SourceTarget; input: unknown }[] = []
   /** What Actions.get answers, by run id; a run not here is not found. */
   runs = new Map<string, Invocation>()
+  /** What Repositories.providers answers. */
+  providerList: RepoProvider[] = []
   feeds: Feed[] = []
   comments: { id: string; change: string; author: string; body: string; createdAt: Date; verdict?: string }[] = []
   updates: unknown[] = []
@@ -428,6 +431,7 @@ export class SourcesRpc extends FakeRpc {
       if (!run) throw new Error("no such run of an action")
       return run
     })
+    this.on("rookery.sources", "Repositories.providers", async () => this.providerList)
     this.on("rookery.hosts", "Hosts.list", async () => ({ hosts: [], next: undefined }) as never)
   }
 
