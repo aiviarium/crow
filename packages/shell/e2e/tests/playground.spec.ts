@@ -104,7 +104,7 @@ test('the phone shell: the sidebar as a drawer, full-screen search, a panel as a
   const box = (await palette.boundingBox())!;
   expect(box.width).toBe(page.viewportSize()!.width);
   await page.keyboard.type('db');
-  await expect(palette.getByText('db-primary')).toBeVisible();
+  await expect(palette.getByText('db-primary', { exact: true })).toBeVisible();
 });
 
 test('the theme and the accent change the parts', async ({ page }, info) => {

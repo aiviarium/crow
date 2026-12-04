@@ -121,6 +121,25 @@ async function run(browser: Browser, info: Info) {
     await page.getByText(`${KEY}-1`).first().waitFor()
   })
 
+  await step(page, "the palette opens a project's Issues from anywhere", async () => {
+    // Away from the project, its pages are still found: by their name and by the project's.
+    const palette = async (text: string) => {
+      await page.keyboard.press("Control+k")
+      const input = page.locator('[data-part="command-palette"] input')
+      await input.waitFor()
+      await input.fill(text)
+    }
+    await palette("Projects")
+    await page.getByRole("option", { name: /^Projects/ }).first().click()
+    await page.locator('.sp-bench__activity [aria-label="Issues"]').waitFor({ state: "detached" })
+    await palette(`${PROJECT} issues`)
+    const options = page.getByRole("option", { name: `Issues — ${PROJECT}` })
+    await expectOne(options)
+    await options.click()
+    await page.locator('.sp-bench__activity [aria-label="Issues"]').waitFor()
+    await page.getByText("Restart a stuck host").first().waitFor()
+  })
+
   await step(page, "the board shows them by state, and nothing moves until it is arranged", async () => {
     // The side lists them; the activity's menu opens them as a tab, where they can be a board.
     await page.locator('.sp-bench__activity [aria-label="Issues"]').click({ button: "right" })
