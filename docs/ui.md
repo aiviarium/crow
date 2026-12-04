@@ -444,6 +444,7 @@ type Entry =
 - `current` marks the entry shown, `within` one whose subtree holds it. An inline collection marks the item shown through its state's `current()`.
 - Entries carry their node's `purpose`. `nav.workspace()` gives the **workspace** the location is in: the innermost subject or thing on the stack with a child to `browse`, as `{ key, depth, title, icon?, level }`. Its `level` stays what the workspace's own navigation lists while the location goes deeper into it (a service of a host, a folder of its files), and `key` names it for what a layout keeps per workspace. Outside every workspace it is undefined: the hub's own places, lists of things, Settings.
 - `nav.pages()` gives the destinations of the level in order (pages, subjects and collections, sections flattened), numbered 1 to 9 as `key`. A shell binds ⌘1 to ⌘9 (Ctrl elsewhere) to them through `nav.putPage(n)`, which returns false when there is no such entry, so the key is left alone; the palette's `:` lists them. Showing another page replaces the current location (section 5.5).
+- `nav.pagesOf(kind)` gives the pages and collections modules contribute to every thing of a kind, in order, what the person removed included, without reading any thing. The palette uses it for the things it already knows (the items of the collections it searches and the things on the stack): once something is typed it lists each such thing's pages as "Issues — Launch Pad", under Pages, and opens the one picked under the thing. A thing with a single page is left to its own item.
 
 ### 5.7 The trail and the title
 

@@ -2151,6 +2151,16 @@ export class Nav {
     return this.segDestinations({ node: '', ref }).length > 1;
   }
 
+  /**
+   * The pages and collections modules contribute to every thing of a kind, in order, sections flattened. What the
+   * person removed from the level is listed too, since it stays reachable. Nothing of a thing is read, so it is cheap
+   * to ask for every thing. A subject among them is left out: it is entered, not shown as a page.
+   */
+  pagesOf(kind: string): (PageNode | CollectionNode)[] {
+    const seg: Segment = { node: '', ref: { kind, id: '' } };
+    return this.segDestinations(seg).filter((d): d is PageNode | CollectionNode => d.kind !== 'subject');
+  }
+
   private async removeItems(n: CollectionNode | undefined, items: Item[]): Promise<void> {
     const ops = n?.ops;
     if (!ops?.remove || items.length === 0) return;

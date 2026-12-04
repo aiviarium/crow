@@ -121,6 +121,8 @@ to move between things.
   head, end of the immersive bar, palette); `layer` holds the dialogs they open. On a node `for` a kind,
   `actions(target)`, `ops.create(target)` and the `layer`'s `target` prop carry the thing, so a thing's page or
   collection declares its actions too; a page never draws a heading with its own label or a button row of its own. A page with state of its own puts its controls in `PageHead`. A `fill` page (an editor, a terminal) fills its editor group to the edges.
+  The palette finds a thing's pages ("Issues — Launch Pad") from the nodes `for` its kind (`nav.pagesOf`), so a page needs no
+  entry of its own there; give it `keywords` where its label alone is not what people type.
 - **section**: a heading over its children, `fold?`. Usually just `group` on the children.
 - **subject** `{ actions?, layer? }`: somewhere to go into with pages of its own. The hub's own places: Home
   (`hub.home`, the dashboard of the widgets with a `card` form) in `"manage"`; Mesh (`nodes`), a section of the root

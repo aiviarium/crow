@@ -332,6 +332,15 @@ describe('things', () => {
     expect(chats.current()).toBe('2');
   });
 
+  it('lists the pages of a kind in order, what the person removed too, and the one page of a chat', () => {
+    const { nav } = setup();
+    expect(nav.pagesOf('acme.host').map((n) => n.id)).toEqual(['acme.host.overview', 'acme.host.jobs', 'acme.host.files', 'acme.host.notes']);
+    nav.hide('acme.host.jobs', true);
+    expect(nav.pagesOf('acme.host').map((n) => n.id)).toContain('acme.host.jobs');
+    expect(nav.pagesOf('acme.chat').map((n) => n.id)).toEqual(['acme.chat.main']);
+    expect(nav.pagesOf('acme.none')).toEqual([]);
+  });
+
   it('shows a thing opened beside the list with its pages, and opens it whole', () => {
     const { nav } = setup();
     nav.go('acme.hosts');
