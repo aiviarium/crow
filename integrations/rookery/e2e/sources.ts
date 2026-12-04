@@ -1,7 +1,8 @@
 // A project's sources end to end: Crow's page in headless Chromium against Rookery's dev hub on Postgres. A git
 // checkout made in web-1's files root is registered from the project's Sources, which then lists it; its page shows the
 // files at a revision, the history with a revision's diff, the branches and tags, and the working copy's changes; a
-// change request is opened on a branch and gets a comment. The same on a phone.
+// change request is opened on a branch and gets a comment, and a check set on it from a session of its own (the
+// namespace of a person, as a plugin's is its id) is listed with where it stands, and moves with it. The same on a phone.
 //
 // ROOKERY_TEST_POSTGRES=postgres://… bun e2e/sources.ts [--keep] [--shots], after bun run build at the root, with
 // Bun 1.4.3 on the PATH (webdev's extension host) and git on it (web-1's version control).
@@ -9,9 +10,10 @@
 import { execFileSync } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import type { Session } from "@aiviarium/sparrow"
 import { type Browser, chromium, type Locator, type Page } from "playwright-core"
 import { webDir } from "../tools/shared"
-import { build, hostFor, type Info, start } from "./devhub"
+import { build, connect, hostFor, type Info, start } from "./devhub"
 
 const pg = process.env.ROOKERY_TEST_POSTGRES
 if (!pg) {
@@ -95,6 +97,21 @@ async function palette(page: Page, text: string) {
 
 async function overflows(page: Page) {
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("the page is wider than the screen")
+}
+
+const sources = (s: Session, method: string, input: unknown) => s.call("rookery.sources", method, input) as Promise<never>
+
+/** The change request opened by the steps, as the hub has it. */
+async function planned(s: Session) {
+  const repos = (await sources(s, "Repositories.repositories", { spaces: [] })) as { id: string; name: string }[]
+  const repo = repos.find((r) => r.name === REPO)
+  if (!repo) throw new Error(`the hub has no repository ${REPO}`)
+  const page = (await sources(s, "Changes.changes", { repository: repo.id, categories: [], limit: 20 })) as {
+    changes: { id: string; title: string }[]
+  }
+  const change = page.changes.find((c) => c.title === "Plan the orchard")
+  if (!change) throw new Error("the hub has no change request Plan the orchard")
+  return { repository: repo.id, kind: "change", change: change.id }
 }
 
 async function run(browser: Browser, info: Info) {
@@ -187,6 +204,37 @@ async function run(browser: Browser, info: Info) {
     await page.getByRole("button", { name: "Comment", exact: true }).click()
     await page.locator(".rk-src-comment", { hasText: "The pears need a sunny corner." }).waitFor()
   })
+
+  // The owner's own session posts what a plugin would: a status in her namespace (user.ada), which the page draws as
+  // it draws a plugin's, and which it follows as it moves.
+  const ada = await connect(info, info.owner, "sources e2e (owner)")
+  try {
+    const target = await planned(ada)
+    const post = (state: string, summary: string, log?: string) =>
+      sources(ada, "Statuses.postStatus", { target, name: "watering", state, summary, ...(log ? { log } : {}) })
+    const check = () => page.getByText("user.ada/watering").first()
+
+    await step(page, "a check set from a session is listed on the change request, with where it stands", async () => {
+      await post("pending", "Waiting for the can")
+      await check().waitFor()
+      await page.getByText("Waiting for the can").first().waitFor()
+      await page.getByText("Pending", { exact: true }).first().waitFor()
+    })
+
+    await step(page, "the check moves to the state it is set to, and shows its output", async () => {
+      await post("failure", "The ferns are dry", "Ferns: dry\nHerbs: dry\n")
+      await page.getByText("The ferns are dry").first().waitFor()
+      await page.getByText("Failed", { exact: true }).first().waitFor()
+      await check().click()
+      await page.getByText("Herbs: dry").first().waitFor()
+      await page.keyboard.press("Escape")
+      await post("success", "Everything is watered")
+      await page.getByText("Passed", { exact: true }).first().waitFor()
+      await page.getByText("Everything is watered").first().waitFor()
+    })
+  } finally {
+    await ada.close()
+  }
 
   if (errors.length) throw new Error(`page errors: ${errors.slice(0, 5).join("; ")}`)
   await ctx.close()

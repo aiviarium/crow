@@ -9,10 +9,10 @@
 
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { connectWebSocket, Session } from "@aiviarium/sparrow"
+import type { Session } from "@aiviarium/sparrow"
 import { type Browser, chromium, type Locator, type Page } from "playwright-core"
 import { webDir } from "../tools/shared"
-import { build, hostFor, type Info, start } from "./devhub"
+import { build, connect, hostFor, type Info, start } from "./devhub"
 
 const pg = process.env.ROOKERY_TEST_POSTGRES
 if (!pg) {
@@ -42,21 +42,6 @@ async function step(page: Page, name: string, f: () => Promise<void>) {
     log(`FAIL ${name} (${since(t)}): ${e}\n     screenshot: ${file}`)
     throw e
   }
-}
-
-/** A session of a person's own, as the page signs in: the token buys a ticket at the hub's connect endpoint. */
-async function connect(info: Info, token: string, name: string) {
-  const origin = info.url.replace(/\/$/, "")
-  const res = await fetch(`${origin}/sparrow/connect`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ client: { name, hostApi: "1" } }),
-  })
-  if (!res.ok) throw new Error(`the hub's connect endpoint said ${res.status}: ${await res.text()}`)
-  const { ticket } = (await res.json()) as { ticket: string }
-  return Session.connect(await connectWebSocket(`${origin.replace(/^http/, "ws")}/sparrow/ws`), {
-    auth: { scheme: "bearer", credentials: ticket },
-  })
 }
 
 interface Msg {
