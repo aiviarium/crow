@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { act } from "react"
-import { OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "../src/agentcaps"
+import { hostHexOf, OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "../src/agentcaps"
 import { Api, type FeatureUse } from "../src/api"
 import { registerConsole } from "../src/app"
 import type { Call } from "../src/rpc"
@@ -586,5 +586,19 @@ describe("using an agent that is ready", () => {
     nav.open = original
     expect(b.have.has(OPEN_AGENTS)).toBe(false)
     t.dispose()
+  })
+})
+
+describe("hostHexOf", () => {
+  const hex = "0f7c2a9e1b3d4c5e8f60123456789abc"
+  test("reads a host's facets, on the hub or through a linked one as the desktop app names them", () => {
+    expect(hostHexOf(`host.${hex}`)).toBe(hex)
+    expect(hostHexOf(`host.${hex}.svc.parrot.service.parrot`)).toBe(hex)
+    expect(hostHexOf(`hub.example.test-7443/host.${hex}.svc.parrot.service.parrot`)).toBe(hex)
+  })
+  test("is nothing for a facet that is not a host's", () => {
+    expect(hostHexOf("rookery.console")).toBeUndefined()
+    expect(hostHexOf(`a/b/host.${hex}`)).toBeUndefined()
+    expect(hostHexOf("host.beta.parrot")).toBeUndefined()
   })
 })

@@ -10,7 +10,10 @@ export type StartSession = (o: { host: string; provider: string }) => void
 export const OPEN_AGENTS = "crow.agents.manage"
 export type OpenAgents = (host: string) => void
 
-/** A host's id as hex from its facet's name, or nothing when the facet is not one of a host (or a linked hub's). */
+/**
+ * A host's id as hex from its facet's name, or nothing when the facet is not one of a host. A linked hub's host counts
+ * too: the desktop app reaches the hub through its local hub, which names it "<link>/host.<id>...".
+ */
 export function hostHexOf(facet: string): string | undefined {
-  return /^host\.([0-9a-f]{32})(?:\.|$)/.exec(facet)?.[1]
+  return /^(?:[^/]+\/)?host\.([0-9a-f]{32})(?:\.|$)/.exec(facet)?.[1]
 }
