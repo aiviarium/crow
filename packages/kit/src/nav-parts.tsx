@@ -1164,9 +1164,13 @@ export const NavLevel = def('sparrow.nav-level@1', (p) => {
 
 // ---------- a collection as a page's body ----------
 
+const FORM_LABEL: Record<CollectionForm, string> = { list: 'List', table: 'Table', tiles: 'Tiles', board: 'Board' };
+const FORM_ICON: Record<CollectionForm, string> = { list: 'list', table: 'table', tiles: 'layout-grid', board: 'square-kanban' };
+
 /**
- * A collection's view options as menu items: its folders, what it shows (toggles), its grouping and its sort. A pane
- * with a menu in its head lists them there, so its query needs no row of its own until the person searches.
+ * A collection's view options as menu items: the forms it offers, its folders, what it shows (toggles), its grouping
+ * and its sort. A pane with a menu in its head lists them there, so its query needs no row of its own until the
+ * person searches.
  */
 export function queryMenu(s: CollectionState): MenuItem[] {
   const node = s.node();
@@ -1176,7 +1180,12 @@ export function queryMenu(s: CollectionState): MenuItem[] {
   const toggles = (node.filters ?? []).filter((f): f is Extract<typeof f, { kind: 'toggle' }> => f.kind === 'toggle');
   const current = folderOf(node, q)?.id;
   const sortKeys = node.sort?.length ? [{ key: 'label', label: 'Name' }, ...node.sort] : [];
+  const forms = node.forms ?? [];
+  const form = formFor(node, { query: q });
   return [
+    ...(forms.length > 1
+      ? forms.map((f) => ({ label: `Show as ${FORM_LABEL[f].toLowerCase()}`, group: 'form', ...on(form === f), run: () => s.setQuery({ form: f }) }))
+      : []),
     ...(folders.length > 1 ? folders.map((f) => ({ label: f.label, group: 'folders', ...on(current === f.id), run: () => s.setQuery({ folder: f.id }) })) : []),
     ...toggles.map((t) => {
       const shown = (q.toggles ?? []).includes(t.id);
@@ -1212,8 +1221,6 @@ export function queryNarrowed(state: CollectionState): boolean {
   );
 }
 
-const FORM_LABEL: Record<CollectionForm, string> = { list: 'List', table: 'Table', tiles: 'Tiles', board: 'Board' };
-const FORM_ICON: Record<CollectionForm, string> = { list: 'list', table: 'table', tiles: 'layout-grid', board: 'square-kanban' };
 
 export const CollectionQuery = def('sparrow.collection-query@1', (p) => {
   const s = useCollection(p.state);

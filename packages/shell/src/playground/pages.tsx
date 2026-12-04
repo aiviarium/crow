@@ -262,13 +262,13 @@ const ISSUE_BOARD: BoardColumn[] = [
   {
     id: 'backlog',
     label: 'Backlog',
-    color: '#8a8f98',
+    color: 'var(--sp-text-4)',
     cards: [{ id: 'ACME-14', kicker: 'ACME-14', label: 'Show the cost of a machine per month', badges: [{ label: 'Feature' }] }],
   },
   {
     id: 'todo',
     label: 'Todo',
-    color: '#c2c6cc',
+    color: 'var(--sp-text-3)',
     cards: [
       { id: 'ACME-12', kicker: 'ACME-12', label: 'Restart a stuck host from its page', people: [{ name: 'Robin Example' }], marks: [{ icon: 'flag', label: 'Urgent', tone: 'danger' }] },
       { id: 'ACME-9', kicker: 'ACME-9', label: 'Name backups by their date', marks: [{ icon: 'message-square', value: 3, label: '3 comments' }] },
@@ -277,10 +277,10 @@ const ISSUE_BOARD: BoardColumn[] = [
   {
     id: 'doing',
     label: 'In progress',
-    color: '#f2c94c',
+    color: 'var(--sp-warn)',
     cards: [{ id: 'ACME-7', kicker: 'ACME-7', label: 'Move the mesh to the new CA', people: [{ name: 'Sam Sample' }, { name: 'Alex Placeholder' }], status: { tone: 'warn', label: 'Blocked' } }],
   },
-  { id: 'done', label: 'Done', color: '#5e6ad2', cards: [{ id: 'ACME-3', kicker: 'ACME-3', label: 'Sign in with the hub', fixed: true }] },
+  { id: 'done', label: 'Done', color: 'var(--sp-accent-text)', cards: [{ id: 'ACME-3', kicker: 'ACME-3', label: 'Sign in with the hub', fixed: true }] },
 ];
 
 const PAGES_TREE: TreeNode[] = [

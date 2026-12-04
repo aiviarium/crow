@@ -112,8 +112,11 @@ export interface Grouping {
   label: string;
   by: (it: Item) => string | undefined;
   order?: (a: string, b: string) => number;
-  /** Its groups in order, those with no items too, as a board's columns; items in none of them go last, in Other. */
-  lanes?: () => GroupLane[];
+  /**
+   * Its groups in order, those with no items too, as a board's columns; items in none of them go last, by their value.
+   * It gets the query, so a folder can leave out the lanes it hides, and the collection's thing for one `for` a kind.
+   */
+  lanes?: (q: Query, target?: import('./nav.js').Ref) => GroupLane[];
 }
 
 export interface ItemGroup {
@@ -250,11 +253,11 @@ export function groupingOf(shape: QueryShape, q: Query, form?: CollectionForm): 
  * The groups of the grouping the query picks: its lanes in order, empty ones too, then any other values; without
  * lanes, the values in the order their first item comes (or `order`).
  */
-export function groupItems(items: readonly Item[], shape: QueryShape, q: Query, form?: CollectionForm): ItemGroup[] | undefined {
+export function groupItems(items: readonly Item[], shape: QueryShape, q: Query, form?: CollectionForm, target?: import('./nav.js').Ref): ItemGroup[] | undefined {
   const g = groupingOf(shape, q, form);
   if (!g) return undefined;
   const groups = new Map<string, ItemGroup>();
-  const lanes = g.lanes?.() ?? [];
+  const lanes = g.lanes?.(q, target) ?? [];
   for (const l of lanes)
     groups.set(l.value, {
       id: `${g.id}:${l.value}`,

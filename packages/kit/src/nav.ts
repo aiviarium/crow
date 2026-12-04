@@ -2038,7 +2038,7 @@ export class Nav {
       },
       all,
       items,
-      groups: (form) => groupItems(items(), node() ?? {}, query(), form),
+      groups: (form) => groupItems(items(), node() ?? {}, query(), form, target),
       arranging: () => arranging.get(),
       setArranging: (on) => arranging.set(on),
       counts: () => folderCounts(all(), node() ?? {}, query()),

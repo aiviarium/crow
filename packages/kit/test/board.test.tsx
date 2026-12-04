@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Board, Collection, CollectionQuery, Contributions, Nav, boardDropAt, boardNudge, closeMenu, formFor, groupItems, type BoardColumn, type Item, type ItemMove } from '../src/index.js';
+import { Board, Collection, CollectionQuery, Contributions, Nav, boardDropAt, boardNudge, closeMenu, formFor, groupItems, queryMenu, type BoardColumn, type Item, type ItemMove } from '../src/index.js';
 import { cell, useCell } from '../src/cell.js';
 
 const cleanups: (() => void)[] = [];
@@ -186,6 +186,17 @@ describe('a collection as a board', () => {
       ['Doing', 'doing', 1],
       ['odd', 'odd', 1],
     ]);
+  });
+
+  it('offers its forms in a pane head’s menu', () => {
+    const { s } = setup();
+    const forms = queryMenu(s).filter((m) => m.group === 'form');
+    expect(forms.map((m) => [m.label, m.icon])).toEqual([
+      ['Show as list', 'check'],
+      ['Show as board', undefined],
+    ]);
+    act(() => forms[1]!.run());
+    expect(s.query().form).toBe('board');
   });
 
   it('switches between list and board from its query bar', async () => {

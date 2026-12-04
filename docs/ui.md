@@ -380,7 +380,7 @@ type Filter =
   | { kind: "toggle"; id: string; label: string; reveals(it: Item): boolean }
 type SortKey = { key: string; label: string; compare?(a: Item, b: Item): number }
 type Grouping = { id: string; label: string; by(it: Item): string | undefined; order?(a: string, b: string): number;
-                 lanes?(): { value: string; label: string; color?: string; icon?: string }[] }
+                 lanes?(q: Query, target?: Ref): { value: string; label: string; color?: string; icon?: string }[] }
 type ItemGroup = { id: string; label: string; items: Item[]; value?: string; color?: string; icon?: string }
 type ItemMove = { grouping?: string; group?: string; after?: string; before?: string }
 type BulkAction = Omit<MenuItem, "run"> & { run(items: Item[]): void }

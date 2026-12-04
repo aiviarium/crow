@@ -139,7 +139,8 @@
   /* ---------- Collection page ---------- */
   :where(.sp-ui) :where(.sp-coll) { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   :where(.sp-ui) :where(.sp-coll-query) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-  :where(.sp-ui) :where(.sp-coll-query > [data-part="filter-bar"]) { flex: 1; min-width: 0; }
+  /* The filter bar shares the folders' line while it has room for its search and filters, and takes its own after. */
+  :where(.sp-ui) :where(.sp-coll-query > [data-part="filter-bar"]) { flex: 1 1 320px; min-width: 0; }
   :where(.sp-ui) :where(.sp-coll-query--compact) { gap: 4px; }
   :where(.sp-ui) :where(.sp-coll__groups) { display: flex; flex-direction: column; gap: 20px; }
   :where(.sp-ui) :where(.sp-coll__group) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

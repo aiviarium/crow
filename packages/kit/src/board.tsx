@@ -47,6 +47,9 @@ export function boardNudge(columns: readonly BoardColumn[], id: string, dir: 'up
 
 /** How far a pointer moves before a press on a card becomes a drag, in px. */
 const DRAG_SLOP = 4;
+/** How near the board's side a drag scrolls it, and how far each frame, in px. */
+const EDGE = 48;
+const EDGE_STEP = 12;
 
 const NUDGE: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
@@ -86,6 +89,21 @@ export const Board = def('sparrow.board@1', (p) => {
     if (boxRef.current?.contains(document.activeElement) || document.activeElement === document.body) el.focus({ preventScroll: true });
   }, [p.columns]);
 
+  // A board opens on its first column with cards when that one is out of view, as on a phone, one column wide.
+  const started = useRef(false);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (started.current || !box) return;
+    const first = p.columns.find((c) => c.cards.length > 0);
+    if (!first) return;
+    started.current = true;
+    const col = box.querySelector<HTMLElement>(`[data-column="${CSS.escape(first.id)}"]`);
+    if (!col) return;
+    const b = box.getBoundingClientRect();
+    const r = col.getBoundingClientRect();
+    if (r.left < b.left || r.right > b.right) box.scrollLeft += r.left - b.left;
+  }, [p.columns]);
+
   /** Where a drop at a point would go: before or after the card under it by its half, else last in the column. */
   const dropAt = (x: number, y: number): { mark: HTMLElement; column: string; target?: { id: string; after: boolean }; place: 'before' | 'after' | 'into' } | undefined => {
     const box = boxRef.current;
@@ -115,18 +133,22 @@ export const Board = def('sparrow.board@1', (p) => {
         delete m.dataset.dropRefused;
       }
     };
-    const move = (e: PointerEvent) => {
-      if (!moving) {
-        if (Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_SLOP) return;
-        moving = true;
-        el.dataset.dragging = '';
-        box.dataset.dragging = '';
-        ghost = document.createElement('div');
-        ghost.className = 'sp-ui sp-arrange-ghost';
-        ghost.setAttribute('aria-hidden', 'true');
-        document.body.append(ghost);
-      }
-      e.preventDefault();
+    // Near the board's edge a drag scrolls it, so a column out of view can take the card; the marks follow.
+    let last: { clientX: number; clientY: number } | undefined;
+    let frame = 0;
+    const edgeScroll = () => {
+      frame = 0;
+      if (!last || !moving) return;
+      const r = box.getBoundingClientRect();
+      const dx = last.clientX < r.left + EDGE ? -1 : last.clientX > r.right - EDGE ? 1 : 0;
+      if (!dx) return;
+      const before = box.scrollLeft;
+      box.scrollLeft += dx * EDGE_STEP;
+      if (box.scrollLeft === before) return;
+      mark(last);
+      frame = requestAnimationFrame(edgeScroll);
+    };
+    const mark = (e: { clientX: number; clientY: number }) => {
       clearMarks();
       const over = dropAt(e.clientX, e.clientY);
       const drop = over ? boardDropAt(live.current.p.columns, id, over.column, over.target) : undefined;
@@ -140,12 +162,29 @@ export const Board = def('sparrow.board@1', (p) => {
       ghost!.toggleAttribute('data-refused', !!over && v !== true);
       ghost!.textContent = typeof v === 'string' && v ? v : label;
     };
+    const move = (e: PointerEvent) => {
+      if (!moving) {
+        if (Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_SLOP) return;
+        moving = true;
+        el.dataset.dragging = '';
+        box.dataset.dragging = '';
+        ghost = document.createElement('div');
+        ghost.className = 'sp-ui sp-arrange-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        document.body.append(ghost);
+      }
+      e.preventDefault();
+      last = { clientX: e.clientX, clientY: e.clientY };
+      mark(last);
+      if (!frame) frame = requestAnimationFrame(edgeScroll);
+    };
     const swallow = (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
     };
     const end = (dropIt: boolean) => {
       dragOff.current = undefined;
+      if (frame) cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
