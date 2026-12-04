@@ -37,6 +37,7 @@ export { keepWidgetLayout, type WidgetLayoutStore, type WidgetShare } from './wi
 export * from './forms.js';
 export * from './navigation.js';
 export * from './tabs.js';
+export { openWeb, webUrl } from './external.js';
 export * from './menus.js';
 export * from './shell.js';
 export * from './board.js';

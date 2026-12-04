@@ -10,7 +10,8 @@
     "./playground": "./src/playground/index.ts",
     "./editor-assistant": "./src/assistant/plugin.ts",
     "./composer": "./src/composer/index.ts",
-    "./chat": "./src/chat/index.ts"
+    "./chat": "./src/chat/index.ts",
+    "./code": "./src/code/index.ts"
   },
   "scripts": {
     "test": "bun --conditions=browser test",

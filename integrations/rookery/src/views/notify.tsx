@@ -63,7 +63,7 @@ export function notifyStore(ctx: Ctx, o: { retryMs?: number } = {}) {
       const got = new Set(page.notifications.map((n) => n.id))
       const newest = page.notifications[0]?.createdAt.getTime() ?? 0
       const kept = list.filter((n) => !got.has(n.id) && n.createdAt.getTime() > newest)
-      list = [...kept, ...page.notifications]
+      list = [...kept, ...page.notifications.map(readable)]
       unread = page.unread + kept.filter((n) => !n.readAt).length
       next = page.next
       loaded = true
@@ -80,7 +80,7 @@ export function notifyStore(ctx: Ctx, o: { retryMs?: number } = {}) {
     if (!next) return
     const page = await ctx.api.notify.list({ limit: NOTIFY_PAGE, after: next })
     const got = new Set(list.map((n) => n.id))
-    list = [...list, ...page.notifications.filter((n) => !got.has(n.id))]
+    list = [...list, ...page.notifications.filter((n) => !got.has(n.id)).map(readable)]
     next = page.next
     changed()
   }
@@ -98,7 +98,8 @@ export function notifyStore(ctx: Ctx, o: { retryMs?: number } = {}) {
   }
 
   /** A notification the watch brought, or an answer changed. */
-  const take = (n: Note, isNew: boolean) => {
+  const take = (note: Note, isNew: boolean) => {
+    const n = readable(note)
     const at = list.findIndex((x) => x.id === n.id)
     const was = at >= 0 ? list[at] : undefined
     if (was) list = list.map((x) => (x.id === n.id ? n : x))
@@ -242,6 +243,18 @@ function messageParams(data: Record<string, Value>): Record<string, string> | un
   return message ? { message, ...(thread ? { thread } : {}) } : undefined
 }
 
+/**
+ * A notification's body as plain text. A message's mention arrives as the Markdown it was written in, so a link to a
+ * person reads as @name and any other link as its text.
+ */
+export function plainBody(body: string): string {
+  return body.replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_, text: string, href: string) =>
+    /^user:\/\//i.test(href) ? `@${text.replace(/^@/, "")}` : text || href,
+  )
+}
+
+const readable = (n: Note): Note => (n.body ? { ...n, body: plainBody(n.body) } : n)
+
 /** The things a link can name, by its scheme, and the kind of the console's page for each. */
 const LINKED: Record<string, { kind: (k: ReturnType<typeof kinds>) => string; icon: string; noun: string }> = {
   host: { kind: (k) => k.host, icon: "server", noun: "host" },
@@ -254,6 +267,8 @@ const LINKED: Record<string, { kind: (k: ReturnType<typeof kinds>) => string; ic
   issue: { kind: (k) => k.issue, icon: "ticket", noun: "issue" },
   conversation: { kind: (k) => k.conversation, icon: "messages-square", noun: "conversation" },
   message: { kind: (k) => k.message, icon: "message-square", noun: "message" },
+  repository: { kind: (k) => k.repository, icon: "layers", noun: "repository" },
+  change: { kind: (k) => k.change, icon: "git-pull-request", noun: "change request" },
 }
 
 /** 32 hex digits as a UUID, as the console's refs name things; anything else as it is. */
@@ -279,7 +294,10 @@ export function linkTarget(
   const paged = ctx.ui.registry.nodes.list().some((n) => n.kind === "page" && (n as { for?: string }).for === kind)
   if (!paged) return undefined
   const about = m[1]!.toLowerCase() === "conversation" && data ? messageParams(data) : undefined
-  return { ref: { kind, id: asId(m[2]!), ...(about ? { params: about } : {}) }, icon: how.icon, noun: how.noun }
+  const id = asId(m[2]!)
+  // A tab is named by its ref's label, and the page isn't known yet: a thing's kind reads better than its uuid.
+  const label = /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(id) ? how.noun[0]!.toUpperCase() + how.noun.slice(1) : undefined
+  return { ref: { kind, id, ...(label ? { label } : {}), ...(about ? { params: about } : {}) }, icon: how.icon, noun: how.noun }
 }
 
 /** The inbox, a notification's page, its settings, and the toasts for new ones. */

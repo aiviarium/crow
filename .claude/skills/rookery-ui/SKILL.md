@@ -171,6 +171,17 @@ The person's choices the shell keeps on the hub (the navigation's arrangement, H
 - An issue's page (`${ns}.issue.page`, for `k.issue`; the id can be its uuid or its key) has its title in place, its description (the document `Issue.description`, edited together through `docConnection` like a page), sub-issues, relations, comments with one level of answers and its history, and the properties beside it. A relation can name an issue in a space the person can't view: it shows its key, locked, and never counts on the other end.
 - The New issue dialog is the collection's and the page's `layer`, drawn once (`drawnOnce` in `common.tsx`): two modal dialogs would each hide the other.
 
+## Sources
+
+`src/views/vcs.ts` (pure logic), `sources-store.ts`, `sources.tsx` (the place), `sources-code.tsx`, `sources-changes.tsx` and `sources-ui.tsx` are a project's sources: repositories, folders on hosts and linked documents (`rookery.sources`), and the version control behind a repository (`rookery.vcs`).
+
+- A space's **Sources** (`${ns}.space.sources`, for `k.space`) lists `Spaces.sources` in the member's order (reordering is `updateSource({position})`, shown at once). A repository is a page, a folder opens the host's files, a document its page. A source the person can't reach comes back as only its kind, a label and `visible: false`: it is drawn locked ("No access"), never opened. The name is the member's `label` when set, else the title.
+- **Never assume git.** A repository's tabs follow the provider's `abilities` (`repoViews`): files, locks (right after files: Lore-like locks are native and primary), working copy ("Changes" with staging, "Pending changes" without), history ("Commits" with local commits, else "History"), branches and tags, change requests, activity. `vocabOf` words the verbs ("Submit" for server commits, "Commit" for local ones). A provider is the facet `host.<hex>.vcs`, called with `api.callAs("rookery.vcs", provider, method, input)`; revision and branch ids are opaque. `vcsProviders` finds them by name or schema, since no call lists them.
+- Statuses (checks), actions and their forms are drawn from data (`Statuses`, `ActionDialog`, `actionFields` maps an action's form to kit fields). `store.invoke` runs `Actions.invoke` and keeps a `Run` until the timeline's `rookery.action.resolved` event for its invocation arrives (there is no getter for an invocation); `follow(id)` is one ref-counted `Timeline.watchEvents` per repository that starts again after the last seq and refreshes changes and statuses, debounced.
+- Diffs are `DiffFiles` and `parsePatch` from `@crow/ui/code`: side by side or inline on a desktop, inline and scrolling sideways on a phone.
+- The fakes in `test/vcsfake.ts` (`loreLike`, `gitLike`, and `SourcesRpc`) stand for a provider each; a view is tested against both when it depends on abilities.
+- `e2e/sources.ts` makes a git checkout in web-1's files root (webdev's host serves `vcs` with git on the PATH) and registers it from the project's Sources.
+
 ## Lazy modules
 
 A heavy part ships as a lazy module next to the console's. `tools/bundle.ts` builds each entry into `dist/` and writes `dist/index.js`, the module the page mounts, whose `lazy` table names them. The console loads it with `host.loadLazy(id)`; the module provides its API on the capability bus with `host.provide`.
@@ -191,7 +202,8 @@ Every part works at 375px wide when it lands: touch targets of at least 44px, no
 | Documents: two windows editing one page, offline, versions, links, backlinks, toggles, search, moving pages, on Postgres | `e2e/documents.ts` | `bun run e2e:documents` |
 | Notifications: toasts, the inbox's badge, answering, Settings, the phone, against webdev | `e2e/notify.ts` | `bun run e2e:notify` |
 | Issues: a keyed project, New issue, the board arranged by drag and keys, an issue's page, the phone, on Postgres | `e2e/issues.ts` | `bun run e2e:issues` |
-| Messages: writing, a live message, a reaction, a thread with a mention, a mention's notification opening its thread, the phone's sheet, on Postgres | `e2e/messages.ts` | `bun run e2e:messages` |
+| Messages: writing, a live message, a reaction, a thread with a mention, a mention's notification opening its thread, the member (`user:mo`) writing to the owner with a mention and the owner's unread badge, notification and Mark as read, the phone's sheet, on Postgres | `e2e/messages.ts` | `bun run e2e:messages` |
+| Sources: a git checkout registered from a project's Sources, its files, history and a revision's diff, branches and tags, the working copy, a change request with a comment, the phone, on Postgres | `e2e/sources.ts` | `bun run e2e:sources` |
 
 Caret, selection, composition (IME), paste and drag need a real browser: test them in `e2e/editor.ts`, not happy-dom. Then the checks:
 

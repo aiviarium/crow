@@ -1208,7 +1208,7 @@ export function issuesPlace(ctx: Ctx, store: IssuesStore) {
 }
 
 /** Everyone who can sign in, as choices: their principal and name. */
-function usePeopleList(ctx: Ctx): { value: string; label: string }[] {
+export function usePeopleList(ctx: Ctx): { value: string; label: string }[] {
   const list = useLoad(async () => (ctx.api.has("rookery.users") ? await ctx.api.users.list(false) : []), [])
   return (list.value() ?? [])
     .filter((u) => !u.disabled)

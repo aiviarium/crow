@@ -113,7 +113,14 @@ async function desktop(browser: Browser, hub: Hub) {
     // Take one out: Add then offers it back, and nothing but a chat's widgets.
     await chat(page).getByRole("button", { name: "Queue widget" }).click()
     await page.getByRole("menuitem", { name: "Remove" }).click()
-    await chat(page).getByRole("button", { name: /^Add/ }).first().click()
+    // The widget's menu is gone before Add opens its own: reading the items of a menu that hasn't drawn yet finds none.
+    await page.getByRole("menuitem").first().waitFor({ state: "detached" })
+    // A click that lands while the first menu is still dismissing can be taken as that dismissal: press Add again.
+    for (let attempt = 1; ; attempt++) {
+      await chat(page).getByRole("button", { name: /^Add/ }).first().click()
+      if (await page.getByRole("menuitem").first().waitFor({ timeout: 2000 }).then(() => true, () => false)) break
+      if (attempt === 3) throw new Error("Add opened no menu")
+    }
     const offered = (await page.getByRole("menuitem").allTextContents()).map((t) => t.trim())
     if (offered.length !== 1 || !offered[0]!.startsWith("Queue")) throw new Error(`Add offers ${JSON.stringify(offered)}`)
     await page.getByRole("menuitem", { name: /^Queue/ }).click()

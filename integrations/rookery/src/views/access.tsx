@@ -299,7 +299,12 @@ function accessStore(ctx: Ctx) {
     return { d, accounts: d.available ? await ctx.api.users.accounts() : [] }
   })
   const groupName = (id: string) => groups.value()?.find((g) => g.id === id)?.name ?? id
-  return { has, users, groups, directory, groupName }
+  // Anyone may read the people, but an administrator alone sees their email, sign-in, groups and last visit, and
+  // changes them: the nav asks again once this is known.
+  const me = load(async () => (has() ? (await ctx.api.users.me()).admin : false))
+  me.subscribe(() => ctx.ui.nav.refresh())
+  const admin = () => me.value() === true
+  return { has, users, groups, directory, groupName, admin }
 }
 
 type Store = ReturnType<typeof accessStore>
@@ -396,7 +401,9 @@ function peoplePlace(ctx: Ctx, store: Store) {
     label: u.name,
     icon: "user",
     meta: u.login ?? principalLabel(u.principal),
-    menu: [{ label: u.disabled ? "Let sign in" : "Disable", danger: !u.disabled, run: () => void toggle(u) }],
+    menu: store.admin()
+      ? [{ label: u.disabled ? "Let sign in" : "Disable", danger: !u.disabled, run: () => void toggle(u) }]
+      : [],
     fields: {
       login: u.login ?? principalLabel(u.principal),
       email: u.email ?? "",
@@ -405,7 +412,8 @@ function peoplePlace(ctx: Ctx, store: Store) {
       notes: "",
       groups: groupsOf(u.groups),
       seen: u.lastSeenAt?.getTime() ?? 0,
-      seenAgo: ago(u.lastSeenAt),
+      // No last visit comes with a person an administrator isn't looking at, not a person who never came.
+      seenAgo: u.lastSeenAt ? ago(u.lastSeenAt) : store.admin() ? "never" : "",
     },
   })
   const items = (): Item[] => {
@@ -560,6 +568,7 @@ function groupsPlace(ctx: Ctx, store: Store) {
   }
   return {
     has: store.has,
+    admin: store.admin,
     items,
     columns,
     ops: { create: () => making.set(true) },

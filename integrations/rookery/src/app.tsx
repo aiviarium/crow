@@ -29,6 +29,8 @@ import { remoteDesktopView } from "./views/remotedesktop"
 import { hostServicesPlace, serviceRevisionsPlace, servicesPlace, servicesStore, serviceViews } from "./views/services"
 import { sessionPage } from "./views/session"
 import { settingsPages, settingsPlace } from "./views/settings"
+import { sourcesPlace } from "./views/sources"
+import { sourcesStore } from "./views/sources-store"
 import { hostVolumesPlace } from "./views/volumes"
 import { dashboardWidgets, projectWidgets } from "./views/widgets"
 
@@ -461,6 +463,67 @@ export function registerConsole(
   })
   // A notification may be about a message in a conversation the list doesn't hold yet.
   const stopNoteMessages = notes.onNew(() => void messages.refresh())
+  // Sources: what each project works from, as its list; and a repository's pages, whichever version control system
+  // holds it, with its change requests and revisions.
+  const sources = sourcesStore(ctx)
+  const srcs = sourcesPlace(ctx, sources)
+  const sourceIds = { space: `${ns}.space.sources` }
+  ui.node({
+    kind: "collection",
+    id: sourceIds.space,
+    for: k.space,
+    label: "Sources",
+    icon: "layers",
+    purpose: "browse",
+    order: 0.55,
+    noun: "source",
+    show: "own",
+    layout: "table",
+    keywords: ["sources", "repositories", "code", "files", "folders", "version control"],
+    when: srcs.has,
+    items: srcs.spaceCollection.items,
+    columns: srcs.spaceCollection.columns,
+    loading: srcs.spaceCollection.loading,
+    error: srcs.spaceCollection.error,
+    empty: srcs.spaceCollection.empty,
+    actions: srcs.spaceCollection.actions,
+    ops: srcs.spaceCollection.ops,
+    layer: srcs.Layer,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.repository.page`,
+    for: k.repository,
+    label: "Repository",
+    icon: "layers",
+    render: srcs.repository.render,
+    actions: srcs.repository.actions,
+    layer: srcs.Layer,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.change.page`,
+    for: k.change,
+    label: "Change request",
+    icon: "git-pull-request",
+    render: srcs.change.render,
+    actions: srcs.change.actions,
+    layer: srcs.Layer,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.revision.page`,
+    for: k.revision,
+    label: "Revision",
+    icon: "history",
+    render: srcs.revision.render,
+    actions: srcs.revision.actions,
+    layer: srcs.Layer,
+  })
+  const unwatchSources = sources.onChange(() => {
+    for (const t of srcs.targets()) ui.nav.collection(sourceIds.space, t)?.refresh()
+    ui.nav.refresh()
+  })
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
   const users = () => api.has("rookery.users")
   const acc = accessPlace(ctx)
@@ -493,7 +556,7 @@ export function registerConsole(
     noun: "group",
     show: "own",
     search: { placeholder: "Find a group" },
-    when: users,
+    when: () => users() && acc.groups.admin(),
     items: acc.groups.items,
     columns: acc.groups.columns,
     ops: acc.groups.ops,
@@ -511,7 +574,7 @@ export function registerConsole(
     noun: "grant",
     show: "own",
     layout: "table",
-    when: users,
+    when: () => users() && acc.groups.admin(),
     items: acc.grants.items,
     columns: acc.grants.columns,
     filters: acc.grants.filters,
@@ -957,6 +1020,8 @@ export function registerConsole(
     unwatchDocs()
     unwatchIssues()
     unwatchMessages()
+    unwatchSources()
+    sources.stop()
     stopNoteMessages()
     messages.stop()
     issues.stop()

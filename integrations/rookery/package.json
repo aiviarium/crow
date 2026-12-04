@@ -20,6 +20,7 @@
     "e2e:code": "bun e2e/code.ts",
     "e2e:documents": "bun e2e/documents.ts",
     "e2e:issues": "bun e2e/issues.ts",
+    "e2e:sources": "bun e2e/sources.ts",
     "e2e:notify": "bun e2e/notify.ts",
     "e2e:messages": "bun e2e/messages.ts",
     "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src"
