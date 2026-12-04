@@ -10,6 +10,7 @@ import { WIDGET_PAGES } from './widget-pages.js';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { T, type Facet } from '@aiviarium/sparrow';
 import {
+  Board,
   Checkbox,
   Combobox,
   DatePicker,
@@ -88,6 +89,8 @@ import {
   type KitParts,
   type MenuItem,
   type Sort,
+  type BoardColumn,
+  type BoardDrop,
   type TreeDrop,
   type TreeNode,
   type Tone,
@@ -240,6 +243,45 @@ function applyDrop(items: TreeNode[], id: string, to: TreeDrop): TreeNode[] {
   const into = (ns: TreeNode[]): TreeNode[] => ns.map((n) => (n.id === to.parent ? { ...n, children: put(n.children ?? []) } : n.children ? { ...n, children: into(n.children) } : n));
   return into(rest);
 }
+
+/** `columns` with card `id` moved where a board's drop says, as a module would after its hub took the move. */
+function applyBoardDrop(columns: BoardColumn[], id: string, to: BoardDrop): BoardColumn[] {
+  const card = columns.flatMap((c) => c.cards).find((x) => x.id === id);
+  if (!card) return columns;
+  return columns.map((c) => {
+    const rest = c.cards.filter((x) => x.id !== id);
+    if (c.id !== to.column) return { ...c, cards: rest };
+    const a = to.after ? rest.findIndex((x) => x.id === to.after) : -1;
+    const b = to.before ? rest.findIndex((x) => x.id === to.before) : -1;
+    const at = a >= 0 ? a + 1 : b >= 0 ? b : rest.length;
+    return { ...c, cards: [...rest.slice(0, at), card, ...rest.slice(at)] };
+  });
+}
+
+const ISSUE_BOARD: BoardColumn[] = [
+  {
+    id: 'backlog',
+    label: 'Backlog',
+    color: 'var(--sp-text-4)',
+    cards: [{ id: 'ACME-14', kicker: 'ACME-14', label: 'Show the cost of a machine per month', badges: [{ label: 'Feature' }] }],
+  },
+  {
+    id: 'todo',
+    label: 'Todo',
+    color: 'var(--sp-text-3)',
+    cards: [
+      { id: 'ACME-12', kicker: 'ACME-12', label: 'Restart a stuck host from its page', people: [{ name: 'Robin Example' }], marks: [{ icon: 'flag', label: 'Urgent', tone: 'danger' }] },
+      { id: 'ACME-9', kicker: 'ACME-9', label: 'Name backups by their date', marks: [{ icon: 'message-square', value: 3, label: '3 comments' }] },
+    ],
+  },
+  {
+    id: 'doing',
+    label: 'In progress',
+    color: 'var(--sp-warn)',
+    cards: [{ id: 'ACME-7', kicker: 'ACME-7', label: 'Move the mesh to the new CA', people: [{ name: 'Sam Sample' }, { name: 'Alex Placeholder' }], status: { tone: 'warn', label: 'Blocked' } }],
+  },
+  { id: 'done', label: 'Done', color: 'var(--sp-accent-text)', cards: [{ id: 'ACME-3', kicker: 'ACME-3', label: 'Sign in with the hub', fixed: true }] },
+];
 
 const PAGES_TREE: TreeNode[] = [
   { id: 'handbook', label: 'Handbook', icon: 'file-text', children: [{ id: 'onboarding', label: 'Onboarding', icon: 'file-text' }, { id: 'holidays', label: 'Holidays', icon: 'file-text' }] },
@@ -947,6 +989,39 @@ export const PAGES: Record<keyof KitParts, Page> = {
         title: 'Ten thousand nodes',
         note: 'Past 100 open nodes only those in view are drawn. Press End to go to the last folder; arrow keys open and close folders.',
         render: () => <Tree label="Archive" items={BIG_TREE} expanded={['folder-1', 'folder-2']} height="320px" />,
+      },
+    ],
+  },
+  'sparrow.board@1': {
+    group: 'Data',
+    about: 'Columns of cards, such as issues by state. Cards move only while the board is arranged.',
+    demos: [
+      {
+        title: 'Board',
+        note: 'Arrows move between cards. Right-click or Shift+F10 opens a card’s menu.',
+        render: () => <Board label="Issues" columns={ISSUE_BOARD} onOpen={(id) => ui.toast({ title: `Open ${id}` })} menu={() => MENU} />,
+      },
+      {
+        title: 'Arranging',
+        note: 'While arranging, drag a card (a finger by its grip) into a column or between cards, or press Alt with the arrows. Nothing goes back to Backlog, and ACME-3 stays where it is.',
+        render: () => {
+          const [columns, setColumns] = useState(ISSUE_BOARD);
+          const [on, setOn] = useState(true);
+          return (
+            <div className="pg-stack">
+              <Button size="sm" variant={on ? 'primary' : 'default'} onClick={() => setOn(!on)}>
+                {on ? 'Done' : 'Arrange'}
+              </Button>
+              <Board
+                label="Issues"
+                columns={columns}
+                arranging={on}
+                onMove={(id, to) => setColumns((now) => applyBoardDrop(now, id, to))}
+                canMove={(id, to) => (to.column === 'backlog' && !ISSUE_BOARD[0]!.cards.some((x) => x.id === id) ? 'Started issues don’t go back to Backlog' : true)}
+              />
+            </div>
+          );
+        },
       },
     ],
   },

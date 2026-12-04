@@ -131,6 +131,40 @@ const css = `
     .rk-doc__versions { width: 100%; border-left: 0; padding: 0; }
     .rk-doc__column { padding-bottom: 32px; }
   }
+  /* An issue's page: the issue in a column, its properties beside it (under it on a narrow screen). */
+  .rk-issue { display: flex; align-items: flex-start; gap: 32px; }
+  .rk-issue__main { display: flex; flex: 1; flex-direction: column; gap: 20px; min-width: 0; max-width: 760px; padding-bottom: 48px; }
+  .rk-issue__side { position: sticky; top: 0; flex: none; width: 260px; }
+  .rk-issue__kicker { display: flex; align-items: center; gap: 8px; font-size: var(--sp-fs-small); }
+  .rk-issue__key { flex: none; color: var(--sp-text-3); font-size: var(--sp-fs-small); font-variant-numeric: tabular-nums; }
+  .rk-issue__desc { display: flex; flex-direction: column; gap: 4px; min-height: 64px; }
+  .rk-issue__sec { display: flex; flex-direction: column; gap: 6px; }
+  .rk-issue__sec-head { display: flex; align-items: center; gap: 8px; }
+  .rk-issue__sec-head > .rk-docs__heading { flex: 1; margin: 0; }
+  .rk-issue__line { display: flex; align-items: center; gap: 4px; }
+  .rk-issue__line > .rk-docs__mark { flex: 1; min-width: 0; }
+  .rk-issue__state { display: inline-grid; flex: none; place-items: center; }
+  .rk-issue__hidden { color: var(--sp-text-3); cursor: default; }
+  .rk-issue__hidden:hover { background: transparent; }
+  .rk-issue__rel { display: flex; flex-direction: column; gap: 2px; }
+  .rk-issue__rel-kind { padding: 0 8px; color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+  .rk-issue__activity { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .rk-issue__thread { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--sp-radius-md); background: var(--sp-fill-faint); }
+  .rk-issue__comment { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .rk-issue__comment--answer { margin-left: 16px; padding-left: 12px; border-left: 2px solid var(--sp-line); }
+  .rk-issue__comment-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .rk-issue__event { padding: 0 12px; color: var(--sp-text-2); font-size: var(--sp-fs-small); }
+  .rk-issue__composer { display: flex; flex-direction: column; gap: 8px; }
+  .rk-issue__error { color: var(--sp-danger); }
+  .rk-issue__props { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 0; }
+  .rk-issue__props > dt { color: var(--sp-text-3); font-size: var(--sp-fs-small); }
+  .rk-issue__props > dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin: 0; }
+  .rk-issue__names { min-width: 0; overflow: hidden; font-size: var(--sp-fs-small); text-overflow: ellipsis; white-space: nowrap; }
+  .rk-issue__link { padding: 0; border: 0; background: none; color: var(--sp-accent-text); font: inherit; text-align: start; cursor: pointer; }
+  @media (max-width: 900px) {
+    .rk-issue { flex-direction: column-reverse; gap: 20px; }
+    .rk-issue__side { position: static; width: 100%; }
+  }
   /* A notification's page: who and when, what it says, its answers. */
   .rk-note { display: flex; flex-direction: column; gap: 16px; max-width: 640px; }
   .rk-note__from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
@@ -144,6 +178,10 @@ const css = `
 .rk-doc__column .rk-editor:focus { box-shadow: none; }
 .rk-doc__column .rk-editor p { min-height: 1.6em; }
 .rk-doc__column .rk-editor > h1:first-child { font-size: var(--sp-fs-display); line-height: 36px; }
+/* An issue's description reads as the page does, without a box; a comment is text, without one either. */
+.rk-issue__desc .rk-editor { min-height: 96px; padding: 4px 0; border: 0; background: transparent; box-shadow: none; line-height: 1.55; }
+.rk-issue__desc .rk-editor:focus { box-shadow: none; }
+.rk-issue__comment .rk-editor[aria-readonly=true] { min-height: 0; padding: 0; border: 0; line-height: 1.5; }
 /* A phone keeps the editor's 16px, so focusing the page doesn't zoom it. */
 @media (max-width: 760px) { .rk-doc__column .rk-editor { font-size: var(--sp-fs-mark); } .rk-doc__column .rk-editor > h1:first-child { font-size: var(--sp-fs-title-lg); line-height: 30px; } }
 `

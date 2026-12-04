@@ -224,6 +224,37 @@
   :where(.sp-ui) :where(.sp-tree__row[data-drop][data-drop-refused]) { cursor: not-allowed; }
   :where(.sp-ui) :where(.sp-tree__row[data-drop-refused][data-drop="into"]) { background: none; box-shadow: inset 0 0 0 1px var(--sp-danger); }
   :where(.sp-ui) :where(.sp-tree__row[data-drop-refused][data-drop="before"], .sp-tree__row[data-drop-refused][data-drop="after"])::after { background: var(--sp-danger); }
+  /* ---------- Board ---------- */
+  /* Columns side by side that scroll across; each column scrolls its own cards down when the board has a height. */
+  :where(.sp-ui) :where(.sp-board) { display: flex; align-items: flex-start; gap: 12px; min-width: 0; overflow-x: auto; padding-bottom: 4px; scroll-padding-inline: 4px; }
+  :where(.sp-ui) :where(.sp-board__col) { display: flex; flex: 0 0 288px; flex-direction: column; gap: 6px; max-height: 100%; min-width: 0; padding: 6px; border-radius: var(--sp-radius-lg); background: var(--sp-fill-faint); }
+  :where(.sp-ui) :where(.sp-board__head) { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; }
+  :where(.sp-ui) :where(.sp-board__dot) { flex: none; width: 10px; height: 10px; border-radius: var(--sp-radius-full); }
+  :where(.sp-ui) :where(.sp-board__name) { margin: 0; overflow: hidden; color: var(--sp-text-2); font-size: var(--sp-fs-label); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-board__count) { flex: 1; color: var(--sp-text-4); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; }
+  :where(.sp-ui) :where(.sp-board__cards) { display: flex; flex-direction: column; gap: 6px; min-height: 40px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+  :where(.sp-ui) :where(.sp-board__slot) { display: block; }
+  :where(.sp-ui) :where(.sp-board__card) { position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--sp-radius-md); background: var(--sp-layer-2); box-shadow: 0 0 0 1px var(--sp-line); color: var(--sp-text); font: inherit; text-align: start; cursor: pointer; }
+  :where(.sp-ui) :where(.sp-board__card:hover) { box-shadow: 0 0 0 1px var(--sp-line-strong); }
+  :where(.sp-ui) :where(.sp-board__card:focus-visible) { box-shadow: var(--sp-focus); outline: none; }
+  :where(.sp-ui) :where(.sp-board__card[data-current]) { box-shadow: 0 0 0 1px var(--sp-accent-text); }
+  :where(.sp-ui) :where(.sp-board__kicker) { display: flex; align-items: center; gap: 6px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; }
+  :where(.sp-ui) :where(.sp-board__title) { display: flex; align-items: flex-start; gap: 6px; font-size: var(--sp-fs-small); line-height: 1.35; overflow-wrap: anywhere; }
+  :where(.sp-ui) :where(.sp-board__foot) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  :where(.sp-ui) :where(.sp-board__foot > [data-part="avatar-stack"]) { margin-inline-start: auto; }
+  :where(.sp-ui) :where(.sp-board__grip) { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--sp-text-3); cursor: grab; touch-action: none; }
+  :where(.sp-ui) :where(.sp-board[data-arranging] .sp-board__col) { outline: 1px dashed var(--sp-line-strong); outline-offset: -1px; }
+  :where(.sp-ui) :where(.sp-board[data-arranging] .sp-board__card) { cursor: grab; }
+  :where(.sp-ui) :where(.sp-board[data-dragging], .sp-board[data-dragging] *) { cursor: grabbing; user-select: none; }
+  :where(.sp-ui) :where(.sp-board__card[data-dragging]) { opacity: 0.4; }
+  :where(.sp-ui) :where(.sp-board__card[data-drop])::after { content: ""; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: var(--sp-radius-xs); background: var(--sp-accent-text); pointer-events: none; }
+  :where(.sp-ui) :where(.sp-board__card[data-drop="before"])::after { top: -4px; }
+  :where(.sp-ui) :where(.sp-board__card[data-drop="after"])::after { bottom: -4px; }
+  :where(.sp-ui) :where(.sp-board__card[data-drop-refused])::after { background: var(--sp-danger); }
+  :where(.sp-ui) :where(.sp-board__col[data-drop="into"]) { background: var(--sp-accent-soft); outline-color: var(--sp-accent-text); }
+  :where(.sp-ui) :where(.sp-board__col[data-drop="into"][data-drop-refused]) { background: var(--sp-danger-soft); outline-color: var(--sp-danger); }
+  :where(.sp-ui) :where(.sp-board [data-drop-refused]) { cursor: not-allowed; }
+
   /* The focused tree item rings its own row, not the whole branch under it (beats the [tabindex] ring). */
   :where(.sp-ui) :where(.sp-tree__item:focus-visible) { box-shadow: none; }
   /* A collection row's end: an item's marks and its short fact. */

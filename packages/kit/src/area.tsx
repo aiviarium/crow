@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { cx } from './common.js';
 import { Callout, Empty, Icon, IconButton, Outlet } from './kit.js';
-import { refKey, type Panel, type Ref, type Segment, type Shown } from './nav.js';
+import { refKey, useCollection, type CollectionState, type Panel, type Ref, type Segment, type Shown } from './nav.js';
 import { formFor, type CollectionForm, type CollectionPlace } from './collection.js';
 import { Collection } from './nav-parts.js';
 import { Tabs } from './tabs.js';
@@ -82,17 +82,30 @@ export function ShownView(props: {
     return s.node.page ? (
       <Guarded key={s.key} component={s.node.page} props={{ collection: s.state, target: s.target }} what={s.node.label} />
     ) : (
-      <Collection
-        key={s.key}
-        state={s.state}
-        form={s.node.layout ?? props.collectionForm ?? formFor(s.node, { layout: props.layout, place: props.place ?? 'stage' })}
-        label={s.node.label}
-        query={props.collectionQuery}
-        {...(props.collectionOpen ? { openAs: props.collectionOpen } : {})}
-      />
+      <ShownCollection key={s.key} state={s.state} {...props} />
     );
   }
   return <Empty key={s.key} icon="file" title="Nothing can show this" />;
+}
+
+/** A collection on the stage, in the form the person picked of those it offers, else the shell's. */
+function ShownCollection(props: {
+  state: CollectionState;
+  layout?: string;
+  place?: CollectionPlace;
+  collectionForm?: CollectionForm;
+  collectionQuery?: boolean;
+  collectionOpen?: 'side';
+}): ReactNode {
+  const s = useCollection(props.state);
+  const node = s.node();
+  const place = props.place ?? 'stage';
+  const picked = s.query().form;
+  const form =
+    picked && node.forms?.includes(picked) && place === 'stage'
+      ? picked
+      : (node.layout ?? props.collectionForm ?? formFor(node, { ...(props.layout ? { layout: props.layout } : {}), place }));
+  return <Collection state={s} form={form} label={node.label} query={props.collectionQuery} {...(props.collectionOpen ? { openAs: props.collectionOpen } : {})} />;
 }
 
 /** The thing beside the collection it was opened from: its pages as tabs, a way to open it whole, and Close. */

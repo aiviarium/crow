@@ -21,7 +21,18 @@ import type { Space, SpaceKind } from "../api"
 import { ago, atLeast } from "../format"
 import { load, useLoad } from "../load"
 import { grantsPlace } from "./access"
-import { type Ctx, kinds, Loading, Page, Section, spaceResource, useAction, useNotifyCollection, usePeople } from "./common"
+import {
+  type Ctx,
+  drawnOnce,
+  kinds,
+  Loading,
+  Page,
+  Section,
+  spaceResource,
+  useAction,
+  useNotifyCollection,
+  usePeople,
+} from "./common"
 import { imageSource } from "./images"
 import { peopleSource } from "./people"
 import { projectDashboards } from "./project-dashboard"
@@ -126,6 +137,7 @@ export function projectsPlace(ctx: Ctx) {
   const store = spacesStore(ctx)
   const dashboards = projectDashboards(ctx, () => store.spaces.value() ?? [])
   const making = cell<{ kind: string; parent?: string } | undefined>(undefined)
+  const SpaceDialog = drawnOnce(NewSpace)
   const open = (s: Space) => ctx.ui.nav.open({ kind: k.space, id: s.id, label: s.name })
   const shown = () => (store.spaces.value() ?? []).filter((s) => !s.personal)
   const kindLabel = (kind: string) => store.kinds.value()?.find((x) => x.kind === kind)?.label ?? kind
@@ -204,7 +216,7 @@ export function projectsPlace(ctx: Ctx) {
     }, [])
     useNotifyCollection(ctx, Layer, [spacesVer, kindsVer])
     return (
-      <NewSpace
+      <SpaceDialog
         ctx={ctx}
         store={store}
         open={open_}

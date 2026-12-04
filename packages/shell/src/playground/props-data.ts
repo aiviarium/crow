@@ -1190,6 +1190,72 @@ export const PART_PROPS: Record<string, PartDoc> = {
       }
     ]
   },
+  "sparrow.board@1": {
+    "type": "BoardProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "columns",
+        "type": "BoardColumn[]",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "optional": false,
+        "doc": "Names the board."
+      },
+      {
+        "name": "onOpen",
+        "type": "(id: string) => void",
+        "optional": true,
+        "doc": "Runs on a press or Enter on a card."
+      },
+      {
+        "name": "menu",
+        "type": "(card: BoardCard) => MenuItem[]",
+        "optional": true,
+        "doc": "A card's actions, on right-click, a long press or Shift+F10."
+      },
+      {
+        "name": "current",
+        "type": "string",
+        "optional": true,
+        "doc": "The card shown now, marked."
+      },
+      {
+        "name": "arranging",
+        "type": "boolean",
+        "optional": true,
+        "doc": "While on, cards move with `onMove`: dragged (with a finger, by their grip) or with Alt and the arrows. The board is marked as arranged, and a drag marks where the card would go."
+      },
+      {
+        "name": "onMove",
+        "type": "(id: string, to: BoardDrop) => void",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "canMove",
+        "type": "(id: string, to: BoardDrop) => boolean | string",
+        "optional": true,
+        "doc": "Whether a card may go there: false, or why not, refuses it."
+      },
+      {
+        "name": "columnMenu",
+        "type": "(column: BoardColumn) => MenuItem[]",
+        "optional": true,
+        "doc": "A column's actions, in its head: its New."
+      },
+      {
+        "name": "loading",
+        "type": "boolean",
+        "optional": true,
+        "doc": ""
+      }
+    ]
+  },
   "sparrow.trail@1": {
     "type": "TrailProps",
     "doc": "",

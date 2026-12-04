@@ -878,6 +878,64 @@ export interface TreeDrop {
   before?: string;
 }
 
+// ---------- board (kit/board.tsx) ----------
+
+/** A card on a board: what one item shows there. */
+export interface BoardCard {
+  id: string;
+  label: string;
+  /** A short line over the title, such as an issue's key. */
+  kicker?: string;
+  icon?: string;
+  /** Who it is for, as avatars at its foot. */
+  people?: { name: string; src?: string }[];
+  marks?: import('./collection.js').ItemMark[];
+  badges?: import('./collection.js').ItemBadge[];
+  status?: { tone: Tone; label?: string };
+  /** It can't be moved. */
+  fixed?: boolean;
+}
+
+/** A column of a board, in order, with its cards in order. */
+export interface BoardColumn {
+  id: string;
+  label: string;
+  /** A colour of its own (#4c9aff), drawn as a dot by its name. */
+  color?: string;
+  icon?: string;
+  cards: BoardCard[];
+}
+
+/** Where a card moved on a board goes: its column, and its new neighbours there. */
+export interface BoardDrop {
+  column: string;
+  after?: string;
+  before?: string;
+}
+
+export interface BoardProps {
+  columns: BoardColumn[];
+  /** Names the board. */
+  label: string;
+  /** Runs on a press or Enter on a card. */
+  onOpen?: (id: string) => void;
+  /** A card's actions, on right-click, a long press or Shift+F10. */
+  menu?: (card: BoardCard) => MenuItem[];
+  /** The card shown now, marked. */
+  current?: string;
+  /**
+   * While on, cards move with `onMove`: dragged (with a finger, by their grip) or with Alt and the arrows. The board
+   * is marked as arranged, and a drag marks where the card would go.
+   */
+  arranging?: boolean;
+  onMove?: (id: string, to: BoardDrop) => void;
+  /** Whether a card may go there: false, or why not, refuses it. */
+  canMove?: (id: string, to: BoardDrop) => boolean | string;
+  /** A column's actions, in its head: its New. */
+  columnMenu?: (column: BoardColumn) => MenuItem[];
+  loading?: boolean;
+}
+
 // ---------- navigation (kit/navigation.tsx) ----------
 
 export interface TrailProps {
@@ -1529,6 +1587,7 @@ export interface KitParts {
   'sparrow.filter-bar@1': FilterBarProps;
   'sparrow.selection-bar@1': SelectionBarProps;
   'sparrow.tree@1': TreeProps;
+  'sparrow.board@1': BoardProps;
   'sparrow.trail@1': TrailProps;
   'sparrow.actions@1': ActionsProps;
   'sparrow.nav-level@1': NavLevelProps;

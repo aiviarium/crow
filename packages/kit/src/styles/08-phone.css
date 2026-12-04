@@ -128,6 +128,12 @@
   :root[data-phone] :where(.sp-ui) :where(.sp-imm-col--fill) { padding: 0 calc(var(--sp-phone-gutter) + var(--sp-safe-right)) var(--sp-safe-bottom) calc(var(--sp-phone-gutter) + var(--sp-safe-left)); }
   :root[data-phone] :where(.sp-ui) :where(.sp-imm-sheet) { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 
+  /* A board shows one column at a time, snapping, with the next one's edge in view; the grip is a 44px target. */
+  :root[data-phone] :where(.sp-ui) :where(.sp-board) { scroll-snap-type: x mandatory; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-board__col) { flex-basis: 85%; scroll-snap-align: start; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-board__card) { min-height: 44px; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-board__grip) { top: 0; right: 0; width: 44px; height: 44px; }
+
   @media (prefers-reduced-motion: reduce) {
     :root[data-phone] :where(.sp-ui) :where(.sp-imm__in[data-dir]) { animation: none; }
     :root[data-phone] :where(.sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-calendar, .sp-ui.sp-pop)[data-presentation="sheet"] { transition: none; }

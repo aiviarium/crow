@@ -48,6 +48,7 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 | A page's own controls (a picker, refresh, view settings, a filter of what it shows) | `PageHead` with `title`, `actions`, `search` and `tools` (docs/ui.md 3.7): the shell puts them in its head, primary ones as icons where there is room and the rest in the "more" menu; never a toolbar row or a path bar of the page's own. Say where each would like to go with `place` (order, priority, anchor, `layout: "row"` for what wants width, `minWidth`); the shell moves what doesn't fit to a row under its head, and immersive puts wide ones under the title |
 | A setting | `SettingRow`: the control at the row's end for a short list (a switch); with `stack`, a settings editor's row (`category`, the control under the text at a field's width, `meta` for its key and source, `modified` for a dot before the label, `marks`, a `menu` that is its context menu and a button that shows on hover). Settings and other workbench panes are inspectors: a box with `sp-inspector` lays its fields and stacked rows out as label left, control in a column at the end, and stacks them when narrow; the Settings window's body is one |
 | A few actions on an item | The part's `menu` prop (`Table`, `Rows`/`ListRow`, `Tabs`, `Tree`, a record's `menu`, a node's `actions`), else `Menu` beside it plus `itemMenu` on the item; never buttons that appear on hover |
+| Things in columns by state, a person moving cards between them | A collection with `forms: ['list', 'board']`, a `groupBy` with `lanes`, and `ops.move` (with `canMove`): the board's Arrange turns moving on; `Board` itself for a board that isn't a collection |
 | A person reorders or nests things in a tree | `Tree`'s `arranging` with `onMove` (and `canMove` to refuse, with why): a drag marked where it goes, a finger by the grip, or Alt with the arrows; only while the person arranges it, never by default |
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |
@@ -132,10 +133,11 @@ to move between things.
   `scripts/icons.mjs`, then `node scripts/gen-icons.mjs`.
 - **collection**: a list of things from data, with `noun`, `show: 'inline' | 'own'`, `items(q, target)`, and its
   query (`search`, `filters`: folders, facets, toggles; `sort`, `groupBy`), `columns`, `actions`, `bulk`,
-  `groupActions`, `ops` (create, rename, pin, archive, remove with `restore` for Undo, reorder), `limit`, `layout`, and
+  `groupActions`, `ops` (create, rename, pin, archive, remove with `restore` for Undo, reorder, move while arranged
+  on a board), `limit`, `layout`, `forms` (what the person may switch between: `['list', 'board']`), and
   `page` to draw something other than the default body. `inline` lists the items in the navigation (chats, a host's
   sessions) and as a shelf at home; `own` is one entry that opens a page with the collection drawn by the shell
-  (the layout picks it with `formFor`: a table in the workbench, tiles in immersive; leave `layout` unset). Items are `{ id, label, icon?, avatar?, meta?, status?, unread?,
+  (the layout picks it with `formFor`: a table in the workbench, tiles in immersive; leave `layout` unset). Items are `{ id, label, icon?, avatar?, people?, meta?, status?, unread?,
   pinned?, archived?, dirty?, ref?, open?, menu?, fields?, children? }`; one with a `ref` opens that thing.
 - **set**: the working set (open files, terminals), drawn as tabs or rows by the shell.
 - A **thing** (a ref opened from a collection) whose kind has more than one child is a level of its own; with one

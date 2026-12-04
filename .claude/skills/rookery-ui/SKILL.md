@@ -152,6 +152,16 @@ The person's choices the shell keeps on the hub (the navigation's arrangement, H
 - A new one is a toast: with its one answer as the button, "Answer" when it has several, else "Open". Where the person asked for a kind on the system and the console isn't in front, it is the system's notification instead.
 - Settings' **Notifications** page (`in: "settings"`, under the hub) lists the kinds the person has had: a switch to mute each, and a checkbox to have it on the system too (`Preference.native`), which asks the browser's permission when turned on.
 
+## Issues
+
+`src/views/issues-store.ts` and `src/views/issues.tsx` are Rookery's issues (`rookery.issues`), for spaces with a key.
+
+- `issuesStore` follows each space's issues with one `Issues.watch({ spaces: [id] })` (`ensureSpace`, which also reads the space, its workflow states, labels and cycles) and the person's with `Issues.watch({ assignees: ["user:me"] })` (`ensureMine`). Each watch starts again when it ends; a snapshot replaces the list, `changed` and `removed` patch it. Lists come in `rank` order, byte by byte. `move` shows a move at once (`withMoves`) and keeps it shown until the hub has taken it, then puts it back with a toast if refused. Collections don't watch the store, so `app.tsx` refreshes them on its `onChange`.
+- A space's **Issues** (`${ns}.space.issues`, for `k.space`, `show: "own"`, `forms: ["list", "board"]`) groups by status (lanes from the workflow states with their colours, filtered by the folder), priority or assignee. Folders: All, Active, Backlog, Done; facets: status, priority, assignee, label, cycle (by name, multi-valued through `values`). The board's Arrange moves cards (the kit's `ops.move`): the column sets the state, priority or assignee, the neighbours the manual order (`Issues.move`'s `after`, `before`, `state`). `canMove` refuses an issue the person can only view. A space without a key says it needs one and offers no New issue.
+- **My issues** (`${ns}.issues`) is the same by status category, priority or project; a move takes the issue's project's first state of the category, and leaves out neighbours from other projects, since the manual order is a space's.
+- An issue's page (`${ns}.issue.page`, for `k.issue`; the id can be its uuid or its key) has its title in place, its description (the document `Issue.description`, edited together through `docConnection` like a page), sub-issues, relations, comments with one level of answers and its history, and the properties beside it. A relation can name an issue in a space the person can't view: it shows its key, locked, and never counts on the other end.
+- The New issue dialog is the collection's and the page's `layer`, drawn once (`drawnOnce` in `common.tsx`): two modal dialogs would each hide the other.
+
 ## Lazy modules
 
 A heavy part ships as a lazy module next to the console's. `tools/bundle.ts` builds each entry into `dist/` and writes `dist/index.js`, the module the page mounts, whose `lazy` table names them. The console loads it with `host.loadLazy(id)`; the module provides its API on the capability bus with `host.provide`.
@@ -171,6 +181,7 @@ Every part works at 375px wide when it lands: touch targets of at least 44px, no
 | The code editor in Chromium | `e2e/code.ts` | `bun run e2e:code` |
 | Documents: two windows editing one page, offline, versions, links, backlinks, toggles, search, moving pages, on Postgres | `e2e/documents.ts` | `bun run e2e:documents` |
 | Notifications: toasts, the inbox's badge, answering, Settings, the phone, against webdev | `e2e/notify.ts` | `bun run e2e:notify` |
+| Issues: a keyed project, New issue, the board arranged by drag and keys, an issue's page, the phone, on Postgres | `e2e/issues.ts` | `bun run e2e:issues` |
 
 Caret, selection, composition (IME), paste and drag need a real browser: test them in `e2e/editor.ts`, not happy-dom. Then the checks:
 

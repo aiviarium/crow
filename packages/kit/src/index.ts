@@ -16,6 +16,7 @@ import * as navParts from './nav-parts.js';
 import * as tabs from './tabs.js';
 import * as menus from './menus.js';
 import * as shell from './shell.js';
+import * as board from './board.js';
 import { UiHandle, root } from './root.js';
 
 export { BRAND, STYLESHEET, cx, ensureStyles, esc, icon } from './common.js';
@@ -37,6 +38,7 @@ export * from './navigation.js';
 export * from './tabs.js';
 export * from './menus.js';
 export * from './shell.js';
+export * from './board.js';
 export { escLayer, closeTopLayer, openLayers } from './layers.js';
 export { bindTips, closeTip, isCut, openTip, placeTip, tip, tipGroup, whenCut, type TipContent, type TipOptions, type TipSide } from './tips.js';
 export { APPEARANCE_DEFAULTS, LAYER_DEFAULTS, MAX_BLUR, appearance, applyAppearance, createAppearance, layerOf, resolveTheme, useAppearance, type Appearance, type AppearanceChoice, type SurfaceLayer, type ThemeChoice } from './appearance.js';
@@ -60,6 +62,7 @@ export {
   type CollectionEntry,
   type CollectionNode,
   type CollectionOps,
+  type ItemMove,
   type CollectionError,
   type CollectionState,
   type Command,
@@ -126,7 +129,7 @@ export {
   type PrefsAt,
   type NavCustom,
 } from './nav-custom.js';
-export { applyQuery, cleanQuery, facetOptions, flatten, folderCounts, folderOf, formFor, groupItems, narrowed, type CollectionForm, type CollectionPlace, type Filter, type Grouping, type Item, type ItemBadge, type ItemFact, type ItemMark, type ItemGroup, type Query, type QueryShape, type SortKey } from './collection.js';
+export { applyQuery, cleanQuery, facetOptions, flatten, folderCounts, folderOf, formFor, groupItems, groupingOf, narrowed, type CollectionForm, type CollectionPlace, type Filter, type GroupLane, type Grouping, type Item, type ItemBadge, type ItemFact, type ItemMark, type ItemGroup, type Query, type QueryShape, type SortKey } from './collection.js';
 export { RAIL, foldToFit, railLength, runLength } from './rail-fold.js';
 export * from './nav-parts.js';
 export { OK, fitsIn, refuse, type Verdict } from './placement.js';
@@ -164,9 +167,9 @@ export { Overlays, UiHandle, UiRoot, root, useContributions, useNav, useOverlays
 export type * from './types.js';
 
 /** A handle with the kit's components on it, so a module can write ui.Button as well as importing Button. */
-export type Ui = UiHandle & typeof kit & typeof primitives & typeof controls & typeof overlays & typeof data & typeof text & typeof widgets & typeof forms & typeof navigation & typeof navParts & typeof tabs & typeof menus & typeof shell;
+export type Ui = UiHandle & typeof kit & typeof primitives & typeof controls & typeof overlays & typeof data & typeof text & typeof widgets & typeof forms & typeof navigation & typeof navParts & typeof tabs & typeof menus & typeof shell & typeof board;
 
-const KIT = Object.fromEntries([...Object.entries(kit), ...Object.entries(primitives), ...Object.entries(controls), ...Object.entries(overlays), ...Object.entries(data), ...Object.entries(text), ...Object.entries(widgets), ...Object.entries(forms), ...Object.entries(navigation), ...Object.entries(navParts), ...Object.entries(tabs), ...Object.entries(menus), ...Object.entries(shell)].filter(([k]) => /^[A-Z]/.test(k)));
+const KIT = Object.fromEntries([...Object.entries(kit), ...Object.entries(primitives), ...Object.entries(controls), ...Object.entries(overlays), ...Object.entries(data), ...Object.entries(text), ...Object.entries(widgets), ...Object.entries(forms), ...Object.entries(navigation), ...Object.entries(navParts), ...Object.entries(tabs), ...Object.entries(menus), ...Object.entries(shell), ...Object.entries(board)].filter(([k]) => /^[A-Z]/.test(k)));
 const withKit = (h: UiHandle): Ui => Object.assign(h, KIT) as unknown as Ui;
 
 const byHost = new WeakMap<ModuleHost, Ui>();

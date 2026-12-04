@@ -1,7 +1,7 @@
 // What the console's screens share: the context, sections, and loaded data with its states.
 
 import { Callout, type Cell, cell, cx, Empty, IconButton, type Ref, type Ui, useCell, useRenderer, useVersion } from "@crow/kit"
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react"
+import { type ComponentType, createElement, type ReactNode, useEffect, useRef, useState } from "react"
 import type { Api, JobRef } from "../api"
 import type { CodeModule } from "../code/api"
 import type { CollabModule, EditorModule } from "../editor/api"
@@ -62,6 +62,7 @@ export const kinds = (ns: string) => ({
   machine: `${ns}.machine`,
   space: `${ns}.space`,
   document: `${ns}.document`,
+  issue: `${ns}.issue`,
   notification: `${ns}.notification`,
 })
 
@@ -193,6 +194,28 @@ export function useAction(ctx: Ctx) {
     }
   }
   return { busy: () => busy, run }
+}
+
+/**
+ * A layer that several places draw (a collection in the side and on the stage, a thing's page) drawn by one of them,
+ * the first: two modal dialogs would each hide the other.
+ */
+export function drawnOnce<P extends object>(Inner: ComponentType<P>): ComponentType<P> {
+  const holder = cell<symbol | undefined>(undefined)
+  return function Once(props: P) {
+    const [me] = useState(() => Symbol("layer"))
+    const held = useCell(holder)
+    useEffect(() => {
+      if (!holder.peek()) holder.set(me)
+      return () => {
+        if (holder.peek() === me) holder.set(undefined)
+      }
+    }, [me])
+    useEffect(() => {
+      if (!held) holder.set(me)
+    }, [held, me])
+    return held === me ? createElement(Inner, props) : null
+  }
 }
 
 /** Tells the collections drawn with `layer` (for `target`, when they are `for` a kind) that what they list changed. */

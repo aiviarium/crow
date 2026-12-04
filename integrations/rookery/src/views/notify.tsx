@@ -241,6 +241,7 @@ const LINKED: Record<string, { kind: (k: ReturnType<typeof kinds>) => string; ic
   service: { kind: (k) => k.service, icon: "boxes", noun: "service" },
   plugin: { kind: (k) => k.plugin, icon: "puzzle", noun: "plugin" },
   document: { kind: (k) => k.document, icon: "file-text", noun: "page" },
+  issue: { kind: (k) => k.issue, icon: "ticket", noun: "issue" },
 }
 
 /** 32 hex digits as a UUID, as the console's refs name things; anything else as it is. */
