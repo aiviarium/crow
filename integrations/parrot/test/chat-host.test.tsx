@@ -245,7 +245,7 @@ describe("starting on a branch", () => {
       workspace: { root?: string; path: string }
       title: string
     }[]
-    expect(started).toBeDefined()
+    expect(started?.workspace.root ?? started?.workspace.path).toBe(`${a.cwd}-feature-watering`)
   })
 
   it("offers no worktree unless the provider declares them", async () => {
