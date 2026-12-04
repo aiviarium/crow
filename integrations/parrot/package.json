@@ -1,0 +1,41 @@
+{
+  "name": "@crow/parrot",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "description": "Crow's Parrot integration: the coding agents of every machine with a parrot.agents facet, their sessions and chats, drawn with @crow/kit and @crow/ui",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "bun --conditions=browser test",
+    "typecheck": "tsc --noEmit -p .",
+    "build": "bun tools/bundle.ts",
+    "e2e": "bun e2e/chat.ts",
+    "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src"
+  },
+  "dependencies": {
+    "@aiviarium/parrot-api": "workspace:*",
+    "@aiviarium/sparrow": "workspace:*",
+    "@aiviarium/sparrow-client": "workspace:*",
+    "@base-ui/react": "1.9.0",
+    "@crow/kit": "workspace:*",
+    "@crow/ui": "workspace:*",
+    "markdown-it": "15.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@aiviarium/parrot-service": "workspace:*",
+    "@happy-dom/global-registrator": "21.0.4",
+    "@types/bun": "1.3.14",
+    "@types/markdown-it": "14.2.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4",
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}

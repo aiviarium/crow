@@ -1,0 +1,153 @@
+import { describe, expect, it } from "bun:test"
+import type { Item, ItemBody } from "@aiviarium/parrot-api"
+import { Follow } from "../src/follow"
+import { ago, stateMark } from "../src/format"
+import { asParrotError, describe as describeError, machineLabel, machinesOf } from "../src/hub"
+import { safeHref } from "../src/markdown"
+import { kinds, sessionOf } from "../src/names"
+import { blocksOf, childrenOf, diffCounts, patchOf, stepOf } from "../src/views/transcript"
+
+let n = 0
+function item(body: ItemBody, more: Partial<Item> = {}): Item {
+  n++
+  return { id: `i${n}`, session: "s", source: "native", at: new Date(0), streaming: false, seq: n, body, ...more }
+}
+const user = (text: string) => item({ variant: "user", value: { text, attachments: [], context: [], state: "sent" } })
+const text = (t: string) => item({ variant: "assistant", value: { text: t } })
+const command = (c: string, more: Partial<{ exitCode: number; status: string }> = {}) =>
+  item({ variant: "command", value: { command: c, status: "completed", ...more } } as ItemBody)
+
+describe("machines", () => {
+  it("names a machine by its node, and the linked hub it is reached through", () => {
+    expect(machineLabel("host.web-1.parrot")).toBe("web-1")
+    expect(machineLabel("lab/host.web-1.parrot")).toBe("web-1 · lab")
+    expect(machineLabel("parrot.studio")).toBe("parrot.studio")
+    expect(machinesOf([{ name: "host.b.parrot" }, { name: "host.a.parrot" }]).map((m) => m.label)).toEqual(["a", "b"])
+  })
+
+  it("reads a Sparrow error's status and the service's words", () => {
+    const e = asParrotError({ status: 9, message: "sparrow: failed_precondition: not ready", rawMessage: "not ready" })
+    expect(e.code).toBe("failed_precondition")
+    expect(e.message).toBe("not ready")
+    expect(describeError({ status: 14, rawMessage: "gone" })).toBe("Not reachable right now: gone")
+    expect(describeError(new Error("odd"))).toBe("odd")
+  })
+})
+
+describe("names", () => {
+  it("reads a session's ref back", () => {
+    const k = kinds("parrot.agents")
+    expect(sessionOf("parrot.agents", { kind: k.session, id: "ses_1", params: { facet: "host.a.parrot" } })).toEqual({
+      facet: "host.a.parrot",
+      id: "ses_1",
+    })
+    expect(sessionOf("parrot.agents", { kind: k.session, id: "ses_1" })).toBeUndefined()
+    expect(sessionOf("parrot.agents", { kind: "other", id: "ses_1", params: { facet: "f" } })).toBeUndefined()
+  })
+})
+
+describe("format", () => {
+  it("marks only the states worth a look", () => {
+    expect(stateMark({ state: "idle" })).toBeUndefined()
+    expect(stateMark({ state: "stopped" })).toBeUndefined()
+    expect(stateMark({ state: "stopped", error: "crashed" })?.tone).toBe("danger")
+    expect(stateMark({ state: "waiting" })).toEqual({ tone: "warn", label: "Needs you" })
+    expect(stateMark({ state: "running" })?.tone).toBe("info")
+    // A state from a newer service.
+    expect(stateMark({ state: 42 as never })).toBeUndefined()
+  })
+
+  it("says how long ago in a word", () => {
+    const now = Date.UTC(2026, 0, 10)
+    expect(ago(new Date(now - 10_000), now)).toBe("now")
+    expect(ago(new Date(now - 5 * 60_000), now)).toBe("5m")
+    expect(ago(new Date(now - 3 * 3_600_000), now)).toBe("3h")
+    expect(ago(new Date(now - 2 * 86_400_000), now)).toBe("2d")
+  })
+})
+
+describe("the transcript", () => {
+  it("makes a bubble of each prompt and one reply of what follows", () => {
+    const items = [user("hi"), text("Looking."), command("ls"), command("pwd"), text("Done."), user("again"), text("Sure.")]
+    const blocks = blocksOf(items)
+    expect(blocks.map((b) => b.kind)).toEqual(["user", "reply", "user", "reply"])
+    const reply = blocks[1]!
+    if (reply.kind !== "reply") throw new Error("not a reply")
+    expect(reply.parts.map((p) => p.kind)).toEqual(["text", "steps", "text"])
+    const steps = reply.parts[1]!
+    expect(steps.kind === "steps" && steps.items.length).toBe(2)
+  })
+
+  it("shows changed files with diffs apart from the steps, and keeps a subagent's steps under it", () => {
+    const sub = item({ variant: "subagent", value: { title: "Look around", status: "running" } } as ItemBody)
+    const inner = command("ls")
+    inner.parent = sub.id
+    const change = item({
+      variant: "fileChange",
+      value: { status: "completed", changes: [{ path: "src/a.ts", op: "modify", diff: "@@ -1 +1 @@\n-old\n+new" }] },
+    } as ItemBody)
+    const blocks = blocksOf([user("go"), sub, inner, change])
+    const reply = blocks[1]!
+    if (reply.kind !== "reply") throw new Error("not a reply")
+    expect(reply.parts.map((p) => p.kind)).toEqual(["steps", "change"])
+    const under = childrenOf([sub, inner]).get(sub.id) ?? []
+    expect(stepOf(sub, under)).toMatchObject({ verb: "Subagent", meta: "1 step", output: "Ran ls" })
+  })
+
+  it("gives a diff without headers its file's", () => {
+    expect(patchOf({ path: "src/a.ts", op: "modify", diff: "@@ -1 +1 @@\n-a\n+b" })).toBe(
+      "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n",
+    )
+    expect(patchOf({ path: "n.ts", op: "add", diff: "@@ -0,0 +1 @@\n+b\n" })).toStartWith("--- /dev/null\n+++ b/n.ts\n")
+    const full = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n"
+    expect(patchOf({ path: "x", op: "modify", diff: full })).toBe(full)
+    expect(diffCounts(full)).toEqual({ added: 1, removed: 1 })
+  })
+
+  it("draws a command that failed as failed, and an unknown kind as a step", () => {
+    expect(stepOf(command("make", { exitCode: 2 }))).toMatchObject({ verb: "Ran", status: "error", meta: "exit 2" })
+    expect(stepOf(command("make", { status: "running" }))).toMatchObject({ verb: "Running", status: "running" })
+    expect(stepOf(item({ variant: 99, value: {} } as never))).toMatchObject({ verb: "Step" })
+  })
+})
+
+describe("markdown", () => {
+  it("follows only web and mail links", () => {
+    expect(safeHref("https://example.com")).toBe("https://example.com")
+    expect(safeHref("mailto:ada@example.com")).toBe("mailto:ada@example.com")
+    expect(safeHref("javascript:alert(1)")).toBeUndefined()
+    expect(safeHref("file:///etc/passwd")).toBeUndefined()
+    expect(safeHref(null)).toBeUndefined()
+  })
+})
+
+/** Lets every promise that is resolved run its handlers: a macrotask comes after all of them. */
+const settled = () => new Promise((ok) => setTimeout(ok, 0))
+
+describe("follow", () => {
+  it("runs again after a run ends, at once when kicked, and not after it stops", async () => {
+    const runs: number[] = []
+    let release: (() => void) | undefined
+    const f = new Follow(
+      () =>
+        new Promise<void>((ok) => {
+          runs.push(runs.length)
+          release = ok
+        }),
+      60_000,
+    )
+    f.start()
+    f.start()
+    expect(runs.length).toBe(1)
+    release!()
+    await settled()
+    // Waiting out the minute before it runs again: a kick starts it now.
+    f.kick()
+    expect(runs.length).toBe(2)
+    f.stop()
+    release!()
+    await settled()
+    f.kick()
+    expect(runs.length).toBe(2)
+  })
+})

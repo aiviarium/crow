@@ -11,13 +11,15 @@
   },
   "crow": {
     "integrations": [
-      "@crow/rookery"
+      "@crow/rookery",
+      "@crow/parrot"
     ]
   },
   "dependencies": {
     "@aiviarium/sparrow": "workspace:*",
     "@aiviarium/sparrow-client": "workspace:*",
     "@crow/kit": "workspace:*",
+    "@crow/parrot": "workspace:*",
     "@crow/rookery": "workspace:*",
     "@crow/shell": "workspace:*"
   },

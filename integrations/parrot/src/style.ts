@@ -1,0 +1,70 @@
+// The integration's own classes (pa-*), on the --sp-* tokens; the token lint checks this file.
+
+const css = `
+@layer app {
+  /* The chat fills its editor group: the conversation scrolls, the composer stays at the foot. */
+  .pa-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; background: var(--sp-layer-1); }
+  .pa-chat--empty { align-items: center; justify-content: center; }
+  .pa-chat__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .pa-chat__column {
+    display: flex; flex-direction: column; gap: 16px; box-sizing: border-box;
+    width: 100%; max-width: 820px; margin: 0 auto; padding: 20px 24px;
+  }
+  .pa-chat__foot { flex: none; }
+  .pa-chat__foot > .pa-chat__column { padding-top: 0; padding-bottom: 16px; gap: 8px; }
+
+  .pa-where { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  .pa-where__part { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pa-where__part:first-child { font-family: var(--sp-mono); font-size: var(--sp-fs-caption); }
+
+  .pa-user { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .pa-user[data-state="queued"] .cr-msg--user, .pa-user[data-state="cancelled"] .cr-msg--user { opacity: 0.6; }
+  .pa-user__text { white-space: pre-wrap; }
+  .pa-user__files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .pa-user__file { display: inline-flex; align-items: center; gap: 4px; color: var(--sp-text-2); font-size: var(--sp-fs-label); }
+
+  .pa-note { display: flex; align-items: center; gap: 6px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  .pa-note[data-level="warning"] { color: var(--sp-warn); }
+
+  /* An agent's Markdown, in the reply's column. */
+  .pa-md { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .pa-md p, .pa-md ul, .pa-md ol, .pa-md blockquote, .pa-md h3, .pa-md h4, .pa-md h5, .pa-md h6 { margin: 0; }
+  .pa-md ul, .pa-md ol { padding-left: 20px; display: flex; flex-direction: column; gap: 2px; }
+  .pa-md__h { font-size: var(--sp-fs-large); font-weight: 600; }
+  .pa-md blockquote { padding-left: 12px; border-left: 2px solid var(--sp-line-strong); color: var(--sp-text-2); }
+  .pa-md a { color: var(--sp-accent-text); }
+  .pa-md hr { width: 100%; border: 0; border-top: 1px solid var(--sp-line); }
+  .pa-md__code {
+    padding: 1px 4px; border-radius: var(--sp-radius-xs); background: var(--sp-active);
+    font-family: var(--sp-mono); font-size: var(--sp-fs-label);
+  }
+  .pa-md__table { max-width: 100%; overflow-x: auto; }
+  .pa-md table { border-collapse: collapse; font-size: var(--sp-fs-label); }
+  .pa-md th, .pa-md td { padding: 4px 10px; border: 1px solid var(--sp-line); text-align: left; }
+  .pa-md th[data-align="center"], .pa-md td[data-align="center"] { text-align: center; }
+  .pa-md th[data-align="right"], .pa-md td[data-align="right"] { text-align: right; }
+
+  /* Immersive gives a fill page the stage's height only beside a rail; a chat opened on its own takes it too, so its
+     composer stays at the foot of the screen. */
+  .sp-imm__stage:has(.pa-chat) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .sp-imm__stage:has(.pa-chat) > .sp-imm__in,
+  .sp-imm__in > .sp-imm-col--fill:has(.pa-chat),
+  .sp-imm-col--fill > .sp-imm-sheet:has(.pa-chat),
+  .sp-imm-sheet > .sp-imm-surface:has(.pa-chat) { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; }
+
+  :root[data-phone] .pa-chat__column { padding-left: 12px; padding-right: 12px; }
+  :root[data-phone] .pa-where__part:last-child { display: none; }
+}
+`
+
+let installed = false
+
+/** Adds the integration's stylesheet to the page, once. */
+export function installStyle(doc: Document = document): void {
+  if (installed || doc.getElementById("parrot-agents-style")) return
+  installed = true
+  const el = doc.createElement("style")
+  el.id = "parrot-agents-style"
+  el.textContent = css
+  doc.head.appendChild(el)
+}
