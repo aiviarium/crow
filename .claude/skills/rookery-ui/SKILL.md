@@ -66,6 +66,8 @@ A text field first: typing, selection, undo, paste, composition and the caret be
 | `tables.ts` | Tables in `blocks`: Tab through cells (past the last adds a row), column resizing, a line kept below a final table, deleting a whole selected table, and the row and column commands |
 | `menu.ts` | The field's menu (`Field.menu(at)`): clipboard, select all, formatting, "Turn into", table commands; `RichText` draws it with the kit's `PointMenu` on a right-click or long press |
 | `collab.ts`, `collab-module.ts`, `shared.ts` | Optional shared editing on a Yjs fragment, in the lazy `rookery.console.collab` module, which uses the editor module's ProseMirror; `CollabModule.bind` makes a field's `collab` option, `ctx.collab()` loads it |
+| `provider.ts` | `DocProvider` (in the collab module, `CollabModule.provider`): y-protocols sync and presence over a `SyncConnection`, reconnecting with backoff, edits counted unsaved until the replica's step 2 confirms them, and kept in IndexedDB meanwhile |
+| `docs.ts` | What pages add: `[[` links to pages (`links`, kept as mentions of `document://` URIs, opened by a click or Mod-Enter), code colours (`code`, the kit's tokenizer, only touched blocks again), the outline (`headingsOf`), and file blocks through blobs |
 | `placeholder.ts`, `style.ts` | The placeholder, and the look in the kit's tokens |
 | `module.ts`, `api.ts` | The lazy module's entry, and what the console knows of it without loading it |
 
@@ -127,6 +129,16 @@ The person's choices the shell keeps on the hub (the navigation's arrangement, H
 - The panel (`${ns}.file`) is a read-only preview with a button to open the file whole.
 - No prose in any of it: labels, badges and errors only.
 
+## Documents
+
+`src/views/documents.tsx` is Rookery's documents (`rookery.documents`): pages in a tree per space, edited together.
+
+- `documentsStore` holds what was read: a level of pages per parent (`Documents.list(parent)`, the subpages of each read after, four at a time), the favourites (`client.crow.documents.favourites` through `sparrow.hub.prefs`, else on the device) and the recent pages (on the device). Collections don't watch it, so `app.tsx` refreshes them on its `onChange`.
+- The `Documents` activity (`${ns}.documents`, `show: "own"`) is the person's pages: their personal space's (`Spaces.get personal`), with favourites from elsewhere pinned first. A space has its own collection (`${ns}.space.documents`). Both draw the kit's `Tree`, with Favourites and Recent on top; a page's menu (`pageMenu`) is the same wherever it is listed.
+- A page (`${ns}.document.page`, for `k.document`, `fill`) is the editor on a `Y.Doc` that `DocProvider` keeps in step with the hub's replica over `Documents.sync` (`src/docsync.ts`: varuint-framed y-protocols messages on byte token 1). The person's caret and name go out as awareness; the others show as an `AvatarStack` and named carets. Versions, the outline and backlinks (`Entities.references`) are asides; restoring a version is an edit everyone sees.
+- A new page is made with an empty level-1 heading and no title: the hub titles it from its first line. The field's schema names must be the hub's (`host/src/documents/schema.ts` in Rookery), or y-prosemirror drops the nodes it doesn't know; a test holds them.
+- `DocProvider` is plain code with no React: test it against the fake replica in `test/documents.test.ts`.
+
 ## Lazy modules
 
 A heavy part ships as a lazy module next to the console's. `tools/bundle.ts` builds each entry into `dist/` and writes `dist/index.js`, the module the page mounts, whose `lazy` table names them. The console loads it with `host.loadLazy(id)`; the module provides its API on the capability bus with `host.provide`.
@@ -144,6 +156,7 @@ Every part works at 375px wide when it lands: touch targets of at least 44px, no
 | The editor in Chromium and WebKit, desktop and phone | `e2e/editor.ts` | `bun run e2e:editor` |
 | The editor in the console in the shell, real keys and its menu, on Postgres | `e2e/editor-console.ts` | `bun run e2e:editor-console` |
 | The code editor in Chromium | `e2e/code.ts` | `bun run e2e:code` |
+| Documents: two windows editing one page, offline, versions, links, on Postgres | `e2e/documents.ts` | `bun run e2e:documents` |
 
 Caret, selection, composition (IME), paste and drag need a real browser: test them in `e2e/editor.ts`, not happy-dom. Then the checks:
 
@@ -151,4 +164,4 @@ Caret, selection, composition (IME), paste and drag need a real browser: test th
 cd integrations/rookery && bun run typecheck && bun run test && bunx biome check --write src test && bun run build
 ```
 
-The e2e runs start Rookery's webdev hub from a Rookery checkout (`$ROOKERY_DIR`, else the `deps/rookery` submodule) and serve Crow's page from `packages/web/dist`, so run `bun run build` at the root first. To look at a change, run it yourself from Rookery: `make dev-hub FRONTEND=<crow>/packages/web/dist`, or `go run ./rookery/cmd/webdev -frontend <crow>/packages/web/dist -postgres URL` (from `make pg-up` there) for projects, settings and people.
+The e2e runs start Rookery's webdev hub from a Rookery checkout (`$ROOKERY_DIR`, else the `deps/rookery` submodule) and serve Crow's page from `packages/web/dist`, so run `bun run build` at the root first. To look at a change, run it yourself from Rookery: `make dev-hub FRONTEND=<crow>/packages/web/dist`, or `go run ./rookery/cmd/webdev -frontend <crow>/packages/web/dist -postgres URL` (from `make pg-up` there) for projects, settings and people. Documents need the hub's extension host, which runs the replica: `e2e/documents.ts` skips without `ROOKERY_TEST_POSTGRES`, and needs a webdev (`WEBDEV=<binary>`) whose `-postgres` mode starts the extension host.

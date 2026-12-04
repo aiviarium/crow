@@ -207,6 +207,7 @@ export function fieldMenu(view: EditorView, clip: MenuClipboard, opts: { formatt
       items: [
         ...mark("Bold", m.strong, "edit"),
         ...mark("Italic", m.em, "edit"),
+        ...mark("Underline", m.underline, "edit"),
         ...mark("Strikethrough", m.strike, "minus"),
         ...mark("Code", m.code, "code"),
         {

@@ -8,6 +8,7 @@ import { type Node, type Schema, Slice } from "prosemirror-model"
 import { EditorState, type Plugin, type Transaction } from "prosemirror-state"
 import { EditorView } from "prosemirror-view"
 import { blockPlugins, blockViews, type ImageSource, imageUploads } from "./blocks"
+import { codeColour, fileUploads, followLinks, goToHeading, type Heading, headingsOf, wikiLinks } from "./docs"
 import { blockDrag, moveKeys } from "./drag"
 import { formattingKeys } from "./formatting"
 import { parseMarkdown, toMarkdown } from "./markdown"
@@ -36,6 +37,10 @@ export interface Features {
   slash?: boolean
   /** A handle to drag blocks with, and Mod-Shift-Up/Down to move them. Needs formatting. */
   drag?: boolean
+  /** Links to other pages typed as [[, from the field's link source, kept as mentions of their URIs. Needs mentions. */
+  links?: boolean
+  /** Colour in code blocks that name their language. Needs formatting. */
+  code?: boolean
 }
 
 export interface FieldOptions {
@@ -54,6 +59,12 @@ export interface FieldOptions {
   features?: Features
   /** Who the mentions feature offers. */
   mentions?: MentionSource
+  /** The pages the links feature offers. */
+  links?: MentionSource
+  /** Follows a link to a page, by its URI, when it is clicked. */
+  openLink?: (uri: string) => void
+  /** Called after every change to the document, the others' too, with nothing serialized: for an outline. */
+  onDocChange?: () => void
   /**
    * Edit a shared Yjs document through a binding from the collab module: `value` is not read, and undo covers only
    * this person's changes. Yjs loads only for fields that have one.
@@ -83,6 +94,10 @@ export interface Field {
    * the selection. The view draws it with the kit's menu in place of the browser's.
    */
   menu(at?: { x: number; y: number }): FieldMenuItem[]
+  /** The document's headings, for an outline. */
+  headings(): Heading[]
+  /** Scrolls to the heading at `pos` and puts the caret in it. */
+  goTo(pos: number): void
   focus(): void
   destroy(): void
 }
@@ -130,11 +145,13 @@ function codecFor(schema: Schema, f: Features): Codec {
 export function pluginsFor(
   schema: Schema,
   f: Features,
-  opts: Pick<FieldOptions, "placeholder" | "mentions" | "images" | "collab"> = {},
+  opts: Pick<FieldOptions, "placeholder" | "mentions" | "links" | "openLink" | "images" | "collab"> = {},
 ): Plugin[] {
   const out: Plugin[] = []
-  // Pickers first: while one is open, it takes the arrows, Enter and Escape.
+  // Pickers first: while one is open, it takes the arrows, Enter and Escape. [[ before @ and /, which it contains none of.
+  if (f.links && opts.links && schema.nodes.mention) out.push(wikiLinks(schema, opts.links))
   if (f.mentions && opts.mentions && schema.nodes.mention) out.push(mentions(schema, opts.mentions))
+  if (opts.openLink && schema.nodes.mention) out.push(followLinks(opts.openLink))
   if (f.formatting && f.slash) out.push(slashMenu(schema, opts.images))
   if (f.formatting && f.shortcuts) out.push(...shortcuts(schema))
   // A shared document's undo is Yjs's, which leaves the others' changes alone.
@@ -143,6 +160,8 @@ export function pluginsFor(
   // To-dos and tables take Enter and Tab before the lists do.
   if (schema.nodes.task_item) out.push(...blockPlugins(schema))
   if (schema.nodes.image && opts.images?.upload) out.push(imageUploads(opts.images))
+  if (schema.nodes.file && opts.images?.uploadFile) out.push(fileUploads(opts.images))
+  if (f.formatting && f.code) out.push(codeColour())
   if (f.formatting && f.drag) out.push(keymap(moveKeys), blockDrag())
   if (f.formatting) out.push(formattingKeys(schema))
   out.push(keymap(baseKeymap))
@@ -210,9 +229,15 @@ export function createField(mount: HTMLElement, opts: FieldOptions = {}): Field 
     },
     // Through `this`: a shared document's sync dispatches while the view is still being made.
     dispatchTransaction(this: EditorView, tr: Transaction) {
+      // y-prosemirror's carets dispatch a tick after an awareness change, which can come after the view has gone.
+      if (this.isDestroyed) return
       const before = this.state.doc
       this.updateState(this.state.apply(tr))
-      if (tr.docChanged && !before.eq(this.state.doc)) opts.onChange?.(codec.serialize(this.state.doc))
+      if (tr.docChanged && !before.eq(this.state.doc)) {
+        opts.onDocChange?.()
+        // Serializing a long document on each key costs: only for a caller that reads the value.
+        if (opts.onChange) opts.onChange(codec.serialize(this.state.doc))
+      }
     },
   })
 
@@ -241,6 +266,8 @@ export function createField(mount: HTMLElement, opts: FieldOptions = {}): Field 
       if (at) selectAt(view, at)
       return fieldMenu(view, { text: () => codec.copy(view.state.selection.content()) }, { formatting: !!features.formatting })
     },
+    headings: () => headingsOf(view.state.doc),
+    goTo: (pos) => goToHeading(view, pos),
     focus: () => view.focus(),
     destroy: () => {
       view.dom.removeEventListener("keydown", ownKeys)

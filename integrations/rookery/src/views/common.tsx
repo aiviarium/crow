@@ -61,6 +61,7 @@ export const kinds = (ns: string) => ({
   service: `${ns}.service`,
   machine: `${ns}.machine`,
   space: `${ns}.space`,
+  document: `${ns}.document`,
 })
 
 export function Section(p: { title: ReactNode; sub?: ReactNode; end?: ReactNode; children?: ReactNode }) {

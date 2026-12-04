@@ -9,6 +9,7 @@ import { entityUri, safeHref, safeImageSrc } from "./schema"
 
 function markdownIt(mentions: boolean, blocks: boolean) {
   const md = new MarkdownIt("commonmark", { html: false }).enable("strikethrough")
+  md.inline.ruler.before("emphasis", "underline", underline)
   md.validateLink = (url) => safeHref(url) || (mentions && entityUri(url)) || (blocks && safeImageSrc(url))
   if (blocks) {
     md.enable("table")
@@ -29,6 +30,23 @@ function markdownIt(mentions: boolean, blocks: boolean) {
       for (const block of state.tokens) if (block.children) block.children = mentionTokens(block.children, state.Token)
     })
   return md
+}
+
+/**
+ * Underline, which Markdown lacks, is the one HTML tag read: <u> with its </u> later in the same text, as the hub's
+ * documents write it.
+ */
+function underline(state: InstanceType<typeof MarkdownIt>["inline"]["State"]["prototype"], silent: boolean): boolean {
+  const src = state.src
+  const at = state.pos
+  const close = src.startsWith("</u>", at)
+  if (!close && !src.startsWith("<u>", at)) return false
+  let open = 0
+  for (const t of state.tokens) open += t.type === "u_open" ? 1 : t.type === "u_close" ? -1 : 0
+  if (close ? open === 0 : src.indexOf("</u>", at + 3) < 0) return false
+  if (!silent) state.push(close ? "u_close" : "u_open", "u", close ? -1 : 1)
+  state.pos += close ? 4 : 3
+  return true
 }
 
 /** Folds each link to an entity URI, with its text, into one mention token. */
@@ -95,6 +113,7 @@ function parser(schema: Schema): MarkdownParser {
       em: { mark: "em" },
       strong: { mark: "strong" },
       s: { mark: "strike" },
+      u: { mark: "underline" },
       link: { mark: "link", getAttrs: (tok) => ({ href: tok.attrGet("href"), title: tok.attrGet("title") || null }) },
       code_inline: { mark: "code", noCloseToken: true },
       ...(blocks ? blockTokens : {}),
@@ -141,6 +160,8 @@ const serializer: MarkdownSerializer = new MarkdownSerializer(
   {
     ...defaultMarkdownSerializer.marks,
     strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
+    // As the documents write it; Markdown without HTML reads it back as text.
+    underline: { open: "<u>", close: "</u>", mixable: true, expelEnclosingWhitespace: true },
   },
 )
 

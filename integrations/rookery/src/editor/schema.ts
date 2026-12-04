@@ -79,8 +79,48 @@ const richBlocks: Record<string, NodeSpec> = {
       ["img", { src: safeImageSrc(n.attrs.src) ? n.attrs.src : "", alt: n.attrs.alt, title: n.attrs.title }],
     ],
   },
+  // A kept file: a card with its name that opens it.
+  file: {
+    group: "block",
+    atom: true,
+    draggable: true,
+    attrs: {
+      src: { default: "" },
+      name: { default: "" },
+      blob: { default: null },
+      size: { default: null },
+      mime: { default: null },
+    },
+    parseDOM: [
+      {
+        tag: "div[data-file]",
+        getAttrs: (d) => {
+          const el = d as HTMLElement
+          return { src: el.getAttribute("data-file") ?? "", name: el.getAttribute("data-name") ?? el.textContent ?? "" }
+        },
+      },
+    ],
+    toDOM: (n) => ["div", { class: "rk-fileblock", "data-file": n.attrs.src, "data-name": n.attrs.name }, n.attrs.name || "File"],
+  },
+  // A plugin's block: kept as it is, with its type and attributes, and drawn as a placeholder where nothing draws it.
+  plugin_block: {
+    group: "block",
+    atom: true,
+    draggable: true,
+    attrs: { type: { default: "" }, attrs: { default: null } },
+    parseDOM: [
+      { tag: "div[data-plugin-block]", getAttrs: (d) => ({ type: (d as HTMLElement).getAttribute("data-plugin-block") ?? "" }) },
+    ],
+    toDOM: (n) => ["div", { class: "rk-plugin-block", "data-plugin-block": n.attrs.type }, n.attrs.type || "Block"],
+  },
   ...tableNodes({ tableGroup: "block", cellContent: "block+", cellAttributes: {} }),
 }
+
+/** The scheme of a document's URI: a mention of one is a link to the page. */
+export const DOCUMENT_SCHEME = "document://"
+
+/** Whether a mention names a document, which reads as a link rather than "@name". */
+export const isDocumentUri = (uri: unknown) => typeof uri === "string" && uri.startsWith(DOCUMENT_SCHEME)
 
 /**
  * A mention: an entity's URI (user://<hex id> for a person) and the label it had when it was made. The node and
@@ -92,7 +132,7 @@ const mention: NodeSpec = {
   atom: true,
   selectable: false,
   attrs: { uri: { validate: "string" }, label: { default: "", validate: "string" } },
-  leafText: (n) => `@${n.attrs.label}`,
+  leafText: (n) => (isDocumentUri(n.attrs.uri) ? n.attrs.label : `@${n.attrs.label}`),
   parseDOM: [
     {
       tag: "span[data-mention]",
@@ -103,7 +143,14 @@ const mention: NodeSpec = {
       },
     },
   ],
-  toDOM: (n) => ["span", { class: "rk-mention", "data-mention": n.attrs.uri, "data-label": n.attrs.label }, `@${n.attrs.label}`],
+  toDOM: (n) =>
+    isDocumentUri(n.attrs.uri)
+      ? [
+          "span",
+          { class: "rk-mention rk-mention--doc", "data-mention": n.attrs.uri, "data-label": n.attrs.label },
+          n.attrs.label || "Untitled",
+        ]
+      : ["span", { class: "rk-mention", "data-mention": n.attrs.uri, "data-label": n.attrs.label }, `@${n.attrs.label}`],
 }
 
 /** Whether a URI names an entity (user://, space://…) rather than a web address. */
@@ -235,6 +282,10 @@ const marks: Record<string, MarkSpec> = {
       { style: "font-weight", getAttrs: (v) => /^(bold(er)?|[5-9]\d{2,})$/.test(v as string) && null },
     ],
     toDOM: () => ["strong", 0],
+  },
+  underline: {
+    parseDOM: [{ tag: "u" }, { style: "text-decoration=underline" }],
+    toDOM: () => ["u", 0],
   },
   strike: {
     parseDOM: [{ tag: "s" }, { tag: "del" }, { tag: "strike" }, { style: "text-decoration=line-through" }],

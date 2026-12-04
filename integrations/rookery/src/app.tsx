@@ -7,6 +7,7 @@ import type { CodeModule } from "./code/api"
 import type { CollabModule, EditorModule } from "./editor/api"
 import { accessPlace } from "./views/access"
 import { type Caps, type Ctx, kinds } from "./views/common"
+import { documentsPlace, documentsStore } from "./views/documents"
 import { hostViews } from "./views/host"
 import { hostsPlace, hostsStore } from "./views/hosts"
 import { hubName } from "./views/hubname"
@@ -244,6 +245,41 @@ export function registerConsole(
     layer: pp.layer,
     loading: pp.loading,
     error: pp.error,
+  })
+  // Pages people write together: the person's own (and their favourites) as a place of their own after Projects, and
+  // each space's as a tree of its pages in the space.
+  const docs = documentsStore(ctx)
+  const dp = documentsPlace(ctx, docs)
+  const docIds = { own: `${ns}.documents`, space: `${ns}.space.documents` }
+  ui.node({
+    kind: "collection",
+    id: docIds.own,
+    label: "Documents",
+    icon: "file-text",
+    order: -0.5,
+    noun: "page",
+    show: "own",
+    keywords: ["pages", "notes", "wiki", "favourites"],
+    when: dp.ownCollection.has,
+    items: dp.ownCollection.items,
+    loading: dp.ownCollection.loading,
+    actions: dp.ownCollection.actions,
+    ops: dp.ownCollection.ops,
+    page: dp.ownCollection.page,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.document.page`,
+    for: k.document,
+    label: "Page",
+    icon: "file-text",
+    fill: true,
+    render: dp.page.render,
+    actions: dp.page.actions,
+  })
+  const unwatchDocs = docs.onChange(() => {
+    ui.nav.collection(docIds.own)?.refresh()
+    for (const t of dp.targets()) ui.nav.collection(docIds.space, t)?.refresh()
   })
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
   const users = () => api.has("rookery.users")
@@ -667,6 +703,25 @@ export function registerConsole(
   })
   ui.node({
     kind: "collection",
+    id: docIds.space,
+    for: k.space,
+    label: "Documents",
+    icon: "file-text",
+    purpose: "browse",
+    order: 0.5,
+    noun: "page",
+    show: "inline",
+    limit: 12,
+    when: dp.spaceCollection.has,
+    items: dp.spaceCollection.items,
+    loading: dp.spaceCollection.loading,
+    error: dp.spaceCollection.error,
+    actions: dp.spaceCollection.actions,
+    ops: dp.spaceCollection.ops,
+    page: dp.spaceCollection.page,
+  })
+  ui.node({
+    kind: "collection",
     id: `${ns}.space.members`,
     for: k.space,
     label: "Members",
@@ -692,6 +747,9 @@ export function registerConsole(
   if (api.has("rookery.services")) void services.reload()
   return () => {
     stopFollowing()
+    unwatchDocs()
+    docs.stop()
+    dp.stop()
     hosts.stop()
     pp.stop()
     settings.dispose()

@@ -1,13 +1,16 @@
 // Ids and types of the editor and collab modules, so the console can use them without bundling ProseMirror or Yjs.
 
-import type { Collab, yjs } from "./collab"
+import type { Collab, colorFor, yjs } from "./collab"
 import type { CollabBinding, createField } from "./field"
+import type { DocProvider, ProviderOptions } from "./provider"
 
 export type { ImageChoice, ImageSource } from "./blocks"
 export type { Collab } from "./collab"
+export type { FileChoice, Heading } from "./docs"
 export type { CollabBinding, Features, Field, FieldOptions } from "./field"
 export type { Mentionable, MentionSource } from "./mentions"
 export type { FieldMenuItem } from "./menu"
+export type { DocCache, DocProvider, ProviderOptions, SyncConnection, SyncState } from "./provider"
 
 /** What the editor module provides. */
 export interface EditorModule {
@@ -20,6 +23,10 @@ export interface CollabModule {
   bind(c: Collab): CollabBinding
   /** Yjs and its awareness. Documents and providers have to use this copy, the one the binding uses. */
   yjs: typeof yjs
+  /** Keeps a document in step with the hub through a connection; the browser's cache keeps unconfirmed edits. */
+  provider(o: ProviderOptions): DocProvider
+  /** The colour a person's caret has, by their name. */
+  colorFor: typeof colorFor
 }
 
 /** The editor module's id, next to the console module's (rookery.console.web → rookery.console.editor). */
