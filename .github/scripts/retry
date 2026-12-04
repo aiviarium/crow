@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # retry SECONDS COMMAND...: runs COMMAND for at most SECONDS, up to three
-# times. For downloads from mirrors that stall now and then: apt and
-# Playwright keep what they fetched, so each try goes on from the last.
+# times, for the browsers' downloads, which stall now and then. Not for
+# apt: a try that is killed leaves its root apt-get holding dpkg's lock
+# (apt-retries makes apt retry instead).
 set -u
 limit=$1
 shift
