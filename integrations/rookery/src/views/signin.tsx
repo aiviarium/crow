@@ -1,0 +1,208 @@
+// Signing an agent CLI in on a host, through Parrot's service: the steps the CLI needs a person for, one at a time. A
+// page to open, a code to enter there or to paste back; the sign-in ends with the agent's new status. Nothing the
+// person pastes is kept, shown again or logged, and it goes to the service in the answer alone.
+
+import { Button, Callout, Control, Dialog, Field, Icon } from "@crow/kit"
+import { useEffect, useRef, useState } from "react"
+import { describe } from "../rpc"
+import { copyText } from "./clipboard"
+import { type Ctx, useAction } from "./common"
+
+/** A step of a sign-in, as Parrot sends it. */
+export interface SignInStep {
+  id: string
+  auth: { text: string; url?: string; code?: string }
+  expectsCode: boolean
+}
+
+/** What a sign-in tells: a step for a person, or its end with the agent as it is now. */
+export type SignInEvent =
+  | { variant: "step"; value: SignInStep }
+  | { variant: "finished"; value: { id: string; label: string; status: unknown; detail?: string } }
+  | { variant: string; value?: unknown }
+
+/** The link of a step's page: only a web address, so a service can't make it run anything. */
+export function safeUrl(url: string | undefined): string | undefined {
+  if (!url) return undefined
+  try {
+    const u = new URL(url)
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** What a sign-in is doing, as the dialog draws it. */
+export interface SignInState {
+  /** The step a person has to do, until the service goes on or ends. */
+  step?: SignInStep
+  /** The agent's status once the sign-in ended well or not. */
+  finished?: { status: string; detail?: string }
+  error?: string
+  /** A pasted code is on its way to the service. */
+  answering: boolean
+}
+
+/** The state after one more event. A variant it doesn't know changes nothing. */
+export function signInReduce(s: SignInState, ev: SignInEvent): SignInState {
+  if (ev.variant === "step") return { ...s, step: ev.value as SignInStep, answering: false }
+  if (ev.variant === "finished") {
+    const p = ev.value as { status: unknown; detail?: string }
+    return {
+      ...s,
+      step: undefined,
+      answering: false,
+      finished: { status: typeof p.status === "string" ? p.status : "error", detail: p.detail },
+    }
+  }
+  return s
+}
+
+function Step(p: { ctx: Ctx; step: SignInStep; answering: boolean; onAnswer: (code: string) => void }) {
+  const [code, setCode] = useState("")
+  const url = safeUrl(p.step.auth.url)
+  const shown = p.step.auth.code
+  const copy = async () => {
+    p.ctx.ui.toast((await copyText(shown ?? "")) ? { title: "Copied", tone: "ok" } : { title: "Could not copy", tone: "danger" })
+  }
+  return (
+    <div className="sp-stack">
+      <p>{p.step.auth.text}</p>
+      {url ? (
+        <p>
+          <a href={url} target="_blank" rel="noreferrer noopener">
+            Open the sign-in page <Icon name="external-link" size="sm" />
+          </a>
+        </p>
+      ) : null}
+      {shown ? (
+        <Field label="Code to enter there" for="signin-code-shown">
+          <span className="rk-row">
+            <code id="signin-code-shown" className="sp-mono">
+              {shown}
+            </code>
+            <Button size="sm" icon="copy" onClick={() => void copy()}>
+              Copy
+            </Button>
+          </span>
+        </Field>
+      ) : null}
+      {p.step.expectsCode ? (
+        <form
+          className="sp-stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const v = code.trim()
+            if (!v) return
+            setCode("")
+            p.onAnswer(v)
+          }}
+        >
+          <Field label="Code the page shows" for="signin-code">
+            <Control
+              id="signin-code"
+              spec={{ key: "code", kind: "text", mono: true, required: true }}
+              value={code}
+              onChange={(v) => setCode(String(v ?? ""))}
+            />
+          </Field>
+          <Button type="submit" variant="primary" busy={p.answering} disabled={!code.trim()}>
+            Continue
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * The sign-in of one agent, started when it opens and cancelled when it closes: the steps, then the end. onDone is
+ * called when the service ended it with the agent's new status.
+ */
+export function SignInDialog(p: {
+  ctx: Ctx
+  facet: string
+  provider: string
+  label: string
+  onDone: () => void
+  onClose: () => void
+}) {
+  const [state, setState] = useState<SignInState>({ answering: false })
+  const act = useAction(p.ctx)
+  const callRef = useRef<{ cancel(): void } | undefined>(undefined)
+  const onDone = useRef(p.onDone)
+  onDone.current = p.onDone
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in for the dialog's life
+  useEffect(() => {
+    let live = true
+    // The input is an object so that a choice of how to sign in can go before the first step.
+    const call = p.ctx.api.rpc.open(p.facet, "Providers.signIn", { provider: p.provider })
+    callRef.current = call
+    void (async () => {
+      try {
+        for await (const ev of call as AsyncIterable<SignInEvent>) {
+          if (!live) return
+          setState((s) => signInReduce(s, ev))
+          if (ev.variant === "finished") onDone.current()
+        }
+        if (live)
+          setState((s) => (s.finished || s.error ? s : { ...s, step: undefined, error: "The sign-in ended before it finished." }))
+      } catch (e) {
+        if (live) setState((s) => ({ ...s, step: undefined, error: describe(e) }))
+      }
+    })()
+    return () => {
+      live = false
+      call.cancel()
+    }
+  }, [])
+
+  const answer = (code: string) =>
+    act.run("Sending the code", async () => {
+      setState((s) => ({ ...s, answering: true }))
+      try {
+        const step = state.step
+        if (step) await p.ctx.api.rpc.call(p.facet, "Providers.answerSignIn", { provider: p.provider, step: step.id, code })
+      } catch (e) {
+        setState((s) => ({ ...s, answering: false }))
+        throw e
+      }
+    })
+
+  const done = state.finished
+  const ready = done?.status === "ready"
+  return (
+    <Dialog
+      open
+      size="sm"
+      title={ready ? `Signed in to ${p.label}` : `Sign in to ${p.label}`}
+      onClose={p.onClose}
+      footer={
+        <Button variant={done ? "primary" : undefined} onClick={p.onClose}>
+          {done || state.error ? "Close" : "Cancel"}
+        </Button>
+      }
+    >
+      {state.error ? (
+        <Callout tone="danger" title="The sign-in failed">
+          {state.error}
+        </Callout>
+      ) : done ? (
+        ready ? (
+          <Callout tone="ok">{p.label} is ready.</Callout>
+        ) : (
+          <Callout tone="warn" title={`${p.label} is not ready`}>
+            {done.detail ?? done.status}
+          </Callout>
+        )
+      ) : state.step ? (
+        <Step key={state.step.id} ctx={p.ctx} step={state.step} answering={state.answering} onAnswer={(c) => void answer(c)} />
+      ) : (
+        <div className="sp-muted" role="status">
+          Starting the sign-in…
+        </div>
+      )}
+    </Dialog>
+  )
+}

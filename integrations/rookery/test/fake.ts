@@ -434,6 +434,9 @@ export class FakeRpc implements Rpc {
     return this
   }
 
+  /** Handles a server-stream method of a facet, on every host.<hex> as `host`: the test makes the call it gets. */
+  readonly serverStreams = new Map<string, (input: unknown) => Call>()
+
   /** The watches still open. */
   readonly watches: (Call & { cancelled: () => boolean })[] = []
 
@@ -451,6 +454,11 @@ export class FakeRpc implements Rpc {
   }
 
   open(facet: string, method: string, input?: unknown, opts?: CallOptions): Call {
+    const stream = this.serverStreams.get(`${facet.startsWith("host.") ? "host" : facet} ${method}`)
+    if (stream) {
+      this.calls.push({ facet, method, input })
+      return stream(input)
+    }
     if (method === "Jobs.watch") {
       this.calls.push({ facet, method, input })
       return doneCall(Promise.resolve(null), [])

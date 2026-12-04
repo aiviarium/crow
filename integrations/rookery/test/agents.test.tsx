@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import type { FeatureUse } from "../src/api"
-import { Api } from "../src/api"
+import type { Call } from "../src/rpc"
 import { toValueMap } from "../src/value"
 import { AGENTS_FEATURE, agentRows, agentsView, enabledIn, installables, withAgents } from "../src/views/agents"
 import { featureForm } from "../src/views/features"
-import { facetBytes, parrotAgents, parrotService } from "./facets"
+import { safeUrl, signInReduce } from "../src/views/signin"
+import { facetBytes, parrotAgents, parrotService, parrotServiceWithSignIn } from "./facets"
 import { FakeRpc, HOST_HEX, HOST_ID } from "./fake"
-import { button, type Drawn, draw, flush, menuItem, press, text, until } from "./render"
+import { button, type Drawn, draw, fill, flush, menuItem, press, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -25,7 +26,9 @@ const target = { target: { kind: "rookery.console.host", id: HOST_ID, label: "we
 const use = (config: Record<string, boolean>): FeatureUse => ({ feature: AGENTS_FEATURE, config: toValueMap(config) })
 
 /** A hub whose catalogue has the agents feature and whose host is a nest with these features and Parrot's service. */
-function world(o: { features?: FeatureUse[]; type?: "nest" | "managed"; service?: boolean; level?: "view" | "manage" } = {}) {
+function world(
+  o: { features?: FeatureUse[]; type?: "nest" | "managed"; service?: boolean; level?: "view" | "manage"; signIn?: boolean } = {},
+) {
   const fake = new FakeRpc()
   fake.w.catalogue.features.push({
     feature: AGENTS_FEATURE,
@@ -44,7 +47,7 @@ function world(o: { features?: FeatureUse[]; type?: "nest" | "managed"; service?
   fake.w.hosts[0]!.level = o.level ?? "manage"
   if (o.service !== false) {
     fake.facetNames.push(SERVICE)
-    fake.w.schemas[SERVICE] = parrotService
+    fake.w.schemas[SERVICE] = o.signIn ? parrotServiceWithSignIn : parrotService
     fake.handlers.set("host Providers.list", () => [
       {
         id: "claude",
@@ -203,4 +206,160 @@ describe("a host's agents page", () => {
   })
 })
 
-void Api
+/** A sign-in stream the test feeds: events pushed one by one, an end, or a failure. */
+function scripted() {
+  const queue: unknown[] = []
+  let wake: (() => void) | undefined
+  let ended = false
+  let failure: Error | undefined
+  let cancelled = false
+  const call: Call = {
+    async *[Symbol.asyncIterator]() {
+      for (;;) {
+        if (queue.length) {
+          yield queue.shift()
+          continue
+        }
+        if (failure) throw failure
+        if (ended || cancelled) return
+        await new Promise<void>((r) => {
+          wake = r
+        })
+      }
+    },
+    result: async () => null,
+    bytes: async () => new Uint8Array(),
+    async *byteChunks() {},
+    sendBytes: async () => {},
+    cancel() {
+      cancelled = true
+      wake?.()
+    },
+  }
+  const poke = () => wake?.()
+  return {
+    call,
+    push: (ev: unknown) => {
+      queue.push(ev)
+      poke()
+    },
+    fail: (e: Error) => {
+      failure = e
+      poke()
+    },
+    end: () => {
+      ended = true
+      poke()
+    },
+    cancelled: () => cancelled,
+  }
+}
+
+const provider = (id: string, status: string) => ({ id, label: id, status, features: [], models: [], efforts: [], modes: [] })
+const step = (o: { expectsCode: boolean }) => ({
+  variant: "step",
+  value: {
+    id: "s1",
+    expectsCode: o.expectsCode,
+    auth: { text: "Open the page and sign in.", url: "https://example.com/fake-agent/sign-in", code: "FAKE-1234" },
+  },
+})
+
+describe("signing an agent in", () => {
+  const withSignIn = () => world({ signIn: true, features: [use({ claude: true, codex: false })] })
+  test("the page, a code to enter, a pasted code, and the agent ready", async () => {
+    const fake = withSignIn()
+    const s = scripted()
+    fake.serverStreams.set("host Providers.signIn", () => s.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    button(d.el, "Sign in").click()
+    await until(() => fake.called("Providers.signIn").length === 1, "the sign-in started")
+    expect(fake.called("Providers.signIn")[0]).toMatchObject({ facet: SERVICE, input: { provider: "claude" } })
+    s.push(step({ expectsCode: true }))
+    await until(() => text(document.body).includes("FAKE-1234"), "the step")
+    const link = document.body.querySelector("a[href='https://example.com/fake-agent/sign-in']")
+    expect(link).not.toBeNull()
+    expect(link?.getAttribute("target")).toBe("_blank")
+    expect(text(document.body)).toContain("Copy")
+    fill(document.body, "Code the page shows", "fake-code")
+    button(document.body, "Continue").click()
+    await until(() => fake.called("Providers.answerSignIn").length === 1, "the answer")
+    expect(fake.called("Providers.answerSignIn")[0]?.input).toEqual({ provider: "claude", step: "s1", code: "fake-code" })
+    // The pasted code is not kept in the field.
+    expect((document.body.querySelector("#signin-code") as HTMLInputElement).value).toBe("")
+    s.push({ variant: "finished", value: provider("claude", "ready") })
+    await until(() => text(document.body).includes("Signed in to Claude Code"), "the end")
+    await until(() => fake.called("Providers.list").length >= 2, "the statuses read again")
+    expect(JSON.stringify(fake.calls.filter((c) => c.method !== "Providers.answerSignIn"))).not.toContain("fake-code")
+  })
+  test("a step that expects no code shows no field; closing cancels the sign-in", async () => {
+    const fake = withSignIn()
+    const s = scripted()
+    fake.serverStreams.set("host Providers.signIn", () => s.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    button(d.el, "Sign in").click()
+    s.push(step({ expectsCode: false }))
+    await until(() => text(document.body).includes("FAKE-1234"), "the step")
+    expect(document.body.querySelector("#signin-code")).toBeNull()
+    button(document.body, "Cancel").click()
+    await until(() => s.cancelled(), "the call cancelled")
+    expect(fake.called("Providers.answerSignIn")).toHaveLength(0)
+  })
+  test("a failed sign-in says why, with no code in it", async () => {
+    const fake = withSignIn()
+    const s = scripted()
+    fake.serverStreams.set("host Providers.signIn", () => s.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    button(d.el, "Sign in").click()
+    s.push(step({ expectsCode: true }))
+    await until(() => text(document.body).includes("FAKE-1234"), "the step")
+    s.fail(new Error("the code was refused: [code]"))
+    await until(() => text(document.body).includes("The sign-in failed"), "the failure")
+    expect(text(document.body)).toContain("the code was refused: [code]")
+    expect(document.body.querySelector("#signin-code")).toBeNull()
+  })
+  test("a ready agent can be signed out after a confirmation", async () => {
+    const fake = withSignIn()
+    fake.handlers.set("host Providers.list", () => [provider("claude", "ready")])
+    fake.handlers.set("host Providers.signOut", () => provider("claude", "signedOut"))
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    button(d.el, "Sign out").click()
+    await until(() => fake.called("Providers.signOut").length === 1, "the sign-out")
+    expect(fake.called("Providers.signOut")[0]?.input).toBe("claude")
+    await until(() => fake.called("Providers.list").length >= 2, "the statuses read again")
+  })
+  test("a service without the sign-in methods offers none", async () => {
+    const fake = world({ features: [use({ claude: true, codex: false })] })
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    expect(() => button(d.el, "Sign in")).toThrow()
+  })
+  test("people who may only view cannot sign in", async () => {
+    const fake = world({ signIn: true, level: "view", features: [use({ claude: true, codex: false })] })
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    expect(() => button(d.el, "Sign in")).toThrow()
+  })
+})
+
+describe("the steps of a sign-in", () => {
+  test("a step, then the end; an event it doesn't know changes nothing", () => {
+    const s0 = { answering: false }
+    const a = signInReduce(s0, step({ expectsCode: true }) as never)
+    expect(a.step?.id).toBe("s1")
+    expect(signInReduce(a, { variant: "newer" })).toBe(a)
+    const b = signInReduce(a, { variant: "finished", value: provider("claude", "signedOut") } as never)
+    expect(b.step).toBeUndefined()
+    expect(b.finished?.status).toBe("signedOut")
+  })
+  test("a page that is not a web address gets no link", () => {
+    expect(safeUrl("https://example.com/a")).toBe("https://example.com/a")
+    expect(safeUrl("javascript:alert(1)")).toBeUndefined()
+    expect(safeUrl("not a url")).toBeUndefined()
+    expect(safeUrl(undefined)).toBeUndefined()
+  })
+})

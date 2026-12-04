@@ -128,15 +128,22 @@ export const parrotAgents = facetOf("parrot.agents", {
   ],
 })
 
-/** The part of Parrot's service these tests read: its Providers service. */
-export const parrotService: Facet = {
-  ...facetOf("parrot.agents", {}),
-  services: [
-    {
-      id: 0,
-      name: "Providers",
-      annotations: {},
-      methods: [{ id: 0, name: "list", input: T.unit, output: T.string, errors: [], flags: 0, annotations: {} }],
-    },
-  ],
+function providers(...names: string[]): Facet {
+  return {
+    ...facetOf("parrot.agents", {}),
+    services: [
+      {
+        id: 0,
+        name: "Providers",
+        annotations: {},
+        methods: names.map((name, id) => ({ id, name, input: T.unit, output: T.string, errors: [], flags: 0, annotations: {} })),
+      },
+    ],
+  }
 }
+
+/** The part of Parrot's service these tests read: its Providers service, as a service before sign-in has it. */
+export const parrotService: Facet = providers("list")
+
+/** The same service with the sign-in methods of parrot.agents 1.1. */
+export const parrotServiceWithSignIn: Facet = providers("list", "signIn", "answerSignIn", "signOut")
