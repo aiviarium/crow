@@ -58,6 +58,10 @@ type UserLinkConfig struct {
 	// HTTPClient is used for the web endpoints; nil uses a client with a timeout.
 	HTTPClient *http.Client
 	Logger     *slog.Logger
+	// Interfaces are the hashes of the interface documents the local hub holds. A remote facet's claim to one of
+	// them is passed on, so the page sees which facets implement it; other claims are dropped, as the local hub
+	// would refuse them. AddUserLink fills it in.
+	Interfaces map[string]bool
 }
 
 // UserLink is a running user link.
@@ -379,8 +383,9 @@ func upEnd(sess *session.Session) error {
 }
 
 // publish offers the remote schema to the local hub: plain-named facets only (imported ones are not re-exported),
-// each with a downstream ID that stays the same for its name and major version, and without interface
-// claims, which the local hub could only check against interface documents it may not hold.
+// each with a downstream ID that stays the same for its name and major version. A claim to an interface whose
+// document the local hub holds stays, so integrations mounted for the interface (parrot.agents) find the facet; the
+// local hub checks it again. Other claims go, since the local hub would refuse the schema over them.
 func (l *UserLink) publish(remote *schema.Schema) {
 	sc := emptySchema()
 	l.mu.Lock()
@@ -389,7 +394,9 @@ func (l *UserLink) publish(remote *schema.Schema) {
 		if strings.Contains(f.Name, "/") || !names.IsNodeID(f.Name) {
 			continue
 		}
-		f.Implements = nil
+		if !l.cfg.Interfaces[string(f.Implements)] {
+			f.Implements = nil
+		}
 		if web.CheckFacet(f) != nil {
 			continue
 		}
@@ -532,6 +539,9 @@ func (l *UserLink) serveCall(ctx context.Context, c *session.ServerCall) {
 // AddUserLink starts a user link and adds it to the local hub as a peer, so the remote facets appear as
 // "<cfg.ID>/<facet>" and the remote web modules are fetched with the user's token.
 func (i *Instance) AddUserLink(ctx context.Context, cfg UserLinkConfig) (*UserLink, error) {
+	if cfg.Interfaces == nil {
+		cfg.Interfaces = i.ifaceSet
+	}
 	l, err := StartUserLink(cfg)
 	if err != nil {
 		return nil, err

@@ -7,7 +7,7 @@
 // version in package.json. A hub shows it, and a client compares it with the one it ships.
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { importMap, integrationsModule, libTree, webDir, withImportMap } from './lib.mjs';
+import { importMap, integrations, integrationsModule, libTree, webDir, withImportMap } from './lib.mjs';
 
 const outArg = process.argv.indexOf('--out');
 if (outArg > 0 && !process.argv[outArg + 1]) {
@@ -46,6 +46,14 @@ const map = importMap();
 writeFileSync(join(out, 'index.html'), withImportMap(readFileSync(join(webDir, 'page', 'index.html'), 'utf8'), map));
 for (const f of ['host.js', 'integrations.js']) cpSync(join(webDir, 'page', f), join(out, f));
 writeFileSync(join(out, 'integrations.gen.js'), integrationsModule());
+// The documents of the interfaces integrations are mounted for (interface.cbor beside an integration's index.js). The
+// desktop app's local hub loads them, so the claims of facets it passes on from a remote hub reach the page.
+rmSync(join(out, 'interfaces'), { recursive: true, force: true });
+mkdirSync(join(out, 'interfaces'), { recursive: true });
+for (const i of integrations()) {
+  const doc = join(i.dir, 'interface.cbor');
+  if (existsSync(doc)) cpSync(doc, join(out, 'interfaces', `${i.short}.cbor`));
+}
 mkdirSync(join(out, 'playground'), { recursive: true });
 writeFileSync(join(out, 'playground', 'index.html'), withImportMap(readFileSync(join(out, 'lib', 'crow', 'shell', 'playground', 'index.html'), 'utf8'), map));
 const version = process.env.CROW_VERSION || JSON.parse(readFileSync(join(webDir, 'package.json'), 'utf8')).version;

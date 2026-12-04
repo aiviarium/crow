@@ -31,6 +31,7 @@ import (
 	"github.com/aiviarium/sparrow/go/hub"
 	"github.com/aiviarium/sparrow/go/keyauth"
 	nd "github.com/aiviarium/sparrow/go/node"
+	"github.com/aiviarium/sparrow/go/schema"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
 	"github.com/aiviarium/sparrow/go/web"
 	"github.com/aiviarium/sparrow/go/websign"
@@ -62,6 +63,9 @@ type Config struct {
 	DataDir string
 	// ModulesDir serves locally installed signed web modules (optional).
 	ModulesDir string
+	// InterfacesDir holds interface documents (*.cbor) the hub keeps, so a facet a user link passes on from a remote
+	// hub keeps its claim to one of them (optional; the web build's interfaces/).
+	InterfacesDir string
 	// Principal is the local desktop user principal (default "user:local").
 	Principal string
 	// Groups are optional policy groups for the local desktop user.
@@ -113,7 +117,9 @@ type Instance struct {
 	closers   []func()
 	closed    bool
 	userLinks map[string]*UserLink
-	callers   []string // local nodes that may call the hub's facets
+	callers   []string        // local nodes that may call the hub's facets
+	ifaces    [][]byte        // encoded interface documents, in ref.interfaces
+	ifaceSet  map[string]bool // their hashes
 }
 
 type peerWebTarget struct {
@@ -225,6 +231,11 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
+	}
+
+	ifaces, ifaceSet, err := loadInterfaces(cfg.InterfacesDir, cfg.Logger)
+	if err != nil {
+		return nil, err
 	}
 
 	tempDir := false
@@ -418,6 +429,8 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 		doc: admin.Config{
 			Nodes: map[string]*admin.NodeConfig{},
 		},
+		ifaces:   ifaces,
+		ifaceSet: ifaceSet,
 		Info: ClientInfo{
 			BaseURL:      baseURL,
 			WebTransport: wtURL,
@@ -606,6 +619,13 @@ func (i *Instance) commitLocked(ctx context.Context) error {
 	doc.Extensions = map[string][]byte{
 		hub.PolicyExtension: hub.EncodeGrants(i.grantsLocked()),
 	}
+	if len(i.ifaces) > 0 {
+		b := cbor.AppendArrayHead(nil, len(i.ifaces))
+		for _, d := range i.ifaces {
+			b = cbor.AppendBytes(b, d)
+		}
+		doc.Extensions[hub.InterfacesExtension] = b
+	}
 	gen, err := i.adminCli.Commit(ctx, i.gen, &doc, 0)
 	if err != nil {
 		return err
@@ -659,4 +679,41 @@ func mustHex(s string) []byte {
 // MarshalInfoJSON returns ClientInfo serialized as JSON.
 func (i *Instance) MarshalInfoJSON() ([]byte, error) {
 	return json.Marshal(i.Info)
+}
+
+// loadInterfaces reads the interface documents in dir (*.cbor), skipping any that don't decode. A missing dir holds
+// none.
+func loadInterfaces(dir string, log *slog.Logger) ([][]byte, map[string]bool, error) {
+	set := map[string]bool{}
+	if dir == "" {
+		return nil, set, nil
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*.cbor"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("localhub: interfaces: %w", err)
+	}
+	var out [][]byte
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, nil, fmt.Errorf("localhub: interfaces: %w", err)
+		}
+		iface, err := schema.DecodeInterface(b)
+		if err == nil {
+			err = iface.Validate()
+		}
+		var h []byte
+		if err == nil {
+			h, err = iface.Hash()
+		}
+		if err != nil {
+			log.Warn("localhub: interface document skipped", "path", p, "err", err)
+			continue
+		}
+		if !set[string(h)] {
+			set[string(h)] = true
+			out = append(out, b)
+		}
+	}
+	return out, set, nil
 }
