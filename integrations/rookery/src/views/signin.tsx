@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react"
 import { describe } from "../rpc"
 import { copyText } from "./clipboard"
 import { type Ctx, useAction } from "./common"
+import { Choice } from "./flows"
 
 /** A step of a sign-in, as Parrot sends it. */
 export interface SignInStep {
@@ -124,10 +125,16 @@ export function SignInDialog(p: {
   facet: string
   provider: string
   label: string
+  /** The ways the agent signs in, when it has several: the person picks one before the first step. */
+  methods?: { id: string; label: string; help?: string }[]
   onDone: () => void
   onClose: () => void
 }) {
   const [state, setState] = useState<SignInState>({ answering: false })
+  const choices = p.methods ?? []
+  // Without a choice to make, the sign-in starts at once.
+  const [method, setMethod] = useState<string | undefined>(choices.length ? undefined : "")
+  const started = method !== undefined
   const act = useAction(p.ctx)
   const callRef = useRef<{ cancel(): void } | undefined>(undefined)
   const onDone = useRef(p.onDone)
@@ -135,9 +142,9 @@ export function SignInDialog(p: {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in for the dialog's life
   useEffect(() => {
+    if (!started) return
     let live = true
-    // The input is an object so that a choice of how to sign in can go before the first step.
-    const call = p.ctx.api.rpc.open(p.facet, "Providers.signIn", { provider: p.provider })
+    const call = p.ctx.api.rpc.open(p.facet, "Providers.signIn", { provider: p.provider, ...(method ? { method } : {}) })
     callRef.current = call
     void (async () => {
       try {
@@ -156,7 +163,7 @@ export function SignInDialog(p: {
       live = false
       call.cancel()
     }
-  }, [])
+  }, [started])
 
   const answer = (code: string) =>
     act.run("Sending the code", async () => {
@@ -196,6 +203,12 @@ export function SignInDialog(p: {
             {done.detail ?? done.status}
           </Callout>
         )
+      ) : !started ? (
+        <div className="sp-stack" role="group" aria-label="How to sign in">
+          {choices.map((m) => (
+            <Choice key={m.id} title={m.label} text={m.help} onPick={() => setMethod(m.id)} />
+          ))}
+        </div>
       ) : state.step ? (
         <Step key={state.step.id} ctx={p.ctx} step={state.step} answering={state.answering} onAnswer={(c) => void answer(c)} />
       ) : (
