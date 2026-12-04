@@ -651,6 +651,7 @@ group("a conversation's page and its places", () => {
     expect(t?.ref).toEqual({
       kind: kinds(NS).conversation,
       id: "0190a1b2-c3d4-7e5f-8a6b-000000000001",
+      label: "Conversation",
       params: { message: "0190a1b2-c3d4-7e5f-8a6b-000000000009", thread: "0190a1b2-c3d4-7e5f-8a6b-000000000008" },
     })
     expect(t?.noun).toBe("conversation")

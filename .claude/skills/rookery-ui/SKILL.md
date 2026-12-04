@@ -202,7 +202,7 @@ Every part works at 375px wide when it lands: touch targets of at least 44px, no
 | Documents: two windows editing one page, offline, versions, links, backlinks, toggles, search, moving pages, on Postgres | `e2e/documents.ts` | `bun run e2e:documents` |
 | Notifications: toasts, the inbox's badge, answering, Settings, the phone, against webdev | `e2e/notify.ts` | `bun run e2e:notify` |
 | Issues: a keyed project, New issue, the board arranged by drag and keys, an issue's page, the phone, on Postgres | `e2e/issues.ts` | `bun run e2e:issues` |
-| Messages: writing, a live message, a reaction, a thread with a mention, a mention's notification opening its thread, the phone's sheet, on Postgres | `e2e/messages.ts` | `bun run e2e:messages` |
+| Messages: writing, a live message, a reaction, a thread with a mention, a mention's notification opening its thread, the member (`user:mo`) writing to the owner with a mention and the owner's unread badge, notification and Mark as read, the phone's sheet, on Postgres | `e2e/messages.ts` | `bun run e2e:messages` |
 | Sources: a git checkout registered from a project's Sources, its files, history and a revision's diff, branches and tags, the working copy, a change request with a comment, the phone, on Postgres | `e2e/sources.ts` | `bun run e2e:sources` |
 
 Caret, selection, composition (IME), paste and drag need a real browser: test them in `e2e/editor.ts`, not happy-dom. Then the checks:

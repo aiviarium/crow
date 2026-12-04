@@ -1,7 +1,9 @@
 // Messages end to end: Crow's page in headless Chromium against Rookery's dev hub on Postgres, which keeps the
-// conversations. The page is the owner (user:ada), in a conversation with herself: the dev hub's member can't reach
-// rookery.messages. She writes, sees a message posted by another session live, reacts, answers in a thread with a
-// mention, and a mention's notification opens the message in its thread. A phone shows the conversation and its thread.
+// conversations. The page is the owner (user:ada), in a conversation with herself: she writes, sees a message posted by
+// another session live, reacts, answers in a thread with a mention, and a mention's notification opens the message in
+// its thread. Then the dev hub's member (user:mo) writes to her from a session of his own and mentions her: she sees the
+// unread badge and the hub's own notification, and Mark as read clears the badge. A phone shows the conversation and
+// its thread.
 //
 // ROOKERY_TEST_POSTGRES=postgres://… bun e2e/messages.ts [--keep] [--shots], after bun run build at the root.
 
@@ -98,8 +100,8 @@ async function run(browser: Browser, info: Info, ada: Session) {
   page.on("pageerror", (e) => errors.push(e.message))
   if (process.env.E2E_LOG) page.on("console", (m) => log(`page ${m.type()}: ${m.text().slice(0, 400)}`))
 
-  // The dev hub's member can't reach rookery.messages, so the one person here is the owner, in a conversation with
-  // herself. What others do is sent as Rookery would: the notification a mention makes, with its message and thread.
+  // The owner starts in a conversation with herself; the notification of her own mention is sent as Rookery would
+  // make it, and the member's part comes at the end, through a session of his own.
   const dm = ((await messages(ada, "Conversations.open", { members: [] })) as { id: string }).id
   const hex = (id: string) => id.replaceAll("-", "")
   let first!: Msg
@@ -177,6 +179,45 @@ async function run(browser: Browser, info: Info, ada: Session) {
     await threadPanel(page).getByText("ship it").waitFor()
     await threadPanel(page).locator(".rk-mention").waitFor()
   })
+
+  const mo = await connect(info, info.member, "messages e2e (member)")
+  try {
+    let withMo!: string
+    await step(page, "a member sees only the public fields of other people", async () => {
+      const list = (await mo.call("rookery.users", "Users.list", { includeDisabled: true, limit: 50 })) as unknown as {
+        users: { principal: string; email?: string | null; login?: string | null; lastSeenAt?: unknown; groups: string[] }[]
+      }
+      const owner = list.users.find((u) => u.principal === "user:ada")
+      if (!owner) throw new Error("the member can't find the owner among the people")
+      if (owner.email || owner.login || owner.lastSeenAt || owner.groups.length) throw new Error(`the member sees more than the public fields: ${JSON.stringify(owner)}`)
+    })
+
+    await step(page, "a member's message that mentions the owner is unread, with the hub's notification for it", async () => {
+      const list = (await mo.call("rookery.users", "Users.list", { includeDisabled: false, limit: 50 })) as unknown as { users: { id: string; principal: string }[] }
+      const owner = list.users.find((u) => u.principal === "user:ada")
+      if (!owner) throw new Error("the member can't find the owner among the people")
+      withMo = ((await messages(mo, "Conversations.open", { members: ["user:ada"] })) as { id: string }).id
+      await post(mo, withMo, `Hello [Ada](user://${hex(owner.id)}), the studio opens at nine`)
+      await unreadBadge(page).getByText("1", { exact: true }).waitFor()
+      const toast = page.locator('[data-part="toast"]', { hasText: "mentioned you" }).last()
+      await toast.waitFor()
+      await toast.getByRole("button", { name: "Open" }).waitFor()
+      // Its body is the message as plain text, the mention as @Ada.
+      const body = (await toast.textContent()) ?? ""
+      if (!body.includes("Hello @Ada, the studio opens at nine") || body.includes("user://")) throw new Error(`the notification reads: ${body}`)
+      await page.keyboard.press("Escape")
+    })
+
+    await step(page, "Mark as read in the conversation's menu clears the badge", async () => {
+      await activity(page).click()
+      const row = page.locator(".sp-bench__side .sp-side__item", { hasText: /mo/i })
+      await row.first().click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Mark as read" }).click()
+      await unreadBadge(page).waitFor({ state: "detached" })
+    })
+  } finally {
+    await mo.close().catch(() => {})
+  }
 
   if (errors.length) throw new Error(`errors in the page:\n${errors.join("\n")}`)
   await ctx.close()

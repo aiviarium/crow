@@ -6,7 +6,7 @@ import { Api, type Notification } from "../src/api"
 import type { Call } from "../src/rpc"
 import { Code, RpcError } from "../src/rpc"
 import { kinds } from "../src/views/common"
-import { kindLabel, linkTarget, notifyPlace, notifyStore } from "../src/views/notify"
+import { kindLabel, linkTarget, notifyPlace, notifyStore, plainBody } from "../src/views/notify"
 import { FakeRpc } from "./fake"
 import { button, draw, flush, isOn, NS, namedSwitch, testUi, text, until } from "./render"
 
@@ -272,7 +272,7 @@ group("the inbox", () => {
     expect(linkTarget(ctx, "host://0f7c2a9e1b3d4c5e8f60123456789abc")).toBeUndefined()
     t.ui.node({ kind: "page", id: `${NS}.test.host`, for: k.host, label: "Host", render: () => null })
     expect(linkTarget(ctx, "host://0f7c2a9e1b3d4c5e8f60123456789abc")).toEqual({
-      ref: { kind: k.host, id: "0f7c2a9e-1b3d-4c5e-8f60-123456789abc" },
+      ref: { kind: k.host, id: "0f7c2a9e-1b3d-4c5e-8f60-123456789abc", label: "Host" },
       icon: "server",
       noun: "host",
     })
@@ -367,5 +367,14 @@ group("notification settings", () => {
     sw()!.click()
     await until(() => fake.prefs.some((p) => p.kind === "jobs.failed" && p.muted), "muted on the hub")
     await until(() => !isOn(sw()), "the switch off")
+  })
+})
+
+group("a notification's body", () => {
+  test("reads as plain text: a mention is @name, a link its text", () => {
+    expect(plainBody("Hello [Ada](user://01a23fe5082070818a7b54075fc2b537), see [the plan](https://example.test/plan)")).toBe(
+      "Hello @Ada, see the plan",
+    )
+    expect(plainBody("Shipped, the notes are live")).toBe("Shipped, the notes are live")
   })
 })
