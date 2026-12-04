@@ -2,7 +2,8 @@
 // plugin loaded (-plugin) and Parrot's own service running on web-1 as a feature's service (-service, with its fake
 // agent signed out). On web-1's Agents page: Claude Code is added and the profile applied, with the apply's progress;
 // the fake agent, which the service finds on the host, is signed in with the fake flow (a code to enter, then a code to
-// paste back), and a session is started on it from the page and runs in the chat. The same pages on a phone.
+// paste back), then again with an API key, which is taken in a password input and shown nowhere; a session is started
+// on it from the page and runs in the chat. The same pages on a phone.
 //
 // bun e2e/agents.ts [--keep] [--shots], after bun run build at the root, with Bun 1.4.3 on the PATH (webdev's plugin
 // sandbox).
@@ -138,30 +139,11 @@ async function run(browser: Browser, info: Info) {
     await closeMenu(page)
   })
 
-  await step(page, "an API key is set: the hub seals it, the apply follows, and the dialog shows it as set, never its value", async () => {
-    await page.getByRole("button", { name: "API keys" }).click()
-    const dialog = page.locator(".sp-dialog")
-    const anthropic = dialog.getByRole("group", { name: "Anthropic API key" })
-    await anthropic.getByText("Not set", { exact: true }).waitFor()
-    await anthropic.getByRole("button", { name: "Set", exact: true }).click()
-    await dialog.getByLabel("New Anthropic API key").fill(KEY)
-    if (shots) await page.screenshot({ path: join(out, "agents-api-keys-dialog.png") })
-    await dialog.getByRole("button", { name: "Save and apply" }).click()
-    await dialog.getByText("Revision 4 is applied").waitFor()
-    await dialog.locator(".sp-dialog__foot").getByRole("button", { name: "Close" }).click()
-    await dialog.waitFor({ state: "detached" })
-    // Read back from the hub: it has a value, and the page holds nothing of it.
-    await page.getByRole("button", { name: "API keys" }).click()
-    await dialog.getByRole("group", { name: "Anthropic API key" }).getByText("Set", { exact: true }).waitFor()
-    await dialog.getByRole("group", { name: "OpenAI API key" }).getByText("Not set", { exact: true }).waitFor()
-    if ((await page.content()).includes(KEY)) throw new Error("the page holds the key")
-    await dialog.getByRole("button", { name: "Cancel" }).click()
-    await dialog.waitFor({ state: "detached" })
-  })
-
   await step(page, "the fake agent signs in: a code to enter, a code to paste back, then it is ready", async () => {
     await row(page, "Fake agent").getByRole("button", { name: "Sign in" }).click()
     const dialog = page.locator(".sp-dialog")
+    // The agent offers two ways to sign in, and asks which before the first step.
+    await dialog.getByRole("button", { name: /Fake account/ }).click()
     await dialog.getByText("FAKE-1234").waitFor()
     const href = await dialog.getByRole("link", { name: /Open the sign-in page/ }).getAttribute("href")
     if (href !== "https://example.com/fake-agent/sign-in") throw new Error(`the page to open is ${href}`)
@@ -174,6 +156,25 @@ async function run(browser: Browser, info: Info) {
     await dialog.locator(".sp-dialog__foot").getByRole("button", { name: "Close" }).click()
     await dialog.waitFor({ state: "detached" })
     await row(page, "Fake agent").getByText("Ready", { exact: true }).waitFor()
+  })
+
+  await step(page, "the fake agent signs in again with an API key, which is typed in a password input and shown nowhere", async () => {
+    await row(page, "Fake agent").getByRole("button", { name: "Fake agent actions" }).click()
+    await page.getByRole("menuitem", { name: "Sign in" }).click()
+    const dialog = page.locator(".sp-dialog")
+    await dialog.getByRole("button", { name: /Fake API key/ }).click()
+    const input = dialog.getByLabel("API key")
+    await input.waitFor()
+    if ((await input.getAttribute("type")) !== "password") throw new Error("the key is not in a password input")
+    await input.fill(KEY)
+    if (shots) await page.screenshot({ path: join(out, "agents-api-key-dialog.png") })
+    await dialog.getByRole("button", { name: "Continue" }).click()
+    await dialog.getByText("Signed in to Fake agent").waitFor()
+    await dialog.locator(".sp-dialog__foot").getByRole("button", { name: "Close" }).click()
+    await dialog.waitFor({ state: "detached" })
+    // The service says it is signed in by key, and the page holds nothing of the key.
+    await row(page, "Fake agent").getByText("API key", { exact: true }).waitFor()
+    if ((await page.content()).includes(KEY)) throw new Error("the page holds the key")
   })
 
   await step(page, "a session is started on the ready agent from the page, and runs in the chat", async () => {
@@ -219,35 +220,29 @@ async function phone(browser: Browser, info: Info) {
       await overflows(page)
       await shot("agents")
     })
-    await step(page, `the sign-in dialog fits a phone (${scheme})`, async () => {
+    await step(page, `the sign-in dialogs fit a phone (${scheme})`, async () => {
       // Signed out again, to sign in as a person would.
       await page.getByRole("button", { name: "Fake agent actions" }).click()
       await page.getByRole("menuitem", { name: "Sign out" }).click()
       await page.locator(".sp-confirm, .sp-dialog").getByRole("button", { name: "Sign out" }).click()
       await page.getByRole("button", { name: "Sign in" }).click()
       const dialog = page.locator(".sp-dialog")
-      await dialog.getByText("FAKE-1234").waitFor()
-      // The sign-out's toast covers the sheet's footer on a phone until it goes; the shot is taken without it.
+      await dialog.getByRole("button", { name: /Fake API key/ }).waitFor()
+      // The sign-out's toast covers the sheet's footer on a phone until it goes; the shots are taken without it.
       const toast = page.locator(".sp-toast", { hasText: "Fake agent is signed out" })
       await toast.waitFor({ state: "detached" })
       await overflows(page)
       await settled(page, ".sp-dialog")
-      await shot("sign-in")
-      await dialog.getByLabel("Code the page shows").fill("fake-code")
+      await shot("sign-in-ways")
+      await dialog.getByRole("button", { name: /Fake API key/ }).click()
+      await dialog.getByLabel("API key").waitFor()
+      await overflows(page)
+      await settled(page, ".sp-dialog")
+      await shot("sign-in-key")
+      await dialog.getByLabel("API key").fill(KEY)
       await dialog.getByRole("button", { name: "Continue" }).click()
       await dialog.getByText("Signed in to Fake agent").waitFor()
       await dialog.locator(".sp-dialog__foot").getByRole("button", { name: "Close" }).click()
-      await dialog.waitFor({ state: "detached" })
-    })
-    await step(page, `the API keys dialog fits a phone (${scheme})`, async () => {
-      await page.getByRole("button", { name: "API keys" }).click()
-      const dialog = page.locator(".sp-dialog")
-      await dialog.getByRole("group", { name: "OpenAI API key" }).getByRole("button", { name: "Set", exact: true }).click()
-      await dialog.getByLabel("New OpenAI API key").waitFor()
-      await overflows(page)
-      await settled(page, ".sp-dialog")
-      await shot("api-keys")
-      await dialog.getByRole("button", { name: "Cancel" }).last().click()
       await dialog.waitFor({ state: "detached" })
     })
     await step(page, `the start dialog fits a phone (${scheme})`, async () => {

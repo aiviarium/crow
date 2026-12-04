@@ -26,10 +26,9 @@ afterEach(() => {
 const SERVICE = `host.${HOST_HEX}.svc.parrot.service.parrot`
 const target = { target: { kind: "rookery.console.host", id: HOST_ID, label: "web-1" } }
 
-const use = (config: Record<string, boolean>, secrets?: string[]): FeatureUse => ({
+const use = (config: Record<string, boolean>): FeatureUse => ({
   feature: AGENTS_FEATURE,
   config: toValueMap(config),
-  ...(secrets ? { secrets } : {}),
 })
 
 /** A hub whose catalogue has the agents feature and whose host is a nest with these features and Parrot's service. */
@@ -107,12 +106,6 @@ describe("the agents of a profile", () => {
     expect(out[0]).toEqual(other)
     expect(out[1]!.config).toEqual(toValueMap({ claude: false, codex: false, opencode: true, pi: false, gemini: false }))
   })
-  test("secrets are written as given next to the switches", () => {
-    const cat = world().w.catalogue
-    const out = withAgents(cat, [], all, new Set(["claude"]), { anthropic_api_key: "sk-test-1", openai_api_key: "" })
-    expect(out[0]!.config).toMatchObject(toValueMap({ claude: true, anthropic_api_key: "sk-test-1", openai_api_key: "" }))
-    expect(withAgents(cat, [], all, new Set(["claude"]))[0]!.config).not.toHaveProperty("anthropic_api_key")
-  })
   test("rows are what the profile installs and what the service found, but not agents only reported missing", () => {
     const found = [
       { id: "claude", label: "Claude Code", status: "ready" },
@@ -128,10 +121,6 @@ describe("the agents of a profile", () => {
     ])
   })
 })
-
-/** A key's row in the API keys dialog. */
-const keyRow = (dialog: Element, name: string) =>
-  [...dialog.querySelectorAll("[role=group]")].find((g) => g.getAttribute("aria-label") === name) as HTMLElement
 
 describe("a host's agents page", () => {
   test("lists the agents with the status Parrot reports", async () => {
@@ -191,76 +180,11 @@ describe("a host's agents page", () => {
     await until(() => fake.called("Actions.apply").length === 1, "the apply")
     expect(fake.called("Profiles.put")).toHaveLength(0)
   })
-  test("API keys show whether each is set, never a value, and save only what was changed", async () => {
-    const fake = world({ features: [use({ claude: true, codex: false }, ["openai_api_key"])] })
-    const d = keep(draw((c) => agentsView(c), target, fake))
-    await until(() => text(d.el).includes("Signed out"), "the page")
-    press(button(d.el, "API keys"))
-    await until(() => text(document.body).includes("OpenAI API key"), "the dialog")
-    const dialog = document.body.querySelector(".sp-dialog") as HTMLElement
-    expect(text(dialog)).toContain("Anthropic API key")
-    // The OpenAI key has a value, the Anthropic one has none; the dialog holds no input before Change or Set.
-    expect(dialog.querySelectorAll("input")).toHaveLength(0)
-    expect(text(dialog)).toContain("replaces a ChatGPT sign-in")
-    expect(button(dialog, "Save and apply").disabled).toBe(true)
-    press(button(keyRow(dialog, "Anthropic API key"), "Set"))
-    await until(() => dialog.querySelectorAll("input").length === 1, "the input")
-    expect((dialog.querySelector("input") as HTMLInputElement).value).toBe("")
-    expect((dialog.querySelector("input") as HTMLInputElement).type).toBe("password")
-    fill(dialog, "New Anthropic API key", "sk-test-aaa")
-    await until(() => !button(dialog, "Save and apply").disabled, "Save enabled")
-    press(button(dialog, "Save and apply"))
-    await until(() => fake.called("Profiles.put").length === 1, "the profile saved")
-    const written = (fake.called("Profiles.put")[0]!.input as { profile: { features: FeatureUse[] } }).profile.features[0]!.config
-    // The typed key is sent; the key left alone is left out, which keeps it.
-    expect(written.anthropic_api_key).toEqual({ variant: "text", value: "sk-test-aaa" })
-    expect(written).not.toHaveProperty("openai_api_key")
-    await until(() => fake.called("Actions.apply").length === 1, "the apply")
-    await until(() => text(document.body).includes("Revision 2 is applied"), "the apply followed to its end")
-    expect(text(document.body)).not.toContain("sk-test-aaa")
-  })
-  test("a key is cleared by writing an empty value, and the clear can be undone", async () => {
-    const fake = world({ features: [use({ claude: true, codex: false }, ["openai_api_key"])] })
-    const d = keep(draw((c) => agentsView(c), target, fake))
-    await until(() => text(d.el).includes("Signed out"), "the page")
-    press(button(d.el, "API keys"))
-    await until(() => text(document.body).includes("OpenAI API key"), "the dialog")
-    const dialog = document.body.querySelector(".sp-dialog") as HTMLElement
-    // Only a key that has a value can be cleared.
-    expect(() => button(keyRow(dialog, "Anthropic API key"), "Clear")).toThrow()
-    press(button(keyRow(dialog, "OpenAI API key"), "Clear"))
-    await until(() => text(dialog).includes("Will be cleared"), "the clear")
-    press(button(dialog, "Undo"))
-    await until(() => !text(dialog).includes("Will be cleared"), "the undo")
-    expect(button(dialog, "Save and apply").disabled).toBe(true)
-    press(button(keyRow(dialog, "OpenAI API key"), "Clear"))
-    await until(() => !button(dialog, "Save and apply").disabled, "Save enabled")
-    press(button(dialog, "Save and apply"))
-    await until(() => fake.called("Profiles.put").length === 1, "the profile saved")
-    const written = (fake.called("Profiles.put")[0]!.input as { profile: { features: FeatureUse[] } }).profile.features[0]!.config
-    expect(written.openai_api_key).toEqual({ variant: "text", value: "" })
-    expect(written).not.toHaveProperty("anthropic_api_key")
-  })
-  test("a failed save keeps the dialog and what was typed", async () => {
+  test("the page holds no API keys: they come with signing in", async () => {
     const fake = world()
-    fake.handlers.set("rookery.profiles Profiles.put", () => {
-      throw new Error("the profile changed")
-    })
     const d = keep(draw((c) => agentsView(c), target, fake))
     await until(() => text(d.el).includes("Signed out"), "the page")
-    press(button(d.el, "API keys"))
-    await until(() => text(document.body).includes("Anthropic API key"), "the dialog")
-    const dialog = document.body.querySelector(".sp-dialog") as HTMLElement
-    press(button(keyRow(dialog, "Anthropic API key"), "Set"))
-    await until(() => dialog.querySelectorAll("input").length === 1, "the input")
-    fill(dialog, "New Anthropic API key", "sk-test-bbb")
-    await until(() => !button(dialog, "Save and apply").disabled, "Save enabled")
-    press(button(dialog, "Save and apply"))
-    await until(() => fake.called("Profiles.put").length === 1, "the save tried")
-    await flush()
-    expect(document.body.querySelector(".sp-dialog")).not.toBeNull()
-    expect((document.body.querySelector(".sp-dialog input") as HTMLInputElement).value).toBe("sk-test-bbb")
-    expect(fake.called("Actions.apply")).toHaveLength(0)
+    expect(() => button(d.el, "API keys")).toThrow()
   })
   test("people who may only view see the status and no way to change it", async () => {
     const fake = world({ level: "view", features: [use({ claude: true, codex: true })] })
@@ -454,6 +378,66 @@ describe("signing an agent in", () => {
     await until(() => text(document.body).includes("The sign-in failed"), "the failure")
     expect(text(document.body)).toContain("the code was refused: [code]")
     expect(document.body.querySelector("#signin-code")).toBeNull()
+  })
+  test("an API key is taken in a password input, sent as the answer, and kept nowhere else", async () => {
+    const fake = withSignIn()
+    fake.handlers.set("host Providers.list", () => [
+      {
+        ...provider("claude", "signedOut"),
+        signInMethods: [
+          { id: "account", label: "Claude account" },
+          { id: "key", label: "Anthropic API key" },
+        ],
+      },
+    ])
+    const s = scripted()
+    fake.serverStreams.set("host Providers.signIn", () => s.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    button(d.el, "Sign in").click()
+    await until(() => text(document.body).includes("Anthropic API key"), "the methods")
+    button(document.body, "Anthropic API key").click()
+    await until(() => fake.called("Providers.signIn").length === 1, "the sign-in started")
+    expect(fake.called("Providers.signIn")[0]?.input).toEqual({ provider: "claude", method: "key" })
+    s.push({
+      variant: "step",
+      value: { id: "k1", expectsCode: true, secret: true, auth: { text: "Paste an Anthropic API key." } },
+    })
+    await until(() => !!document.body.querySelector("#signin-code"), "the key step")
+    const input = document.body.querySelector("#signin-code") as HTMLInputElement
+    expect(input.type).toBe("password")
+    expect(input.autocomplete).toBe("new-password")
+    expect(text(document.body)).toContain("API key")
+    expect(text(document.body)).not.toContain("Code the page shows")
+    fill(document.body, "API key", "sk-test-made-up")
+    expect((document.body.querySelector("#signin-code") as HTMLInputElement).type).toBe("password")
+    button(document.body, "Continue").click()
+    await until(() => fake.called("Providers.answerSignIn").length === 1, "the answer")
+    expect(fake.called("Providers.answerSignIn")[0]?.input).toEqual({ provider: "claude", step: "k1", code: "sk-test-made-up" })
+    // What was typed is gone from the field and appears nowhere on the page.
+    expect((document.body.querySelector("#signin-code") as HTMLInputElement).value).toBe("")
+    s.push({ variant: "finished", value: { ...provider("claude", "ready"), credential: "apiKey" } })
+    await until(() => text(document.body).includes("Signed in to Claude Code"), "the end")
+    expect(document.body.innerHTML).not.toContain("sk-test-made-up")
+    expect(JSON.stringify(fake.calls.filter((c) => c.method !== "Providers.answerSignIn"))).not.toContain("sk-test-made-up")
+  })
+  test("a ready agent says it is signed in by key, and can be signed in again another way", async () => {
+    const fake = withSignIn()
+    fake.handlers.set("host Providers.list", () => [
+      {
+        ...provider("claude", "ready"),
+        credential: "apiKey",
+        signInMethods: [
+          { id: "account", label: "Claude account" },
+          { id: "key", label: "Anthropic API key" },
+        ],
+      },
+    ])
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    expect(text(d.el)).toContain("API key")
+    button(d.el, "Sign in").click()
+    await until(() => text(document.body).includes("Claude account"), "the methods")
   })
   test("a ready agent can be signed out after a confirmation", async () => {
     const fake = withSignIn()

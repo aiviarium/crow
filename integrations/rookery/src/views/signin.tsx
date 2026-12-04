@@ -1,6 +1,7 @@
 // Signing an agent CLI in on a host, through Parrot's service: the steps the CLI needs a person for, one at a time. A
-// page to open, a code to enter there or to paste back; the sign-in ends with the agent's new status. Nothing the
-// person pastes is kept, shown again or logged, and it goes to the service in the answer alone.
+// page to open, a code to enter there or to paste back, or an API key to give; the sign-in ends with the agent's new
+// status. Nothing the person pastes or types is kept, shown again or logged, and it goes to the service in the answer
+// alone. A key is taken in a password input.
 
 import { Button, Callout, Control, Dialog, Field, Icon } from "@crow/kit"
 import { useEffect, useRef, useState } from "react"
@@ -14,6 +15,8 @@ export interface SignInStep {
   id: string
   auth: { text: string; url?: string; code?: string }
   expectsCode: boolean
+  /** What the person gives is a secret, such as an API key. */
+  secret?: boolean
 }
 
 /** What a sign-in tells: a step for a person, or its end with the agent as it is now. */
@@ -73,6 +76,7 @@ function Step(p: {
   onAnswer: (code: string) => void
 }) {
   const [code, setCode] = useState("")
+  const secret = p.step.secret === true
   // What an earlier step showed stays where it was: the same page or code is not drawn twice.
   const url = p.before.some((b) => b.auth.url === p.step.auth.url) ? undefined : safeUrl(p.step.auth.url)
   const shown = p.before.some((b) => b.auth.code === p.step.auth.code) ? undefined : p.step.auth.code
@@ -112,10 +116,14 @@ function Step(p: {
             p.onAnswer(v)
           }}
         >
-          <Field label="Code the page shows" for="signin-code">
+          <Field label={secret ? "API key" : "Code the page shows"} for="signin-code">
             <Control
               id="signin-code"
-              spec={{ key: "code", kind: "text", mono: true, required: true }}
+              spec={
+                secret
+                  ? { key: "code", kind: "secret", required: true, placeholder: "Paste the key" }
+                  : { key: "code", kind: "text", mono: true, required: true }
+              }
               value={code}
               onChange={(v) => setCode(String(v ?? ""))}
             />

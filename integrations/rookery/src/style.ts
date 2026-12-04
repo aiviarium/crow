@@ -10,9 +10,6 @@ const css = `
   .rk-row--top { align-items: flex-start; }
   .rk-row--end { justify-content: flex-end; }
   .rk-row--center { justify-content: center; }
-  .rk-apikeys { gap: 0; }
-  .rk-apikey { padding: 12px 0; }
-  .rk-apikey + .rk-apikey { border-top: 1px solid var(--sp-border); }
   .rk-agent-detail { display: block; font-weight: 400; white-space: normal; }
   .rk-stack { display: flex; flex-direction: column; gap: 8px; }
   .rk-stack--tight { gap: 4px; }
