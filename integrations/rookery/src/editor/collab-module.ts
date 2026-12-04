@@ -3,9 +3,15 @@
 
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 import { type CollabModule, collabKey } from "./api"
-import { collabPlugins, yjs } from "./collab"
+import { collabPlugins, colorFor, yjs } from "./collab"
+import { browserCache, DocProvider } from "./provider"
 
 export default function register(host: ModuleHost): void {
-  const module: CollabModule = { bind: (c) => ({ plugins: collabPlugins(c) }), yjs }
+  const module: CollabModule = {
+    bind: (c) => ({ plugins: collabPlugins(c) }),
+    yjs,
+    provider: (o) => new DocProvider({ cache: browserCache(), ...o }),
+    colorFor,
+  }
   host.provide(collabKey(host.module.facet), module)
 }

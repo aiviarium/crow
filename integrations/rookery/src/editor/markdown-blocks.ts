@@ -182,6 +182,13 @@ export function blockWriters(inner: () => MarkdownSerializer) {
       )
       state.closeBlock(node)
     },
+    file(state, node) {
+      state.write(`[${state.esc(node.attrs.name || "file")}](${String(node.attrs.src).replace(/[()\s]/g, encodeURIComponent)})`)
+      state.closeBlock(node)
+    },
+    plugin_block(state, node) {
+      state.closeBlock(node)
+    },
     table(state, node) {
       const schema = node.type.schema
       const rows: string[][] = []

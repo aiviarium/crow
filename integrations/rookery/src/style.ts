@@ -26,7 +26,8 @@ const css = `
   [hidden].rk-stack, [hidden].rk-full { display: none; }
   .rk-picture { width: 64px; height: 64px; border-radius: var(--sp-radius-full); object-fit: cover; }
   .rk-picture--none { border: 1px dashed currentColor; }
-  .rk-term-pane { height: calc(100dvh - 200px); min-height: 320px; display: flex; flex-direction: column; }
+  /* A terminal is a page that fills: it takes the height its shell's fill stage leaves, down to a usable least. */
+  .rk-term-pane { flex: 1; min-height: 320px; display: flex; flex-direction: column; }
   .rk-term-pane > * { flex: 1; min-height: 0; }
   .rk-desk { display: flex; flex: 1; min-height: 0; }
   .rk-desk__stage {
@@ -51,12 +52,13 @@ const css = `
   .sp-main__body[data-fill] .rk-file { gap: 0; }
   .sp-main__body[data-fill] .rk-file__body { border: 0; border-radius: 0; }
   .sp-main__inner:has(.rk-term-view) { max-width: none; }
-  .rk-term-view { display: flex; flex-direction: column; gap: 8px; }
-  .sp-main__body[data-fill] .rk-term-view, .sp-bench__sidepage[data-fill] .rk-term-view { flex: 1; min-height: 0; gap: 0; }
-  .sp-main__body[data-fill] .sp-view-stack:has(> .rk-term-view), .sp-bench__sidepage[data-fill] .sp-view-stack:has(> .rk-term-view) { display: flex; flex-direction: column; gap: 0; }
-  .sp-main__body[data-fill] .rk-term-pane, .sp-bench__sidepage[data-fill] .rk-term-pane { flex: 1; height: auto; min-height: 0; }
-  .sp-main__body[data-fill] .rk-term-pane .sp-terminal, .sp-bench__sidepage[data-fill] .rk-term-pane .sp-terminal { border-radius: 0; }
-  .sp-main__body[data-fill] .rk-term-view > .sp-callout { margin: 8px; }
+  .sp-view-stack:has(> .rk-term-view) { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; }
+  .rk-term-view { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; }
+  /* Edge to edge where the workbench's group is the page's frame. */
+  :is(.sp-egroup__body, .sp-bench__sidepage)[data-fill] .rk-term-view { gap: 0; }
+  :is(.sp-egroup__body, .sp-bench__sidepage)[data-fill] .rk-term-pane { min-height: 0; }
+  :is(.sp-egroup__body, .sp-bench__sidepage)[data-fill] .rk-term-pane .sp-terminal { border-radius: 0; }
+  :is(.sp-egroup__body, .sp-bench__sidepage)[data-fill] .rk-term-view > .sp-callout { margin: 8px; }
   .rk-file-view { flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - 100px); }
   .rk-files__heading { margin-bottom: 4px; color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
   .rk-files__where-btn { max-width: 220px; gap: 6px; }
@@ -93,8 +95,50 @@ const css = `
   .rk-settings { flex: 1; min-height: 0; padding: 8px 8px 32px; overflow-y: auto; }
   .rk-settings > .sp-empty { margin-top: 32px; }
   .rk-set__pending { display: inline-flex; flex: none; gap: 6px; }
+  /* Documents: the trees of pages, and a page with its outline, the pages that link to it and its versions. */
+  .rk-docs { display: flex; flex-direction: column; gap: 16px; }
+  .rk-docs__heading { margin: 0 0 6px; color: var(--sp-text-3); font-size: var(--sp-fs-caption); font-weight: 500; }
+  .rk-docs__mark-list, .rk-doc__outline, .rk-doc__version-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+  .rk-docs__mark { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--sp-row); padding: 0 8px; border: 0; border-radius: var(--sp-radius-sm); background: transparent; color: var(--sp-text); font: inherit; text-align: start; cursor: pointer; }
+  .rk-docs__mark:hover { background: var(--sp-hover); }
+  .rk-docs__mark .sp-icon { flex: none; color: var(--sp-text-3); }
+  .rk-docs__mark-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-doc { display: flex; flex: 1; min-height: 0; gap: 16px; }
+  .rk-doc__body { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+  .rk-doc__bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 28px; flex: none; }
+  .rk-doc__status { color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+  .rk-doc__status--offline { color: var(--sp-warn); }
+  .rk-doc__main { display: flex; flex: 1; min-height: 0; gap: 24px; overflow-y: auto; }
+  .rk-doc__column { flex: 1; min-width: 0; max-width: 760px; margin: 0 auto; padding: 8px 0 64px; }
+  .rk-doc__side { position: sticky; top: 0; flex: none; width: 220px; display: flex; flex-direction: column; gap: 20px; padding-top: 8px; }
+  .rk-doc__side:empty { display: none; }
+  .rk-doc__outline-item { display: block; width: 100%; padding: 3px 6px; border: 0; border-radius: var(--sp-radius-xs); background: transparent; color: var(--sp-text-2); font: inherit; font-size: var(--sp-fs-small); text-align: start; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-doc__outline-item:hover { background: var(--sp-hover); color: var(--sp-text); }
+  .rk-doc__versions { flex: none; width: 320px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 8px 12px; border-left: 1px solid var(--sp-line); }
+  .rk-doc__versions-head { display: flex; align-items: center; gap: 8px; }
+  .rk-doc__versions-head > .rk-docs__heading { flex: 1; margin: 0; }
+  .rk-doc__version { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--sp-radius-sm); background: transparent; color: var(--sp-text); font: inherit; text-align: start; cursor: pointer; }
+  .rk-doc__version:hover { background: var(--sp-hover); }
+  .rk-doc__version--on { background: var(--sp-active); }
+  .rk-doc__version-name { font-weight: 500; }
+  .rk-doc__version-meta { color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+  .rk-doc__preview { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--sp-line); }
+  @media (max-width: 1100px) { .rk-doc__side { display: none; } }
+  @media (max-width: 760px) {
+    .rk-doc--versions > .rk-doc__body { display: none; }
+    .rk-doc__versions { width: 100%; border-left: 0; padding: 0; }
+    .rk-doc__column { padding-bottom: 32px; }
+  }
   .rk-set__value { padding: 4px 8px; border-radius: var(--sp-radius-sm); background: var(--sp-fill-faint); color: var(--sp-text-2); font-family: var(--sp-mono); font-size: var(--sp-fs-small); overflow-wrap: anywhere; }
 }
+/* A page's field, over the editor's own look, which is unlayered: no box, the reading size. */
+.rk-doc__column .rk-editor { min-height: 60vh; padding: 4px 0; border: 0; background: transparent; box-shadow: none; font-size: var(--sp-fs-large); line-height: 1.6; }
+.rk-doc__column .rk-editor[data-drag] { padding-left: 28px; }
+.rk-doc__column .rk-editor:focus { box-shadow: none; }
+.rk-doc__column .rk-editor p { min-height: 1.6em; }
+.rk-doc__column .rk-editor > h1:first-child { font-size: var(--sp-fs-display); line-height: 36px; }
+/* A phone keeps the editor's 16px, so focusing the page doesn't zoom it. */
+@media (max-width: 760px) { .rk-doc__column .rk-editor { font-size: var(--sp-fs-mark); } .rk-doc__column .rk-editor > h1:first-child { font-size: var(--sp-fs-title-lg); line-height: 30px; } }
 `
 
 let installed = false

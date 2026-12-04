@@ -1,0 +1,707 @@
+// Documents: the sync framing, the provider against a fake of the hub's replica, the store and collections of pages,
+// and the editor's pieces for pages ([[ links, code colours, outline). Two real browsers editing one page against the
+// real hub are in e2e/documents.ts.
+
+import { afterEach, expect, describe as group, test } from "bun:test"
+import * as decoding from "lib0/decoding"
+import * as encoding from "lib0/encoding"
+import * as authProtocol from "y-protocols/auth"
+import * as awarenessProtocol from "y-protocols/awareness"
+import * as syncProtocol from "y-protocols/sync"
+import * as Y from "yjs"
+import { Api, type DocumentInfo } from "../src/api"
+import { frame, syncRefused, Unframer } from "../src/docsync"
+import { headingsOf } from "../src/editor/docs"
+import { createField, type Features } from "../src/editor/field"
+import { parseMarkdown, toMarkdown } from "../src/editor/markdown"
+import { textOf } from "../src/editor/plain"
+import { type DocCache, DocProvider, type SyncConnection, type SyncState } from "../src/editor/provider"
+import { buildSchema } from "../src/editor/schema"
+import { Code, RpcError } from "../src/rpc"
+import { spaceResource } from "../src/views/common"
+import {
+  docIdOf,
+  docUri,
+  documentsPlace,
+  documentsStore,
+  fileNameOf,
+  markdownTitle,
+  statusText,
+  UNTITLED,
+} from "../src/views/documents"
+import { FakeRpc } from "./fake"
+import { flush, NS, testUi, until } from "./render"
+
+const MSG = { sync: 0, awareness: 1, auth: 2 }
+const message = (type: number, write: (e: encoding.Encoder) => void) => {
+  const e = encoding.createEncoder()
+  encoding.writeVarUint(e, type)
+  write(e)
+  return encoding.toUint8Array(e)
+}
+
+/** Messages one way, in order, until the pipe ends or breaks. */
+class Pipe implements AsyncIterable<Uint8Array> {
+  private items: Uint8Array[] = []
+  private wake: (() => void) | undefined
+  private done = false
+  private error: unknown
+
+  push(m: Uint8Array) {
+    if (this.done) return
+    this.items.push(m)
+    this.wake?.()
+  }
+  end(error?: unknown) {
+    this.done = true
+    this.error = error
+    this.wake?.()
+  }
+  async *[Symbol.asyncIterator]() {
+    for (;;) {
+      const m = this.items.shift()
+      if (m) {
+        yield m
+        continue
+      }
+      if (this.done) {
+        if (this.error) throw this.error
+        return
+      }
+      await new Promise<void>((ok) => (this.wake = ok))
+      this.wake = undefined
+    }
+  }
+}
+
+/**
+ * The hub's replica as the documents facet runs it: on joining it sends a viewer the read-only notice, then its step 1
+ * and who is here; it answers a step 1 with a step 2, applies an editor's updates and passes them to the others.
+ */
+class Replica {
+  readonly doc = new Y.Doc()
+  readonly awareness = new awarenessProtocol.Awareness(this.doc)
+  readonly subs = new Set<{ out: Pipe; write: boolean; clients: Set<number> }>()
+  /** Messages from the clients go nowhere while it is false: the network is down. */
+  up = true
+
+  constructor() {
+    this.awareness.setLocalState(null)
+    this.doc.on("update", (u: Uint8Array, origin: unknown) => {
+      const msg = message(MSG.sync, (e) => syncProtocol.writeUpdate(e, u))
+      for (const s of this.subs) if (s !== origin) s.out.push(msg)
+    })
+    this.awareness.on("update", ({ added, updated, removed }: Record<string, number[]>, origin: unknown) => {
+      const clients = [...added!, ...updated!, ...removed!]
+      const msg = message(MSG.awareness, (e) =>
+        encoding.writeVarUint8Array(e, awarenessProtocol.encodeAwarenessUpdate(this.awareness, clients)),
+      )
+      for (const s of this.subs) if (s !== origin) s.out.push(msg)
+    })
+  }
+
+  /** A connection as docConnection gives one; `connects` counts them. */
+  connects = 0
+  connect = (write = true): SyncConnection => {
+    this.connects++
+    const out = new Pipe()
+    const sub = { out, write, clients: new Set<number>() }
+    if (!this.up) {
+      const e = new Error("unreachable")
+      out.end(e)
+      return { ready: Promise.reject(e), messages: out, send() {}, close() {} }
+    }
+    this.subs.add(sub)
+    if (!write) out.push(message(MSG.auth, (e) => authProtocol.writePermissionDenied(e, "read-only")))
+    out.push(message(MSG.sync, (e) => syncProtocol.writeSyncStep1(e, this.doc)))
+    const states = [...this.awareness.getStates().keys()]
+    if (states.length)
+      out.push(
+        message(MSG.awareness, (e) =>
+          encoding.writeVarUint8Array(e, awarenessProtocol.encodeAwarenessUpdate(this.awareness, states)),
+        ),
+      )
+    return {
+      ready: Promise.resolve({ readOnly: false }),
+      messages: out,
+      // As over the network: later, and not at all once it is down.
+      send: (m) => queueMicrotask(() => this.subs.has(sub) && this.up && this.receive(sub, m)),
+      close: () => this.leave(sub),
+    }
+  }
+
+  /** Drops every connection, as when the network goes. */
+  drop() {
+    for (const s of [...this.subs]) {
+      this.leave(s)
+      s.out.end(new Error("connection lost"))
+    }
+  }
+
+  private leave(sub: { out: Pipe; clients: Set<number> }) {
+    if (!this.subs.delete(sub as never)) return
+    if (sub.clients.size) awarenessProtocol.removeAwarenessStates(this.awareness, [...sub.clients], sub)
+    sub.out.end()
+  }
+
+  private receive(sub: { out: Pipe; write: boolean; clients: Set<number> }, m: Uint8Array) {
+    const d = decoding.createDecoder(m)
+    const type = decoding.readVarUint(d)
+    if (type === MSG.sync) {
+      const e = encoding.createEncoder()
+      encoding.writeVarUint(e, MSG.sync)
+      const kind = decoding.readVarUint(d)
+      if (kind === syncProtocol.messageYjsSyncStep1) syncProtocol.readSyncStep1(d, e, this.doc)
+      else {
+        if (!sub.write) return
+        Y.applyUpdate(this.doc, decoding.readVarUint8Array(d), sub)
+      }
+      if (encoding.length(e) > 1) sub.out.push(encoding.toUint8Array(e))
+    } else if (type === MSG.awareness) {
+      const update = decoding.readVarUint8Array(d)
+      const ud = decoding.createDecoder(update)
+      const n = decoding.readVarUint(ud)
+      for (let i = 0; i < n; i++) {
+        const client = decoding.readVarUint(ud)
+        decoding.readVarUint(ud)
+        if (JSON.parse(decoding.readVarString(ud)) === null) sub.clients.delete(client)
+        else sub.clients.add(client)
+      }
+      awarenessProtocol.applyAwarenessUpdate(this.awareness, update, sub)
+    }
+  }
+
+  stop() {
+    this.drop()
+    this.awareness.destroy()
+  }
+}
+
+/** A cache in memory, as IndexedDB keeps one. */
+function memoryCache(): DocCache & { kept: Map<string, Uint8Array> } {
+  const kept = new Map<string, Uint8Array>()
+  return {
+    kept,
+    load: async (k) => kept.get(k),
+    save: async (k, s) => void kept.set(k, s),
+    drop: async (k) => void kept.delete(k),
+  }
+}
+
+const live: { stop(): void }[] = []
+afterEach(() => {
+  for (const x of live.splice(0)) x.stop()
+})
+
+function replica() {
+  const r = new Replica()
+  live.push(r)
+  return r
+}
+
+/** A client of the replica: its own document, presence and provider. */
+function client(r: Replica, o: { write?: boolean; cache?: DocCache; key?: string; doc?: Y.Doc } = {}) {
+  const doc = o.doc ?? new Y.Doc()
+  const awareness = new awarenessProtocol.Awareness(doc)
+  const states: SyncState[] = []
+  const p = new DocProvider({
+    doc,
+    awareness,
+    key: o.key ?? "page",
+    connect: () => r.connect(o.write ?? true),
+    ...(o.cache ? { cache: o.cache } : {}),
+    fatal: syncRefused,
+    retry: { first: 5, most: 20 },
+    settleMs: 5,
+  })
+  p.subscribe((s) => states.push(s))
+  live.push({
+    stop: () => {
+      p.destroy()
+      awareness.destroy()
+    },
+  })
+  return { doc, awareness, p, states, text: doc.getText("t") }
+}
+
+const status = (c: { p: DocProvider }) => c.p.state().status
+
+group("framing", () => {
+  test("a message goes through with its length in front, short and long", () => {
+    const u = new Unframer()
+    const long = new Uint8Array(300).fill(7)
+    expect(frame(new Uint8Array([1, 2]))).toEqual(new Uint8Array([2, 1, 2]))
+    expect([...frame(long).slice(0, 2)]).toEqual([0xac, 0x02])
+    const got = u.push(new Uint8Array([...frame(new Uint8Array([1, 2])), ...frame(long), ...frame(new Uint8Array(0))]))
+    expect(got.map((m) => m.length)).toEqual([2, 300, 0])
+  })
+
+  test("a message cut between chunks waits for the rest, even inside its length", () => {
+    const u = new Unframer()
+    const bytes = [...frame(new Uint8Array(200).fill(3)), ...frame(new Uint8Array([9]))]
+    const got: Uint8Array[] = []
+    for (const b of bytes) got.push(...u.push(new Uint8Array([b])))
+    expect(got.map((m) => m.length)).toEqual([200, 1])
+    expect(got[1]).toEqual(new Uint8Array([9]))
+  })
+
+  test("a length past the limit fails the stream", () => {
+    const u = new Unframer()
+    // 32 MB, in four bytes of length.
+    expect(() => u.push(new Uint8Array([0x80, 0x80, 0x80, 0x10]))).toThrow(/bytes/)
+  })
+
+  test("a refusal stops the tries, a dropped connection doesn't", () => {
+    expect(syncRefused(new RpcError(Code.notFound, "gone"))).toBe(true)
+    expect(syncRefused(new RpcError(Code.permissionDenied, "no"))).toBe(true)
+    expect(syncRefused(new RpcError(Code.unavailable, "down"))).toBe(false)
+    expect(syncRefused(new Error("connection lost"))).toBe(false)
+  })
+})
+
+group("provider", () => {
+  test("two clients converge, each seeing the other's edits, and say saved once the replica has them", async () => {
+    const r = replica()
+    r.doc.getText("t").insert(0, "hello")
+    const a = client(r)
+    const b = client(r)
+    await a.p.ready
+    await b.p.ready
+    expect(a.text.toString()).toBe("hello")
+    a.text.insert(5, " world")
+    expect(status(a)).toBe("saving")
+    await until(() => b.text.toString() === "hello world", "b sees a's edit")
+    await until(() => status(a) === "synced", "a is saved")
+    expect(a.p.state().unsaved).toBe(false)
+    b.text.insert(0, ">")
+    await until(() => a.text.toString() === ">hello world", "a sees b's edit")
+    expect(r.doc.getText("t").toString()).toBe(">hello world")
+  })
+
+  test("edits made at once in the same place come out the same on every side", async () => {
+    const r = replica()
+    const a = client(r)
+    const b = client(r)
+    await Promise.all([a.p.ready, b.p.ready])
+    a.text.insert(0, "aaa")
+    b.text.insert(0, "bbb")
+    a.text.insert(1, "-")
+    await until(() => a.text.toString().length === 7 && b.text.toString() === a.text.toString(), "both converge")
+    expect(r.doc.getText("t").toString()).toBe(a.text.toString())
+    await until(() => status(a) === "synced" && status(b) === "synced", "both saved")
+  })
+
+  test("edits made offline are kept on the device and sent when the connection is back", async () => {
+    const r = replica()
+    const cache = memoryCache()
+    const a = client(r)
+    const b = client(r, { cache })
+    await Promise.all([a.p.ready, b.p.ready])
+    r.up = false
+    r.drop()
+    await until(() => status(b) === "offline", "b is offline")
+    b.text.insert(0, "kept")
+    expect(b.p.state().unsaved).toBe(true)
+    expect(statusText(b.p.state())).toBe("Offline · edits kept on this device")
+    await until(() => cache.kept.has("page"), "the cache keeps the edit")
+    r.up = true
+    await until(() => a.text.toString() === "kept", "a gets the offline edit", 3000)
+    await until(() => status(b) === "synced", "b is saved again", 3000)
+    await until(() => !cache.kept.has("page"), "the cache lets the confirmed edit go")
+  })
+
+  test("an edit lost on its way is sent again on the next connection", async () => {
+    const r = replica()
+    const a = client(r)
+    const b = client(r)
+    await Promise.all([a.p.ready, b.p.ready])
+    // The update leaves b, but the network goes before the replica takes it.
+    r.up = false
+    b.text.insert(0, "in flight")
+    await flush()
+    r.drop()
+    r.up = true
+    await until(() => a.text.toString() === "in flight", "a gets it after b reconnects", 3000)
+    await until(() => status(b) === "synced", "b is saved", 3000)
+  })
+
+  test("a page kept on the device opens from the cache when the hub can't be reached, and merges when it can", async () => {
+    const r = replica()
+    r.doc.getText("t").insert(0, "server ")
+    const earlier = new Y.Doc()
+    earlier.getText("t").insert(0, "mine")
+    const cache = memoryCache()
+    cache.kept.set("page", Y.encodeStateAsUpdate(earlier))
+    r.up = false
+    const c = client(r, { cache })
+    await c.p.ready
+    expect(c.text.toString()).toBe("mine")
+    expect(c.p.state().unsaved).toBe(true)
+    r.up = true
+    await until(() => status(c) === "synced", "it syncs", 3000)
+    expect(c.text.toString()).toContain("server ")
+    expect(c.text.toString()).toContain("mine")
+    expect(r.doc.getText("t").toString()).toBe(c.text.toString())
+  })
+
+  test("a viewer is told it can't edit, and its own changes don't wait to be saved", async () => {
+    const r = replica()
+    r.doc.getText("t").insert(0, "read me")
+    const v = client(r, { write: false })
+    await v.p.ready
+    expect(v.p.state().readOnly).toBe(true)
+    v.text.insert(0, "x")
+    await flush(20)
+    expect(v.p.state().unsaved).toBe(false)
+    expect(r.doc.getText("t").toString()).toBe("read me")
+  })
+
+  test("a refused document isn't tried again", async () => {
+    let tries = 0
+    const doc = new Y.Doc()
+    const awareness = new awarenessProtocol.Awareness(doc)
+    const err = new RpcError(Code.notFound, "no such document")
+    const p = new DocProvider({
+      doc,
+      awareness,
+      key: "gone",
+      fatal: syncRefused,
+      retry: { first: 1, most: 1 },
+      connect: () => {
+        tries++
+        const out = new Pipe()
+        out.end(err)
+        return { ready: Promise.reject(err), messages: out, send() {}, close() {} }
+      },
+    })
+    live.push({
+      stop: () => {
+        p.destroy()
+        awareness.destroy()
+      },
+    })
+    await until(() => !!p.state().refused, "refused")
+    await flush(20)
+    expect(tries).toBe(1)
+    expect(statusText(p.state())).toBe("no such document")
+  })
+
+  test("each sees who else is here, and someone leaving goes at once", async () => {
+    const r = replica()
+    const a = client(r)
+    const b = client(r)
+    await Promise.all([a.p.ready, b.p.ready])
+    a.awareness.setLocalStateField("user", { name: "Ada", color: "#0a7" })
+    await until(
+      () => (b.awareness.getStates().get(a.doc.clientID) as { user?: { name: string } })?.user?.name === "Ada",
+      "b sees Ada",
+    )
+    const c = client(r)
+    await c.p.ready
+    await until(() => c.awareness.getStates().has(a.doc.clientID), "a newcomer sees Ada")
+    a.p.destroy()
+    await until(() => !b.awareness.getStates().has(a.doc.clientID), "Ada left")
+  })
+
+  test("a dropped connection forgets the others until it is back", async () => {
+    const r = replica()
+    const a = client(r)
+    const b = client(r)
+    await Promise.all([a.p.ready, b.p.ready])
+    a.awareness.setLocalStateField("user", { name: "Ada" })
+    await until(() => b.awareness.getStates().has(a.doc.clientID), "b sees Ada")
+    r.up = false
+    r.drop()
+    await until(() => !b.awareness.getStates().has(a.doc.clientID), "b forgets Ada while offline")
+    r.up = true
+    await until(() => b.awareness.getStates().has(a.doc.clientID), "b sees Ada again", 3000)
+  })
+
+  test("a long page syncs in one go", async () => {
+    const r = replica()
+    const t = r.doc.getText("t")
+    for (let i = 0; i < 2000; i++) t.insert(t.length, `Line ${i} of a long page, with some words in it.\n`)
+    const a = client(r)
+    const at = performance.now()
+    await a.p.ready
+    expect(a.text.length).toBe(t.length)
+    expect(performance.now() - at).toBeLessThan(1000)
+  })
+})
+
+group("page names", () => {
+  test("a document's URI and id go both ways", () => {
+    const id = "0f7c2a9e-1b3d-4c5e-8f60-123456789abc"
+    expect(docUri(id)).toBe("document://0f7c2a9e1b3d4c5e8f60123456789abc")
+    expect(docIdOf(docUri(id))).toBe(id)
+    expect(docIdOf("user://0f7c2a9e1b3d4c5e8f60123456789abc")).toBeUndefined()
+    expect(docIdOf("document://xyz")).toBeUndefined()
+  })
+
+  test("a Markdown file's title is its first heading, else its name; a file name has no slashes", () => {
+    expect(markdownTitle("intro\n\n## Plan  ##\n\n# Later", "notes.md")).toBe("Plan")
+    expect(markdownTitle("no heading", "Field notes.markdown")).toBe("Field notes")
+    expect(fileNameOf("a/b: c?")).toBe("a-b- c-.md")
+    expect(fileNameOf("  ")).toBe(`${UNTITLED}.md`)
+  })
+
+  test("the status says what is unusual", () => {
+    expect(statusText({ status: "synced", readOnly: false, unsaved: false })).toBe("Saved")
+    expect(statusText({ status: "saving", readOnly: false, unsaved: true })).toBe("Saving…")
+    expect(statusText({ status: "offline", readOnly: false, unsaved: false })).toBe("Offline")
+  })
+})
+
+group("editor for pages", () => {
+  const s = buildSchema({ formatting: true, mentions: true, blocks: true })
+
+  test("the editor holds every node and mark the hub's documents keep", () => {
+    // The names the hub's schema keeps; a node the editor doesn't know is dropped when the page syncs.
+    const nodes = [
+      "paragraph",
+      "heading",
+      "code_block",
+      "blockquote",
+      "callout",
+      "horizontal_rule",
+      "image",
+      "file",
+      "plugin_block",
+    ]
+    const lists = ["bullet_list", "ordered_list", "task_list", "list_item", "task_item", "mention", "hard_break"]
+    for (const n of [...nodes, ...lists]) expect(s.nodes[n], n).toBeDefined()
+    for (const m of ["strong", "em", "underline", "strike", "code", "link"]) expect(s.marks[m], m).toBeDefined()
+  })
+
+  test("Markdown keeps underline, files and links to pages", () => {
+    const text = "Read <u>this</u> and [Launch notes](document://0f7c2a9e1b3d4c5e8f60123456789abc)"
+    const doc = parseMarkdown(s, text)
+    expect(doc.firstChild!.child(1).marks[0]!.type.name).toBe("underline")
+    const link = doc.firstChild!.lastChild!
+    expect(link.type.name).toBe("mention")
+    expect(toMarkdown(doc)).toBe(text)
+    expect(textOf(parseMarkdown(s, "a <u>b"))).toBe("a <u>b")
+    const file = s.nodes.file!.create({ src: "https://example.com/a.pdf", name: "a.pdf" })
+    expect(toMarkdown(s.node("doc", null, [file]))).toBe("[a.pdf](https://example.com/a.pdf)")
+  })
+
+  test("the outline lists the headings in quotes and callouts too, and skips empty ones", () => {
+    const doc = parseMarkdown(s, "# One\n\ntext\n\n## \n\n> ### Two\n\n- # not in a list")
+    expect(headingsOf(doc).map((h) => [h.level, h.text])).toEqual([
+      [1, "One"],
+      [3, "Two"],
+    ])
+  })
+
+  const md: Features = { formatting: true, markdown: true, mentions: true, links: true, code: true }
+  const pages = [
+    { uri: "document://0f7c2a9e1b3d4c5e8f60123456789abc", label: "Launch notes" },
+    { uri: "document://fedcba98765432100123456789abcdef", label: "Retro" },
+  ]
+  const links = {
+    search: async (q: string) => pages.filter((p) => p.label.toLowerCase().includes(q.toLowerCase())),
+    name: "Pages",
+  }
+
+  function field(value: string, more: Parameters<typeof createField>[1] = {}) {
+    const el = document.createElement("div")
+    document.body.append(el)
+    const f = createField(el, { value, features: md, onChange: () => {}, links, ...more })
+    return {
+      f,
+      done: () => {
+        f.destroy()
+        el.remove()
+      },
+    }
+  }
+
+  function type(f: ReturnType<typeof createField>, text: string) {
+    const view = f.view
+    for (const ch of text) {
+      const { from, to } = view.state.selection
+      const handled = view.someProp("handleTextInput", (h) => h(view, from, to, ch, () => view.state.tr.insertText(ch, from, to)))
+      if (!handled) view.dispatch(view.state.tr.insertText(ch, from, to))
+    }
+  }
+
+  test("[[ offers pages by title, with spaces, and Enter links the one picked", async () => {
+    const { f, done } = field("")
+    type(f, "See [[launch no")
+    await flush()
+    const opts = [...document.querySelectorAll(".rk-suggest [role=option]")].map((o) => o.textContent)
+    expect(opts.length).toBe(1)
+    expect(opts[0]).toContain("Launch notes")
+    f.view.someProp("handleKeyDown", (h) => h(f.view, new KeyboardEvent("keydown", { key: "Enter" })))
+    expect(f.value()).toBe(`See [Launch notes](${pages[0]!.uri}) `)
+    done()
+  })
+
+  test("a click on a link to a page opens it; a person's mention stays put", async () => {
+    const opened: string[] = []
+    const { f, done } = field(`Go to [Retro](${pages[1]!.uri}) or ask [Ada](user://0123456789abcdef0123456789abcdef)`, {
+      openLink: (u) => opened.push(u),
+    })
+    const [doc, person] = [...f.view.dom.querySelectorAll<HTMLElement>(".rk-mention")]
+    expect(doc!.classList.contains("rk-mention--doc")).toBe(true)
+    expect(doc!.textContent).toBe("Retro")
+    const at = (el: HTMLElement) => f.view.posAtDOM(el, 0)
+    for (const el of [doc!, person!]) {
+      const pos = at(el)
+      f.view.someProp("handleClickOn", (h) =>
+        h(f.view, pos, f.view.state.doc.nodeAt(pos)!, pos, new MouseEvent("click", { button: 0 }), true),
+      )
+    }
+    await flush(5)
+    expect(opened).toEqual([pages[1]!.uri])
+    done()
+  })
+
+  test("a long page takes an edit quickly, colouring only the code block it touched", () => {
+    const parts: string[] = []
+    for (let i = 0; i < 400; i++) parts.push(`## Part ${i}`, `Some **text** for part ${i}.`, "```ts\nconst x = 1\n```")
+    const at = performance.now()
+    const { f, done } = field(parts.join("\n\n"))
+    const opened = performance.now() - at
+    const start = performance.now()
+    for (let i = 0; i < 20; i++) f.view.dispatch(f.view.state.tr.insertText("x", 4))
+    const per = (performance.now() - start) / 20
+    expect(f.headings().length).toBe(400)
+    // Generous for a slow runner: what matters is that an edit doesn't redo the whole page.
+    expect(opened).toBeLessThan(5000)
+    expect(per).toBeLessThan(50)
+    done()
+  })
+
+  test("a code block naming its language is coloured, and again after an edit", async () => {
+    const { f, done } = field("```js\nconst a = 1\n```")
+    const kinds = () => [...f.view.dom.querySelectorAll("[class^=sp-syn-]")].map((e) => e.className)
+    expect(kinds().length).toBeGreaterThan(0)
+    const before = kinds().length
+    const end = f.view.state.doc.firstChild!.nodeSize - 1
+    f.view.dispatch(f.view.state.tr.insertText("\nreturn 2", end))
+    expect(kinds().length).toBeGreaterThan(before)
+    done()
+  })
+})
+
+group("pages", () => {
+  const SPACE = "11111111-2222-4333-8444-555555555555"
+  const parent = spaceResource(SPACE)
+  const at = new Date("2026-11-01T10:00:00Z")
+  let n = 0
+  const page = (title: string, under = parent): DocumentInfo => {
+    const id = `0f7c2a9e-1b3d-4c5e-8f60-${String(++n).padStart(12, "0")}`
+    return {
+      id,
+      uri: docUri(id),
+      title,
+      parent: under,
+      space: SPACE,
+      createdAt: at,
+      createdBy: "user:ada",
+      updatedAt: at,
+      level: "manage",
+    } as DocumentInfo
+  }
+
+  function setup() {
+    localStorage.clear()
+    const fake = new FakeRpc()
+    fake.facetNames.push("rookery.documents", "rookery.spaces", "rookery.entities")
+    const docs: DocumentInfo[] = [page("Launch notes"), page("")]
+    docs.push(page("Checklist", docs[0]!.uri))
+    fake.on("rookery.documents", "Documents.list", async (p: string) => docs.filter((d) => d.parent === p))
+    fake.on("rookery.documents", "Documents.create", async (r: { parent: string; title: string }) => {
+      const d = page(r.title, r.parent)
+      docs.push(d)
+      return d
+    })
+    fake.on("rookery.documents", "Documents.update", async (r: { id: string; title?: string }) => {
+      const d = docs.find((x) => x.id === r.id)!
+      d.title = r.title ?? d.title
+      return d
+    })
+    fake.on("rookery.documents", "Documents.delete", async (id: string) => {
+      docs.splice(
+        docs.findIndex((d) => d.id === id),
+        1,
+      )
+      return null
+    })
+    fake.on("rookery.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Ada" }) as never)
+    const t = testUi()
+    const ctx = { api: new Api(fake), ui: t.ui, ns: NS }
+    const store = documentsStore(ctx)
+    const place = documentsPlace(ctx, store)
+    live.push({
+      stop: () => {
+        place.stop()
+        store.stop()
+        t.dispose()
+      },
+    })
+    return { fake, docs, store, place, ctx, toasts: t.toasts }
+  }
+
+  test("a space's pages list with their subpages, untitled ones as Untitled", async () => {
+    const { place, store } = setup()
+    const target = { kind: `${NS}.space`, id: SPACE, label: "Studio" }
+    expect(place.spaceCollection.items(null, target)).toEqual([])
+    await until(() => (store.children(parent)?.length ?? 0) === 2, "the top pages")
+    await until(() => !!store.children(store.children(parent)![0]!.uri), "the subpages")
+    const items = place.spaceCollection.items(null, target)
+    expect(items.map((i) => i.label)).toEqual(["Launch notes", UNTITLED])
+    expect(items[0]!.children?.map((c) => c.label)).toEqual(["Checklist"])
+    expect(place.targets()).toEqual([target])
+  })
+
+  test("the person's own pages are their personal space's, with favourites from elsewhere pinned first", async () => {
+    const { place, store } = setup()
+    await until(() => place.ownCollection.items().length === 2, "own pages")
+    store.setFavourite({ id: "0f7c2a9e-1b3d-4c5e-8f60-999999999999", title: "Elsewhere" }, true)
+    const items = place.ownCollection.items()
+    expect(items[0]).toMatchObject({ label: "Elsewhere", pinned: true })
+    expect(items.slice(1).map((i) => i.label)).toEqual(["Launch notes", UNTITLED])
+    expect(JSON.parse(localStorage.getItem(`crow.${NS}.documents.favourites`)!)[0].title).toBe("Elsewhere")
+  })
+
+  test("a new page is made in its parent and opened; the tree has it", async () => {
+    const { place, store, fake } = setup()
+    await until(() => !!store.children(parent), "the top pages")
+    const changes: number[] = []
+    store.onChange(() => changes.push(1))
+    await place.newPage(parent, SPACE)
+    const made = fake.called("Documents.create").at(-1)!.input as { title: string; content: { variant: string } }
+    expect(made.title).toBe("")
+    expect(made.content.variant).toBe("prosemirror")
+    expect(store.children(parent)!.length).toBe(3)
+    expect(changes.length).toBeGreaterThan(0)
+  })
+
+  test("a page's new title reaches the tree, the favourites and the recent pages", async () => {
+    const { store } = setup()
+    await until(() => !!store.children(parent), "the top pages")
+    const d = store.children(parent)![1]!
+    store.setFavourite({ id: d.id, title: UNTITLED }, true)
+    store.visited(d)
+    store.learn({ ...d, title: "Retro" })
+    expect(store.children(parent)![1]!.title).toBe("Retro")
+    expect(store.favourites()[0]!.title).toBe("Retro")
+    expect(store.recent()[0]!.title).toBe("Retro")
+    expect(store.find("ret").map((x) => x.title)).toEqual(["Retro"])
+  })
+
+  test("deleting a page takes it from the tree and the marks", async () => {
+    const { store, place } = setup()
+    await until(() => !!store.children(parent), "the top pages")
+    const d = store.children(parent)![0]!
+    store.setFavourite({ id: d.id, title: d.title }, true)
+    store.visited(d)
+    const del = place.pageMenu(d).find((m) => m.label === "Delete")!
+    del.run?.()
+    await until(() => store.children(parent)!.length === 1, "it is gone")
+    expect(store.favourites()).toEqual([])
+    expect(store.recent()).toEqual([])
+  })
+})
