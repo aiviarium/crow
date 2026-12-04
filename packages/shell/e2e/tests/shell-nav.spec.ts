@@ -368,3 +368,21 @@ test('the workbench’s tabs are dragged to reorder them, to an edge to split a 
   await expect(groups).toHaveCount(1);
   await expect(names()).toHaveText(['Peers', 'Machines']);
 });
+
+test('immersive: a page that fills takes the stage’s height with no rail beside it, so its foot stays on the screen', async ({ page }, info) => {
+  if (isPhone(info.project.name)) await page.setViewportSize({ width: 375, height: 812 });
+  await open(page, '#/shell/immersive');
+  await home(page);
+  // A chat is a thing with one page that fills: it shows with no rail, in the root's level.
+  await page.locator('.sp-imm-shelf[data-section="chats"] .sp-imm-tile', { hasText: 'Why is the mesh slow' }).click();
+  const stage = page.locator('.pg-shell .sp-imm__stage');
+  await expect(stage).toHaveClass(/sp-imm__stage--fill/);
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
+  const composer = (await page.getByTestId('composer').boundingBox())!;
+  const s = (await stage.boundingBox())!;
+  expect(composer.y + composer.height).toBeLessThanOrEqual(s.y + s.height + 0.5);
+  expect(composer.y + composer.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  // The transcript scrolls inside the page; the stage itself doesn't.
+  expect(await stage.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  expect(await page.getByRole('log').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+});

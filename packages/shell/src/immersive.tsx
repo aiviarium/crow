@@ -285,6 +285,10 @@ export function Immersive(props: LayoutProps): ReactElement {
 
   // A new level or, at the root, a new page is a new screen; another page of the same level changes only the content.
   const stageKey = atHome ? 'home' : railed ? `level:${level.key}` : `shown:${nav.shown().key}`;
+  // A page that fills (an editor, a terminal, a chat) gets the stage's height whether a rail is beside it or not, so
+  // what sits at its foot (a composer) stays on the screen.
+  const shownPage = nav.shown();
+  const fillStage = !atHome && (railed || (shownPage.kind === 'page' && !!(shownPage as { node: { fill?: boolean } }).node.fill));
 
   const hub = ctx.hub;
   const status = ctx.status;
@@ -423,7 +427,7 @@ export function Immersive(props: LayoutProps): ReactElement {
       />
 
       <main
-        className={cx('sp-imm__stage', { 'sp-imm__stage--fill': railed, 'sp-imm__stage--swiping': swipe > 0 })}
+        className={cx('sp-imm__stage', { 'sp-imm__stage--fill': fillStage, 'sp-imm__stage--swiping': swipe > 0 })}
         ref={stageRef}
         style={swipe > 0 ? ({ '--imm-swipe': `${swipe}px` } as CSSProperties) : undefined}
       >
