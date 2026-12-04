@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./playground": "./src/playground/index.ts",
-    "./editor-assistant": "./src/assistant/plugin.ts"
+    "./editor-assistant": "./src/assistant/plugin.ts",
+    "./composer": "./src/composer/index.ts",
+    "./chat": "./src/chat/index.ts"
   },
   "scripts": {
     "test": "bun --conditions=browser test",

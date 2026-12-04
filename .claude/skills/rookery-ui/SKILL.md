@@ -152,6 +152,15 @@ The person's choices the shell keeps on the hub (the navigation's arrangement, H
 - A new one is a toast: with its one answer as the button, "Answer" when it has several, else "Open". Where the person asked for a kind on the system and the console isn't in front, it is the system's notification instead.
 - Settings' **Notifications** page (`in: "settings"`, under the hub) lists the kinds the person has had: a switch to mute each, and a checkbox to have it on the system too (`Preference.native`), which asks the browser's permission when turned on.
 
+## Messages
+
+`src/views/messages-store.ts`, `src/views/messages.tsx` and `src/views/message-text.tsx` are Rookery's conversations (`rookery.messages`).
+
+- `messagesStore` holds the list (read with `archived: true`, again every 30 s), timelines and threads, and follows them with one `Messages.watch` over the conversations in use plus the most recent, at most 50 (`watchSet`), started again with the versions seen when the set changes or it ends. The hub sends no conversation event for a post, so `lastSeq`, `unread` and `mentions` of a conversation nobody has open are worked out from the messages that arrive (`take`). `open(id, seq?)` holds a timeline until the release it returns is called: the newest page, or the pages around a seq when a link names a message. A live message joins a timeline only while it reaches the newest one. `markRead` moves the position at once and never back; a message in a thread stays unread until the thread is open (`topLevel`).
+- **Messages** (`ids.messages`) is a top-level collection of direct and group conversations with the count as its badge, and a space's **Channels** (`${ns}.space.channels`, for `k.space`) sits under its project. Pinning is the collection's `ops.pin`, kept per person in `sparrow.hub.prefs` (`messages.pins`), so there is no list to toggle.
+- A conversation's page (`${ns}.conversation.page`) is `sparrow.message-list@1` and a composer from `@crow/ui/composer` (`@` finds people; a pick is a `[Name](user://<hex>)` link). A thread is the drill panel `ids.thread`: a side bar on the desktop, a sheet on a phone. A link with `params.message` (and `thread`) opens at that message; `message://` pages redirect to their conversation. A notification about a conversation opens it the same way (`messageParams` in `notify.tsx`).
+- `MessageText` draws a message's Markdown without HTML: code, quotes, lists, links, mentions of the person marked `data-me`, and entity links as buttons to their pages.
+
 ## Issues
 
 `src/views/issues-store.ts` and `src/views/issues.tsx` are Rookery's issues (`rookery.issues`), for spaces with a key.
@@ -182,6 +191,7 @@ Every part works at 375px wide when it lands: touch targets of at least 44px, no
 | Documents: two windows editing one page, offline, versions, links, backlinks, toggles, search, moving pages, on Postgres | `e2e/documents.ts` | `bun run e2e:documents` |
 | Notifications: toasts, the inbox's badge, answering, Settings, the phone, against webdev | `e2e/notify.ts` | `bun run e2e:notify` |
 | Issues: a keyed project, New issue, the board arranged by drag and keys, an issue's page, the phone, on Postgres | `e2e/issues.ts` | `bun run e2e:issues` |
+| Messages: writing, a live message, a reaction, a thread with a mention, a mention's notification opening its thread, the phone's sheet, on Postgres | `e2e/messages.ts` | `bun run e2e:messages` |
 
 Caret, selection, composition (IME), paste and drag need a real browser: test them in `e2e/editor.ts`, not happy-dom. Then the checks:
 

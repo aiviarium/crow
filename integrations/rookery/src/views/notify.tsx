@@ -21,6 +21,7 @@ import type { Notification as Note, NotifyPreference } from "../api"
 import { ago, principalLabel } from "../format"
 import type { Call } from "../rpc"
 import { describe } from "../rpc"
+import { fromValueMap, type Value } from "../value"
 import { type Ctx, kinds, Page, Section } from "./common"
 
 /** How many notifications the inbox reads at a time. */
@@ -232,6 +233,15 @@ export function kindLabel(kind: string): string {
   return rest.length ? `${name} · ${words(rest.join(" "))}` : name
 }
 
+/** The message a conversation's notification is about, and the thread it is in, as a ref's params. */
+function messageParams(data: Record<string, Value>): Record<string, string> | undefined {
+  const plain = fromValueMap(data)
+  const id = (v: unknown) => (typeof v === "string" ? asId(v.replace(/^[a-z]+:\/\//i, "")) : undefined)
+  const message = id(plain.message)
+  const thread = id(plain.thread)
+  return message ? { message, ...(thread ? { thread } : {}) } : undefined
+}
+
 /** The things a link can name, by its scheme, and the kind of the console's page for each. */
 const LINKED: Record<string, { kind: (k: ReturnType<typeof kinds>) => string; icon: string; noun: string }> = {
   host: { kind: (k) => k.host, icon: "server", noun: "host" },
@@ -242,6 +252,8 @@ const LINKED: Record<string, { kind: (k: ReturnType<typeof kinds>) => string; ic
   plugin: { kind: (k) => k.plugin, icon: "puzzle", noun: "plugin" },
   document: { kind: (k) => k.document, icon: "file-text", noun: "page" },
   issue: { kind: (k) => k.issue, icon: "ticket", noun: "issue" },
+  conversation: { kind: (k) => k.conversation, icon: "messages-square", noun: "conversation" },
+  message: { kind: (k) => k.message, icon: "message-square", noun: "message" },
 }
 
 /** 32 hex digits as a UUID, as the console's refs name things; anything else as it is. */
@@ -250,15 +262,24 @@ const asId = (s: string) =>
     ? `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`.toLowerCase()
     : s
 
-/** What a notification's link opens in the console, when there is a page for it. */
-export function linkTarget(ctx: Ctx, uri: string | undefined): { ref: Ref; icon: string; noun: string } | undefined {
+/**
+ * What a notification's link opens in the console, when there is a page for it. A link to a conversation opens at the
+ * message the notification's data names, in its thread when it is in one.
+ */
+export function linkTarget(
+  ctx: Ctx,
+  uri: string | undefined,
+  data?: Record<string, Value>,
+): { ref: Ref; icon: string; noun: string } | undefined {
   const m = uri ? /^([a-z][a-z0-9.+-]*):\/\/(.+)$/i.exec(uri) : null
   if (!m) return undefined
   const how = LINKED[m[1]!.toLowerCase()]
   if (!how) return undefined
   const kind = how.kind(kinds(ctx.ns))
   const paged = ctx.ui.registry.nodes.list().some((n) => n.kind === "page" && (n as { for?: string }).for === kind)
-  return paged ? { ref: { kind, id: asId(m[2]!) }, icon: how.icon, noun: how.noun } : undefined
+  if (!paged) return undefined
+  const about = m[1]!.toLowerCase() === "conversation" && data ? messageParams(data) : undefined
+  return { ref: { kind, id: asId(m[2]!), ...(about ? { params: about } : {}) }, icon: how.icon, noun: how.noun }
 }
 
 /** The inbox, a notification's page, its settings, and the toasts for new ones. */
@@ -268,7 +289,7 @@ export function notifyPlace(ctx: Ctx, store: NotifyStore, inbox: string) {
   const fail = (title: string) => (e: unknown) => void ctx.ui.toast({ title, description: describe(e), tone: "danger" })
 
   const openLink = (n: Note) => {
-    const t = linkTarget(ctx, n.link)
+    const t = linkTarget(ctx, n.link, n.data)
     if (!t) return
     void store.markRead([n.id]).catch(() => {})
     try {
@@ -292,7 +313,7 @@ export function notifyPlace(ctx: Ctx, store: NotifyStore, inbox: string) {
 
   /** What can be done with a notification, wherever it is listed. */
   const menuOf = (n: Note): MenuItem[] => {
-    const t = linkTarget(ctx, n.link)
+    const t = linkTarget(ctx, n.link, n.data)
     return [
       ...(t ? [{ label: `Open the ${t.noun}`, icon: "external", run: () => openLink(n) }] : []),
       ...(!n.answer ? n.actions.map((a) => ({ label: a.label, group: "answer", run: () => answer(n, a.id) })) : []),
@@ -317,7 +338,7 @@ export function notifyPlace(ctx: Ctx, store: NotifyStore, inbox: string) {
       id: n.id,
       label: n.title,
       ...(n.body ? { description: n.body } : {}),
-      ...(person ? { avatar: { name: from } } : { icon: linkTarget(ctx, n.link)?.icon ?? "bell" }),
+      ...(person ? { avatar: { name: from } } : { icon: linkTarget(ctx, n.link, n.data)?.icon ?? "bell" }),
       meta: ago(n.createdAt),
       unread: !n.readAt,
       ...(n.actions.length && !n.answer ? { badges: [{ label: "Asks you", tone: "info" as const }] } : {}),
@@ -368,7 +389,7 @@ export function notifyPlace(ctx: Ctx, store: NotifyStore, inbox: string) {
       if (unreadId) void store.markRead([unreadId]).catch(() => {})
     }, [unreadId])
     if (!n) return <Empty icon="bell" title="Not in your inbox" />
-    const t = linkTarget(ctx, n.link)
+    const t = linkTarget(ctx, n.link, n.data)
     const chosen = n.answer ? n.actions.find((a) => a.id === n.answer) : undefined
     return (
       <Page label={n.title}>
@@ -451,7 +472,7 @@ export function notifyPlace(ctx: Ctx, store: NotifyStore, inbox: string) {
   // New ones as they come: a toast while the console is in front, the system's notification where asked for and it isn't.
   const stopToasts = store.onNew((n) => {
     if (systemNotify(n, store.preference(n.kind), () => openLink(n))) return
-    const t = linkTarget(ctx, n.link)
+    const t = linkTarget(ctx, n.link, n.data)
     const first = !n.answer && n.actions.length === 1 ? n.actions[0] : undefined
     ctx.ui.toast({
       title: n.title,

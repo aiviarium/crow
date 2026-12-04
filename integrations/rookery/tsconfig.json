@@ -18,5 +18,5 @@
       "@crow/kit/*": ["../../packages/kit/src/*"]
     }
   },
-  "include": ["src", "test", "tools", "e2e"]
+  "include": ["src", "test", "tools", "e2e", "../../packages/ui/src/css.d.ts"]
 }

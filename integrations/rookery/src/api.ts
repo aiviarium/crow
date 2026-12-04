@@ -15,6 +15,7 @@ import type {
   Level,
   machines,
   mesh,
+  messages,
   notify,
   plugins,
   profiles,
@@ -58,6 +59,13 @@ export type SettingScope = settings.Scope
 export type SettingNamespace = settings.SettingNamespace
 export type Space = spaces.SpaceInfo
 export type Issue = issues.Issue
+export type Conversation = messages.Conversation
+export type ConversationKind = messages.ConversationKind
+export type ConversationEvent = messages.ConversationEvent
+export type ChatMessage = messages.Message
+export type MessageReactions = messages.Reaction
+export type MessageAttachment = messages.Attachment
+export type MessagePage = messages.MessagePage
 export type IssueComment = issues.Comment
 export type IssueActivity = issues.Activity
 export type IssueEvent = issues.IssueEvent
@@ -769,6 +777,36 @@ export class Api {
     labels: (space: string) => this.call("rookery.issues", "Labels.labels", space),
     createLabel: (r: issues.CreateLabel) => this.call("rookery.issues", "Labels.createLabel", r),
     cycles: (space: string) => this.call("rookery.issues", "Cycles.cycles", space),
+  }
+
+  /** Channels of spaces, direct and group conversations, their messages and read state, and a live watch of them. */
+  readonly messages = {
+    conversations: (q: Partial<messages.ConversationQuery> = {}) =>
+      this.call("rookery.messages", "Conversations.conversations", { kinds: [], spaces: [], archived: false, ...q }),
+    conversation: (id: string) => this.call("rookery.messages", "Conversations.conversation", id),
+    /** The direct conversation with these people, or the unnamed group of them; a name always makes a new group. */
+    open: (members: string[], name?: string) =>
+      this.call("rookery.messages", "Conversations.open", { members, ...(name ? { name } : {}) }),
+    createChannel: (r: messages.CreateChannel) => this.call("rookery.messages", "Conversations.createChannel", r),
+    update: (r: messages.UpdateConversation) => this.call("rookery.messages", "Conversations.updateConversation", r),
+    addMembers: (conversation: string, members: string[]) =>
+      this.call("rookery.messages", "Conversations.addMembers", { conversation, members }),
+    removeMembers: (conversation: string, members: string[]) =>
+      this.call("rookery.messages", "Conversations.removeMembers", { conversation, members }),
+    markRead: (conversation: string, seq: number) =>
+      this.call("rookery.messages", "Conversations.markRead", { conversation, seq }),
+    remove: (id: string) => this.call("rookery.messages", "Conversations.deleteConversation", id),
+    post: (r: Omit<messages.PostMessage, "attachments"> & { attachments?: string[] }) =>
+      this.call("rookery.messages", "Messages.post", { ...r, attachments: r.attachments ?? [] }),
+    edit: (id: string, body: string) => this.call("rookery.messages", "Messages.editMessage", { id, body }),
+    delete: (id: string) => this.call("rookery.messages", "Messages.deleteMessage", id),
+    react: (message: string, emoji: string) => this.call("rookery.messages", "Messages.react", { message, emoji }),
+    unreact: (message: string, emoji: string) => this.call("rookery.messages", "Messages.unreact", { message, emoji }),
+    page: (q: messages.MessageQuery) => this.call("rookery.messages", "Messages.messages", q),
+    message: (id: string) => this.call("rookery.messages", "Messages.message", id),
+    /** Each change in these conversations after the version given (from now when none), as ConversationEvent. */
+    watch: (from: { conversation: string; version?: number }[]): Call =>
+      this.open("rookery.messages", "rookery.messages", "Messages.watch", from),
   }
 
   readonly spaces = {

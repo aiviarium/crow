@@ -63,6 +63,9 @@ export const kinds = (ns: string) => ({
   space: `${ns}.space`,
   document: `${ns}.document`,
   issue: `${ns}.issue`,
+  conversation: `${ns}.conversation`,
+  message: `${ns}.message`,
+  thread: `${ns}.thread`,
   notification: `${ns}.notification`,
 })
 
