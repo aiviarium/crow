@@ -1,6 +1,7 @@
 // Registers the console's pages, collections and panels in the hub's navigation tree, under its facet's namespace.
 
 import type { CollectionNode, Purpose, Ui } from "@crow/kit"
+import { OPEN_AGENTS, type OpenAgents } from "./agentcaps"
 import type { Api } from "./api"
 import { avatarUrl } from "./avatar"
 import type { CodeModule } from "./code/api"
@@ -735,6 +736,11 @@ export function registerConsole(
   // declares them. As with the person's name, only the hub's own Rookery does.
   const prefs = nameHub && caps ? provideHubPrefs(ctx, (p) => caps.provide("sparrow.hub.prefs", p)) : undefined
   const unwatchPrefs = prefs ? api.rpc.onChange(prefs.refresh) : undefined
+  // Parrot's start dialog sends people here to fix an agent that is signed out or missing.
+  const stopOpenAgents = caps?.provide<OpenAgents>(OPEN_AGENTS, (hex) => {
+    const id = hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
+    ui.nav.open({ kind: k.host, id }, { from: `${ns}.hosts`, page: `${ns}.host.agents` })
+  })
 
   // What a link's tab is called before its page is known: a notification opening a conversation or a host.
   for (const r of refLabels({
@@ -1031,6 +1037,7 @@ export function registerConsole(
   if (api.has("rookery.spaces")) pp.reload()
   if (api.has("rookery.services")) void services.reload()
   return () => {
+    stopOpenAgents?.()
     stopFollowing()
     unwatchDocs()
     unwatchIssues()

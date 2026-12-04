@@ -3,7 +3,8 @@
 // actions; the profile's feature config and the apply behind it stay out of sight but for the apply's progress.
 
 import { type ActionItem, Actions, Callout, Empty, Icon, Menu, State, Table, type Tone } from "@crow/kit"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { START_SESSION, type StartSession } from "../agentcaps"
 import type { Catalogue, FeatureUse, HostInfo, PluginInfo, Profile } from "../api"
 import { hostFacet } from "../api"
 import { atLeast } from "../format"
@@ -165,6 +166,13 @@ interface Loaded {
   host: HostInfo
 }
 
+/** What another module offers on the client's bus, now and as it comes and goes. */
+function useCapability<T>(ctx: Ctx, key: string): T | undefined {
+  const [value, setValue] = useState<T | undefined>(() => ctx.caps?.get<T>(key))
+  useEffect(() => ctx.caps?.on<T>(key, setValue), [ctx.caps, key])
+  return value
+}
+
 function AgentsList(p: {
   ctx: Ctx
   host: string
@@ -222,11 +230,19 @@ function AgentsList(p: {
     p.reloadFound()
   }
   const signing = p.found?.signIn ?? false
+  const startSession = useCapability<StartSession>(ctx, START_SESSION)
+  const hex = hostFacet(p.host).slice("host.".length)
 
   const rowActions = (r: AgentRow): ActionItem[] => {
-    if (!manage) return []
     const status = r.status?.status
+    // Anyone who may use the host may start a session on it; changing the agents needs manage.
+    const start: ActionItem[] =
+      startSession && status === "ready"
+        ? [{ label: "Start a session", icon: "play", primary: true, run: () => startSession({ host: hex, provider: r.id }) }]
+        : []
+    if (!manage) return start
     return [
+      ...start,
       ...(signing && status === "signedOut"
         ? [{ label: "Sign in", icon: "log-in", primary: true, run: () => setSigningIn(r) }]
         : []),

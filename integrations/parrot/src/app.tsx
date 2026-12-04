@@ -2,7 +2,9 @@
 // its workbench, and a session's chat.
 
 import type { CollectionNode, HubPrefs, Item, Ref, Ui } from "@crow/kit"
+import { hostHexOf, OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "@crow/rookery/agents"
 import { Checkouts } from "./checkout"
+import { hostNodeOf } from "./host"
 import type { Hub } from "./hub"
 import { kinds, nodeIds, PROJECT_KIND, sessionItemId } from "./names"
 import { Providers } from "./providers"
@@ -20,12 +22,40 @@ import {
 import { type AgentsCtx, Drawn, StartDialog, startCell } from "./views/start"
 import { chatWidgets } from "./widgets"
 
+/** What the integration uses of the client's capability bus: what other modules offer, and what it offers them. */
+export interface Bus {
+  get<T>(key: string): T | undefined
+  provide<T>(key: string, v: T): () => void
+}
+
 /** Registers the integration on a UI handle. Everything goes when the handle is disposed; the result stops the watches. */
-export function registerAgents(ui: Ui, hub: Hub, ns: string, prefs: () => HubPrefs | undefined = () => undefined): () => void {
+export function registerAgents(
+  ui: Ui,
+  hub: Hub,
+  ns: string,
+  prefs: () => HubPrefs | undefined = () => undefined,
+  bus?: Bus,
+): () => void {
   const directory = new Directory(hub)
   const providers = new Providers(hub)
   const checkouts = new Checkouts(hub)
-  const ctx: AgentsCtx = { ui, ns, hub, directory, providers, checkouts, prefs, starting: startCell(), drawn: new Drawn() }
+  const ctx: AgentsCtx = {
+    ui,
+    ns,
+    hub,
+    directory,
+    providers,
+    checkouts,
+    prefs,
+    starting: startCell(),
+    drawn: new Drawn(),
+    // The Rookery console offers a host's Agents page when it is on the same page.
+    openAgents(machine) {
+      const hex = hostHexOf(hostNodeOf(machine) ?? "")
+      const open = bus?.get<OpenAgents>(OPEN_AGENTS)
+      return hex && open ? () => open(hex) : undefined
+    },
+  }
   const ids = nodeIds(ns)
   const k = kinds(ns)
 
@@ -82,6 +112,22 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string, prefs: () => HubPre
   })
 
   const offs: (() => void)[] = [
+    ...(bus
+      ? [
+          bus.provide<StartSession>(START_SESSION, ({ host, provider }) => {
+            const machine = directory.machines().find((m) => hostHexOf(hostNodeOf(m.facet) ?? "") === host)
+            if (!machine) {
+              ui.toast({
+                title: "No Parrot on that host",
+                description: "Sessions start on a host that runs Parrot.",
+                tone: "warn",
+              })
+              return
+            }
+            ctx.starting.set({ from: ids.sessions, machine: machine.facet, provider })
+          }),
+        ]
+      : []),
     ui.node({
       kind: "collection",
       id: ids.sessions,

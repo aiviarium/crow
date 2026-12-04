@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import type { FeatureUse } from "../src/api"
+import { OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "../src/agentcaps"
+import { Api, type FeatureUse } from "../src/api"
+import { registerConsole } from "../src/app"
 import type { Call } from "../src/rpc"
 import { toValueMap } from "../src/value"
 import { AGENTS_FEATURE, agentRows, agentsView, enabledIn, installables, withAgents } from "../src/views/agents"
@@ -7,7 +9,7 @@ import { featureForm } from "../src/views/features"
 import { safeUrl, signInReduce } from "../src/views/signin"
 import { facetBytes, parrotAgents, parrotService, parrotServiceWithSignIn } from "./facets"
 import { FakeRpc, HOST_HEX, HOST_ID } from "./fake"
-import { button, type Drawn, draw, fill, flush, menuItem, press, text, until } from "./render"
+import { button, type Drawn, draw, fill, flush, menuItem, NS, press, testUi, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -361,5 +363,78 @@ describe("the steps of a sign-in", () => {
     expect(safeUrl("javascript:alert(1)")).toBeUndefined()
     expect(safeUrl("not a url")).toBeUndefined()
     expect(safeUrl(undefined)).toBeUndefined()
+  })
+})
+
+/** The client's capability bus, with what a module offers in it. */
+function bus(offered: Record<string, unknown> = {}) {
+  const have = new Map(Object.entries(offered))
+  const listeners = new Map<string, Set<(v: unknown) => void>>()
+  return {
+    have,
+    caps: {
+      get: <T,>(key: string) => have.get(key) as T | undefined,
+      on: <T,>(key: string, cb: (v: T | undefined) => void) => {
+        const set = listeners.get(key) ?? new Set()
+        listeners.set(key, set)
+        set.add(cb as (v: unknown) => void)
+        return () => set.delete(cb as (v: unknown) => void)
+      },
+      provide: <T,>(key: string, v: T) => {
+        have.set(key, v)
+        return () => have.delete(key)
+      },
+    },
+  }
+}
+
+describe("using an agent that is ready", () => {
+  const ready = () => {
+    const fake = world({ signIn: true, features: [use({ claude: true, codex: false })] })
+    fake.handlers.set("host Providers.list", () => [provider("claude", "ready")])
+    return fake
+  }
+  test("a ready agent can start a session on the host, with Parrot's dialog", async () => {
+    const started: unknown[] = []
+    const b = bus({ [START_SESSION]: ((o) => started.push(o)) as StartSession })
+    const d = keep(draw((c) => agentsView(c), target, ready(), b.caps))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    button(d.el, "Start a session").click()
+    expect(started).toEqual([{ host: HOST_HEX, provider: "claude" }])
+  })
+  test("without Parrot's side on the page there is no way to start", async () => {
+    const d = keep(draw((c) => agentsView(c), target, ready(), bus().caps))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    expect(() => button(d.el, "Start a session")).toThrow()
+  })
+  test("a person who may only use the host can start a session but not sign out", async () => {
+    const fake = ready()
+    fake.w.hosts[0]!.level = "use"
+    const b = bus({ [START_SESSION]: (() => {}) as StartSession })
+    const d = keep(draw((c) => agentsView(c), target, fake, b.caps))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    expect(button(d.el, "Start a session")).toBeDefined()
+    expect(() => button(d.el, "Sign out")).toThrow()
+  })
+  test("the console offers its Agents page to Parrot's dialog", async () => {
+    const t = testUi()
+    const opened: unknown[] = []
+    // The navigation is shared by the tests: its open is put back at the end.
+    const nav = t.ui.nav as unknown as { open: (...a: unknown[]) => void }
+    const original = nav.open
+    nav.open = (...a) => opened.push(a)
+    const b = bus()
+    const stop = registerConsole(t.ui, new Api(new FakeRpc()), NS, undefined, b.caps)
+    ;(b.have.get(OPEN_AGENTS) as OpenAgents)(HOST_HEX)
+    expect(opened).toEqual([
+      [
+        { kind: `${NS}.host`, id: HOST_ID },
+        { from: `${NS}.hosts`, page: `${NS}.host.agents` },
+      ],
+    ])
+    stop()
+    nav.open = original
+    expect(b.have.has(OPEN_AGENTS)).toBe(false)
+    t.dispose()
   })
 })

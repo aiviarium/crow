@@ -2,10 +2,11 @@
 
 import { afterEach, describe, expect, it } from "bun:test"
 import type { Ref } from "@crow/kit"
+import { OPEN_AGENTS, START_SESSION, type StartSession } from "@crow/rookery/agents"
 import { act } from "react"
-import { registerAgents } from "../src/app"
+import { type Bus, registerAgents } from "../src/app"
 import { nodeIds, PROJECT_KIND, sessionRef } from "../src/names"
-import { machine, TestHub } from "./machines"
+import { machine, TestHub, unready } from "./machines"
 import { button, choose, collectionOf, draw, flush, NS, pageOf, send, testUi, text, type, until } from "./render"
 
 const ids = nodeIds(NS)
@@ -201,6 +202,88 @@ describe("starting a session", () => {
     expect(opened).toEqual([])
     act(() => button(dialog()!, "Cancel").click())
     await until(() => !dialog(), "the dialog closed")
+  })
+})
+
+/** A bus of capabilities as the client host has it: what a module offers is there for the others. */
+function testBus(): Bus & { offered: Map<string, unknown> } {
+  const offered = new Map<string, unknown>()
+  return {
+    offered,
+    get: <T,>(key: string) => offered.get(key) as T | undefined,
+    provide: <T,>(key: string, v: T) => {
+      offered.set(key, v)
+      return () => offered.delete(key)
+    },
+  }
+}
+
+const HOST_HEX = "0f7c2a9e1b3d4c5e8f60123456789abc"
+
+describe("starting a session from a host's Agents page", () => {
+  async function onHost() {
+    localStorage.clear()
+    const a = await machine(HOST_HEX, [unready("claude", "Claude Code", "signedOut"), unready("codex", "Codex", "missing")])
+    const b = await machine("beta")
+    const t = testUi()
+    const bus = testBus()
+    const stop = registerAgents(t.ui, new TestHub([a, b]), NS, undefined, bus)
+    cleanup.push(t.dispose, stop)
+    return { a, b, bus, ...t }
+  }
+
+  it("opens the start dialog on that host with that agent, and starts it there", async () => {
+    const { a, bus, ui, opened } = await onHost()
+    const all = collectionOf(ui, ids.sessions)
+    const layer = draw(all.layer!, {})
+    cleanup.push(layer.dispose)
+    const start = bus.offered.get(START_SESSION) as StartSession
+    start({ host: HOST_HEX, provider: "fake" })
+    await until(() => !!dialog()?.querySelector("textarea"), "the start dialog")
+    await until(() => text(dialog()!).includes("Effort"), "the agent's settings")
+    // The host is the one asked for, though the other machine sorts first.
+    const machine = dialog()!.querySelector<HTMLElement>('[id$="-machine"]')
+    expect(text(machine!)).toContain(HOST_HEX)
+    type(dialog()!.querySelector<HTMLInputElement>('input[id$="-folder"]')!, a.cwd)
+    await until(() => !button(dialog()!, "Start").disabled, "Start enabled")
+    act(() => button(dialog()!, "Start").click())
+    await until(() => opened.length === 1, "the chat opened")
+    expect(opened[0]!.ref.params).toEqual({ facet: a.facet })
+    // It is a session like any other: listed where sessions are.
+    await until(() => all.items({}).length === 1, "the session listed")
+  })
+
+  it("says so when the host has no Parrot", async () => {
+    const { bus, toasts } = await onHost()
+    ;(bus.offered.get(START_SESSION) as StartSession)({ host: "f".repeat(32), provider: "fake" })
+    expect(toasts.map((t) => t.title)).toContain("No Parrot on that host")
+  })
+
+  it("shows the agents that are not ready, with a way to the host's Agents page", async () => {
+    const { a, bus, ui } = await onHost()
+    const opened: string[] = []
+    bus.offered.set(OPEN_AGENTS, (host: string) => opened.push(host))
+    const all = collectionOf(ui, ids.sessions)
+    const layer = draw(all.layer!, {})
+    cleanup.push(layer.dispose)
+    ;(bus.offered.get(START_SESSION) as StartSession)({ host: HOST_HEX, provider: "fake" })
+    await until(() => !!dialog() && text(dialog()!).includes("Not ready"), "the note")
+    expect(text(dialog()!)).toContain("Claude Code: Signed out")
+    expect(text(dialog()!)).toContain("Codex: Not installed")
+    act(() => button(dialog()!, "Fix on the Agents page").click())
+    expect(opened).toEqual([HOST_HEX])
+    await until(() => !dialog(), "the dialog closed")
+    void a
+  })
+
+  it("offers no way to the Agents page where the console is not on the page", async () => {
+    const { bus, ui } = await onHost()
+    const all = collectionOf(ui, ids.sessions)
+    const layer = draw(all.layer!, {})
+    cleanup.push(layer.dispose)
+    ;(bus.offered.get(START_SESSION) as StartSession)({ host: HOST_HEX, provider: "fake" })
+    await until(() => !!dialog() && text(dialog()!).includes("Not ready"), "the note")
+    expect(() => button(dialog()!, "Fix on the Agents page")).toThrow()
   })
 })
 

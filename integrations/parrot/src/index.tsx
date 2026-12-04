@@ -8,8 +8,12 @@ import { installStyle } from "./style"
 
 export default function register(host: ModuleHost): void {
   installStyle()
-  const stop = registerAgents(uiFor(host), hostHub(host), namespaceOf(host.module.facet), () =>
-    host.get<HubPrefs>("sparrow.hub.prefs"),
+  const stop = registerAgents(
+    uiFor(host),
+    hostHub(host),
+    namespaceOf(host.module.facet),
+    () => host.get<HubPrefs>("sparrow.hub.prefs"),
+    { get: (key) => host.get(key), provide: (key, v) => host.provide(key, v) },
   )
   host.onDispose(stop)
 }

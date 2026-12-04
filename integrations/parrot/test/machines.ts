@@ -4,7 +4,7 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { AgentsClient, type Caller } from "@aiviarium/parrot-api"
-import { FakeProvider, MemoryStore, Runtime, serveConn } from "@aiviarium/parrot-service"
+import { FakeProvider, MemoryStore, type Provider, type ProviderInfo, Runtime, serveConn } from "@aiviarium/parrot-service"
 import { MetaKeys, memPair, Session } from "@aiviarium/sparrow"
 import type { HostAccess } from "../src/host"
 import { type Hub, machinesOf, sessionCaller } from "../src/hub"
@@ -28,10 +28,10 @@ export function folder(): string {
 }
 
 /** A machine named `name`, whose service's facet is host.<name>.parrot. Closed after the test. */
-export async function machine(name: string): Promise<TestMachine> {
+export async function machine(name: string, extra: Provider[] = []): Promise<TestMachine> {
   const facet = `host.${name}.parrot`
   const runtime = new Runtime({
-    providers: [new FakeProvider()],
+    providers: [new FakeProvider(), ...extra],
     store: new MemoryStore(),
     workspace: async (path) => ({ path, root: path, branch: "main", worktree: false }),
   })
@@ -101,5 +101,17 @@ export async function until(cond: () => boolean, what: string, ms = 3000): Promi
   while (!cond()) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
     await new Promise((r) => setTimeout(r, 5))
+  }
+}
+
+/** An agent that is on the machine but can't start sessions: signed out, or missing. */
+export function unready(id: string, label: string, status: "signedOut" | "missing"): Provider {
+  const base = new FakeProvider({ status })
+  return {
+    id,
+    async info(): Promise<ProviderInfo> {
+      return { ...(await base.info()), id, label, status }
+    },
+    start: () => Promise.reject(new Error(`${label} is not ready`)),
   }
 }
