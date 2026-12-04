@@ -29,7 +29,7 @@ import { Popover } from './overlays.js';
 import { usePhone } from './phone.js';
 import { Avatar, Count, Skeleton } from './primitives.js';
 import { root } from './root.js';
-import type { Column, ListError, RowItem, Sort, TreeNode } from './types.js';
+import type { Column, ListError, RowItem, Sort, TreeDrop, TreeNode } from './types.js';
 import { useWindowed, type Windowed } from './virtual.js';
 
 // ---------- helpers ----------
@@ -1383,6 +1383,68 @@ export function useTreeControl<T extends TreeLike>(o: UseTreeControlOptions<T>) 
   };
 }
 
+// ---------- moving nodes in a tree ----------
+
+/** Where a node goes next to another in a tree: before it, after it, or into it (last of its children). */
+export type TreePlace = 'before' | 'after' | 'into';
+
+/** A tree's parents and children by id, to work out where a moved node goes. */
+export interface TreeIndex {
+  parentOf: Map<string, string | null>;
+  childrenOf: Map<string | null, string[]>;
+}
+
+export function treeIndex(items: readonly TreeNode[]): TreeIndex {
+  const parentOf = new Map<string, string | null>();
+  const childrenOf = new Map<string | null, string[]>();
+  const walk = (ns: readonly TreeNode[], parent: string | null) => {
+    childrenOf.set(parent, ns.map((n) => n.id));
+    for (const n of ns) {
+      parentOf.set(n.id, parent);
+      if (n.children) walk(n.children, n.id);
+    }
+  };
+  walk(items, null);
+  return { parentOf, childrenOf };
+}
+
+/** Whether `id` is `of` or one of its descendants. */
+function within(ix: TreeIndex, id: string, of: string): boolean {
+  for (let at: string | null | undefined = id, n = 0; at != null && n < 10_000; at = ix.parentOf.get(at), n++) if (at === of) return true;
+  return false;
+}
+
+/**
+ * Where node `id` goes when it is put next to `target`, as its new parent and neighbours; undefined where it can't
+ * (into itself or under itself) or where it already is.
+ */
+export function treeDropAt(ix: TreeIndex, id: string, target: string, place: TreePlace): TreeDrop | undefined {
+  if (!ix.parentOf.has(id) || !ix.parentOf.has(target) || within(ix, target, id)) return undefined;
+  const parent = place === 'into' ? target : ix.parentOf.get(target)!;
+  const before = ix.childrenOf.get(parent) ?? [];
+  const rest = before.filter((k) => k !== id);
+  const at = place === 'into' ? rest.length : rest.indexOf(target) + (place === 'after' ? 1 : 0);
+  const now = [...rest.slice(0, at), id, ...rest.slice(at)];
+  if (ix.parentOf.get(id) === parent && now.length === before.length && now.every((k, i) => k === before[i])) return undefined;
+  const after = rest[at - 1];
+  const next = rest[at];
+  return { parent, ...(after !== undefined ? { after } : {}), ...(next !== undefined ? { before: next } : {}) };
+}
+
+/** Where Alt and an arrow move a node: up or down among its siblings, in under the one above it, or out after its parent. */
+export function treeNudge(ix: TreeIndex, id: string, dir: 'up' | 'down' | 'in' | 'out'): TreeDrop | undefined {
+  const parent = ix.parentOf.get(id);
+  if (parent === undefined) return undefined;
+  const sibs = ix.childrenOf.get(parent) ?? [];
+  const i = sibs.indexOf(id);
+  if (dir === 'out') return parent === null ? undefined : treeDropAt(ix, id, parent, 'after');
+  if (dir === 'down') return i + 1 < sibs.length ? treeDropAt(ix, id, sibs[i + 1]!, 'after') : undefined;
+  return i > 0 ? treeDropAt(ix, id, sibs[i - 1]!, dir === 'up' ? 'before' : 'into') : undefined;
+}
+
+/** How far a pointer moves before a press on a node becomes a drag, in px. */
+const TREE_DRAG_SLOP = 4;
+
 export const Tree = def('sparrow.tree@1', (p) => {
   const byId = useMemo(() => {
     const m = new Map<string, TreeNode>();
@@ -1449,6 +1511,156 @@ export const Tree = def('sparrow.tree@1', (p) => {
     [ctl.treeRef, nodeMenu],
   );
 
+  // Arranging: a node moves with a drag (a finger by its grip) or with Alt and the arrows.
+  const movable = !!p.arranging && !!p.onMove;
+  const ix = useMemo(() => treeIndex(p.items), [p.items]);
+  const ixRef = useRef(ix);
+  ixRef.current = ix;
+  const moveFns = useRef({ onMove: p.onMove, canMove: p.canMove });
+  moveFns.current = { onMove: p.onMove, canMove: p.canMove };
+  const refocus = useRef<string | undefined>(undefined);
+  const dragOff = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => dragOff.current?.(), []);
+
+  /** True where a node may go there, else why not ('' with no reason). */
+  const verdict = (id: string, to: TreeDrop): true | string => {
+    const v = moveFns.current.canMove?.(id, to);
+    return v === undefined || v === true ? true : typeof v === 'string' ? v : '';
+  };
+
+  const moveNode = (id: string, to: TreeDrop) => {
+    refocus.current = id;
+    // What it went into opens, so it stays in view.
+    if (to.parent !== null && !ctl.expandedSet.has(to.parent)) ctl.toggleExpand(to.parent, true, ixRef.current.childrenOf.get(to.parent)?.length ?? 0, true);
+    moveFns.current.onMove?.(id, to);
+  };
+
+  // A moved node is drawn anew under its new parent: focus follows it there.
+  useEffect(() => {
+    const id = refocus.current;
+    if (!id) return;
+    const el = ctl.treeRef.current?.querySelector<HTMLElement>(`[data-slot="tree-item"][data-value="${CSS.escape(id)}"]`);
+    if (!el) return;
+    refocus.current = undefined;
+    ctl.setActiveId(id);
+    if (ctl.treeRef.current?.contains(document.activeElement) || document.activeElement === document.body) el.focus({ preventScroll: true });
+  }, [p.items, ctl]);
+
+  /** Where a drop at a point would go: before or after a row by the quarter it is over, else into it. */
+  const dropAt = (x: number, y: number): { mark: HTMLElement; target: string; place: TreePlace } | undefined => {
+    const tree = ctl.treeRef.current;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('.sp-tree__row');
+    if (!tree || !row || !tree.contains(row)) return undefined;
+    const item = row.closest<HTMLElement>('[data-slot="tree-item"]');
+    const target = item?.dataset.value;
+    if (!item || !target) return undefined;
+    const r = row.getBoundingClientRect();
+    const f = r.height ? (y - r.top) / r.height : 0.5;
+    if (f < 0.25) return { mark: row, target, place: 'before' };
+    if (f <= 0.75) return { mark: row, target, place: 'into' };
+    // Below an open branch's row is above its first child.
+    const first = item.hasAttribute('data-expanded') ? ixRef.current.childrenOf.get(target)?.[0] : undefined;
+    const firstRow = first ? tree.querySelector<HTMLElement>(`[data-slot="tree-item"][data-value="${CSS.escape(first)}"] > .sp-tree__row`) : null;
+    return first && firstRow ? { mark: firstRow, target: first, place: 'before' } : { mark: row, target, place: 'after' };
+  };
+
+  const startDrag = (id: string, el: HTMLElement, x0: number, y0: number) => {
+    const tree = ctl.treeRef.current;
+    if (!tree) return;
+    let moving = false;
+    let ghost: HTMLElement | undefined;
+    let to: TreeDrop | undefined;
+    const label = byIdRef.current.get(id)?.label ?? id;
+    const clearMarks = () => {
+      for (const m of Array.from(tree.querySelectorAll<HTMLElement>('[data-drop], [data-drop-refused]'))) {
+        delete m.dataset.drop;
+        delete m.dataset.dropRefused;
+      }
+    };
+    const move = (e: PointerEvent) => {
+      if (!moving) {
+        if (Math.hypot(e.clientX - x0, e.clientY - y0) < TREE_DRAG_SLOP) return;
+        moving = true;
+        el.dataset.dragging = '';
+        tree.dataset.dragging = '';
+        ghost = document.createElement('div');
+        ghost.className = 'sp-ui sp-arrange-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        document.body.append(ghost);
+      }
+      e.preventDefault();
+      clearMarks();
+      const over = dropAt(e.clientX, e.clientY);
+      const drop = over ? treeDropAt(ixRef.current, id, over.target, over.place) : undefined;
+      const v = drop ? verdict(id, drop) : '';
+      to = v === true ? drop : undefined;
+      if (over && (drop || over.target !== id)) {
+        over.mark.dataset.drop = over.place;
+        if (v !== true) over.mark.dataset.dropRefused = '';
+      }
+      ghost!.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 12}px)`;
+      ghost!.toggleAttribute('data-refused', !!over && v !== true);
+      ghost!.textContent = typeof v === 'string' && v ? v : label;
+    };
+    const swallow = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const end = (dropIt: boolean) => {
+      dragOff.current = undefined;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', esc, true);
+      ghost?.remove();
+      clearMarks();
+      delete el.dataset.dragging;
+      delete tree.dataset.dragging;
+      if (!moving) return;
+      // The click that ends a drag is not a press on the node.
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      window.addEventListener('pointerdown', () => window.removeEventListener('click', swallow, { capture: true }), { capture: true, once: true });
+      if (dropIt && to) moveNode(id, to);
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !moving) return;
+      e.preventDefault();
+      e.stopPropagation();
+      end(false);
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', esc, true);
+    dragOff.current = () => end(false);
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!movable || e.button !== 0 || dragOff.current) return;
+    const t = e.target as Element;
+    const item = t.closest<HTMLElement>('[data-slot="tree-item"]');
+    const id = item?.dataset.value;
+    if (!item || !id || byIdRef.current.get(id)?.disabled) return;
+    // A finger scrolls the tree unless it starts on a grip.
+    if (e.pointerType === 'touch' && !t.closest('.sp-tree__grip')) return;
+    startDrag(id, item, e.clientX, e.clientY);
+  };
+
+  const NUDGE: Record<string, 'up' | 'down' | 'in' | 'out'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowRight: 'in', ArrowLeft: 'out' };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const dir = NUDGE[e.key];
+    if (movable && dir && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      const id = (e.target as Element | null)?.closest<HTMLElement>('[data-slot="tree-item"]')?.dataset.value ?? ctl.activeId;
+      const to = id ? treeNudge(ix, id, dir) : undefined;
+      if (id && to && verdict(id, to) === true) moveNode(id, to);
+      return;
+    }
+    ctl.onKeyDown(e);
+  };
+
   const rowContent = (n: TreeNode, hasChildren: boolean): ReactNode => (
     <div
       className="sp-tree__row"
@@ -1472,6 +1684,11 @@ export const Tree = def('sparrow.tree@1', (p) => {
         </span>
       ) : (
         <span className="sp-tree__spacer" aria-hidden="true" />
+      )}
+      {movable && !n.disabled && (
+        <span className="sp-tree__grip" aria-hidden="true">
+          <Icon name="grip" size="sm" />
+        </span>
       )}
       {n.icon && <Icon name={n.icon} size="sm" />}
       {n.tone && <span className={cx('sp-dot', DOT[n.tone])} />}
@@ -1525,10 +1742,13 @@ export const Tree = def('sparrow.tree@1', (p) => {
       role="tree"
       data-part="tree"
       data-virtual={virtual ? '' : undefined}
+      data-arranging={movable ? '' : undefined}
       aria-label={p.label}
+      aria-description={movable ? 'Alt with the arrow keys moves the focused item' : undefined}
       tabIndex={ctl.flat.length === 0 ? 0 : -1}
       style={virtual ? { height: `${win.offsets()[ctl.flat.length] ?? 0}px` } : undefined}
-      onKeyDown={ctl.onKeyDown}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
     >
       {virtual
         ? shown.map((r) => {

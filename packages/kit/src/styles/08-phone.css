@@ -37,6 +37,7 @@
   :root[data-phone] :where(.sp-ui) :where(.sp-props dd) { padding-top: 2px; }
   :root[data-phone] :where(.sp-ui) :where(.sp-selection-bar) { position: sticky; top: auto; bottom: calc(8px + var(--sp-safe-bottom)); }
   :root[data-phone] :where(.sp-ui) :where(.sp-tree__row) { height: var(--sp-phone-row); padding-left: calc(8px + (var(--tree-level, 1) - 1) * 20px); }
+  :root[data-phone] :where(.sp-ui) :where(.sp-tree__grip) { width: 32px; height: 100%; }
   :root[data-phone] :where(.sp-ui) :where(.sp-json__row) { height: var(--sp-row-sm); }
 
   :root[data-phone] :where(.sp-ui) :where(.sp-row-editor__head) { display: none; }

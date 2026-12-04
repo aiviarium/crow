@@ -91,6 +91,7 @@ function kinds(schema: Schema): Array<{ label: string; icon: string; into: Comma
   if (n.ordered_list) out.push({ label: "Numbered list", icon: "list", into: wrapInList(n.ordered_list) })
   if (n.task_list) out.push({ label: "To-do list", icon: "circle-check", into: wrapInList(n.task_list) })
   if (n.blockquote) out.push({ label: "Quote", icon: "message-square", into: wrapIn(n.blockquote) })
+  if (n.toggle) out.push({ label: "Toggle", icon: "chevron-right", into: wrapIn(n.toggle, { open: true }) })
   if (n.callout) {
     out.push({ label: "Callout", icon: "info", into: wrapIn(n.callout, { tone: "info" }) })
     out.push({ label: "Warning", icon: "triangle-alert", into: wrapIn(n.callout, { tone: "warning" }) })

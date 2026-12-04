@@ -88,6 +88,7 @@ import {
   type KitParts,
   type MenuItem,
   type Sort,
+  type TreeDrop,
   type TreeNode,
   type Tone,
 } from '@crow/kit';
@@ -220,6 +221,31 @@ const SAMPLE_FACET: Facet = {
     },
   ],
 };
+
+/** `items` with node `id` moved where a tree's drop says, as a module would after its hub took the move. */
+function applyDrop(items: TreeNode[], id: string, to: TreeDrop): TreeNode[] {
+  let moved: TreeNode | undefined;
+  const take = (ns: TreeNode[]): TreeNode[] =>
+    ns.flatMap((n) => (n.id === id ? ((moved = n), []) : [n.children ? { ...n, children: take(n.children) } : n]));
+  const rest = take(items);
+  if (!moved) return items;
+  const node = moved;
+  const put = (ns: TreeNode[]): TreeNode[] => {
+    const a = to.after ? ns.findIndex((n) => n.id === to.after) : -1;
+    const b = to.before ? ns.findIndex((n) => n.id === to.before) : -1;
+    const at = a >= 0 ? a + 1 : b >= 0 ? b : ns.length;
+    return [...ns.slice(0, at), node, ...ns.slice(at)];
+  };
+  if (to.parent === null) return put(rest);
+  const into = (ns: TreeNode[]): TreeNode[] => ns.map((n) => (n.id === to.parent ? { ...n, children: put(n.children ?? []) } : n.children ? { ...n, children: into(n.children) } : n));
+  return into(rest);
+}
+
+const PAGES_TREE: TreeNode[] = [
+  { id: 'handbook', label: 'Handbook', icon: 'file-text', children: [{ id: 'onboarding', label: 'Onboarding', icon: 'file-text' }, { id: 'holidays', label: 'Holidays', icon: 'file-text' }] },
+  { id: 'roadmap', label: 'Roadmap', icon: 'file-text' },
+  { id: 'archive', label: 'Archive', icon: 'file-text', disabled: true },
+];
 
 const TREE: TreeNode[] = [
   {
@@ -888,6 +914,31 @@ export const PAGES: Record<keyof KitParts, Page> = {
                 menu={() => MENU}
               />
               <code className="pg-out">selected: {JSON.stringify(selected)}</code>
+            </div>
+          );
+        },
+      },
+      {
+        title: 'Arranging',
+        note: 'While arranging, drag a node (a finger by its grip) before, after or into another, or press Alt with the arrows. Nothing goes into Roadmap.',
+        render: () => {
+          const [items, setItems] = useState(PAGES_TREE);
+          const [on, setOn] = useState(true);
+          const [open, setOpen] = useState(['handbook']);
+          return (
+            <div className="pg-stack">
+              <Button size="sm" variant={on ? 'primary' : 'default'} onClick={() => setOn(!on)}>
+                {on ? 'Done' : 'Arrange'}
+              </Button>
+              <Tree
+                label="Pages"
+                items={items}
+                expanded={open}
+                onExpandedChange={setOpen}
+                arranging={on}
+                onMove={(id, to) => setItems((now) => applyDrop(now, id, to))}
+                canMove={(_id, to) => (to.parent === 'roadmap' ? 'Roadmap takes no subpages' : true)}
+              />
             </div>
           );
         },

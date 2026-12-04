@@ -123,8 +123,92 @@ function imageBlocks(tokens: Token[], T: Tok) {
   }
 }
 
+const DETAILS_OPEN = /^<details(\s+open)?\s*>/i
+const SUMMARY = /^\s*<summary>([\s\S]*?)<\/summary>/i
+const DETAILS_CLOSE = /<\/details>\s*$/i
+const detailsDepth = (s: string) => (s.match(/<details[\s>]/gi) ?? []).length - (s.match(/<\/details>/gi) ?? []).length
+
+interface BlockState {
+  src: string
+  bMarks: number[]
+  eMarks: number[]
+  tShift: number[]
+  sCount: number[]
+  blkIndent: number
+  line: number
+  lineMax: number
+  level: number
+  parentType: string
+  env: unknown
+  md: Md
+  tokens: Token[]
+  push(type: string, tag: string, nesting: number): Token
+  isEmpty(line: number): boolean
+}
+
+/**
+ * A toggle, as the documents write it: an HTML `<details>` (with `open` while it shows its blocks), its line as
+ * `<summary>`, its blocks, and `</details>`, on one line or many. Only these tags are read; other HTML stays text.
+ * A `<details>` with no `</details>` stays text too.
+ */
+function details(state: BlockState, start: number, endLine: number, silent: boolean): boolean {
+  if (state.sCount[start]! - state.blkIndent >= 4) return false
+  const lineAt = (l: number) => state.src.slice(state.bMarks[l]! + state.tShift[l]!, state.eMarks[l])
+  const first = lineAt(start)
+  const m = DETAILS_OPEN.exec(first)
+  if (!m) return false
+  let depth = 1 + detailsDepth(first.slice(m[0].length))
+  let end = depth <= 0 ? start : -1
+  for (let l = start + 1; end < 0 && l < endLine; l++) {
+    if (!state.isEmpty(l) && state.sCount[l]! < state.blkIndent) break
+    depth += detailsDepth(lineAt(l))
+    if (depth <= 0) end = l
+  }
+  if (end < 0) return false
+  if (silent) return true
+
+  // The opening tag's run of lines, up to a blank one, holds the summary (and, on one line, all of it).
+  let head = start
+  while (head < end && !state.isEmpty(head + 1)) head++
+  let text = first.slice(m[0].length)
+  for (let l = start + 1; l <= head; l++) text += `\n${lineAt(l)}`
+  const sm = SUMMARY.exec(text)
+  let rest = sm ? text.slice(sm[0].length) : text
+  if (head === end) rest = rest.replace(DETAILS_CLOSE, "")
+
+  const open = state.push("toggle_open", "details", 1)
+  open.block = true
+  open.map = [start, end + 1]
+  if (m[1]) open.attrSet("open", "open")
+  state.push("paragraph_open", "p", 1).map = [start, head + 1]
+  const inline = state.push("inline", "", 0)
+  inline.content = (sm?.[1] ?? "").replace(/\s*\n\s*/g, " ").trim()
+  inline.map = [start, head + 1]
+  inline.children = []
+  state.push("paragraph_close", "p", -1)
+  if (rest.trim()) {
+    // What follows the summary in the opening run: Markdown of its own.
+    const inner: Token[] = []
+    state.md.block.parse(rest, state.md, state.env as never, inner)
+    for (const t of inner) t.level += state.level
+    state.tokens.push(...inner)
+  }
+  if (head + 1 < end) {
+    const [lineMax, parent] = [state.lineMax, state.parentType]
+    state.lineMax = end
+    state.parentType = "details"
+    state.md.block.tokenize(state as never, head + 1, end)
+    state.lineMax = lineMax
+    state.parentType = parent
+  }
+  state.push("toggle_close", "details", -1)
+  state.line = end + 1
+  return true
+}
+
 /** Adds the block rules to a markdown-it that has tables on. */
 export function blockRules(md: Md) {
+  md.block.ruler.before("paragraph", "details", details as never, { alt: ["paragraph", "reference", "blockquote", "list"] })
   md.core.ruler.push("rookery_blocks", (state: { tokens: Token[]; Token: Tok }) => {
     callouts(state.tokens)
     tasks(state.tokens)
@@ -136,6 +220,7 @@ export function blockRules(md: Md) {
 /** The parser's token specs for the blocks. */
 export const blockTokens = {
   callout: { block: "callout", getAttrs: (t: Token) => ({ tone: t.attrGet("tone") || "info" }) },
+  toggle: { block: "toggle", getAttrs: (t: Token) => ({ open: t.attrGet("open") === "open" }) },
   task_list: { block: "task_list" },
   task_item: { block: "task_item", getAttrs: (t: Token) => ({ checked: t.attrGet("checked") === "x" }) },
   table: { block: "table" },
@@ -168,6 +253,23 @@ export function blockWriters(inner: () => MarkdownSerializer) {
         state.ensureNewLine()
         state.renderContent(node)
       })
+    },
+    toggle(state, node) {
+      const summary = node.firstChild
+      // An HTML block is one run of lines, so the line stays on one.
+      const line = summary?.content.size
+        ? inner().serialize(node.type.schema.topNodeType.create(null, summary)).trim().replace(/\\\n/g, " ").replace(/\n+/g, " ")
+        : ""
+      state.write(node.attrs.open ? "<details open>" : "<details>")
+      state.ensureNewLine()
+      state.write(`<summary>${line}</summary>`)
+      state.closeBlock(node)
+      node.forEach((c, _, i) => {
+        if (i > 0) state.render(c, node, i)
+      })
+      state.closeBlock(node)
+      state.write("</details>")
+      state.closeBlock(node)
     },
     task_list(state, node) {
       state.renderList(node, "  ", (i) => (node.child(i).attrs.checked ? "- [x] " : "- [ ] "))

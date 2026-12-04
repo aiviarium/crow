@@ -98,6 +98,8 @@ const css = `
   /* Documents: the trees of pages, and a page with its outline, the pages that link to it and its versions. */
   .rk-docs { display: flex; flex-direction: column; gap: 16px; }
   .rk-docs__heading { margin: 0 0 6px; color: var(--sp-text-3); font-size: var(--sp-fs-caption); font-weight: 500; }
+  .rk-docs__tree-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+  .rk-docs__tree-head > .rk-docs__heading { flex: 1; margin: 0; }
   .rk-docs__mark-list, .rk-doc__outline, .rk-doc__version-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
   .rk-docs__mark { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--sp-row); padding: 0 8px; border: 0; border-radius: var(--sp-radius-sm); background: transparent; color: var(--sp-text); font: inherit; text-align: start; cursor: pointer; }
   .rk-docs__mark:hover { background: var(--sp-hover); }

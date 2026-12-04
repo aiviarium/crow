@@ -39,6 +39,22 @@ const richBlocks: Record<string, NodeSpec> = {
     parseDOM: [{ tag: "aside[data-callout]", getAttrs: (d) => ({ tone: (d as HTMLElement).dataset.callout || "info" }) }],
     toDOM: (n) => ["aside", { class: "rk-callout", "data-callout": n.attrs.tone }, 0],
   },
+  // A block that folds: its first paragraph is the line that stays shown, the blocks after it fold away while `open`
+  // is false. The documents keep `open`, so it is folded for everyone.
+  toggle: {
+    content: "paragraph block*",
+    group: "block",
+    defining: true,
+    attrs: { open: { default: false } },
+    parseDOM: [
+      {
+        tag: "details",
+        getAttrs: (d) => ({ open: (d as HTMLElement).hasAttribute("open") }),
+      },
+      { tag: "div[data-toggle]", getAttrs: (d) => ({ open: (d as HTMLElement).dataset.toggle === "open" }) },
+    ],
+    toDOM: (n) => ["div", { class: "rk-toggle", "data-toggle": n.attrs.open ? "open" : "closed" }, 0],
+  },
   task_list: {
     content: "task_item+",
     group: "block",
@@ -164,7 +180,8 @@ const base: Record<string, NodeSpec> = {
   paragraph: {
     content: "inline*",
     group: "block",
-    parseDOM: [{ tag: "p" }],
+    // A pasted <details>'s <summary> is its toggle's line.
+    parseDOM: [{ tag: "p" }, { tag: "summary" }],
     toDOM: () => ["p", 0],
   },
   text: { group: "inline" },

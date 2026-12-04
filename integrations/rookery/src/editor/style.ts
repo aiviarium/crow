@@ -44,6 +44,16 @@ const CSS = `
 .rk-task__box input { width: 14px; height: 14px; margin: 0; accent-color: var(--sp-accent); cursor: pointer; }
 .rk-task__body { flex: 1; min-width: 0; }
 .rk-task[data-task=done] > .rk-task__body > p { color: var(--sp-text-3); text-decoration: line-through; }
+.rk-toggle { display: flex; align-items: flex-start; gap: 2px; }
+.rk-toggle__button { flex: none; display: grid; place-items: center; width: 20px; height: 1.5em; margin-left: -4px; padding: 0; border: 0; border-radius: var(--sp-radius);
+  background: none; color: var(--sp-text-3); cursor: pointer; }
+.rk-toggle__button:hover { background: var(--sp-hover); color: var(--sp-text); }
+.rk-toggle__button:focus-visible { outline: none; box-shadow: var(--sp-focus); }
+.rk-toggle__button::before { content: ""; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; }
+.rk-toggle[data-toggle=open] > .rk-toggle__button::before { transform: rotate(90deg); }
+.rk-toggle__body { flex: 1; min-width: 0; }
+.rk-toggle__body > * + * { margin-top: 4px; }
+.rk-toggle[data-toggle=closed] > .rk-toggle__body > :not(:first-child) { display: none; }
 .rk-editor .tableWrapper { overflow-x: auto; max-width: 100%; margin: 8px 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); -webkit-overflow-scrolling: touch; }
 .rk-editor table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0; font-size: var(--sp-fs-small); }
 .rk-editor td, .rk-editor th { position: relative; box-sizing: border-box; min-width: 80px; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--sp-line);
@@ -118,6 +128,8 @@ const CSS = `
   /* A to-do's box is a 44px target, centred on the first line. */
   .rk-task__box { width: 28px; height: 22px; margin: -11px -4px -11px -6px; padding: 11px 4px 11px 6px; box-sizing: content-box; }
   .rk-task__box input { width: 18px; height: 18px; }
+  /* A toggle's button too. */
+  .rk-toggle__button { width: 28px; height: 22px; margin: -11px -2px -11px -10px; padding: 11px 4px 11px 6px; box-sizing: content-box; }
 }
 `
 

@@ -48,6 +48,7 @@ export type DocumentVersion = documents.Version
 export type SyncStream = documents.SyncStream
 export type EntityInfo = entities.EntityInfo
 export type Reference = entities.Reference
+export type SearchHit = entities.Hit
 
 export type Setting = settings.Setting
 export type SettingLayer = settings.SettingLayer
@@ -661,6 +662,9 @@ export class Api {
     /** The documents attached to an entity: a space's top pages (space://<hex>), or a page's own (document://<hex>). */
     list: (parent: string) => this.call("rookery.documents", "Documents.list", parent),
     rename: (id: string, title: string) => this.call("rookery.documents", "Documents.update", { id, title }),
+    /** Moves a page next to a sibling (`after`, `before`), or under another space or page (`parent`). */
+    move: (id: string, to: { parent?: string; after?: string; before?: string }) =>
+      this.call("rookery.documents", "Documents.update", { id, ...to }),
     remove: (id: string) => this.call("rookery.documents", "Documents.delete", id),
     read: (id: string, format: documents.Format, version?: string) =>
       this.call("rookery.documents", "Documents.read", { id, format, ...(version ? { version } : {}) }),
