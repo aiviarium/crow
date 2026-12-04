@@ -13,6 +13,7 @@ import { fromValueMap } from "../value"
 import { type Ctx, Loading, Missing, Page, Section, useAction } from "./common"
 import { featureDraft, featureForm } from "./features"
 import { ApplyDialog } from "./profile"
+import { SignInDialog } from "./signin"
 
 /** The feature whose config says which agent CLIs a host has. */
 export const AGENTS_FEATURE = "parrot/agents"
@@ -90,10 +91,23 @@ export function parrotFacet(ctx: Ctx, host: string): string | undefined {
     .find((f) => f.startsWith(prefix) && ctx.api.rpc.schema(f)?.services.some((s) => s.name === "Providers"))
 }
 
+/** What the host's Parrot service said of its agents. */
+export interface Found {
+  /** The service's facet. */
+  facet: string
+  /** Whether it signs agents in and out. */
+  signIn: boolean
+  list: AgentStatus[]
+  error?: string
+}
+
 /** The agents the host's Parrot service lists; nothing when the host has no service or it can't be reached. */
-async function statuses(ctx: Ctx, host: string): Promise<{ list: AgentStatus[]; error?: string } | undefined> {
+async function statuses(ctx: Ctx, host: string): Promise<Found | undefined> {
   const facet = parrotFacet(ctx, host)
   if (!facet) return undefined
+  // A service older than the sign-in methods has none of them, and the page then offers no sign-in.
+  const methods = ctx.api.rpc.schema(facet)?.services.find((s) => s.name === "Providers")?.methods ?? []
+  const signIn = ["signIn", "answerSignIn", "signOut"].every((m) => methods.some((x) => x.name === m))
   try {
     const all = (await ctx.api.rpc.call(facet, "Providers.list", null)) as {
       id: string
@@ -103,6 +117,8 @@ async function statuses(ctx: Ctx, host: string): Promise<{ list: AgentStatus[]; 
       detail?: string
     }[]
     return {
+      facet,
+      signIn,
       list: all.map((p) => ({
         id: p.id,
         label: p.label,
@@ -112,7 +128,7 @@ async function statuses(ctx: Ctx, host: string): Promise<{ list: AgentStatus[]; 
       })),
     }
   } catch (e) {
-    return { list: [], error: describeError(e) }
+    return { facet, signIn, list: [], error: describeError(e) }
   }
 }
 
@@ -153,13 +169,14 @@ function AgentsList(p: {
   ctx: Ctx
   host: string
   data: Loaded
-  found?: { list: AgentStatus[]; error?: string }
+  found?: Found
   reloadFound: () => void
   reload: () => Promise<void>
 }) {
   const { ctx, data } = p
   const act = useAction(ctx)
   const [applying, setApplying] = useState<number | undefined>()
+  const [signingIn, setSigningIn] = useState<AgentRow | undefined>()
   const form = featureForm(data.catalogue, data.plugins, AGENTS_FEATURE)
   const all = installables(form)
   const feature = data.catalogue.features.find((f) => f.feature === AGENTS_FEATURE)
@@ -193,11 +210,29 @@ function AgentsList(p: {
   }
   const apply = () => setApplying(data.profile.revision)
 
+  const signOut = async (r: AgentRow) => {
+    const ok = await ctx.ui.confirm({
+      title: `Sign ${r.title} out?`,
+      body: "Everyone who uses this host loses it until it is signed in again.",
+      confirm: "Sign out",
+      danger: true,
+    })
+    if (ok && p.found)
+      await act.run("Signing out", () => ctx.api.rpc.call(p.found!.facet, "Providers.signOut", r.id), `${r.title} is signed out`)
+    p.reloadFound()
+  }
+  const signing = p.found?.signIn ?? false
+
   const rowActions = (r: AgentRow): ActionItem[] => {
-    if (!manage || !r.enabled) return []
+    if (!manage) return []
+    const status = r.status?.status
     return [
-      ...(r.status?.status === "missing" ? [{ label: "Install", icon: "download", run: apply }] : []),
-      { label: "Remove", icon: "trash", danger: true, run: () => void remove(r) },
+      ...(signing && status === "signedOut"
+        ? [{ label: "Sign in", icon: "log-in", primary: true, run: () => setSigningIn(r) }]
+        : []),
+      ...(r.enabled && status === "missing" ? [{ label: "Install", icon: "download", primary: true, run: apply }] : []),
+      ...(signing && status === "ready" ? [{ label: "Sign out", icon: "log-out", run: () => void signOut(r) }] : []),
+      ...(r.enabled ? [{ label: "Remove", icon: "trash", danger: true, run: () => void remove(r) }] : []),
     ]
   }
   const addMenu =
@@ -265,6 +300,16 @@ function AgentsList(p: {
           ]}
         />
       </Section>
+      {signingIn && p.found ? (
+        <SignInDialog
+          ctx={ctx}
+          facet={p.found.facet}
+          provider={signingIn.id}
+          label={signingIn.title}
+          onDone={p.reloadFound}
+          onClose={() => setSigningIn(undefined)}
+        />
+      ) : null}
       {applying !== undefined ? (
         <ApplyDialog
           ctx={ctx}
