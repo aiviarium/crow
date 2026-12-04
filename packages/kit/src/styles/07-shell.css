@@ -131,6 +131,9 @@
   :where(.sp-ui) :where(.sp-bench__act[aria-pressed="true"]) { background: var(--sp-active); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-bench__act:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-bench__act-fill) { flex: 1; }
+  :where(.sp-ui) :where(.sp-bench__act-badge) { position: absolute; top: 2px; right: 1px; display: inline-flex; pointer-events: none; }
+  :where(.sp-ui) :where(.sp-bench__act-badge .sp-count) { min-width: 14px; height: 14px; padding: 0 3px; box-shadow: 0 0 0 2px var(--sp-bg); }
+  :where(.sp-ui) :where(.sp-bench__act-badge .sp-dot) { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--sp-bg); }
   :where(.sp-ui) :where(.sp-bench__none) { margin: 0; padding: 8px 6px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
   /* The editor's tabs: the places open, or a module's working set. */
   :where(.sp-ui) :where(.sp-bench__tabs) { display: flex; flex: none; align-items: stretch; min-height: 34px; overflow-x: auto; scrollbar-width: none; }

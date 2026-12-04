@@ -54,6 +54,7 @@ export {
   encodeLocation,
   sameRef,
   useCollection,
+  combineBadges,
   type Badge as NavBadge,
   type BulkAction,
   type CollectionEntry,
