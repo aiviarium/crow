@@ -49,10 +49,15 @@ export function testUi(answers: { confirm?: boolean; prompt?: unknown } = {}) {
   return { ui, toasts, dispose: h.dispose }
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: a test draws components of any props
-export function draw(make: (ctx: Ctx) => ComponentType<any>, props: Record<string, unknown> = {}, fake = new FakeRpc()): Drawn {
+export function draw(
+  // biome-ignore lint/suspicious/noExplicitAny: a test draws components of any props
+  make: (ctx: Ctx) => ComponentType<any>,
+  props: Record<string, unknown> = {},
+  fake = new FakeRpc(),
+  caps?: Ctx["caps"],
+): Drawn {
   const { ui, toasts, dispose } = testUi()
-  const ctx: Ctx = { api: new Api(fake), ui, ns: NS }
+  const ctx: Ctx = { api: new Api(fake), ui, ns: NS, caps }
   const el = document.createElement("div")
   document.body.appendChild(el)
   const C = make(ctx)

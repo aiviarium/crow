@@ -31,6 +31,9 @@ import type { SessionsCtx } from "./sessions"
 export interface StartAsk {
   from: string
   project?: Ref
+  /** The machine's facet and the agent to begin with, when the start comes from a place that picked them. */
+  machine?: string
+  provider?: string
 }
 
 /** What the views share: the sessions, each machine's agents, and the start asked for. */
@@ -41,6 +44,8 @@ export interface AgentsCtx extends SessionsCtx {
   prefs: () => HubPrefs | undefined
   starting: Cell<StartAsk | undefined>
   drawn: Drawn
+  /** Opens the machine's host page where its agents are fixed, when the console that has it is on the page. */
+  openAgents(machine: string): (() => void) | undefined
 }
 
 export const startCell = () => cell<StartAsk | undefined>(undefined)
@@ -105,7 +110,11 @@ export const folderKey = (machine: string, project?: Ref) => (project ? `${machi
 /** The values the dialog starts with: what was picked last where it still fits. */
 export function startDefaults(ctx: SessionsCtx, ask: StartAsk, last: Last = readLast()) {
   const machines = ctx.directory.machines()
-  const machine = machines.find((m) => m.facet === last.machine)?.facet ?? machines[0]?.facet ?? ""
+  const machine =
+    machines.find((m) => m.facet === ask.machine)?.facet ??
+    machines.find((m) => m.facet === last.machine)?.facet ??
+    machines[0]?.facet ??
+    ""
   const folders = machine ? knownFolders(ctx, machine, ask.project) : []
   const folder = last.folders?.[folderKey(machine, ask.project)] ?? folders[0] ?? ""
   return { machine, folder }
@@ -126,6 +135,18 @@ export function settingsFor(p: Provider, want: Settings): Settings {
     model,
     effort: pick(effortsFor(p, model), want.effort, p.defaultEffort),
     mode: pick(p.modes, want.mode, p.defaultMode),
+  }
+}
+
+/** Why an agent can't start sessions, in words a person acts on. */
+export function notReady(p: Pick<Provider, "status" | "detail">): string {
+  switch (p.status) {
+    case "signedOut":
+      return "Signed out"
+    case "missing":
+      return "Not installed"
+    default:
+      return p.detail ?? String(p.status)
   }
 }
 
@@ -186,7 +207,12 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   const [start] = useState(() => startDefaults(ctx, ask, last))
   const [machine, setMachine] = useState(start.machine)
   const [folder, setFolder] = useState(start.folder)
-  const [want, setWant] = useState<Settings>({ provider: last.provider, model: last.model, effort: last.effort, mode: last.mode })
+  const [want, setWant] = useState<Settings>({
+    provider: ask.provider ?? last.provider,
+    model: last.model,
+    effort: last.effort,
+    mode: last.mode,
+  })
   const [message, setMessage] = useState("")
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -198,6 +224,19 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   const machines = ctx.directory.machines()
   const entry = machine ? ctx.providers.of(machine) : undefined
   const ready = (entry?.list ?? []).filter((x) => x.status === "ready")
+  const waiting = (entry?.list ?? []).filter((x) => x.status !== "ready")
+  const openAgents = machine ? ctx.openAgents(machine) : undefined
+  const fixAgents = openAgents ? (
+    <Button
+      size="sm"
+      onClick={() => {
+        ctx.starting.set(undefined)
+        openAgents()
+      }}
+    >
+      Fix on the Agents page
+    </Button>
+  ) : undefined
   const provider = ready.find((x) => x.id === want.provider) ?? ready[0]
   const settings = provider ? settingsFor(provider, want) : {}
   const folders = machine ? knownFolders(ctx, machine, ask.project) : []
@@ -283,7 +322,7 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
             onChange={(m) => {
               // Another machine has folders of its own: start in the one used there.
               setMachine(m)
-              setFolder(startDefaults(ctx, ask, { ...last, machine: m }).folder)
+              setFolder(startDefaults(ctx, { ...ask, machine: undefined }, { ...last, machine: m }).folder)
             }}
             options={machines.map((m) => ({ value: m.facet, label: m.label }))}
           />
@@ -339,8 +378,12 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
           {entry.error}
         </Callout>
       ) : entry?.list && !ready.length ? (
-        <Callout tone="warn" title="No agent can start here">
-          {(entry.list ?? []).map((x) => `${x.label}: ${x.detail ?? x.status}`).join("\n") || "None is installed."}
+        <Callout tone="warn" title="No agent can start here" actions={fixAgents}>
+          {(entry.list ?? []).map((x) => `${x.label}: ${notReady(x)}`).join("\n") || "None is installed."}
+        </Callout>
+      ) : waiting.length ? (
+        <Callout tone="info" title="Not ready" actions={fixAgents}>
+          {waiting.map((x) => `${x.label}: ${notReady(x)}`).join("\n")}
         </Callout>
       ) : null}
       {ready.length > 1 ? (
