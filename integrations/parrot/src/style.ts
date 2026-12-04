@@ -62,14 +62,6 @@ const css = `
   .pa-md th[data-align="center"], .pa-md td[data-align="center"] { text-align: center; }
   .pa-md th[data-align="right"], .pa-md td[data-align="right"] { text-align: right; }
 
-  /* Immersive gives a fill page the stage's height only beside a rail; a chat opened on its own takes it too, so its
-     composer stays at the foot of the screen. */
-  .sp-imm__stage:has(.pa-chat) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-  .sp-imm__stage:has(.pa-chat) > .sp-imm__in,
-  .sp-imm__in > .sp-imm-col--fill:has(.pa-chat),
-  .sp-imm-col--fill > .sp-imm-sheet:has(.pa-chat),
-  .sp-imm-sheet > .sp-imm-surface:has(.pa-chat) { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; }
-
   :root[data-phone] .pa-chat__column { padding-left: 12px; padding-right: 12px; }
   :root[data-phone] .pa-where__part:last-child { display: none; }
 }
