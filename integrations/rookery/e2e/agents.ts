@@ -17,6 +17,8 @@ import { build, connect, hostFor, type Info, repo, start } from "./devhub"
 const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })
 const STEP_MS = 20_000
+/** A made-up key. */
+const KEY = "sk-test-0000-not-a-real-key"
 const shots = process.argv.includes("--shots")
 const log = (s: string) => console.log(s)
 const t0 = Date.now()
@@ -136,6 +138,27 @@ async function run(browser: Browser, info: Info) {
     await closeMenu(page)
   })
 
+  await step(page, "an API key is set: the hub seals it, the apply follows, and the dialog shows it as set, never its value", async () => {
+    await page.getByRole("button", { name: "API keys" }).click()
+    const dialog = page.locator(".sp-dialog")
+    const anthropic = dialog.getByRole("group", { name: "Anthropic API key" })
+    await anthropic.getByText("Not set", { exact: true }).waitFor()
+    await anthropic.getByRole("button", { name: "Set", exact: true }).click()
+    await dialog.getByLabel("New Anthropic API key").fill(KEY)
+    if (shots) await page.screenshot({ path: join(out, "agents-api-keys-dialog.png") })
+    await dialog.getByRole("button", { name: "Save and apply" }).click()
+    await dialog.getByText("Revision 4 is applied").waitFor()
+    await dialog.locator(".sp-dialog__foot").getByRole("button", { name: "Close" }).click()
+    await dialog.waitFor({ state: "detached" })
+    // Read back from the hub: it has a value, and the page holds nothing of it.
+    await page.getByRole("button", { name: "API keys" }).click()
+    await dialog.getByRole("group", { name: "Anthropic API key" }).getByText("Set", { exact: true }).waitFor()
+    await dialog.getByRole("group", { name: "OpenAI API key" }).getByText("Not set", { exact: true }).waitFor()
+    if ((await page.content()).includes(KEY)) throw new Error("the page holds the key")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await dialog.waitFor({ state: "detached" })
+  })
+
   await step(page, "the fake agent signs in: a code to enter, a code to paste back, then it is ready", async () => {
     await row(page, "Fake agent").getByRole("button", { name: "Sign in" }).click()
     const dialog = page.locator(".sp-dialog")
@@ -214,6 +237,17 @@ async function phone(browser: Browser, info: Info) {
       await dialog.getByRole("button", { name: "Continue" }).click()
       await dialog.getByText("Signed in to Fake agent").waitFor()
       await dialog.locator(".sp-dialog__foot").getByRole("button", { name: "Close" }).click()
+      await dialog.waitFor({ state: "detached" })
+    })
+    await step(page, `the API keys dialog fits a phone (${scheme})`, async () => {
+      await page.getByRole("button", { name: "API keys" }).click()
+      const dialog = page.locator(".sp-dialog")
+      await dialog.getByRole("group", { name: "OpenAI API key" }).getByRole("button", { name: "Set", exact: true }).click()
+      await dialog.getByLabel("New OpenAI API key").waitFor()
+      await overflows(page)
+      await settled(page, ".sp-dialog")
+      await shot("api-keys")
+      await dialog.getByRole("button", { name: "Cancel" }).last().click()
       await dialog.waitFor({ state: "detached" })
     })
     await step(page, `the start dialog fits a phone (${scheme})`, async () => {
