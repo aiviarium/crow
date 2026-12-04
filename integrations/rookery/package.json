@@ -20,6 +20,7 @@
     "e2e:documents": "bun e2e/documents.ts",
     "e2e:issues": "bun e2e/issues.ts",
     "e2e:notify": "bun e2e/notify.ts",
+    "e2e:messages": "bun e2e/messages.ts",
     "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src"
   },
   "dependencies": {
@@ -54,6 +55,7 @@
     "@codingame/monaco-vscode-yaml-default-extension": "37.6.1",
     "@base-ui/react": "1.9.0",
     "@crow/kit": "workspace:*",
+    "@crow/ui": "workspace:*",
     "@novnc/novnc": "1.4.0",
     "@rookery/api": "workspace:*",
     "@xterm/addon-fit": "0.11.0",

@@ -936,6 +936,82 @@ export interface BoardProps {
   loading?: boolean;
 }
 
+// ---------- messages (kit/messages.tsx) ----------
+
+/** People who reacted to a message the same way. */
+export interface MessageReaction {
+  emoji: string;
+  count: number;
+  /** Whether the reader is one of them. */
+  mine: boolean;
+  /** Some of their names, for the tooltip. */
+  by?: string[];
+}
+
+export interface ReactionBarProps {
+  reactions: MessageReaction[];
+  /** Adds the reader's reaction, or takes it away when `mine`. Without it the bar only shows. */
+  onToggle?: (emoji: string) => void;
+  /** Names the bar. Default "Reactions". */
+  label?: string;
+}
+
+/** One message of a timeline. */
+export interface MessageListItem {
+  id: string;
+  /** Who wrote it; `id` tells two people of one name apart. */
+  author: { name: string; src?: string; id?: string };
+  at: Date;
+  /** What it says, drawn by the module. */
+  body: ReactNode;
+  /** Files and pictures under the text. */
+  media?: ReactNode;
+  /** Draws the bar under the text; an empty list draws nothing. */
+  reactions?: MessageReaction[];
+  /** How many answered it in its thread. */
+  replies?: { count: number; last?: Date };
+  /** Marks it as edited. */
+  edited?: boolean;
+  /** Dims it: its text is gone. */
+  deleted?: boolean;
+  /** It mentions the reader: marked. */
+  mentioned?: boolean;
+  /** It is on its way to the hub. */
+  pending?: boolean;
+  /** Its actions: behind its menu button and as its context menu. */
+  menu?: MenuItem[];
+}
+
+export interface MessageListProps {
+  /** The messages, oldest first. */
+  items: MessageListItem[];
+  /** Names the timeline. */
+  label: string;
+  /** The first message the reader has not read: a line before it, and the list opens there. */
+  unreadFrom?: string;
+  /** A message to show: scrolled to, centred and marked. */
+  focus?: string;
+  /** Whether older messages are there to load; scrolling to the top asks for them. */
+  hasOlder?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => void;
+  /** Whether newer messages than the last shown are there to load: the jump button then asks for them. */
+  hasNewer?: boolean;
+  onJumpToLatest?: () => void;
+  /** Called when the reader reaches the end or leaves it. */
+  onAtEnd?: (atEnd: boolean) => void;
+  /** Toggles the reader's reaction to a message. */
+  onReact?: (id: string, emoji: string) => void;
+  /** Opens a message's thread, from its replies. */
+  onOpenThread?: (id: string) => void;
+  loading?: boolean;
+  error?: ListError;
+  /** Drawn when there are none. */
+  empty?: ReactNode;
+  /** The locale of the times and days; the page's by default. */
+  locale?: string;
+}
+
 // ---------- navigation (kit/navigation.tsx) ----------
 
 export interface TrailProps {
@@ -1588,6 +1664,8 @@ export interface KitParts {
   'sparrow.selection-bar@1': SelectionBarProps;
   'sparrow.tree@1': TreeProps;
   'sparrow.board@1': BoardProps;
+  'sparrow.message-list@1': MessageListProps;
+  'sparrow.reaction-bar@1': ReactionBarProps;
   'sparrow.trail@1': TrailProps;
   'sparrow.actions@1': ActionsProps;
   'sparrow.nav-level@1': NavLevelProps;

@@ -136,6 +136,7 @@
         "@codingame/monaco-vscode-typescript-basics-default-extension": "37.6.1",
         "@codingame/monaco-vscode-yaml-default-extension": "37.6.1",
         "@crow/kit": "workspace:*",
+        "@crow/ui": "workspace:*",
         "@novnc/novnc": "1.4.0",
         "@rookery/api": "workspace:*",
         "@xterm/addon-fit": "0.11.0",

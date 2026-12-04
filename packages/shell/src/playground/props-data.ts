@@ -1256,6 +1256,132 @@ export const PART_PROPS: Record<string, PartDoc> = {
       }
     ]
   },
+  "sparrow.message-list@1": {
+    "type": "MessageListProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "items",
+        "type": "MessageListItem[]",
+        "optional": false,
+        "doc": "The messages, oldest first."
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "optional": false,
+        "doc": "Names the timeline."
+      },
+      {
+        "name": "unreadFrom",
+        "type": "string",
+        "optional": true,
+        "doc": "The first message the reader has not read: a line before it, and the list opens there."
+      },
+      {
+        "name": "focus",
+        "type": "string",
+        "optional": true,
+        "doc": "A message to show: scrolled to, centred and marked."
+      },
+      {
+        "name": "hasOlder",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Whether older messages are there to load; scrolling to the top asks for them."
+      },
+      {
+        "name": "loadingOlder",
+        "type": "boolean",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "onLoadOlder",
+        "type": "() => void",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "hasNewer",
+        "type": "boolean",
+        "optional": true,
+        "doc": "Whether newer messages than the last shown are there to load: the jump button then asks for them."
+      },
+      {
+        "name": "onJumpToLatest",
+        "type": "() => void",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "onAtEnd",
+        "type": "(atEnd: boolean) => void",
+        "optional": true,
+        "doc": "Called when the reader reaches the end or leaves it."
+      },
+      {
+        "name": "onReact",
+        "type": "(id: string, emoji: string) => void",
+        "optional": true,
+        "doc": "Toggles the reader's reaction to a message."
+      },
+      {
+        "name": "onOpenThread",
+        "type": "(id: string) => void",
+        "optional": true,
+        "doc": "Opens a message's thread, from its replies."
+      },
+      {
+        "name": "loading",
+        "type": "boolean",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "error",
+        "type": "ListError",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "empty",
+        "type": "ReactNode",
+        "optional": true,
+        "doc": "Drawn when there are none."
+      },
+      {
+        "name": "locale",
+        "type": "string",
+        "optional": true,
+        "doc": "The locale of the times and days; the page's by default."
+      }
+    ]
+  },
+  "sparrow.reaction-bar@1": {
+    "type": "ReactionBarProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "reactions",
+        "type": "MessageReaction[]",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "onToggle",
+        "type": "(emoji: string) => void",
+        "optional": true,
+        "doc": "Adds the reader's reaction, or takes it away when `mine`. Without it the bar only shows."
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "optional": true,
+        "doc": "Names the bar. Default \"Reactions\"."
+      }
+    ]
+  },
   "sparrow.trail@1": {
     "type": "TrailProps",
     "doc": "",

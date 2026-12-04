@@ -1,0 +1,228 @@
+// Messages end to end: Crow's page in headless Chromium against Rookery's dev hub on Postgres, which keeps the
+// conversations. The page is the owner (user:ada), in a conversation with herself: the dev hub's member can't reach
+// rookery.messages. She writes, sees a message posted by another session live, reacts, answers in a thread with a
+// mention, and a mention's notification opens the message in its thread. A phone shows the conversation and its thread.
+//
+// ROOKERY_TEST_POSTGRES=postgres://… bun e2e/messages.ts [--keep] [--shots], after bun run build at the root.
+
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
+import { connectWebSocket, Session } from "@aiviarium/sparrow"
+import { type Browser, chromium, type Locator, type Page } from "playwright-core"
+import { webDir } from "../tools/shared"
+import { build, hostFor, type Info, start } from "./devhub"
+
+const pg = process.env.ROOKERY_TEST_POSTGRES
+if (!pg) {
+  console.log("skipped: messages need Postgres; set ROOKERY_TEST_POSTGRES (make pg-up in Rookery prints it)")
+  process.exit(0)
+}
+
+const out = join(webDir, "e2e", "out")
+mkdirSync(out, { recursive: true })
+const STEP_MS = 20_000
+const shots = process.argv.includes("--shots")
+const log = (s: string) => console.log(s)
+const t0 = Date.now()
+const since = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)} s`
+let n = 0
+
+async function step(page: Page, name: string, f: () => Promise<void>) {
+  const t = Date.now()
+  n++
+  try {
+    await f()
+    if (shots) await page.screenshot({ path: join(out, `messages-${n}.png`) })
+    log(`ok   ${name} (${since(t)})`)
+  } catch (e) {
+    const file = join(out, `messages-${name.replace(/\W+/g, "-")}.png`)
+    await page.screenshot({ path: file }).catch(() => {})
+    log(`FAIL ${name} (${since(t)}): ${e}\n     screenshot: ${file}`)
+    throw e
+  }
+}
+
+/** A session of a person's own, as the page signs in: the token buys a ticket at the hub's connect endpoint. */
+async function connect(info: Info, token: string, name: string) {
+  const origin = info.url.replace(/\/$/, "")
+  const res = await fetch(`${origin}/sparrow/connect`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ client: { name, hostApi: "1" } }),
+  })
+  if (!res.ok) throw new Error(`the hub's connect endpoint said ${res.status}: ${await res.text()}`)
+  const { ticket } = (await res.json()) as { ticket: string }
+  return Session.connect(await connectWebSocket(`${origin.replace(/^http/, "ws")}/sparrow/ws`), {
+    auth: { scheme: "bearer", credentials: ticket },
+  })
+}
+
+interface Msg {
+  id: string
+  uri: string
+  conversation: string
+}
+interface Notice {
+  id: string
+  kind: string
+  title: string
+  link?: string
+  read?: boolean
+}
+
+const messages = (s: Session, method: string, input: unknown) => s.call("rookery.messages", method, input) as Promise<never>
+const post = (s: Session, conversation: string, body: string, thread?: string) =>
+  messages(s, "Messages.post", { conversation, body, attachments: [], ...(thread ? { thread } : {}) }) as Promise<Msg>
+
+const activity = (page: Page) => page.locator('.sp-bench__activity [aria-label="Messages"]')
+const unreadBadge = (page: Page) => activity(page).locator(".sp-bench__act-badge")
+const message = (page: Page, text: string) => page.locator("[data-message]", { hasText: text })
+/** The open thread: the panel that holds the last composer on the page. */
+const threadPanel = (page: Page) => composer(page).last().locator('xpath=ancestor::*[.//*[@role="log"]][1]')
+const composer = (page: Page) => page.locator('[role="textbox"][aria-label="Message"]')
+
+/** Types into a composer and sends with Enter. */
+async function write(box: Locator, text: string) {
+  await box.click()
+  await box.pressSequentially(text)
+  await box.press("Enter")
+}
+
+async function run(browser: Browser, info: Info, ada: Session) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  await hostFor(ctx, info)
+  await ctx.addInitScript(() => localStorage.setItem("sparrow.ui.mode", "console"))
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(STEP_MS)
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  if (process.env.E2E_LOG) page.on("console", (m) => log(`page ${m.type()}: ${m.text().slice(0, 400)}`))
+
+  // The dev hub's member can't reach rookery.messages, so the one person here is the owner, in a conversation with
+  // herself. What others do is sent as Rookery would: the notification a mention makes, with its message and thread.
+  const dm = ((await messages(ada, "Conversations.open", { members: [] })) as { id: string }).id
+  const hex = (id: string) => id.replaceAll("-", "")
+  let first!: Msg
+  let reply!: Msg
+
+  await step(page, "the Messages place lists the conversation with oneself", async () => {
+    first = await post(ada, dm, "Launch notes are ready for a look")
+    await page.goto(info.url)
+    await activity(page).click()
+    await page.locator(".sp-bench__side .sp-side__item", { hasText: "(you)" }).first().click()
+    await message(page, "Launch notes are ready for a look").waitFor()
+    if (await unreadBadge(page).count()) throw new Error("a badge for one's own message")
+  })
+
+  await step(page, "a message written in the composer joins the timeline", async () => {
+    await write(composer(page).first(), "Thanks, reading them now")
+    await message(page, "Thanks, reading them now").waitFor()
+  })
+
+  await step(page, "a message posted elsewhere arrives live", async () => {
+    await post(ada, dm, "Seen from another session")
+    await message(page, "Seen from another session").waitFor()
+  })
+
+  await step(page, "a reaction shows on the message, and is taken back", async () => {
+    const m = message(page, "Launch notes are ready for a look")
+    await m.hover()
+    await m.getByRole("button", { name: "Message actions" }).click()
+    await page.getByRole("menuitem", { name: "React" }).click()
+    await page.getByRole("menuitem", { name: "👍" }).click()
+    const mine = m.locator('[data-part="reaction-bar"]').getByRole("button", { name: /👍 1, you reacted/ })
+    await mine.waitFor()
+    await mine.click()
+    await m.locator('[data-part="reaction-bar"]').waitFor({ state: "detached" })
+  })
+
+  await step(page, "a thread opens in a panel and takes an answer with a mention", async () => {
+    const m = message(page, "Launch notes are ready for a look")
+    await m.hover()
+    await m.getByRole("button", { name: "Message actions" }).click()
+    await page.getByRole("menuitem", { name: "Reply in thread" }).click()
+    const thread = threadPanel(page)
+    const box = composer(page).last()
+    await box.click()
+    await box.pressSequentially("Looks good, @ada")
+    await page.getByRole("option", { name: /ada/i }).first().click()
+    await box.pressSequentially(" ship it")
+    await box.press("Enter")
+    await thread.getByText("ship it").waitFor()
+    await thread.locator(".rk-mention", { hasText: "@ada" }).waitFor()
+    await message(page, "Launch notes are ready for a look").getByRole("button", { name: /1 repl/ }).waitFor()
+    const list = (await messages(ada, "Messages.messages", { conversation: dm, thread: first.id, limit: 10 })) as unknown as { messages: Msg[] }
+    reply = list.messages[0]!
+  })
+
+  await step(page, "a notification of a mention is a toast that opens the message in its thread", async () => {
+    await page.keyboard.press("Escape")
+    await page.locator('.sp-bench__activity [aria-label="Inbox"]').click()
+    await ada.call("rookery.notify", "Notify.send", {
+      to: "user:ada",
+      kind: "rookery.messages.mention",
+      title: "Grace mentioned you in a direct conversation",
+      body: "Shipped, the notes are live",
+      link: `conversation://${hex(dm)}`,
+      actions: [],
+      data: {
+        conversation: { variant: "text", value: `conversation://${hex(dm)}` },
+        message: { variant: "text", value: `message://${hex(reply.id)}` },
+        thread: { variant: "text", value: `message://${hex(first.id)}` },
+      },
+    })
+    const toast = page.locator('[data-part="toast"]', { hasText: "mentioned you" }).first()
+    await toast.waitFor()
+    await toast.getByRole("button", { name: "Open" }).click()
+    await threadPanel(page).getByText("ship it").waitFor()
+    await threadPanel(page).locator(".rk-mention").waitFor()
+  })
+
+  if (errors.length) throw new Error(`errors in the page:\n${errors.join("\n")}`)
+  await ctx.close()
+}
+
+/** The conversation on a phone, in dark and light, with its thread as a sheet: for the screenshots. */
+async function phone(browser: Browser, info: Info) {
+  for (const scheme of ["dark", "light"] as const) {
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, colorScheme: scheme, hasTouch: true, isMobile: true })
+    await hostFor(ctx, info)
+    await ctx.addInitScript((theme) => localStorage.setItem("sparrow.ui.appearance", JSON.stringify({ theme })), scheme)
+    const page = await ctx.newPage()
+    page.setDefaultTimeout(STEP_MS)
+    await step(page, `the conversation and its thread on a phone (${scheme})`, async () => {
+      await page.goto(info.url)
+      await page.waitForTimeout(1500)
+      await page.keyboard.press("Control+k")
+      await page.keyboard.type("you")
+      await page.getByRole("option", { name: /\(you\)/ }).first().click()
+      await message(page, "Launch notes are ready for a look").waitFor()
+      await page.waitForTimeout(300)
+      if (shots) await page.screenshot({ path: join(out, `messages-phone-${scheme}.png`) })
+      await message(page, "Launch notes are ready for a look").getByRole("button", { name: /repl/ }).click()
+      await page.getByText("ship it").first().waitFor()
+      await page.waitForTimeout(400)
+    })
+    await ctx.close()
+  }
+}
+
+let code = 0
+const bin = await build(out, log)
+const server = await start(bin, ["-postgres", pg], 60_000)
+const ada = await connect(server.info, server.info.owner, "messages e2e")
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined })
+try {
+  await run(browser, server.info, ada)
+  await phone(browser, server.info)
+  log(`\nall ${n} steps passed in ${since(t0)}`)
+} catch (e) {
+  code = 1
+  log(`\n${e}`)
+  log(`\nwebdev's log:\n${server.stderr().slice(-3000)}`)
+} finally {
+  await browser.close()
+  await ada.close().catch(() => {})
+  if (!process.argv.includes("--keep")) await server.stop()
+}
+process.exit(code)

@@ -17,6 +17,7 @@ import * as tabs from './tabs.js';
 import * as menus from './menus.js';
 import * as shell from './shell.js';
 import * as board from './board.js';
+import * as messages from './messages.js';
 import { UiHandle, root } from './root.js';
 
 export { BRAND, STYLESHEET, cx, ensureStyles, esc, icon } from './common.js';
@@ -39,6 +40,7 @@ export * from './tabs.js';
 export * from './menus.js';
 export * from './shell.js';
 export * from './board.js';
+export * from './messages.js';
 export { escLayer, closeTopLayer, openLayers } from './layers.js';
 export { bindTips, closeTip, isCut, openTip, placeTip, tip, tipGroup, whenCut, type TipContent, type TipOptions, type TipSide } from './tips.js';
 export { APPEARANCE_DEFAULTS, LAYER_DEFAULTS, MAX_BLUR, appearance, applyAppearance, createAppearance, layerOf, resolveTheme, useAppearance, type Appearance, type AppearanceChoice, type SurfaceLayer, type ThemeChoice } from './appearance.js';
@@ -167,9 +169,9 @@ export { Overlays, UiHandle, UiRoot, root, useContributions, useNav, useOverlays
 export type * from './types.js';
 
 /** A handle with the kit's components on it, so a module can write ui.Button as well as importing Button. */
-export type Ui = UiHandle & typeof kit & typeof primitives & typeof controls & typeof overlays & typeof data & typeof text & typeof widgets & typeof forms & typeof navigation & typeof navParts & typeof tabs & typeof menus & typeof shell & typeof board;
+export type Ui = UiHandle & typeof kit & typeof primitives & typeof controls & typeof overlays & typeof data & typeof text & typeof widgets & typeof forms & typeof navigation & typeof navParts & typeof tabs & typeof menus & typeof shell & typeof board & typeof messages;
 
-const KIT = Object.fromEntries([...Object.entries(kit), ...Object.entries(primitives), ...Object.entries(controls), ...Object.entries(overlays), ...Object.entries(data), ...Object.entries(text), ...Object.entries(widgets), ...Object.entries(forms), ...Object.entries(navigation), ...Object.entries(navParts), ...Object.entries(tabs), ...Object.entries(menus), ...Object.entries(shell), ...Object.entries(board)].filter(([k]) => /^[A-Z]/.test(k)));
+const KIT = Object.fromEntries([...Object.entries(kit), ...Object.entries(primitives), ...Object.entries(controls), ...Object.entries(overlays), ...Object.entries(data), ...Object.entries(text), ...Object.entries(widgets), ...Object.entries(forms), ...Object.entries(navigation), ...Object.entries(navParts), ...Object.entries(tabs), ...Object.entries(menus), ...Object.entries(shell), ...Object.entries(board), ...Object.entries(messages)].filter(([k]) => /^[A-Z]/.test(k)));
 const withKit = (h: UiHandle): Ui => Object.assign(h, KIT) as unknown as Ui;
 
 const byHost = new WeakMap<ModuleHost, Ui>();

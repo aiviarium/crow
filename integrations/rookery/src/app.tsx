@@ -17,6 +17,8 @@ import { auditPlace, jobsPlace, jobView } from "./views/jobs"
 import { machinesPlace, provisionersPlace } from "./views/machines"
 import { MeView, meActions } from "./views/me"
 import { meshInvitesPlace, meshMembersPlace, meshPlace } from "./views/mesh"
+import { messagesPlace } from "./views/messages"
+import { messagesStore } from "./views/messages-store"
 import { notifyPlace, notifyStore } from "./views/notify"
 import { overviewPlace } from "./views/overview"
 import { pluginsPlace, pluginView } from "./views/plugins"
@@ -47,6 +49,8 @@ export const placeIds = (ns: string) => ({
   audit: `${ns}.audit`,
   plugins: `${ns}.plugins`,
   inbox: `${ns}.inbox`,
+  messages: `${ns}.messages`,
+  thread: `${ns}.thread`,
   notifications: `${ns}.notifications`,
   // Older ids, which links may still name.
   infrastructure: `${ns}.services`,
@@ -380,6 +384,83 @@ export function registerConsole(
     for (const t of ip.targets()) ui.nav.collection(issueIds.space, t)?.refresh()
     ui.nav.refresh()
   })
+  // Messages: the person's direct and group conversations as a place of their own, each space's channels under it, a
+  // conversation's page, and its threads in a panel.
+  const messages = messagesStore(ctx)
+  const msg = messagesPlace(ctx, messages, { thread: ids.thread })
+  const messageIds = { own: ids.messages, space: `${ns}.space.channels` }
+  ui.node({
+    kind: "collection",
+    id: messageIds.own,
+    label: "Messages",
+    icon: "messages-square",
+    order: -0.45,
+    noun: "conversation",
+    show: "own",
+    layout: "list",
+    keywords: ["messages", "chat", "direct", "groups", "dm"],
+    search: { placeholder: "Find a conversation" },
+    when: msg.has,
+    items: msg.ownCollection.items,
+    loading: msg.ownCollection.loading,
+    error: msg.ownCollection.error,
+    empty: msg.ownCollection.empty,
+    filters: msg.ownCollection.filters,
+    actions: msg.ownCollection.actions,
+    ops: msg.ownCollection.ops,
+    badge: msg.ownCollection.badge,
+    layer: msg.Layer,
+  })
+  ui.node({
+    kind: "collection",
+    id: messageIds.space,
+    for: k.space,
+    label: "Channels",
+    icon: "hash",
+    purpose: "browse",
+    order: 0.65,
+    noun: "channel",
+    show: "own",
+    layout: "list",
+    keywords: ["messages", "chat", "channels"],
+    search: { placeholder: "Find a channel" },
+    when: msg.has,
+    items: msg.spaceCollection.items,
+    loading: msg.spaceCollection.loading,
+    error: msg.spaceCollection.error,
+    empty: msg.spaceCollection.empty,
+    filters: msg.spaceCollection.filters,
+    actions: msg.spaceCollection.actions,
+    ops: msg.spaceCollection.ops,
+    layer: msg.Layer,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.conversation.page`,
+    for: k.conversation,
+    label: "Conversation",
+    icon: "messages-square",
+    fill: true,
+    render: msg.page.render,
+    actions: msg.page.actions,
+    layer: msg.Layer,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.message.page`,
+    for: k.message,
+    label: "Message",
+    icon: "messages-square",
+    render: msg.MessageLink,
+  })
+  ui.panel({ id: ids.thread, label: "Thread", icon: "messages-square", render: msg.ThreadView })
+  const unwatchMessages = messages.onChange(() => {
+    ui.nav.collection(messageIds.own)?.refresh()
+    for (const t of msg.targets()) ui.nav.collection(messageIds.space, t)?.refresh()
+    ui.nav.refresh()
+  })
+  // A notification may be about a message in a conversation the list doesn't hold yet.
+  const stopNoteMessages = notes.onNew(() => void messages.refresh())
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
   const users = () => api.has("rookery.users")
   const acc = accessPlace(ctx)
@@ -875,6 +956,9 @@ export function registerConsole(
     stopFollowing()
     unwatchDocs()
     unwatchIssues()
+    unwatchMessages()
+    stopNoteMessages()
+    messages.stop()
     issues.stop()
     docs.stop()
     dp.stop()

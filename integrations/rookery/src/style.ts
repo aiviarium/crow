@@ -154,6 +154,24 @@ const css = `
   .rk-issue__comment--answer { margin-left: 16px; padding-left: 12px; border-left: 2px solid var(--sp-line); }
   .rk-issue__comment-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
   .rk-issue__event { padding: 0 12px; color: var(--sp-text-2); font-size: var(--sp-fs-small); }
+  /* A conversation: its timeline over its composer, filling the page. */
+  .rk-chat { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; height: 100%; }
+  .rk-chat__composer, .rk-chat__edit { flex: none; padding: 8px 16px 12px; }
+  .rk-chat__edit { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0; }
+  .rk-chat__edit > :first-child { align-self: stretch; }
+  .rk-chat > .sp-note { flex: none; margin: 8px 16px 12px; }
+  .rk-chat__media { margin-top: 4px; }
+  .rk-msg > :first-child { margin-top: 0; }
+  .rk-msg__p, .rk-msg__list, .rk-msg__quote, .rk-msg__pre { margin: 0; }
+  .rk-msg__p + .rk-msg__p, .rk-msg__p + .rk-msg__pre, .rk-msg__pre + .rk-msg__p { margin-top: 6px; }
+  .rk-msg__p { white-space: pre-wrap; }
+  .rk-msg__list { padding-inline-start: 20px; }
+  .rk-msg__quote { padding-inline-start: 10px; border-inline-start: 2px solid var(--sp-line-strong); color: var(--sp-text-2); white-space: pre-wrap; }
+  .rk-msg__pre { overflow-x: auto; padding: 8px 10px; border-radius: var(--sp-radius-md); background: var(--sp-layer-field); font-family: var(--sp-mono); font-size: var(--sp-fs-small); white-space: pre; }
+  .rk-msg__code { padding: 1px 5px; border-radius: var(--sp-radius-sm); background: var(--sp-layer-field); font-family: var(--sp-mono); font-size: var(--sp-fs-small); }
+  .rk-mention { padding: 0 4px; border-radius: var(--sp-radius-sm); background: var(--sp-active); color: var(--sp-text); font-weight: 500; }
+  .rk-mention[data-me] { background: var(--sp-accent-soft); color: var(--sp-accent-text); }
+  .rk-link { padding: 0; border: 0; background: none; color: var(--sp-accent-text); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .rk-issue__composer { display: flex; flex-direction: column; gap: 8px; }
   .rk-issue__error { color: var(--sp-danger); }
   .rk-issue__props { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 0; }
