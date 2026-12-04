@@ -671,7 +671,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                           onClick={() => (nav.panelTrail().length > 1 ? nav.panelBack() : nav.closePanel())}
                         />
                       ) : null}
-                      <h2 className="sp-bench__vtitle">{panelTool ? (nav.panelTarget()?.label ?? rightPanel.label) : rightPanel.label}</h2>
+                      <h2 className="sp-bench__vtitle">{panelTool && nav.panelTarget() ? nav.nameOf(nav.panelTarget()!, rightPanel.label) : rightPanel.label}</h2>
                       <IconButton icon="x" size="sm" label="Close the panel" shortcut="escape" onClick={() => nav.closePanel()} />
                     </div>
                     <PanelView key={rightPanel.id} panel={rightPanel} head={false} className="sp-bench__panel" />

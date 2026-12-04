@@ -3,7 +3,7 @@
 
 import { createElement, useSyncExternalStore, type ComponentType } from 'react';
 import { StoreHub, cell, once, useCell } from './cell.js';
-import { Contributions, Nav, type ForPage, type NavNode, type NavStore, type PageNode, type TreePage, type Command, type Panel, type StatusItem, type Widget } from './nav.js';
+import { Contributions, Nav, type ForPage, type NavNode, type NavStore, type PageNode, type TreePage, type Command, type Panel, type StatusItem, type Widget, type RefLabel } from './nav.js';
 import { PartRegistry, type LayerInfo, type Props, type PartImpl, type Rank } from './parts.js';
 import type { ConfirmRequest, KitParts, PromptRequest, Toast, ToastOptions } from './types.js';
 
@@ -219,6 +219,12 @@ export class UiHandle {
   status(s: StatusItem): () => void {
     this.check(s.id, 'register a status item as');
     return this.keep(this.r.contributions.status.add(s));
+  }
+
+  /** Names things of a kind from their ref where only an id is known: see `RefLabel`. */
+  refLabel(r: RefLabel): () => void {
+    this.check(r.id, 'register a ref label as');
+    return this.keep(this.r.contributions.refLabels.add(r));
   }
 
   widget(w: Widget): () => void {

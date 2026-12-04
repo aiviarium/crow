@@ -97,6 +97,7 @@ export {
   type OpenOptions,
   type Panel,
   type Ref,
+  type RefLabel,
   type Segment,
   type StatusItem,
   type Tone,

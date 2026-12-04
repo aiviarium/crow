@@ -6,7 +6,7 @@ import { avatarUrl } from "./avatar"
 import type { CodeModule } from "./code/api"
 import type { CollabModule, EditorModule } from "./editor/api"
 import { accessPlace } from "./views/access"
-import { type Caps, type Ctx, kinds } from "./views/common"
+import { type Caps, type Ctx, kinds, peopleOf } from "./views/common"
 import { documentsPlace, documentsStore } from "./views/documents"
 import { hostViews } from "./views/host"
 import { hostsPlace, hostsStore } from "./views/hosts"
@@ -19,6 +19,7 @@ import { MeView, meActions } from "./views/me"
 import { meshInvitesPlace, meshMembersPlace, meshPlace } from "./views/mesh"
 import { messagesPlace } from "./views/messages"
 import { messagesStore } from "./views/messages-store"
+import { refLabels } from "./views/names"
 import { notifyPlace, notifyStore } from "./views/notify"
 import { overviewPlace } from "./views/overview"
 import { pluginsPlace, pluginView } from "./views/plugins"
@@ -733,6 +734,18 @@ export function registerConsole(
   // declares them. As with the person's name, only the hub's own Rookery does.
   const prefs = nameHub && caps ? provideHubPrefs(ctx, (p) => caps.provide("sparrow.hub.prefs", p)) : undefined
   const unwatchPrefs = prefs ? api.rpc.onChange(prefs.refresh) : undefined
+
+  // What a link's tab is called before its page is known: a notification opening a conversation or a host.
+  for (const r of refLabels({
+    api,
+    ns,
+    person: peopleOf(ctx),
+    hosts,
+    messages,
+    sources,
+    changed: () => ui.nav.refresh(),
+  }))
+    ui.refLabel(r)
 
   // Rookery's widgets, for Home and the dashboards of other areas, and for a project's overview.
   for (const w of [...dashboardWidgets(ctx, hosts), ...projectWidgets(ctx)]) ui.widget(w)

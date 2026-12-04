@@ -272,7 +272,7 @@ group("the inbox", () => {
     expect(linkTarget(ctx, "host://0f7c2a9e1b3d4c5e8f60123456789abc")).toBeUndefined()
     t.ui.node({ kind: "page", id: `${NS}.test.host`, for: k.host, label: "Host", render: () => null })
     expect(linkTarget(ctx, "host://0f7c2a9e1b3d4c5e8f60123456789abc")).toEqual({
-      ref: { kind: k.host, id: "0f7c2a9e-1b3d-4c5e-8f60-123456789abc", label: "Host" },
+      ref: { kind: k.host, id: "0f7c2a9e-1b3d-4c5e-8f60-123456789abc" },
       icon: "server",
       noun: "host",
     })

@@ -294,10 +294,7 @@ export function linkTarget(
   const paged = ctx.ui.registry.nodes.list().some((n) => n.kind === "page" && (n as { for?: string }).for === kind)
   if (!paged) return undefined
   const about = m[1]!.toLowerCase() === "conversation" && data ? messageParams(data) : undefined
-  const id = asId(m[2]!)
-  // A tab is named by its ref's label, and the page isn't known yet: a thing's kind reads better than its uuid.
-  const label = /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(id) ? how.noun[0]!.toUpperCase() + how.noun.slice(1) : undefined
-  return { ref: { kind, id, ...(label ? { label } : {}), ...(about ? { params: about } : {}) }, icon: how.icon, noun: how.noun }
+  return { ref: { kind, id: asId(m[2]!), ...(about ? { params: about } : {}) }, icon: how.icon, noun: how.noun }
 }
 
 /** The inbox, a notification's page, its settings, and the toasts for new ones. */
