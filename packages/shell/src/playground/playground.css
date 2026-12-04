@@ -91,3 +91,6 @@ html, body { height: 100%; margin: 0; background: var(--sp-bg); color-scheme: va
 .pg-wdemo__main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .pg-wdemo__chat { padding: 16px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-1); color: var(--sp-text-3); font-size: var(--sp-fs-label); }
 :root[data-phone] .pg-wdemo__split { grid-template-columns: minmax(0, 1fr); }
+.pg-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
+.pg-chat__log { flex: 1; min-height: 0; overflow: auto; padding: 8px 4px; color: var(--sp-text-2); }
+.pg-chat__composer { flex: none; padding: 8px 0; }

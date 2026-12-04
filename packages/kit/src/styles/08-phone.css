@@ -98,6 +98,8 @@
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__name) span { font-size: var(--sp-phone-fs-caption); }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage) { padding: 8px calc(var(--sp-phone-gutter) + var(--sp-safe-right)) var(--sp-safe-bottom) calc(var(--sp-phone-gutter) + var(--sp-safe-left)); scrollbar-gutter: auto; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm__stage--fill) { padding: 0; }
+  /* Its row of tools sits over the page rather than in the stage's padding, which a filling stage has none of. */
+  :where(.sp-ui) :where(.sp-imm__stage--fill > .sp-imm__row) { position: static; flex: none; margin: 0; }
   /* A page's search and tools on a phone: a row over the page, as wide as the screen, that stays while the page scrolls. */
   :where(.sp-ui) :where(.sp-imm__row) { position: sticky; top: -8px; z-index: 2; margin: -8px calc(-1 * (var(--sp-phone-gutter) + var(--sp-safe-right))) 8px calc(-1 * (var(--sp-phone-gutter) + var(--sp-safe-left))); padding: 8px calc(var(--sp-phone-gutter) + var(--sp-safe-right)) 8px calc(var(--sp-phone-gutter) + var(--sp-safe-left)); background: var(--sp-layer-0); }
   :where(.sp-ui) :where(.sp-imm__row > [data-part="search-field"]) { flex: 1 1 100%; }
@@ -122,6 +124,7 @@
   :root[data-phone] :where(.sp-ui) :where(.sp-imm__in[data-dir="push"]) { animation: sp-imm-push 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   :root[data-phone] :where(.sp-ui) :where(.sp-imm__in[data-dir="pop"]) { animation: sp-imm-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   :root[data-phone] :where(.sp-ui) :where(.sp-imm-col, .sp-imm-col--wide) { width: 100%; padding-top: 0; }
+  :root[data-phone] :where(.sp-ui) :where(.sp-imm-col--fill) { padding: 0 calc(var(--sp-phone-gutter) + var(--sp-safe-right)) var(--sp-safe-bottom) calc(var(--sp-phone-gutter) + var(--sp-safe-left)); }
   :root[data-phone] :where(.sp-ui) :where(.sp-imm-sheet) { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 
   @media (prefers-reduced-motion: reduce) {

@@ -409,11 +409,13 @@
   :where(.sp-ui) :where(.sp-imm-keys) > .sp-kbd { justify-self: end; }
 
   :where(.sp-ui) :where(.sp-imm__stage) { container: sp-imm-stage / inline-size; position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable both-edges; padding: 24px 24px 48px; }
-  :where(.sp-ui) :where(.sp-imm__stage--fill) { overflow: hidden; scrollbar-gutter: auto; padding: 0; }
+  /* A stage for a page that fills (beside a rail or not): as tall as the screen leaves it, its row of tools first. */
+  :where(.sp-ui) :where(.sp-imm__stage--fill) { display: flex; flex-direction: column; overflow: hidden; scrollbar-gutter: auto; padding: 0; }
   :where(.sp-ui) :where(.sp-imm__stage, .sp-imm-view)::-webkit-scrollbar-thumb { background: transparent; }
   :where(.sp-ui) :where(.sp-imm--scrolling)::-webkit-scrollbar-thumb, :where(.sp-ui) :where(.sp-imm__stage, .sp-imm-view)::-webkit-scrollbar-thumb:hover { background: var(--sp-line-strong) padding-box; }
   :where(.sp-ui) :where(.sp-imm__in) { display: flex; flex-direction: column; align-items: center; min-height: 100%; animation: sp-fade 120ms ease-out; }
-  :where(.sp-ui) :where(.sp-imm__stage--fill > .sp-imm__in) { height: 100%; }
+  :where(.sp-ui) :where(.sp-imm__stage--fill > .sp-imm__in) { flex: 1 1 0; min-height: 0; }
+  :where(.sp-ui) :where(.sp-imm__stage--fill > .sp-imm__in > .sp-imm-thing) { flex: 1; height: auto; }
   :where(.sp-ui) :where(.sp-imm-foot) { margin-top: auto; padding-top: 28px; color: var(--sp-text-4); font-size: var(--sp-fs-label); }
   :where(.sp-ui) :where(.sp-imm-foot) .sp-kbd { margin: 0 4px; }
 
@@ -437,6 +439,9 @@
 
   :where(.sp-ui) :where(.sp-imm-col) { width: min(720px, 100%); display: flex; flex-direction: column; gap: 14px; padding-top: 3vh; }
   :where(.sp-ui) :where(.sp-imm-col--wide) { width: min(1120px, 100%); }
+  /* A page that fills, with no rail: the whole stage, its padding the one a page beside a rail gets. */
+  :where(.sp-ui) :where(.sp-imm-col--fill) { box-sizing: border-box; width: 100%; padding: 16px 24px 24px; gap: 0; }
+  :where(.sp-ui) :where(.sp-imm-col--fill > .sp-imm-sheet, .sp-imm-col--fill .sp-imm-surface) { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; }
   :where(.sp-ui) :where(.sp-imm-act) { display: inline-flex; align-items: center; gap: 6px; height: var(--sp-control); padding: 0 10px; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: var(--sp-text-2); font-size: var(--sp-fs-small); white-space: nowrap; cursor: pointer; }
   :where(.sp-ui) :where(.sp-imm-act:hover) { background: var(--sp-active); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-imm-act:focus-visible) { box-shadow: var(--sp-focus); }

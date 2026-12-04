@@ -2,7 +2,7 @@
 // An in-memory hub for the playground, with sample navigation nodes, so both shells run with no hub.
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Actions, Button, Callout, Empty, LogViewer, PageHead, Props, RailButton, Rows, Segmented, State, ViewRail, WidgetCard, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
+import { Actions, Button, Callout, Empty, LogViewer, PageHead, Props, RailButton, Rows, Segmented, State, TextField, ViewRail, WidgetCard, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
 import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
 import type { AdminConfig } from '../settings.js';
@@ -447,7 +447,21 @@ function registerChats(ui: ReturnType<typeof shellUi>): void {
     for: 'chat',
     label: 'Chat',
     icon: 'message-square',
-    render: (p) => <Callout title={p.target.label ?? 'Chat'}>A chat would be drawn here.</Callout>,
+    // A chat fills its stage: the transcript scrolls and the composer stays at the foot, as a real one does.
+    fill: true,
+    render: (p) => (
+      <div className="pg-chat" data-testid="chat">
+        <div className="pg-chat__log" role="log" aria-label={p.target.label ?? 'Chat'}>
+          {Array.from({ length: 40 }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed transcript
+            <p key={i}>{i % 2 ? 'Here is what I found in the logs.' : `Message ${i + 1} about ${p.target.label ?? 'this'}`}</p>
+          ))}
+        </div>
+        <div className="pg-chat__composer" data-testid="composer">
+          <TextField value="" onChange={() => {}} placeholder="Message" label="Message" />
+        </div>
+      </div>
+    ),
   });
 }
 
