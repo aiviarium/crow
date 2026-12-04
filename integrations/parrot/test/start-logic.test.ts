@@ -5,7 +5,7 @@ import type { Approval, Provider, Questions } from "@aiviarium/parrot-api"
 import { can, effortsFor, pick } from "../src/providers"
 import { commandItems, deliveries } from "../src/views/chat"
 import { answersOf, approvalButtons, subjectLines } from "../src/views/requests"
-import { settingsFor } from "../src/views/start"
+import { settingsFor, worktreePath } from "../src/views/start"
 
 const provider = (more: Partial<Provider> = {}): Provider => ({
   id: "fake",
@@ -124,5 +124,17 @@ describe("requests", () => {
       { question: "colour", values: ["teal"] },
       { question: "parts", values: ["a", "b", "c"] },
     ])
+  })
+})
+
+describe("a new worktree's folder", () => {
+  it("sits beside the checkout and is named after the branch", () => {
+    expect(worktreePath("/srv/game", "feature/watering")).toBe("/srv/game-feature-watering")
+    expect(worktreePath("/srv/game/", "Fix  Bug #3")).toBe("/srv/game-fix-bug-3")
+  })
+
+  it("is the checkout's own folder, for now, while the branch is empty", () => {
+    expect(worktreePath("/srv/game", "")).toBe("/srv/game")
+    expect(worktreePath("/srv/game", "///")).toBe("/srv/game")
   })
 })

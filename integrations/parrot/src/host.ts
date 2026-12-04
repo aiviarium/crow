@@ -13,6 +13,7 @@ export type Branch = vcs.Branch
 export type WorkingState = vcs.WorkingState
 export type TreeEntry = vcs.TreeEntry
 export type Ability = vcs.Ability
+export type Worktree = vcs.Worktree
 
 /** A terminal of the host, as the chat needs it. */
 export interface HostTerminal {
@@ -48,6 +49,8 @@ export interface Vcs {
   status(repo: string): Promise<WorkingState>
   /** Makes a branch; `switchTo` moves the working copy onto it. */
   createBranch(repo: string, name: string, o: { from?: string; switchTo: boolean }): Promise<Branch>
+  /** Adds a linked working copy at `path` on a new branch (or an existing one): a checkout of its own to work in. */
+  addWorktree(repo: string, o: { path: string; branch: string; create: boolean; from?: string }): Promise<Worktree>
   tree(repo: string, path?: string): Promise<TreeEntry[]>
   /** A file of the working copy, at most `limit` bytes. */
   read(repo: string, path: string, limit: number): Promise<{ data: Uint8Array; binary: boolean; truncated: boolean }>
@@ -140,6 +143,8 @@ function vcsOf(wire: Wire, facet: string): Vcs {
     branches: (repo) => call("Repository.branches", { repo }),
     status: (repo) => call("WorkingCopy.status", { repo }),
     createBranch: (repo, name, o) => call("WorkingCopy.createBranch", { repo, name, from: o.from, switch: o.switchTo }),
+    addWorktree: (repo, o) =>
+      call("WorkingCopy.addWorktree", { repo, path: o.path, branch: o.branch, create: o.create, from: o.from }),
     tree: (repo, path) => call("Repository.tree", { repo, path }),
     read: (repo, path, limit) => call("Repository.read", { repo, path, limit }),
   }

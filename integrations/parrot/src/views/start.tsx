@@ -86,6 +86,19 @@ export function knownFolders(ctx: SessionsCtx, facet: string, project?: Ref): st
   return out
 }
 
+/**
+ * Where a new worktree of a checkout goes by default: beside it, named for the branch (`/srv/game` and
+ * `feature/water` give `/srv/game-feature-water`). The person can type another.
+ */
+export function worktreePath(folder: string, branch: string): string {
+  const slug = branch
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[-.]+|-+$/g, "")
+  return `${folder.trim().replace(/\/+$/, "")}${slug ? `-${slug}` : ""}`
+}
+
 /** Where the last folder is kept: a machine's, or a project's on a machine. */
 export const folderKey = (machine: string, project?: Ref) => (project ? `${machine}#${project.id}` : machine)
 
@@ -177,8 +190,10 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   const [message, setMessage] = useState("")
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const [branch, setBranch] = useState<"current" | "new">("current")
+  const [branch, setBranch] = useState<"current" | "new" | "worktree">("current")
   const [branchName, setBranchName] = useState("")
+  // The worktree's folder as typed; until then it follows the folder and the branch name.
+  const [worktreeTyped, setWorktreeTyped] = useState<string>()
 
   const machines = ctx.directory.machines()
   const entry = machine ? ctx.providers.of(machine) : undefined
@@ -191,7 +206,10 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   const known = folders.includes(folder.trim())
   const checkout = ctx.checkouts.of(machine, known ? folder.trim() : undefined)
   const canBranch = hasAbility(checkout.info, "branches") && hasAbility(checkout.info, "workingCopy")
+  const canWorktree = hasAbility(checkout.info, "worktrees")
   const newBranch = canBranch && branch === "new"
+  const newWorktree = canWorktree && branch === "worktree"
+  const worktreeFolder = worktreeTyped ?? worktreePath(folder, branchName)
   const sharing = ctx.directory
     .all()
     .filter((l) => l.machine.facet === machine && (l.session.workspace.root ?? l.session.workspace.path) === folder.trim())
@@ -204,13 +222,26 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
       setProblem("The folder must be an absolute path.")
       return
     }
-    if (newBranch && !branchName.trim()) {
+    if ((newBranch || newWorktree) && !branchName.trim()) {
       setProblem("The new branch needs a name.")
+      return
+    }
+    if (newWorktree && !worktreeFolder.trim().startsWith("/")) {
+      setProblem("The worktree's folder must be an absolute path.")
       return
     }
     setBusy(true)
     setProblem(undefined)
     try {
+      // A worktree is a checkout of its own: the session works there, and the folder it was made from is left as it is.
+      let where = cwd
+      if (newWorktree) {
+        const vcs = ctx.hub.host(machine).vcs
+        if (!vcs) throw new Error("The machine has no version control provider")
+        const made = await vcs.addWorktree(cwd, { path: worktreeFolder.trim(), branch: branchName.trim(), create: true })
+        where = made.path
+        ctx.checkouts.refresh(machine, cwd)
+      }
       if (newBranch) {
         const vcs = ctx.hub.host(machine).vcs
         if (!vcs) throw new Error("The machine has no version control provider")
@@ -219,7 +250,7 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
       }
       const s: Session = await ctx.hub.client(machine).call("Sessions.start", {
         provider: provider.id,
-        cwd,
+        cwd: where,
         model: settings.model,
         effort: settings.effort,
         mode: settings.mode,
@@ -269,22 +300,33 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
           invalid={folderBad}
         />
       </Field>
-      {canBranch ? (
+      {canBranch || canWorktree ? (
         <Field label="Branch" for={`${id}-branch`}>
           <Select
             id={`${id}-branch`}
             value={branch}
-            onChange={(v) => setBranch(v as "current" | "new")}
+            onChange={(v) => setBranch(v as "current" | "new" | "worktree")}
             options={[
               { value: "current", label: checkout.branch ? `Stay on ${checkout.branch}` : "Stay on the current branch" },
-              { value: "new", label: "New branch…" },
+              ...(canBranch ? [{ value: "new", label: "New branch…" }] : []),
+              ...(canWorktree ? [{ value: "worktree", label: "New worktree…" }] : []),
             ]}
           />
         </Field>
       ) : null}
-      {newBranch ? (
+      {newBranch || newWorktree ? (
         <Field label="Branch name" for={`${id}-branch-name`} required>
           <TextField id={`${id}-branch-name`} value={branchName} onChange={setBranchName} placeholder="feature/name" />
+        </Field>
+      ) : null}
+      {newWorktree ? (
+        <Field label="Worktree folder" for={`${id}-worktree`} required>
+          <TextField
+            id={`${id}-worktree`}
+            value={worktreeFolder}
+            onChange={setWorktreeTyped}
+            placeholder="/home/you/project-feature"
+          />
         </Field>
       ) : null}
       {newBranch && sharing ? (

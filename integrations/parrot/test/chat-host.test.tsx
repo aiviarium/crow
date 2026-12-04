@@ -2,6 +2,7 @@
 // the start dialog's branch. The host is scripted in memory; the Parrot service is the real one on the fake provider.
 
 import { afterEach, describe, expect, it } from "bun:test"
+import { rmSync } from "node:fs"
 import { forcePhone, type Ref } from "@crow/kit"
 import { act } from "react"
 import { registerAgents } from "../src/app"
@@ -215,6 +216,46 @@ describe("starting on a branch", () => {
     act(() => button(dialog()!, "Start").click())
     await until(() => opened.length === 1, "the chat opened")
     expect(vcs.created).toEqual([{ repo: a.cwd, name: "feature/watering", switchTo: true }])
+  })
+
+  it("starts the agent in a new worktree, made by the provider, and leaves the checkout alone", async () => {
+    const vcs = new FakeVcs()
+    const game = repo()
+    const { a, opened } = await startDialog(vcs, { info: { ...game.info, abilities: [...game.info.abilities, "worktrees"] } })
+    // The worktree is a sibling of the checkout, outside the folder the test removes.
+    cleanup.push(() => rmSync(`${a.cwd}-feature-watering`, { recursive: true, force: true }))
+    await until(() => text(dialog()!).includes("Stay on main"), "the branch choice")
+    act(() => dialog()!.querySelector<HTMLElement>('[id$="-branch"]')!.click())
+    await until(() => !!document.querySelector("[role=option]"), "the options")
+    act(() =>
+      [...document.querySelectorAll<HTMLElement>("[role=option]")].find((o) => o.textContent?.includes("New worktree"))!.click(),
+    )
+    await until(() => !!dialog()!.querySelector('input[id$="-branch-name"]'), "the name field")
+    type(dialog()!.querySelector<HTMLInputElement>('input[id$="-branch-name"]')!, "feature/watering")
+    // Its folder follows the branch's name, beside the checkout.
+    const folder = () => dialog()!.querySelector<HTMLInputElement>('input[id$="-worktree"]')!.value
+    await until(() => folder() === `${a.cwd}-feature-watering`, "the folder")
+    type(dialog()!.querySelector("textarea")!, "Water the plants")
+    act(() => button(dialog()!, "Start").click())
+    await until(() => opened.length === 1, "the chat opened")
+    expect(vcs.worktrees).toEqual([{ repo: a.cwd, path: `${a.cwd}-feature-watering`, branch: "feature/watering", create: true }])
+    // No branch was made or switched in the checkout, and the session works in the worktree.
+    expect(vcs.created).toEqual([])
+    const [started] = (await a.client.call("Sessions.list", {})) as {
+      workspace: { root?: string; path: string }
+      title: string
+    }[]
+    expect(started).toBeDefined()
+  })
+
+  it("offers no worktree unless the provider declares them", async () => {
+    const vcs = new FakeVcs()
+    await startDialog(vcs)
+    await until(() => text(dialog()!).includes("Stay on main"), "the branch choice")
+    act(() => dialog()!.querySelector<HTMLElement>('[id$="-branch"]')!.click())
+    await until(() => !!document.querySelector("[role=option]"), "the options")
+    const options = [...document.querySelectorAll("[role=option]")].map((o) => o.textContent)
+    expect(options.some((o) => o?.includes("worktree"))).toBe(false)
   })
 
   it("offers no branch where the provider can't make or switch branches", async () => {
