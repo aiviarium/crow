@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { FilterBar, Props, Rows, SelectionBar, Table, Tree, closeMenu, groupRuns, type MenuItem } from '../src/index.js';
+import { FilterBar, Props, Rows, SelectionBar, Table, Tree, closeMenu, groupRuns, treeDropAt, treeIndex, treeNudge, type MenuItem, type TreeNode } from '../src/index.js';
 import { cell, useCell } from '../src/cell.js';
 import { forcePhone } from '../src/phone.js';
 import { root } from '../src/root.js';
@@ -291,6 +291,75 @@ describe('data', () => {
     expect(labels).toEqual(['Hosts', 'build-01', 'README']);
     expect(tree.querySelector('.sp-tree__meta')!.textContent).toBe('2');
     expect(tree.querySelectorAll('[role="treeitem"]').length).toBe(3);
+  });
+
+  const pages: TreeNode[] = [
+    { id: 'a', label: 'Alpha', children: [{ id: 'a1', label: 'Alpha one' }, { id: 'a2', label: 'Alpha two' }] },
+    { id: 'b', label: 'Bravo', children: [] },
+    { id: 'c', label: 'Charlie' },
+  ];
+
+  it('works out where a node moved in a tree goes', () => {
+    const ix = treeIndex(pages);
+    expect(treeDropAt(ix, 'c', 'a', 'before')).toEqual({ parent: null, before: 'a' });
+    expect(treeDropAt(ix, 'a', 'b', 'after')).toEqual({ parent: null, after: 'b', before: 'c' });
+    expect(treeDropAt(ix, 'c', 'a', 'into')).toEqual({ parent: 'a', after: 'a2' });
+    // A branch whose children aren't read: it goes there with no neighbours.
+    expect(treeDropAt(ix, 'a1', 'b', 'into')).toEqual({ parent: 'b' });
+    expect(treeDropAt(ix, 'a2', 'a1', 'before')).toEqual({ parent: 'a', before: 'a1' });
+    // Into itself, under itself, or where it is already: nowhere.
+    expect(treeDropAt(ix, 'a', 'a', 'into')).toBeUndefined();
+    expect(treeDropAt(ix, 'a', 'a1', 'after')).toBeUndefined();
+    expect(treeDropAt(ix, 'b', 'a', 'after')).toBeUndefined();
+    expect(treeDropAt(ix, 'a2', 'a', 'into')).toBeUndefined();
+
+    expect(treeNudge(ix, 'b', 'up')).toEqual({ parent: null, before: 'a' });
+    expect(treeNudge(ix, 'b', 'down')).toEqual({ parent: null, after: 'c' });
+    expect(treeNudge(ix, 'c', 'down')).toBeUndefined();
+    expect(treeNudge(ix, 'c', 'in')).toEqual({ parent: 'b' });
+    expect(treeNudge(ix, 'a1', 'out')).toEqual({ parent: null, after: 'a', before: 'b' });
+    expect(treeNudge(ix, 'a', 'out')).toBeUndefined();
+    expect(treeNudge(ix, 'a', 'in')).toBeUndefined();
+  });
+
+  it('moves nodes with Alt and the arrows only while arranging, as far as canMove lets it', async () => {
+    const onMove = vi.fn();
+    const arranging = cell(false);
+    const View = () => {
+      const on = useCell(arranging);
+      return createElement(Tree as unknown as ComponentType<Record<string, unknown>>, {
+        label: 'Pages',
+        items: pages,
+        expanded: ['a'],
+        arranging: on,
+        onMove,
+        canMove: (_id: string, to: { parent: string | null }) => (to.parent === 'b' ? 'Bravo takes no subpages' : true),
+      });
+    };
+    const el = mount(() => createElement(View));
+    const tree = el.querySelector<HTMLElement>('[role="tree"]')!;
+    const item = (id: string) => tree.querySelector<HTMLElement>(`[data-value="${id}"]`)!;
+    const alt = (target: Element, k: string) => {
+      act(() => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: k, altKey: true, bubbles: true, cancelable: true }));
+      });
+    };
+    expect(tree.hasAttribute('data-arranging')).toBe(false);
+    expect(tree.querySelector('.sp-tree__grip')).toBeNull();
+    alt(item('c'), 'ArrowUp');
+    expect(onMove).not.toHaveBeenCalled();
+
+    act(() => arranging.set(true));
+    expect(tree.hasAttribute('data-arranging')).toBe(true);
+    expect(tree.querySelectorAll('.sp-tree__grip').length).toBe(5);
+    alt(item('c'), 'ArrowUp');
+    expect(onMove).toHaveBeenLastCalledWith('c', { parent: null, after: 'a', before: 'b' });
+    alt(item('a2'), 'ArrowLeft');
+    expect(onMove).toHaveBeenLastCalledWith('a2', { parent: null, after: 'a', before: 'b' });
+    // Refused by canMove: into Bravo.
+    onMove.mockClear();
+    alt(item('c'), 'ArrowRight');
+    expect(onMove).not.toHaveBeenCalled();
   });
 
   // ---------- lists and tables ----------

@@ -5,6 +5,8 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
 import * as decoding from "lib0/decoding"
 import * as encoding from "lib0/encoding"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import * as authProtocol from "y-protocols/auth"
 import * as awarenessProtocol from "y-protocols/awareness"
 import * as syncProtocol from "y-protocols/sync"
@@ -463,6 +465,7 @@ group("editor for pages", () => {
       "code_block",
       "blockquote",
       "callout",
+      "toggle",
       "horizontal_rule",
       "image",
       "file",
@@ -483,6 +486,52 @@ group("editor for pages", () => {
     expect(textOf(parseMarkdown(s, "a <u>b"))).toBe("a <u>b")
     const file = s.nodes.file!.create({ src: "https://example.com/a.pdf", name: "a.pdf" })
     expect(toMarkdown(s.node("doc", null, [file]))).toBe("[a.pdf](https://example.com/a.pdf)")
+  })
+
+  test("a toggle is <details> in Markdown, as the documents write it, and reads back on one line, nested and in quotes", () => {
+    const text = "<details open>\n<summary>Plan **now**</summary>\n\n- one\n- two\n\n</details>\n\nafter"
+    const doc = parseMarkdown(s, text)
+    const t = doc.firstChild!
+    expect(t.type.name).toBe("toggle")
+    expect(t.attrs.open).toBe(true)
+    expect(t.firstChild!.textContent).toBe("Plan now")
+    expect(t.child(1).type.name).toBe("bullet_list")
+    expect(toMarkdown(doc)).toBe(text)
+
+    const one = parseMarkdown(s, "<details><summary>One line</summary>Body here</details>").firstChild!
+    expect([one.type.name, one.attrs.open, one.childCount, one.lastChild!.textContent]).toEqual(["toggle", false, 2, "Body here"])
+    const quoted = parseMarkdown(s, "> <details>\n> <summary>In a quote</summary>\n>\n> inside\n>\n> </details>")
+    expect(quoted.firstChild!.firstChild!.type.name).toBe("toggle")
+    const nested = parseMarkdown(
+      s,
+      "<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Inner</summary>\n\ndeep\n\n</details>\n\n</details>",
+    )
+    expect(nested.firstChild!.child(1).type.name).toBe("toggle")
+    expect(nested.childCount).toBe(1)
+    // An empty toggle still closes after a blank line; one never closed stays text.
+    const empty = s.node("doc", null, [s.nodes.toggle!.create(null, s.nodes.paragraph!.create(null, s.text("Empty")))])
+    expect(toMarkdown(empty)).toBe("<details>\n<summary>Empty</summary>\n\n</details>")
+    expect(parseMarkdown(s, "<details>\nno close").firstChild!.type.name).toBe("paragraph")
+    expect(textOf(doc)).toContain("Plan now")
+  })
+
+  test("a toggle folds from its button, in the document for an editor and for themselves for a reader", async () => {
+    const md = "<details open>\n<summary>Plan</summary>\n\nhidden part\n\n</details>"
+    for (const readOnly of [false, true]) {
+      const host = document.createElement("div")
+      document.body.appendChild(host)
+      const f = createField(host, { features: { formatting: true, blocks: true, markdown: true }, value: md, readOnly })
+      const box = host.querySelector<HTMLElement>(".rk-toggle")!
+      const button = box.querySelector<HTMLButtonElement>(".rk-toggle__button")!
+      expect(box.dataset.toggle).toBe("open")
+      expect(button.getAttribute("aria-expanded")).toBe("true")
+      button.click()
+      expect(box.dataset.toggle).toBe("closed")
+      expect(button.getAttribute("aria-label")).toBe("Unfold")
+      expect(f.value().startsWith("<details>\n")).toBe(!readOnly)
+      f.destroy()
+      host.remove()
+    }
   })
 
   test("the outline lists the headings in quotes and callouts too, and skips empty ones", () => {
@@ -587,6 +636,7 @@ group("editor for pages", () => {
 
 group("pages", () => {
   const SPACE = "11111111-2222-4333-8444-555555555555"
+  const OTHER_SPACE = "66666666-7777-4888-9999-aaaaaaaaaaaa"
   const parent = spaceResource(SPACE)
   const at = new Date("2026-11-01T10:00:00Z")
   let n = 0
@@ -605,7 +655,7 @@ group("pages", () => {
     } as DocumentInfo
   }
 
-  function setup() {
+  function setup(answers: { prompt?: unknown } = {}) {
     localStorage.clear()
     const fake = new FakeRpc()
     fake.facetNames.push("rookery.documents", "rookery.spaces", "rookery.entities")
@@ -617,11 +667,23 @@ group("pages", () => {
       docs.push(d)
       return d
     })
-    fake.on("rookery.documents", "Documents.update", async (r: { id: string; title?: string }) => {
-      const d = docs.find((x) => x.id === r.id)!
-      d.title = r.title ?? d.title
-      return d
-    })
+    // The fake keeps the hub's order in the array: a move takes a page out and puts it by its new neighbours.
+    fake.on(
+      "rookery.documents",
+      "Documents.update",
+      async (r: { id: string; title?: string; parent?: string; after?: string; before?: string }) => {
+        const d = docs.find((x) => x.id === r.id)!
+        d.title = r.title ?? d.title
+        if (r.parent || r.after || r.before) {
+          docs.splice(docs.indexOf(d), 1)
+          d.parent = r.parent ?? d.parent
+          const a = docs.findIndex((x) => x.id === r.after)
+          const b = docs.findIndex((x) => x.id === r.before)
+          docs.splice(a >= 0 ? a + 1 : b >= 0 ? b : docs.length, 0, d)
+        }
+        return { ...d }
+      },
+    )
     fake.on("rookery.documents", "Documents.delete", async (id: string) => {
       docs.splice(
         docs.findIndex((d) => d.id === id),
@@ -630,7 +692,16 @@ group("pages", () => {
       return null
     })
     fake.on("rookery.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Ada" }) as never)
-    const t = testUi()
+    fake.on(
+      "rookery.spaces",
+      "Spaces.list",
+      async () =>
+        [
+          { id: SPACE, name: "Ada" },
+          { id: OTHER_SPACE, name: "Studio" },
+        ] as never,
+    )
+    const t = testUi(answers)
     const ctx = { api: new Api(fake), ui: t.ui, ns: NS }
     const store = documentsStore(ctx)
     const place = documentsPlace(ctx, store)
@@ -647,10 +718,10 @@ group("pages", () => {
   test("a space's pages list with their subpages, untitled ones as Untitled", async () => {
     const { place, store } = setup()
     const target = { kind: `${NS}.space`, id: SPACE, label: "Studio" }
-    expect(place.spaceCollection.items(null, target)).toEqual([])
+    expect(place.spaceCollection.items({}, target)).toEqual([])
     await until(() => (store.children(parent)?.length ?? 0) === 2, "the top pages")
     await until(() => !!store.children(store.children(parent)![0]!.uri), "the subpages")
-    const items = place.spaceCollection.items(null, target)
+    const items = place.spaceCollection.items({}, target)
     expect(items.map((i) => i.label)).toEqual(["Launch notes", UNTITLED])
     expect(items[0]!.children?.map((c) => c.label)).toEqual(["Checklist"])
     expect(place.targets()).toEqual([target])
@@ -658,9 +729,9 @@ group("pages", () => {
 
   test("the person's own pages are their personal space's, with favourites from elsewhere pinned first", async () => {
     const { place, store } = setup()
-    await until(() => place.ownCollection.items().length === 2, "own pages")
+    await until(() => place.ownCollection.items({}).length === 2, "own pages")
     store.setFavourite({ id: "0f7c2a9e-1b3d-4c5e-8f60-999999999999", title: "Elsewhere" }, true)
-    const items = place.ownCollection.items()
+    const items = place.ownCollection.items({})
     expect(items[0]).toMatchObject({ label: "Elsewhere", pinned: true })
     expect(items.slice(1).map((i) => i.label)).toEqual(["Launch notes", UNTITLED])
     expect(JSON.parse(localStorage.getItem(`crow.${NS}.documents.favourites`)!)[0].title).toBe("Elsewhere")
@@ -690,6 +761,122 @@ group("pages", () => {
     expect(store.favourites()[0]!.title).toBe("Retro")
     expect(store.recent()[0]!.title).toBe("Retro")
     expect(store.find("ret").map((x) => x.title)).toEqual(["Retro"])
+  })
+
+  test("a page moves by its neighbours and under another page, drawn there before the hub answers", async () => {
+    const { store, fake } = setup()
+    await until(() => (store.children(parent)?.length ?? 0) === 2, "the top pages")
+    const [launch, untitled] = store.children(parent)!
+    const moving = store.move(untitled!, { before: launch!.id })
+    // At once, before the hub answers.
+    expect(store.children(parent)!.map((d) => d.id)).toEqual([untitled!.id, launch!.id])
+    await moving
+    expect(fake.called("Documents.update").at(-1)!.input).toEqual({ id: untitled!.id, before: launch!.id })
+    expect(store.children(parent)!.map((d) => d.id)).toEqual([untitled!.id, launch!.id])
+
+    await until(() => !!store.children(launch!.uri), "the subpages")
+    const checklist = store.children(launch!.uri)![0]!
+    await store.move(untitled!, { parent: launch!.uri, after: checklist.id })
+    expect(fake.called("Documents.update").at(-1)!.input).toEqual({ id: untitled!.id, parent: launch!.uri, after: checklist.id })
+    expect(store.children(parent)!.map((d) => d.title)).toEqual(["Launch notes"])
+    expect(store.children(launch!.uri)!.map((d) => d.title)).toEqual(["Checklist", ""])
+    expect(store.get(untitled!.id)!.parent).toBe(launch!.uri)
+  })
+
+  test("a refused move goes back to where the hub has it", async () => {
+    const { store, fake } = setup()
+    await until(() => (store.children(parent)?.length ?? 0) === 2, "the top pages")
+    fake.on("rookery.documents", "Documents.update", async () => {
+      throw new RpcError(Code.permissionDenied, "no use on the parent")
+    })
+    const [launch, untitled] = store.children(parent)!
+    await expect(store.move(untitled!, { before: launch!.id })).rejects.toThrow()
+    expect(store.children(parent)!.map((d) => d.id)).toEqual([launch!.id, untitled!.id])
+  })
+
+  test("the page tree arranges in place: Arrange marks it, Alt and the arrows move a page, Done ends it", async () => {
+    const { store, place, fake } = setup()
+    const target = { kind: `${NS}.space`, id: SPACE, label: "Ada" }
+    const el = document.createElement("div")
+    el.className = "sp-ui"
+    document.body.appendChild(el)
+    const r = createRoot(el)
+    const Page = place.spaceCollection.page
+    act(() => r.render(createElement(Page, { collection: {} as never, target })))
+    try {
+      await until(() => el.querySelectorAll("[role=treeitem]").length === 2, "the tree")
+      const tree = el.querySelector<HTMLElement>("[role=tree]")!
+      expect(tree.hasAttribute("data-arranging")).toBe(false)
+      const button = (name: string) => [...el.querySelectorAll("button")].find((b) => b.textContent === name)
+      act(() => button("Arrange")!.click())
+      expect(tree.hasAttribute("data-arranging")).toBe(true)
+      expect(tree.querySelectorAll(".sp-tree__grip").length).toBe(2)
+      const [launch, untitled] = store.children(parent)!
+      const item = tree.querySelector(`[data-value="${untitled!.id}"]`)!
+      act(() => {
+        item.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }))
+      })
+      await until(() => fake.called("Documents.update").length === 1, "the move")
+      expect(fake.called("Documents.update")[0]!.input).toEqual({ id: untitled!.id, before: launch!.id })
+      await until(() => tree.querySelector("[role=treeitem]")?.getAttribute("data-value") === untitled!.id, "drawn first")
+      act(() => button("Done")!.click())
+      expect(tree.hasAttribute("data-arranging")).toBe(false)
+    } finally {
+      act(() => r.unmount())
+      el.remove()
+    }
+  })
+
+  test("Move to offers the space's top, its pages and other spaces, and moves the page to the one picked", async () => {
+    const { store, place, fake, ctx } = setup()
+    await until(() => !!store.children(parent) && !!store.children(store.children(parent)![0]!.uri), "the tree")
+    const [launch] = store.children(parent)!
+    const checklist = store.children(launch!.uri)![0]!
+    let asked: { field: { options: { value: string; label?: string }[] } } | undefined
+    ctx.ui.prompt = (async (o: typeof asked) => {
+      asked = o
+      return parent
+    }) as never
+    place
+      .pageMenu(checklist)
+      .find((m) => m.label === "Move to…")!
+      .run?.()
+    await until(() => store.children(parent)!.length === 3, "moved to the top")
+    expect(asked!.field.options.map((o) => o.label)).toEqual(["Ada", expect.stringContaining("Untitled"), "Studio"])
+    expect(fake.called("Documents.update").at(-1)!.input).toEqual({ id: checklist.id, parent })
+  })
+
+  test("searching pages asks the hub's index, in the space, and lists what matched", async () => {
+    const { store, place, fake } = setup()
+    const target = { kind: `${NS}.space`, id: SPACE, label: "Ada" }
+    await until(() => (store.children(parent)?.length ?? 0) === 2, "the top pages")
+    const hit = store.children(parent)![0]!
+    fake.on("rookery.entities", "Entities.search", async () => ({
+      hits: [
+        {
+          entity: { uri: hit.uri, scheme: "document", title: hit.title, private: false, updatedAt: at },
+          score: 1,
+          snippet: "the rollout on Friday",
+        },
+      ],
+      counts: { document: 1 },
+    }))
+    // Until the hub answers: the titles read so far.
+    expect(place.spaceCollection.items({ text: "launch" }, target).map((i) => i.label)).toEqual(["Launch notes"])
+    await until(() => place.spaceCollection.items({ text: "launch" }, target)[0]?.description !== undefined, "the hits")
+    const items = place.spaceCollection.items({ text: "launch" }, target)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ id: hit.id, label: "Launch notes", description: "the rollout on Friday" })
+    expect(fake.called("Entities.search").at(-1)!.input).toEqual({
+      text: "launch",
+      schemes: ["document"],
+      spaces: [SPACE],
+      limit: 30,
+    })
+    // The person's own pages search every space.
+    place.ownCollection.items({ text: "rollout" })
+    await until(() => fake.called("Entities.search").length === 2, "a search of every space")
+    expect(fake.called("Entities.search").at(-1)!.input).toMatchObject({ text: "rollout", spaces: [] })
   })
 
   test("deleting a page takes it from the tree and the marks", async () => {

@@ -1,8 +1,10 @@
 // Documents end to end: Crow's page in headless Chromium against Rookery's dev hub on Postgres, which keeps documents.
 // Two windows edit one page together: each sees the other's text and caret, a window offline keeps its edits and
-// sends them when it is back, and a named version goes back to what it was.
+// sends them when it is back, and a named version goes back to what it was. Then links back, toggles, search, and
+// moving pages with Move to and in the arranged tree.
 //
-// ROOKERY_TEST_POSTGRES=postgres://… bun e2e/documents.ts [--keep] [--shots], after bun run build at the root.
+// ROOKERY_TEST_POSTGRES=postgres://… bun e2e/documents.ts [--keep] [--shots], after bun run build at the root, with
+// Bun 1.4.3 on the PATH: webdev runs the extension host, which keeps the live documents, with it.
 
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -154,6 +156,7 @@ async function run(browser: Browser, info: Info) {
       { timeout: STEP_MS },
     )
     await holds(b.page, "Written offline.")
+    await a.page.locator(".rk-doc__versions").getByRole("button", { name: "Close versions" }).click()
   })
 
   await step(pages, "the page is in the tree under its title", async () => {
@@ -163,9 +166,16 @@ async function run(browser: Browser, info: Info) {
   })
 
   await step(pages, "[[ links to another page, and the link opens it", async () => {
-    // A second page, then a link to the first from it.
+    // A second page, then a link to the first from it: in its editor, once that replaced the first page's.
     await a.page.locator(".sp-bench__side").getByRole("button", { name: "New page" }).first().click()
-    await editor(a.page).waitFor()
+    await a.page.waitForFunction(
+      () => {
+        const e = document.querySelector(".rk-doc__column .rk-editor")
+        return !!e && (e.textContent ?? "").trim() === ""
+      },
+      null,
+      { timeout: STEP_MS },
+    )
     await saved(a.page)
     await editor(a.page).click()
     await a.page.keyboard.type("Retro")
@@ -179,7 +189,83 @@ async function run(browser: Browser, info: Info) {
     await holds(a.page, "The first line is the title.")
   })
 
+  await step(pages, "the page linked to lists the one that links to it", async () => {
+    // The hub indexes a page's links a while after its text is saved.
+    await a.page.locator('.rk-doc__side [aria-label="Linked from"]').getByRole("button", { name: "Retro" }).waitFor({ timeout: 30_000 })
+  })
+
+  await step(pages, "a toggle folds its blocks, for the other window too", async () => {
+    await editor(a.page).click()
+    await a.page.keyboard.press("Control+End")
+    await a.page.keyboard.press("Enter")
+    await a.page.keyboard.type("/toggle")
+    await a.page.getByRole("option", { name: /Toggle/ }).first().waitFor()
+    await a.page.keyboard.press("Enter")
+    await a.page.keyboard.type("Rollout details")
+    await a.page.keyboard.press("Enter")
+    await a.page.keyboard.type("Folded away.")
+    await saved(a.page)
+    await b.page.locator(".rk-doc__column .rk-toggle[data-toggle=open]").waitFor()
+    await a.page.locator(".rk-doc__column .rk-toggle__button").first().click()
+    await b.page.locator(".rk-doc__column .rk-toggle[data-toggle=closed]").waitFor()
+    if (await b.page.getByText("Folded away.").isVisible()) throw new Error("the folded line still shows")
+    await saved(a.page)
+  })
+
+  await step(pages, "search finds a page by words in its text", async () => {
+    const view = a.page.locator('.sp-bench__activity [aria-label="Documents"]')
+    if ((await view.getAttribute("aria-pressed")) !== "true") await view.click()
+    const side = a.page.locator(".sp-bench__side")
+    const field = side.getByPlaceholder("Search pages")
+    if (!(await field.isVisible())) await side.getByRole("button", { name: /Search/ }).first().click()
+    // Words only the text has, which the hub's index has once it took the page in.
+    await field.fill("offline")
+    await side.locator(".sp-side__label", { hasText: "Launch notes" }).first().waitFor({ timeout: 30_000 })
+    await field.fill("")
+  })
+
+  await step(pages, "Move to puts a page under another", async () => {
+    await a.page.locator(".sp-bench__side .sp-side__label", { hasText: "Retro" }).first().click()
+    await editor(a.page).waitFor()
+    await a.page.locator(".sp-bench").getByRole("button", { name: /actions|More/i }).last().click()
+    await a.page.getByRole("menuitem", { name: "Move to…" }).click()
+    const dialog = a.page.locator(".sp-dialog")
+    await dialog.getByRole("combobox").first().click()
+    await a.page.getByRole("option", { name: "Launch notes" }).click()
+    if (shots) await a.page.screenshot({ path: join(out, "docs-move-to.png") })
+    await dialog.getByRole("button", { name: "Move" }).click()
+    // Retro is a subpage of Launch notes in the side bar now.
+    await a.page.locator('.sp-bench__side .sp-side__rows[data-depth="1"] .sp-side__label', { hasText: "Retro" }).first().waitFor()
+  })
+
+  await step(pages, "the tree arranges in place: a drag puts a page back at the top", async () => {
+    await a.page.keyboard.press("Control+k")
+    await a.page.keyboard.type("Documents")
+    await a.page.getByRole("option", { name: /^Documents/ }).first().click()
+    const tree = a.page.locator('.sp-editors [role="tree"]').first()
+    await tree.waitFor()
+    await a.page.locator(".sp-editors").getByRole("button", { name: "Arrange" }).click()
+    await a.page.locator('.sp-editors [role="tree"][data-arranging]').waitFor()
+    const launch = tree.locator('[role="treeitem"]', { hasText: "Launch notes" }).first()
+    if ((await launch.getAttribute("aria-expanded")) !== "true") await launch.locator(".sp-tree__caret").first().click()
+    const retro = tree.locator('[role="treeitem"][aria-level="2"]', { hasText: "Retro" }).first()
+    const from = (await retro.locator(".sp-tree__row").first().boundingBox())!
+    const to = (await launch.locator(".sp-tree__row").first().boundingBox())!
+    await a.page.mouse.move(from.x + 40, from.y + from.height / 2)
+    await a.page.mouse.down()
+    await a.page.mouse.move(from.x + 40, from.y + from.height / 2 - 10, { steps: 3 })
+    // The top quarter of Launch notes' row: before it, at the top.
+    await a.page.mouse.move(to.x + 40, to.y + 3, { steps: 6 })
+    await a.page.locator('.sp-editors .sp-tree__row[data-drop="before"]').waitFor()
+    if (shots) await a.page.screenshot({ path: join(out, "docs-arranging.png") })
+    await a.page.mouse.up()
+    await tree.locator('[role="treeitem"][aria-level="1"]').first().filter({ hasText: "Retro" }).waitFor()
+    await a.page.locator(".sp-editors").getByRole("button", { name: "Done" }).click()
+  })
+
   await step(pages, "a page exports as Markdown", async () => {
+    await a.page.locator(".sp-bench__side .sp-side__label", { hasText: "Launch notes" }).first().click()
+    await editor(a.page).waitFor()
     const got = a.page.waitForEvent("download")
     await a.page.locator(".sp-bench").getByRole("button", { name: /actions|More/i }).last().click()
     await a.page.getByRole("menuitem", { name: "Export as Markdown" }).click()
@@ -217,6 +303,13 @@ async function phone(browser: Browser, info: Info) {
 let code = 0
 const bin = await build(out, log)
 const server = await start(bin, ["-postgres", pg], 60_000)
+// Live documents need the extension host, which webdev runs with the Bun on the PATH (Rookery's, 1.4.3).
+const off = /webdev: live documents are off: .*/.exec(server.stderr())
+if (off) {
+  await server.stop()
+  console.log(`${off[0]}\nPut Bun 1.4.3 on the PATH (mise: PATH="$(mise where bun@1.4.3)/bin:$PATH").`)
+  process.exit(1)
+}
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined })
 try {
   await run(browser, server.info)

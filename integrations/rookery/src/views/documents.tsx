@@ -10,20 +10,23 @@ import {
   cell,
   cx,
   Empty,
+  type FieldOption,
   type HubPrefs,
   Icon,
   IconButton,
   type Item,
   type MenuItem,
+  type Query,
   type Ref,
   StoreHub,
   Tree,
+  type TreeDrop,
   type TreeNode,
   useCell,
   useVersion,
 } from "@crow/kit"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import type { DocumentInfo, DocumentVersion, Reference } from "../api"
+import type { DocumentInfo, DocumentVersion, Reference, SearchHit } from "../api"
 import { docConnection, syncRefused } from "../docsync"
 import type { DocProvider, Field, Heading, MentionSource, SyncState } from "../editor/api"
 import { ago, atLeast } from "../format"
@@ -48,6 +51,11 @@ export function docIdOf(uri: string): string | undefined {
 
 /** A document's URI from its id. */
 export const docUri = (id: string) => `${DOC_SCHEME}${id.replace(/-/g, "").toLowerCase()}`
+
+/** How often a page's links back are read again, in ms. */
+const BACKLINKS_MS = 10_000
+/** How long after its last edit a page's record is read again, for the title the hub took from its first line, in ms. */
+const RETITLE_MS = 2500
 
 /** What a page is called where it has no title yet. */
 export const UNTITLED = "Untitled"
@@ -103,6 +111,14 @@ const marksOf = (v: unknown): PageMark[] =>
           ...(typeof m.space === "string" ? { space: m.space } : {}),
         }))
     : []
+
+/** `list` with `d` put after `to.after`, else before `to.before`, else last. */
+export function placed<T extends { id: string }>(list: readonly T[], d: T, to: { after?: string; before?: string }): T[] {
+  const a = to.after ? list.findIndex((x) => x.id === to.after) : -1
+  const b = to.before ? list.findIndex((x) => x.id === to.before) : -1
+  const at = a >= 0 ? a + 1 : b >= 0 ? b : list.length
+  return [...list.slice(0, at), d, ...list.slice(at)]
+}
 
 /** The documents the console has read: each level of each tree, the person's favourites and recent pages. */
 export function documentsStore(ctx: Ctx) {
@@ -245,12 +261,78 @@ export function documentsStore(ctx: Ctx) {
     learn(await ctx.api.documents.rename(d.id, title))
   }
 
+  /**
+   * Moves a page next to a sibling or under another parent (a space's or a page's URI). It is drawn there at once; the
+   * levels it left and joined are read again after, for the ranks the hub gave them.
+   */
+  async function move(d: DocumentInfo, to: { parent?: string; after?: string; before?: string }) {
+    const from = d.parent
+    const parent = to.parent ?? from
+    const moved = { ...d, parent }
+    const old = levels.get(from)
+    if (old?.docs) levels.set(from, { ...old, docs: old.docs.filter((x) => x.id !== d.id) })
+    const into = levels.get(parent)
+    if (into?.docs)
+      levels.set(parent, {
+        ...into,
+        docs: placed(
+          into.docs.filter((x) => x.id !== d.id),
+          moved,
+          to,
+        ),
+      })
+    byId.set(d.id, moved)
+    changed()
+    try {
+      const out = await ctx.api.documents.move(d.id, {
+        ...(parent !== from ? { parent } : {}),
+        ...(to.after ? { after: to.after } : {}),
+        ...(to.before ? { before: to.before } : {}),
+      })
+      byId.set(out.id, out)
+    } finally {
+      await Promise.all([load(from, false), ...(parent !== from ? [load(parent, false)] : [])])
+    }
+  }
+
   /** Reads every level read so far again, as after the connection came back. */
   const reload = () => {
+    searches.clear()
     if (!has()) return
     for (const parent of [...levels.keys()]) void load(parent, false)
   }
   const unwatch = ctx.api.rpc.onChange(reload)
+
+  /** The hub's search for pages, by space ("" for every space) and words; each answer is kept for the session. */
+  const searches = new Map<string, { hits?: SearchHit[]; error?: string }>()
+  /**
+   * The pages that match words, in a space or (without one) in every space the person sees: from the hub's index,
+   * which has their text too. Undefined hits until it answers; it calls the change listeners then.
+   */
+  function search(text: string, space?: string): { hits?: SearchHit[]; error?: string } {
+    const key = `${space ?? ""}\n${text}`
+    const got = searches.get(key)
+    if (got) return got
+    const entry: { hits?: SearchHit[]; error?: string } = {}
+    searches.set(key, entry)
+    if (searches.size > 40) searches.delete(searches.keys().next().value as string)
+    if (!ctx.api.has("rookery.entities")) {
+      entry.hits = []
+      return entry
+    }
+    ctx.api.entities
+      .search(text, { schemes: ["document"], ...(space ? { spaces: [space] } : {}), limit: 30 })
+      .then((r) => {
+        entry.hits = r.hits.filter((h) => docIdOf(h.entity.uri))
+      })
+      .catch((e) => {
+        entry.error = describe(e)
+        // Asked again next time.
+        searches.delete(key)
+      })
+      .finally(changed)
+    return entry
+  }
 
   /** Every page read so far whose title holds the words typed, best first, for the [[ picker and search. */
   function find(text: string, limit = 12): DocumentInfo[] {
@@ -278,7 +360,9 @@ export function documentsStore(ctx: Ctx) {
     create,
     remove,
     rename,
+    move,
     find,
+    search,
     favourites: () => favourites.get(),
     favouritesCell: favourites,
     isFavourite,
@@ -416,6 +500,41 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
     }
   }
 
+  const moveFailed = (e: unknown) => ctx.ui.toast({ title: "The page wasn't moved", description: describe(e), tone: "danger" })
+
+  /** Moves a page under another page of its space, to its space's top, or (managing it) to another space's top. */
+  const moveTo = async (d: DocumentInfo) => {
+    const spaces = ctx.api.has("rookery.spaces") ? await ctx.api.spaces.list().catch(() => []) : []
+    const root = d.space ? spaceResource(d.space) : undefined
+    const options: FieldOption[] = []
+    if (root && d.parent !== root)
+      options.push({ value: root, label: spaces.find((x) => x.id === d.space)?.name ?? "The top of the space" })
+    const walk = (parent: string, path: string[], depth: number) => {
+      if (depth > 8) return
+      for (const x of store.children(parent) ?? []) {
+        if (x.id === d.id) continue
+        const at = [...path, titleOf(x)]
+        if (x.uri !== d.parent && atLeast(x.level, "use")) options.push({ value: x.uri, label: at.join(" › ") })
+        walk(x.uri, at, depth + 1)
+      }
+    }
+    if (root) walk(root, [], 0)
+    // Another space's people reach a page moved there, so that takes managing it.
+    if (atLeast(d.level, "manage"))
+      for (const sp of spaces) if (sp.id !== d.space) options.push({ value: spaceResource(sp.id), label: sp.name })
+    if (!options.length) {
+      ctx.ui.toast({ title: "There's nowhere else to move it" })
+      return
+    }
+    const parent = await ctx.ui.prompt<string>({
+      title: `Move ${titleOf(d)}`,
+      field: { key: "parent", kind: "enum", title: "To", required: true, options },
+      confirm: "Move",
+    })
+    if (!parent) return
+    await store.move(d, { parent }).catch(moveFailed)
+  }
+
   /** What can be done with a page, wherever it is listed. */
   const pageMenu = (d: DocumentInfo): MenuItem[] => {
     const fav = store.isFavourite(d.id)
@@ -429,6 +548,7 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
         run: () => store.setFavourite({ ...d, title: titleOf(d) }, !fav),
       },
       { label: "Rename", icon: "pencil", disabled: !use, run: () => void renamePage(d) },
+      { label: "Move to…", icon: "move", disabled: !use, run: () => void moveTo(d) },
       { label: "Export as Markdown", icon: "download", run: () => void exportMarkdown(d) },
       { label: "Delete", icon: "trash", danger: true, disabled: !atLeast(d.level, "manage"), run: () => void removePage(d) },
     ]
@@ -448,6 +568,32 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
         menu: pageMenu(d).slice(1),
         fields: { updated: d.updatedAt.getTime(), updatedAgo: ago(d.updatedAt) },
         ...(kids?.length ? { children: itemsOf(d.uri, depth + 1) } : {}),
+      }
+    })
+  }
+
+  /** The pages that match words, as items: the hub's hits with what matched, else the pages read so far. */
+  const hitsOf = (text: string, space?: string): Item[] => {
+    const r = store.search(text, space)
+    if (r.error || !r.hits) {
+      // Until the hub answers, or where it can't: the titles read so far.
+      return store
+        .find(text, 30)
+        .filter((d) => !space || d.space === space)
+        .map((d) => ({ id: d.id, label: titleOf(d), icon: "file-text", ref: ref(d), menu: pageMenu(d).slice(1) }))
+    }
+    return r.hits.map((h) => {
+      const id = docIdOf(h.entity.uri) as string
+      const known = store.get(id)
+      const title = known?.title ?? h.entity.title
+      return {
+        id,
+        label: title.trim() || UNTITLED,
+        icon: "file-text",
+        ref: ref({ id, title }),
+        ...(h.snippet ? { description: h.snippet } : h.entity.subtitle ? { description: h.entity.subtitle } : {}),
+        ...(known ? { menu: pageMenu(known).slice(1) } : {}),
+        fields: { updated: h.entity.updatedAt.getTime(), updatedAgo: ago(h.entity.updatedAt) },
       }
     })
   }
@@ -485,12 +631,39 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
     )
   }
 
+  /** Whether the page trees are being arranged: their pages move with a drag or Alt and the arrows. */
+  const arranging = cell(false)
+
   /** A space's or the person's pages as a tree, with the person's favourites and recent pages above. */
   function Pages(p: { parent: string; space?: string; label: string; marks?: boolean }) {
     useVersion(store.hub)
     const favs = useCell(store.favouritesCell)
     const recent = useCell(store.recentCell)
+    const on = useCell(arranging)
     const [expanded, setExpanded] = useState<string[]>([])
+    useEffect(() => () => arranging.set(false), [])
+    /** A page's parent URI for the tree's: the top is the space's. */
+    const parentUri = (id: string | null) => (id === null ? p.parent : store.get(id)?.uri)
+    const canMove = (id: string, to: TreeDrop): boolean | string => {
+      const d = store.get(id)
+      if (!d) return false
+      if (!atLeast(d.level, "use")) return "You can't move this page"
+      const np = to.parent === null ? undefined : store.get(to.parent)
+      if (np && !atLeast(np.level, "use")) return `You can't add pages to ${titleOf(np)}`
+      return true
+    }
+    const onMove = (id: string, to: TreeDrop) => {
+      const d = store.get(id)
+      const parent = parentUri(to.parent)
+      if (!d || !parent) return
+      void store
+        .move(d, {
+          ...(parent !== d.parent ? { parent } : {}),
+          ...(to.after ? { after: to.after } : {}),
+          ...(to.before ? { before: to.before } : {}),
+        })
+        .catch(moveFailed)
+    }
     useEffect(() => store.ensure(p.parent), [p.parent])
     const level = store.level(p.parent)
     const nodes = treeOf(p.parent)
@@ -504,7 +677,22 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
           </>
         ) : null}
         <section className="rk-docs__tree" aria-label={p.label}>
-          {p.marks && (favs.length > 0 || recent.length > 0) ? <h3 className="rk-docs__heading">Pages</h3> : null}
+          {nodes.length > 0 || (p.marks && (favs.length > 0 || recent.length > 0)) ? (
+            <div className="rk-docs__tree-head">
+              <h3 className="rk-docs__heading">Pages</h3>
+              {nodes.length > 0 && store.has() ? (
+                on ? (
+                  <Button size="sm" variant="primary" onClick={() => arranging.set(false)}>
+                    Done
+                  </Button>
+                ) : (
+                  <Button size="sm" icon="move" onClick={() => arranging.set(true)}>
+                    Arrange
+                  </Button>
+                )
+              ) : null}
+            </div>
+          ) : null}
           {level?.error ? (
             <Callout
               tone="danger"
@@ -541,6 +729,9 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
                 const d = find(n.id)
                 return d ? pageMenu(d) : []
               }}
+              arranging={on}
+              onMove={onMove}
+              canMove={canMove}
             />
           )}
         </section>
@@ -555,10 +746,11 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
   /** A space's pages, for the space's collection. */
   const spaceCollection = {
     has: store.has,
-    items: (_q: unknown, target?: Ref) => {
+    items: (q: Query, target?: Ref) => {
       if (!target) return []
       targets.set(target.id, target)
-      return itemsOf(spaceParent(target))
+      const text = q.text?.trim()
+      return text ? hitsOf(text, target.id) : itemsOf(spaceParent(target))
     },
     loading: (target?: Ref) => (target ? !!store.level(spaceParent(target))?.loading : false),
     error: (target?: Ref) => {
@@ -611,7 +803,9 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
   /** The person's pages: their favourites first (pinned), then their personal space's pages. */
   const ownCollection = {
     has: () => store.has() && ctx.api.has("rookery.spaces"),
-    items: (): Item[] => {
+    items: (q: Query): Item[] => {
+      const text = q.text?.trim()
+      if (text) return hitsOf(text)
       const own = ownParent()
       const mine = own ? itemsOf(own) : []
       const ids = new Set(mine.map((i) => i.id))
@@ -749,6 +943,13 @@ function documentPage(
       [p.doc.uri],
       [],
     )
+    // The hub takes a page's links in a while after they are saved, so the list is read again now and then.
+    useEffect(() => {
+      const t = setInterval(() => {
+        if (document.visibilityState === "visible") void refs.reload()
+      }, BACKLINKS_MS)
+      return () => clearInterval(t)
+    }, [refs])
     const list = (refs.value() ?? []).filter((r) => !r.dangling && r.entity)
     if (!list.length) return null
     return (
@@ -908,6 +1109,7 @@ function documentPage(
     const outlineTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const retitle = useRef(p.onRetitle)
     retitle.current = p.onRetitle
+    const edited = useRef(false)
 
     useEffect(() => {
       if (!ctx.collab) {
@@ -950,6 +1152,17 @@ function documentPage(
         destroy()
         setSession(undefined)
         setShown(false)
+        // A page left soon after an edit still takes the title the hub gives it, in the tree and the marks.
+        if (edited.current) {
+          edited.current = false
+          const id = p.doc.id
+          setTimeout(() => {
+            ctx.api.documents
+              .get(id)
+              .then((d) => store.learn(d))
+              .catch(() => {})
+          }, RETITLE_MS)
+        }
       }
     }, [p.doc.id])
 
@@ -978,10 +1191,13 @@ function documentPage(
     const wasSaving = useRef(false)
     useEffect(() => {
       if (!state) return
-      if (state.status === "saving") wasSaving.current = true
+      if (state.status === "saving") {
+        wasSaving.current = true
+        edited.current = true
+      }
       if (state.status === "synced" && wasSaving.current) {
         wasSaving.current = false
-        const t = setTimeout(() => retitle.current(), 2500)
+        const t = setTimeout(() => retitle.current(), RETITLE_MS)
         return () => clearTimeout(t)
       }
     }, [state])

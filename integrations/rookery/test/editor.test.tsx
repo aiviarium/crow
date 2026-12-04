@@ -558,6 +558,7 @@ group("blocks", () => {
       "numbers",
       "todo",
       "quote",
+      "toggle",
       "callout",
       "warning",
       "code",

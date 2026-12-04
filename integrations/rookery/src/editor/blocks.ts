@@ -201,6 +201,78 @@ class TaskView implements NodeView {
   }
 }
 
+/**
+ * A toggle: a button that folds it, and its blocks, of which the first stays shown. Someone who may only read folds
+ * it for themselves; someone who edits folds it in the document.
+ */
+export class ToggleView implements NodeView {
+  dom: HTMLDivElement
+  contentDOM: HTMLDivElement
+  private button: HTMLButtonElement
+  private open: boolean
+
+  constructor(
+    private node: Node,
+    view: EditorView,
+    getPos: () => number | undefined,
+  ) {
+    const doc = view.dom.ownerDocument
+    this.open = !!node.attrs.open
+    this.dom = doc.createElement("div")
+    this.dom.className = "rk-toggle"
+    this.button = doc.createElement("button")
+    this.button.type = "button"
+    this.button.className = "rk-toggle__button"
+    this.button.contentEditable = "false"
+    // The field keeps the focus and the caret.
+    this.button.addEventListener("mousedown", (ev) => ev.preventDefault())
+    this.button.addEventListener("click", (ev) => {
+      ev.preventDefault()
+      const pos = getPos()
+      if (pos === undefined) return
+      if (!view.editable) {
+        this.open = !this.open
+        this.sync()
+        return
+      }
+      view.dispatch(view.state.tr.setNodeAttribute(pos, "open", !this.node.attrs.open))
+    })
+    this.contentDOM = doc.createElement("div")
+    this.contentDOM.className = "rk-toggle__body"
+    this.dom.append(this.button, this.contentDOM)
+    this.sync()
+  }
+
+  private sync() {
+    this.dom.dataset.toggle = this.open ? "open" : "closed"
+    this.button.setAttribute("aria-expanded", this.open ? "true" : "false")
+    this.button.setAttribute("aria-label", this.open ? "Fold" : "Unfold")
+  }
+
+  update(node: Node) {
+    if (node.type !== this.node.type) return false
+    if (node.attrs.open !== this.node.attrs.open) this.open = !!node.attrs.open
+    this.node = node
+    this.sync()
+    return true
+  }
+
+  ignoreMutation(m: MutationRecord | { type: "selection"; target: globalThis.Node }) {
+    return m.type !== "selection" && !this.contentDOM.contains(m.target)
+  }
+
+  stopEvent(ev: Event) {
+    return this.button.contains(ev.target as globalThis.Node)
+  }
+}
+
+/** Wraps the paragraph at the caret in an open toggle, whose line it becomes. */
+export function wrapInToggle(schema: Schema): Command {
+  const toggle = schema.nodes.toggle
+  return (state, dispatch) =>
+    !!toggle && state.selection.$from.parent.type === schema.nodes.paragraph && wrapIn(toggle, { open: true })(state, dispatch)
+}
+
 /** Node views for the blocks: to-dos, and tables in a box that scrolls sideways. */
 export function blockViews(schema: Schema, images?: ImageSource) {
   return {
@@ -209,6 +281,9 @@ export function blockViews(schema: Schema, images?: ImageSource) {
     ...(schema.nodes.plugin_block ? { plugin_block: (node: Node) => new PluginBlockView(node) } : {}),
     ...(schema.nodes.task_item
       ? { task_item: (node: Node, view: EditorView, getPos: () => number | undefined) => new TaskView(node, view, getPos) }
+      : {}),
+    ...(schema.nodes.toggle
+      ? { toggle: (node: Node, view: EditorView, getPos: () => number | undefined) => new ToggleView(node, view, getPos) }
       : {}),
   }
 }
@@ -323,6 +398,14 @@ export function blockCommands(schema: Schema, images?: ImageSource): BlockComman
       run: cmd(wrapInList(n.task_list)),
     })
   if (n.blockquote) out.push({ key: "quote", label: "Quote", glyph: "“", words: ["blockquote"], run: cmd(wrapIn(n.blockquote)) })
+  if (n.toggle)
+    out.push({
+      key: "toggle",
+      label: "Toggle",
+      glyph: "▸",
+      words: ["details", "fold", "collapse", "expand", "summary"],
+      run: cmd(wrapInToggle(schema)),
+    })
   if (n.callout) {
     out.push({
       key: "callout",

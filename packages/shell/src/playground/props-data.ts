@@ -1169,6 +1169,24 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "string",
         "optional": true,
         "doc": "A scrolling box of its own this tall; without it a long tree scrolls with the page."
+      },
+      {
+        "name": "arranging",
+        "type": "boolean",
+        "optional": true,
+        "doc": "While on, nodes move with `onMove`: dragged (with a finger, by their grip) or with Alt and the arrows. The tree is marked as arranged, and a drag marks where the node would go."
+      },
+      {
+        "name": "onMove",
+        "type": "(id: string, to: TreeDrop) => void",
+        "optional": true,
+        "doc": "Moves a node where it was dropped. The tree draws the new order once `items` has it."
+      },
+      {
+        "name": "canMove",
+        "type": "(id: string, to: TreeDrop) => boolean | string",
+        "optional": true,
+        "doc": "Whether a node may go there: false, or why not, refuses it. A node never goes into itself."
       }
     ]
   },
