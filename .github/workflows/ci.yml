@@ -19,7 +19,8 @@ on:
 permissions:
   contents: read
 
-# Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours.
+# Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours;
+# the downloads are retried, since the runners' mirrors stall now and then.
 jobs:
   # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests,
   # then the kit's playground and @crow/ui's pages in headless Chromium.
@@ -37,10 +38,10 @@ jobs:
       - run: bun run test
       # @playwright/test 1.63 drives the playground's tests, playwright-core 1.65 @crow/ui's: each has its Chromium.
       - name: Chromium
-        timeout-minutes: 4
+        timeout-minutes: 6
         run: |
-          npx -y playwright@1.63.0 install --with-deps chromium
-          bunx playwright-core install --only-shell chromium
+          .github/scripts/retry 100 npx -y playwright@1.63.0 install --with-deps chromium
+          .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
       - name: The kit's playground, at desktop and phone size
         working-directory: packages/shell
         run: bun run e2e
@@ -63,8 +64,8 @@ jobs:
           cache-dependency-path: deps/rookery/go.work.sum
       - uses: ./.github/actions/web
       - name: Chromium
-        timeout-minutes: 4
-        run: bunx playwright-core install --with-deps --only-shell chromium
+        timeout-minutes: 6
+        run: .github/scripts/retry 100 bunx playwright-core install --with-deps --only-shell chromium
       - name: The console
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e
@@ -87,8 +88,8 @@ jobs:
           cache-dependency-path: deps/sparrow/go/go.sum
       - uses: ./.github/actions/web
       - name: Chromium
-        timeout-minutes: 4
-        run: bunx playwright-core install --with-deps --only-shell chromium
+        timeout-minutes: 6
+        run: .github/scripts/retry 100 bunx playwright-core install --with-deps --only-shell chromium
       - name: The agents
         working-directory: integrations/parrot
         run: timeout 300 bun run e2e

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# retry SECONDS COMMAND...: runs COMMAND for at most SECONDS, up to three
+# times. For downloads from mirrors that stall now and then: apt and
+# Playwright keep what they fetched, so each try goes on from the last.
+set -u
+limit=$1
+shift
+for try in 1 2 3; do
+  timeout "$limit" "$@" && exit 0
+  echo "::warning::try $try of '$*' failed or took over ${limit}s"
+done
+exit 1
