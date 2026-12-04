@@ -409,6 +409,53 @@ group("a change request's page", () => {
   })
 })
 
+group("registering a repository", () => {
+  test("offers the providers the hub lists, named as it names them, and takes what they say a locator is", async () => {
+    const fake = new SourcesRpc()
+    fake.providerList = [
+      { id: "host.0190a1b2c3d47e5f8a6b0000000000b1.vcs", label: "studio", locator: "Folder" },
+      { id: "host.0190a1b2c3d47e5f8a6b0000000000b2.vcs", label: "depot", locator: "Folder" },
+    ]
+    const { place } = setup(fake)
+    const target = { kind: kinds(NS).space, id: SPACE }
+    place.spaceCollection.actions(target)
+    await until(() => place.spaceCollection.actions(target).length > 0, "the project's actions")
+    show(place.Layer, {})
+    act(() =>
+      place.spaceCollection
+        .actions(target)
+        .find((m) => m.label === "Register a repository")!
+        .run?.(),
+    )
+    await until(() => document.body.textContent?.includes("Where it is kept") ?? false, "the form")
+    const label = (name: string) => [...document.body.querySelectorAll("label")].find((l) => (l.textContent ?? "").includes(name))
+    // Both providers share a word for their locators, so the field uses it.
+    expect(label("Folder")).toBeDefined()
+    expect(label("Folder or address")).toBeUndefined()
+    act(() => document.body.querySelector<HTMLElement>('[role=combobox][id$="provider"], [id$="provider"]')!.click())
+    await until(() => document.body.querySelectorAll("[role=option]").length === 2, "the providers")
+    expect([...document.body.querySelectorAll("[role=option]")].map((o) => (o.textContent ?? "").trim())).toEqual([
+      "studio",
+      "depot",
+    ])
+  })
+
+  test("says so when there is nowhere to keep a repository", async () => {
+    const { place } = setup(new SourcesRpc())
+    const target = { kind: kinds(NS).space, id: SPACE }
+    place.spaceCollection.actions(target)
+    await until(() => place.spaceCollection.actions(target).length > 0, "the project's actions")
+    show(place.Layer, {})
+    act(() =>
+      place.spaceCollection
+        .actions(target)
+        .find((m) => m.label === "Register a repository")!
+        .run?.(),
+    )
+    await until(() => document.body.textContent?.includes("Nowhere to keep a repository") ?? false, "the message")
+  })
+})
+
 group("a project's sources", () => {
   test("lists repositories, folders and documents in order; one the person can't reach shows only its kind and label, locked", async () => {
     const fake = new SourcesRpc()

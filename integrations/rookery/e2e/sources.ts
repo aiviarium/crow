@@ -148,7 +148,10 @@ async function run(browser: Browser, info: Info) {
     const dialog = page.locator(".sp-dialog")
     await expectOne(dialog)
     await dialog.getByLabel("Name").fill(REPO)
-    await dialog.getByLabel("Folder or address").fill(dir)
+    // Every host is offered, by name; the checkout is on web-1.
+    await dialog.getByRole("combobox", { name: /^Where it is kept/ }).click()
+    await page.getByRole("option", { name: "web-1" }).click()
+    await dialog.getByLabel(/^Folder/).fill(dir)
     await dialog.getByRole("button", { name: "Register it" }).click()
     await dialog.waitFor({ state: "detached" })
     await page.getByText(REPO).first().waitFor()

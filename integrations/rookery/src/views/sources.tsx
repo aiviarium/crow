@@ -34,16 +34,6 @@ import type { SourcesStore } from "./sources-store"
 import { ActionDialog, type Env, Statuses, useLocks } from "./sources-ui"
 import { actionMenu, movedSource, providerLabel, repoViews, statusSummary, statusTone, statusWord, type ViewId } from "./vcs"
 
-/** The facets that serve repositories: every host's own, and any other facet with the version control interface. */
-export function vcsProviders(ctx: Ctx): string[] {
-  return ctx.api.rpc.facets().filter((f) => {
-    if (/^host\.[0-9a-f]{32}\.vcs$/.test(f)) return true
-    const s = ctx.api.rpc.schema(f)
-    const names = new Set(s?.services.map((x) => x.name))
-    return names.has("Repository") && names.has("WorkingCopy")
-  })
-}
-
 const kindWord = (k: SpaceSource["kind"]) => (k === "repository" ? "Repository" : k === "folder" ? "Folder" : "Document")
 
 export function sourcesPlace(ctx: Ctx, store: SourcesStore) {
@@ -317,46 +307,54 @@ export function sourcesPlace(ctx: Ctx, store: SourcesStore) {
   }
 
   function RegisterRepository(p: { space: string; onClose: () => void }) {
-    const hosts = useLoad(async () => (ctx.api.has("rookery.hosts") ? await ctx.api.hosts.list() : []), [])
-    const names = new Map((hosts.value() ?? []).map((h) => [`host.${h.id.replace(/-/g, "")}.vcs`, h.name]))
-    const providers = vcsProviders(ctx)
+    const found = useLoad(async () => (store.has() ? await ctx.api.sources.providers() : []), [])
+    const providers = found.value()
+    // Where a locator is a folder, its field says so; with several kinds, it says only what it is.
+    const words = [...new Set((providers ?? []).map((x) => x.locator))]
     return (
       <Dialog open onClose={p.onClose} title="Register a repository">
-        <Form
-          fields={[
-            { key: "name", kind: "text", title: "Name", required: true },
-            {
-              key: "provider",
-              kind: "enum",
-              title: "Where it is kept",
-              required: true,
-              options: providers.map((f) => ({ value: f, label: names.get(f) ?? providerLabel(f) })),
-            },
-            {
-              key: "locator",
-              kind: "text",
-              title: "Folder or address",
-              required: true,
-              mono: true,
-              placeholder: "/home/agent/game",
-            },
-            { key: "description", kind: "longtext", title: "Description" },
-          ]}
-          value={{ provider: providers[0] ?? "" }}
-          submit="Register it"
-          onSubmit={async (v) => {
-            const made = await ctx.api.sources.register({
-              name: String(v.name).trim(),
-              provider: String(v.provider),
-              locator: String(v.locator).trim(),
-              space: p.space,
-              ...(v.description ? { description: String(v.description) } : {}),
-            })
-            store.takeRepository(made)
-            await store.loadSpace(p.space)
-            p.onClose()
-          }}
-        />
+        {providers === undefined ? (
+          <div className="sp-muted sp-pad" role="status">
+            Loading…
+          </div>
+        ) : providers.length === 0 ? (
+          <Empty icon="layers" title="Nowhere to keep a repository" />
+        ) : (
+          <Form
+            fields={[
+              { key: "name", kind: "text", title: "Name", required: true },
+              {
+                key: "provider",
+                kind: "enum",
+                title: "Where it is kept",
+                required: true,
+                options: providers.map((x) => ({ value: x.id, label: x.label })),
+              },
+              {
+                key: "locator",
+                kind: "text",
+                title: words.length === 1 ? words[0]! : "Locator",
+                required: true,
+                mono: true,
+              },
+              { key: "description", kind: "longtext", title: "Description" },
+            ]}
+            value={{ provider: providers[0]?.id ?? "" }}
+            submit="Register it"
+            onSubmit={async (v) => {
+              const made = await ctx.api.sources.register({
+                name: String(v.name).trim(),
+                provider: String(v.provider),
+                locator: String(v.locator).trim(),
+                space: p.space,
+                ...(v.description ? { description: String(v.description) } : {}),
+              })
+              store.takeRepository(made)
+              await store.loadSpace(p.space)
+              p.onClose()
+            }}
+          />
+        )}
       </Dialog>
     )
   }
