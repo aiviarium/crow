@@ -385,8 +385,8 @@ export const Select = def('sparrow.select@1', (p) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const items = [
-    ...(p.noneLabel !== undefined ? [{ value: '', label: p.noneLabel, disabled: false }] : []),
-    ...p.options.map((o) => ({ value: o.value, label: labelOf(o), disabled: !!o.disabled })),
+    ...(p.noneLabel !== undefined ? [{ value: '', label: p.noneLabel, help: undefined, disabled: false }] : []),
+    ...p.options.map((o) => ({ value: o.value, label: labelOf(o), help: o.help, disabled: !!o.disabled })),
   ];
   const values = items.map((o) => o.value);
   const find = (v: string) => items.find((o) => o.value === v);
@@ -442,7 +442,10 @@ export const Select = def('sparrow.select@1', (p) => {
                 const o = find(v);
                 return (
                   <ComboboxBase.Item key={v} value={v} disabled={o?.disabled} className="sp-menu__item sp-select__item">
-                    <span className={v === '' ? 'sp-muted' : undefined}>{o?.label ?? v}</span>
+                    <span className="sp-choice__text">
+                      <span className={v === '' ? 'sp-muted' : undefined}>{o?.label ?? v}</span>
+                      {o?.help ? <span className="sp-choice__help">{o.help}</span> : null}
+                    </span>
                     <ComboboxBase.ItemIndicator className="sp-select__check">
                       <Icon name="check" size="sm" />
                     </ComboboxBase.ItemIndicator>

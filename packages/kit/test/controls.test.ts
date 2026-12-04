@@ -163,6 +163,23 @@ describe('controls', () => {
     expect(trigger.textContent).toContain('Beta');
   });
 
+  it('lists an option\'s help under its label', async () => {
+    const el = mountInto(Select, {
+      label: 'Image',
+      value: '',
+      onChange: () => {},
+      options: [
+        { value: 'a', label: 'Alpha', help: 'The first one' },
+        { value: 'b', label: 'Beta' },
+      ],
+    });
+    click(el.querySelector<HTMLElement>('[data-part="select"]')!);
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]').length).toBe(2));
+    const [alpha, beta] = Array.from(document.querySelectorAll('[role="option"]'));
+    expect(alpha!.querySelector('.sp-choice__help')?.textContent).toBe('The first one');
+    expect(beta!.querySelector('.sp-choice__help')).toBeNull();
+  });
+
   it('draws tags as chips with remove buttons named after them', () => {
     const onChange = vi.fn();
     const el = mountInto(TagInput, { label: 'Labels', value: ['ci', 'linux'], onChange });
