@@ -278,6 +278,34 @@ describe('sparrow.collection@1', () => {
     expect(retry).toHaveBeenCalled();
   });
 
+  it('draws the columns its function gives now, and again after a refresh', () => {
+    const c = new Contributions();
+    const nav = new Nav(c);
+    let admin = false;
+    const column = (key: string, title: string) => ({ key, title, value: (it: Item) => String(it.fields?.[key] ?? '') });
+    c.nodes.add({
+      kind: 'collection',
+      id: 'acme.people',
+      label: 'People',
+      noun: 'person',
+      show: 'own',
+      layout: 'table',
+      items: () => [{ id: 'a', label: 'Ada', fields: { email: 'ada@example.test' } }],
+      columns: () => [column('name', 'Name'), ...(admin ? [column('email', 'Email')] : [])],
+    });
+    const s = nav.collection('acme.people')!;
+    const el = mount(() => <Collection state={s} form="table" />);
+    const heads = () => Array.from(el.querySelectorAll('thead th[data-col]')).map((h) => (h.getAttribute('data-col') ?? ''));
+    expect(heads()).toEqual(['name']);
+    expect(el.textContent).not.toContain('ada@example.test');
+    admin = true;
+    act(() => {
+      s.refresh();
+    });
+    expect(heads()).toEqual(['name', 'email']);
+    expect(el.textContent).toContain('ada@example.test');
+  });
+
   it('keeps drawing a removed collection until its view goes', async () => {
     const c = new Contributions();
     const nav = new Nav(c);

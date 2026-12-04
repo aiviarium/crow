@@ -39,26 +39,21 @@ function setup(admin: boolean) {
 }
 
 group("people", () => {
-  test("a member sees names, with no email, groups, last visit or way to disable anyone", async () => {
+  test("a member sees names, handles and since when, and no way to disable anyone", async () => {
     const place = setup(false)
-    await until(() => place.people.items().length === 2 && place.groups.admin !== undefined, "the people")
-    await until(() => !place.people.loading(), "them loaded")
-    for (const it of place.people.items()) {
-      expect(it.fields?.email).toBe("")
-      expect(it.fields?.groups).toBe("")
-      expect(it.fields?.seenAgo).toBe("")
-      expect(it.menu ?? []).toEqual([])
-    }
+    await until(() => place.people.items().length === 2, "the people")
+    await until(() => place.groups.admin() === false && !place.people.loading(), "them loaded")
+    expect(place.people.columns().map((c) => c.key)).toEqual(["name", "handle", "since"])
     expect(place.people.items().map((i) => i.label)).toEqual(["Ada", "Mo"])
-    expect(place.groups.admin()).toBe(false)
+    for (const it of place.people.items()) expect(it.menu ?? []).toEqual([])
   })
 
-  test("an administrator sees all of it, and can disable", async () => {
+  test("an administrator sees how they sign in, their email, groups and last visit, and can disable", async () => {
     const place = setup(true)
     await until(() => place.groups.admin(), "the administrator known")
     await until(() => place.people.items().length === 2, "the people")
+    expect(place.people.columns().map((c) => c.key)).toEqual(["name", "login", "email", "state", "groups", "seen"])
     const items = place.people.items()
-    expect(items.length).toBe(2)
     expect(items[0]!.fields?.groups).not.toBe("")
     expect(items[1]!.fields?.seenAgo).toBe("never")
     expect((items[0]!.menu ?? []).map((m) => m.label)).toEqual(["Disable"])

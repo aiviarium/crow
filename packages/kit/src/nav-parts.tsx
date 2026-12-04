@@ -1414,7 +1414,7 @@ export const Collection = def('sparrow.collection@1', (p) => {
         <Table
           rows={items}
           rowKey={(it: Item) => it.id}
-          columns={node.columns ?? defaultColumns(items)}
+          columns={(typeof node.columns === 'function' ? node.columns(s.target) : node.columns) ?? defaultColumns(items)}
           onOpen={(it: Item) => s.open(it, p.openAs ? { as: p.openAs } : undefined)}
           menu={(it: Item) => s.itemMenu(it)}
           {...(p.openAs && current ? { current } : {})}
