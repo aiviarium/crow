@@ -19,12 +19,14 @@ on:
 permissions:
   contents: read
 
+# Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours.
 jobs:
   # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests,
   # then the kit's playground and @crow/ui's pages in headless Chromium.
   packages:
     name: packages (lint, typecheck, tests, playground in Chromium)
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +37,7 @@ jobs:
       - run: bun run test
       # @playwright/test 1.63 drives the playground's tests, playwright-core 1.65 @crow/ui's: each has its Chromium.
       - name: Chromium
+        timeout-minutes: 4
         run: |
           npx -y playwright@1.63.0 install --with-deps chromium
           bunx playwright-core install --only-shell chromium
@@ -49,6 +52,7 @@ jobs:
   rookery:
     name: rookery (the console against Rookery's dev hub)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +63,7 @@ jobs:
           cache-dependency-path: deps/rookery/go.work.sum
       - uses: ./.github/actions/web
       - name: Chromium
+        timeout-minutes: 4
         run: bunx playwright-core install --with-deps --only-shell chromium
       - name: The console
         working-directory: integrations/rookery
@@ -71,6 +76,7 @@ jobs:
   parrot:
     name: parrot (the agents against a hub with Parrot's fake agent)
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,6 +87,7 @@ jobs:
           cache-dependency-path: deps/sparrow/go/go.sum
       - uses: ./.github/actions/web
       - name: Chromium
+        timeout-minutes: 4
         run: bunx playwright-core install --with-deps --only-shell chromium
       - name: The agents
         working-directory: integrations/parrot
@@ -92,6 +99,7 @@ jobs:
   electron:
     name: electron (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 12 || 40 }}
     strategy:
       fail-fast: false
       matrix:
