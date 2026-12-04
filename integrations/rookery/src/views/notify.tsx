@@ -63,7 +63,7 @@ export function notifyStore(ctx: Ctx, o: { retryMs?: number } = {}) {
       const got = new Set(page.notifications.map((n) => n.id))
       const newest = page.notifications[0]?.createdAt.getTime() ?? 0
       const kept = list.filter((n) => !got.has(n.id) && n.createdAt.getTime() > newest)
-      list = [...kept, ...page.notifications.map(readable)]
+      list = [...kept, ...page.notifications]
       unread = page.unread + kept.filter((n) => !n.readAt).length
       next = page.next
       loaded = true
@@ -80,7 +80,7 @@ export function notifyStore(ctx: Ctx, o: { retryMs?: number } = {}) {
     if (!next) return
     const page = await ctx.api.notify.list({ limit: NOTIFY_PAGE, after: next })
     const got = new Set(list.map((n) => n.id))
-    list = [...list, ...page.notifications.filter((n) => !got.has(n.id)).map(readable)]
+    list = [...list, ...page.notifications.filter((n) => !got.has(n.id))]
     next = page.next
     changed()
   }
@@ -98,8 +98,7 @@ export function notifyStore(ctx: Ctx, o: { retryMs?: number } = {}) {
   }
 
   /** A notification the watch brought, or an answer changed. */
-  const take = (note: Note, isNew: boolean) => {
-    const n = readable(note)
+  const take = (n: Note, isNew: boolean) => {
     const at = list.findIndex((x) => x.id === n.id)
     const was = at >= 0 ? list[at] : undefined
     if (was) list = list.map((x) => (x.id === n.id ? n : x))
@@ -242,18 +241,6 @@ function messageParams(data: Record<string, Value>): Record<string, string> | un
   const thread = id(plain.thread)
   return message ? { message, ...(thread ? { thread } : {}) } : undefined
 }
-
-/**
- * A notification's body as plain text. A message's mention arrives as the Markdown it was written in, so a link to a
- * person reads as @name and any other link as its text.
- */
-export function plainBody(body: string): string {
-  return body.replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_, text: string, href: string) =>
-    /^user:\/\//i.test(href) ? `@${text.replace(/^@/, "")}` : text || href,
-  )
-}
-
-const readable = (n: Note): Note => (n.body ? { ...n, body: plainBody(n.body) } : n)
 
 /** The things a link can name, by its scheme, and the kind of the console's page for each. */
 const LINKED: Record<string, { kind: (k: ReturnType<typeof kinds>) => string; icon: string; noun: string }> = {

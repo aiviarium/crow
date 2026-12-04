@@ -6,7 +6,7 @@ import { Api, type Notification } from "../src/api"
 import type { Call } from "../src/rpc"
 import { Code, RpcError } from "../src/rpc"
 import { kinds } from "../src/views/common"
-import { kindLabel, linkTarget, notifyPlace, notifyStore, plainBody } from "../src/views/notify"
+import { kindLabel, linkTarget, notifyPlace, notifyStore } from "../src/views/notify"
 import { FakeRpc } from "./fake"
 import { button, draw, flush, isOn, NS, namedSwitch, testUi, text, until } from "./render"
 
@@ -371,10 +371,13 @@ group("notification settings", () => {
 })
 
 group("a notification's body", () => {
-  test("reads as plain text: a mention is @name, a link its text", () => {
-    expect(plainBody("Hello [Ada](user://01a23fe5082070818a7b54075fc2b537), see [the plan](https://example.test/plan)")).toBe(
-      "Hello @Ada, see the plan",
-    )
-    expect(plainBody("Shipped, the notes are live")).toBe("Shipped, the notes are live")
+  test("is shown as Rookery sends it, which is plain text", async () => {
+    const fake = new NotifyRpc()
+    const { store, toasts } = setup(fake)
+    await until(() => store.loaded() && fake.feeds.length > 0, "the watch")
+    fake.send(note("Mo mentioned you", { body: "Hello @Ada, see [1] and (2)" }))
+    await until(() => toasts.length === 1, "a toast")
+    expect(toasts[0]).toMatchObject({ description: "Hello @Ada, see [1] and (2)" })
+    expect(store.list()[0]?.body).toBe("Hello @Ada, see [1] and (2)")
   })
 })
