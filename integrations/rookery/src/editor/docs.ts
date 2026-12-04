@@ -78,12 +78,12 @@ export function followLinks(open: (uri: string) => void): Plugin {
 const codeKey = new PluginKey<DecorationSet>("rk-code-colour")
 
 /** The decorations colouring one code block at `pos`. */
-function codeDecorations(node: Node, pos: number): Decoration[] {
+function codeDecorations(node: Node, pos: number, tokenize: Tokenizer): Decoration[] {
   const lang = String(node.attrs.language || "")
   if (!lang) return []
   const out: Decoration[] = []
   let at = pos + 1
-  highlight(node.textContent, lang).forEach((line: CodeToken[], i: number) => {
+  tokenize(node.textContent, lang).forEach((line: CodeToken[], i: number) => {
     if (i > 0) at += 1
     for (const t of line) {
       if (t.kind) out.push(Decoration.inline(at, at + t.text.length, { class: `sp-syn-${t.kind}` }))
@@ -93,11 +93,11 @@ function codeDecorations(node: Node, pos: number): Decoration[] {
   return out
 }
 
-function allCode(doc: Node): DecorationSet {
+function allCode(doc: Node, tokenize: Tokenizer): DecorationSet {
   const out: Decoration[] = []
   doc.descendants((n, pos) => {
     if (n.type.name === "code_block") {
-      out.push(...codeDecorations(n, pos))
+      out.push(...codeDecorations(n, pos, tokenize))
       return false
     }
     return n.isBlock
@@ -105,12 +105,18 @@ function allCode(doc: Node): DecorationSet {
   return DecorationSet.create(doc, out)
 }
 
-/** Colours code blocks that name their language, with the kit's tokenizer; only the blocks a change touched again. */
-export function codeColour(): Plugin<DecorationSet> {
+/** Splits code into coloured tokens by line. */
+export type Tokenizer = (code: string, language: string) => CodeToken[][]
+
+/**
+ * Colours code blocks that name their language, with the kit's tokenizer; only the blocks a change touched again.
+ * `tokenize` is the tokenizer, for a test to count its calls.
+ */
+export function codeColour(tokenize: Tokenizer = highlight): Plugin<DecorationSet> {
   return new Plugin<DecorationSet>({
     key: codeKey,
     state: {
-      init: (_, state) => allCode(state.doc),
+      init: (_, state) => allCode(state.doc, tokenize),
       apply(tr, set, _old, state) {
         if (!tr.docChanged) return set
         let next = set.map(tr.mapping, tr.doc)
@@ -132,7 +138,7 @@ export function codeColour(): Plugin<DecorationSet> {
         for (const pos of touched) {
           const n = state.doc.nodeAt(pos)
           if (!n) continue
-          next = next.remove(next.find(pos, pos + n.nodeSize)).add(state.doc, codeDecorations(n, pos))
+          next = next.remove(next.find(pos, pos + n.nodeSize)).add(state.doc, codeDecorations(n, pos, tokenize))
         }
         return next
       },
