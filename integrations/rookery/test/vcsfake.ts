@@ -340,6 +340,8 @@ export class SourcesRpc extends FakeRpc {
   statuses = new Map<string, SourceStatus[]>()
   actions: SourceAction[] = []
   invoked: { action: string; target: SourceTarget; input: unknown }[] = []
+  /** What Actions.get answers, by run id; a run not here is not found. */
+  runs = new Map<string, Invocation>()
   feeds: Feed[] = []
   comments: { id: string; change: string; author: string; body: string; createdAt: Date; verdict?: string }[] = []
   updates: unknown[] = []
@@ -420,6 +422,11 @@ export class SourcesRpc extends FakeRpc {
         state: "pending",
         at: T0,
       } satisfies Invocation
+    })
+    this.on("rookery.sources", "Actions.get", async (id) => {
+      const run = this.runs.get(String(id))
+      if (!run) throw new Error("no such run of an action")
+      return run
     })
     this.on("rookery.hosts", "Hosts.list", async () => ({ hosts: [], next: undefined }) as never)
   }

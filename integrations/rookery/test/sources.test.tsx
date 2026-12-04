@@ -261,14 +261,38 @@ group("the store follows a repository", () => {
     const run = await store.invoke(a, { repository: repo.id, kind: "change", change: c.id }, { priority: "high" })
     expect(run.state).toBe("pending")
     expect(fake.invoked[0]).toMatchObject({ action: "enqueue", input: toValueMap({ priority: "high" }) })
+    // What the plugin said is read from the run itself, not made out of the timeline's line.
+    fake.runs.set(run.id, { ...run, state: "succeeded", message: "queued at 3: position 1", resolvedAt: new Date(2026, 0, 2) })
     fake.feeds[0]!.push(
-      event(1, repo, "rookery.action.resolved", "enqueue succeeded: queued at 3", {
+      event(1, repo, "rookery.action.resolved", "enqueue succeeded", {
         data: { variant: "map", value: toValueMap({ invocation: "0190a1b2c3d47e5f8a6b0000000000aa", state: "succeeded" }) },
       }),
     )
     await until(() => store.runs()[0]?.state === "succeeded", "the run to resolve")
-    expect(store.runs()[0]).toMatchObject({ message: "queued at 3", label: "Add to the queue" })
+    expect(store.runs()[0]).toMatchObject({ message: "queued at 3: position 1", label: "Add to the queue" })
     expect(toasts.map((t) => t.title)).toContain("Add to the queue done")
+  })
+
+  test("a run still resolves, without its message, when the run can't be read", async () => {
+    const fake = new SourcesRpc()
+    const repo = fake.add(repository("Game", HOST_VCS), gitLike())
+    const c = change(repo, 1, "Title screen")
+    fake.changes = [c]
+    const a = action({ form: [] })
+    fake.actions = [a]
+    const { store, toasts } = setup(fake)
+    store.ensureRepo(repo.id)
+    store.follow(repo.id)
+    await until(() => fake.feeds.length === 1, "the watch")
+    await store.invoke(a, { repository: repo.id, kind: "change", change: c.id }, {})
+    fake.feeds[0]!.push(
+      event(1, repo, "rookery.action.resolved", "enqueue failed", {
+        data: { variant: "map", value: toValueMap({ invocation: "0190a1b2c3d47e5f8a6b0000000000aa", state: "failed" }) },
+      }),
+    )
+    await until(() => store.runs()[0]?.state === "failed", "the run to resolve")
+    expect(store.runs()[0]?.message).toBeUndefined()
+    expect(toasts.map((t) => t.title)).toContain("Add to the queue failed")
   })
 })
 
