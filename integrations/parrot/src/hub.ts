@@ -1,0 +1,132 @@
+// The machines with a Parrot service, and a client for each. A Parrot service is a facet that implements
+// parrot.agents@1, one per machine, under whatever name its node gave it, here or under a linked hub's peer prefix.
+
+import { AgentsClient, agentsHash, type Caller } from "@aiviarium/parrot-api"
+import type { ModuleHost } from "@aiviarium/sparrow-client"
+
+export interface Machine {
+  /** The facet's name, as the page's session reaches it: "host.web-1.parrot", "lab/host.web-1.parrot". */
+  facet: string
+  /** What people call it. */
+  label: string
+}
+
+/** What the integration needs of the page. Tests give it one on an in-memory session. */
+export interface Hub {
+  machines(): Machine[]
+  client(facet: string): AgentsClient
+  /** Calls cb when the facets change or the connection comes back. */
+  onChange(cb: () => void): () => void
+}
+
+/** The deadline every unary call gets, so a view doesn't wait forever. */
+export const CALL_TIMEOUT_MS = 20_000
+
+/**
+ * A machine's name from its facet's: the node's id without the "host." and ".parrot" a hub may put around it,
+ * and the linked hub it is reached through after it.
+ */
+export function machineLabel(facet: string): string {
+  const slash = facet.indexOf("/")
+  const peer = slash < 0 ? "" : facet.slice(0, slash)
+  const name =
+    facet
+      .slice(slash + 1)
+      .replace(/^host\./, "")
+      .replace(/\.parrot$/, "") || facet
+  return peer ? `${name} · ${peer}` : name
+}
+
+/** The machines of a schema, in name order. */
+export function machinesOf(facets: { name: string }[]): Machine[] {
+  return facets.map((f) => ({ facet: f.name, label: machineLabel(f.name) })).sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/** A Caller on whatever session the page has now: a reconnect gives it another. */
+export function sessionCaller(session: () => Caller | undefined): Caller {
+  const current = () => {
+    const s = session()
+    if (!s) throw new ParrotError("unavailable", "Not connected to the hub")
+    return s
+  }
+  return {
+    call: (facet, method, input, opts) =>
+      current()
+        .call(facet, method, input, { timeoutMs: opts?.timeoutMs ?? CALL_TIMEOUT_MS, signal: opts?.signal })
+        .catch((e: unknown) => {
+          throw asParrotError(e)
+        }),
+    // A stream runs as long as it is read; only a deadline the caller asks for applies.
+    stream: (facet, method, input, opts) => current().stream(facet, method, input, opts),
+  }
+}
+
+/** The page's hub, through the module's host. */
+export function hostHub(host: ModuleHost): Hub {
+  const caller = sessionCaller(() => host.session)
+  return {
+    machines: () => machinesOf(host.implementationsOf(agentsHash)),
+    client: (facet) => new AgentsClient(caller, facet),
+    onChange(cb) {
+      const a = host.onSchemaChange(() => cb())
+      const b = host.onConnectionChange(() => cb())
+      return () => {
+        a()
+        b()
+      }
+    },
+  }
+}
+
+/** An error as a view shows it: the status's name and what to tell the person. */
+export class ParrotError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = "ParrotError"
+  }
+}
+
+const CODES: Record<number, string> = {
+  1: "cancelled",
+  3: "invalid_argument",
+  4: "deadline_exceeded",
+  5: "not_found",
+  7: "permission_denied",
+  8: "resource_exhausted",
+  9: "failed_precondition",
+  10: "aborted",
+  12: "unimplemented",
+  14: "unavailable",
+  16: "unauthenticated",
+}
+
+export function asParrotError(e: unknown): ParrotError {
+  if (e instanceof ParrotError) return e
+  const o = e as { status?: unknown; message?: unknown; rawMessage?: unknown }
+  const code = typeof o?.status === "number" ? (CODES[o.status] ?? "unknown") : "unknown"
+  // A Sparrow error's message starts "sparrow: <code>: "; people get the service's own words.
+  const message =
+    typeof o?.rawMessage === "string" && o.rawMessage
+      ? o.rawMessage
+      : typeof o?.message === "string" && o.message
+        ? o.message
+        : String(e)
+  return new ParrotError(code, message)
+}
+
+/** What to tell a person about an error. */
+export function describe(e: unknown): string {
+  const err = asParrotError(e)
+  switch (err.code) {
+    case "permission_denied":
+      return `You may not do this: ${err.message}`
+    case "unavailable":
+      return `Not reachable right now: ${err.message}`
+    case "deadline_exceeded":
+      return `No answer in time: ${err.message}`
+  }
+  return err.message
+}

@@ -1,14 +1,20 @@
 import { describe, expect, it } from "bun:test"
 // @ts-expect-error: the page's plain module
-import { followIntegrations, matches } from "../page/integrations.js"
+import { followIntegrations, implementsHex, matches } from "../page/integrations.js"
 
-type Facet = { name: string }
+type Facet = { name: string; implements?: Uint8Array | null }
+
+/** A facet by its name, and by the interface it implements after a colon: "host.a.parrot:0a0b". */
+const facetOf = (spec: string): Facet => {
+  const [name, hex] = spec.split(":")
+  return { name: name!, implements: hex ? Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16))) : null }
+}
 
 function fakeHull(facets: string[]) {
   const listeners = new Set<() => void>()
   const log: string[] = []
   const hull = {
-    schema: { facets: facets.map((name) => ({ name })) as Facet[] },
+    schema: { facets: facets.map(facetOf) as Facet[] },
     onSchemaChange(cb: () => void) {
       listeners.add(cb)
       return () => listeners.delete(cb)
@@ -21,7 +27,7 @@ function fakeHull(facets: string[]) {
       }
     },
     set(names: string[]) {
-      hull.schema = { facets: names.map((name) => ({ name })) }
+      hull.schema = { facets: names.map(facetOf) }
       for (const cb of listeners) cb()
     },
     listeners,
@@ -71,6 +77,28 @@ describe("integrations", () => {
     await tick()
     expect(hull.log).toEqual(["mount rookery.console.web lab/rookery.console"])
     await stop()
+  })
+
+  it("mounts one for an interface while any facet implements it", async () => {
+    const parrot = { id: "parrot.agents.web", version: "1", facet: "parrot.agents", interface: "0a0b", register: () => {} }
+    expect(implementsHex(facetOf("a:0a0b"), "0a0b")).toBe(true)
+    expect(implementsHex(facetOf("a:0a0c"), "0a0b")).toBe(false)
+    expect(implementsHex(facetOf("a:0a"), "0a0b")).toBe(false)
+    expect(implementsHex(facetOf("a"), "0a0b")).toBe(false)
+    const hull = fakeHull(["sparrow.web", "parrot.agents:0a0b"])
+    const stop = followIntegrations(hull, [parrot, rookery])
+    await stop.ready
+    hull.set(["host.a.parrot:0a0b", "lab/host.b.parrot:0a0b", "rookery.console"])
+    await tick()
+    hull.set(["rookery.console", "host.c:0c0c"])
+    await tick()
+    await stop()
+    expect(hull.log).toEqual([
+      "mount parrot.agents.web parrot.agents",
+      "mount rookery.console.web rookery.console",
+      "unmount parrot.agents.web parrot.agents",
+      "unmount rookery.console.web rookery.console",
+    ])
   })
 
   it("reports an integration that fails to mount and keeps the others", async () => {

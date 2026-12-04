@@ -67,6 +67,25 @@ jobs:
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:code
 
+  # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
+  parrot:
+    name: parrot (the agents against a hub with Parrot's fake agent)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: deps/sparrow/go/go.mod
+          cache-dependency-path: deps/sparrow/go/go.sum
+      - uses: ./.github/actions/web
+      - name: Chromium
+        run: bunx playwright-core install --with-deps --only-shell chromium
+      - name: The agents
+        working-directory: integrations/parrot
+        run: timeout 300 bun run e2e
+
   # The desktop app. Linux runs typecheck, the Go sidecar tests, the Electron unit and smoke tests (the window,
   # the sidecar, native WebTransport, single instance) and builds the packages; macOS and Windows build theirs,
   # only when the platforms run (see on:). All unsigned.
