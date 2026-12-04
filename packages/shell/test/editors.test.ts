@@ -13,6 +13,7 @@ import {
   move,
   pin,
   readEditors,
+  relabel,
   split,
   visit,
   activate,
@@ -204,5 +205,19 @@ describe('opening from a side', () => {
     e = close(e, 'g1', 'a');
     expect(groupOrder(e.tile)).toHaveLength(1);
     expect(e.groups[e.focus]!.dock).toBeUndefined();
+  });
+});
+
+describe('relabel', () => {
+  it('names each tab as its place is named now, and keeps the state when nothing changed', () => {
+    const e = split(opened('a', 'b'), 'g1', 'b', 'right', true);
+    const live = (t: Tab) => (t.key === 'b' ? { label: 'Bee', icon: 'file' } : t.key === 'a' ? { label: 'A' } : undefined);
+    const next = relabel(e, live);
+    const all = Object.values(next.groups).flatMap((g) => g.tabs);
+    expect(all.find((t) => t.key === 'b')).toMatchObject({ label: 'Bee', icon: 'file' });
+    expect(all.find((t) => t.key === 'a')!.label).toBe('A');
+    expect(relabel(next, live)).toBe(next);
+    // Where the place can't be told, the tab keeps its name.
+    expect(relabel(next, () => undefined)).toBe(next);
   });
 });

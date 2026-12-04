@@ -415,7 +415,9 @@ async function otherRoot(browser: Browser, info: Info) {
   const page = await ctx.newPage()
   await step(page, "under another root key the console is still there", async () => {
     await page.goto(info.url)
-    // The console's own places are in the views: Machines, in Mesh, is Rookery's.
+    // The console's own places are in the views: Machines, in Mesh, is Rookery's. The inbox leads the views, so Mesh
+    // is picked once the activity bar has it.
+    await page.locator('.sp-bench__activity [aria-label="Mesh"]').waitFor()
     await reveal(page, "Mesh")
     await sideRow(page, "Machines").waitFor()
     const loaded = await page.evaluate(() => (window as any).__sparrowHull.loadedModules().length)

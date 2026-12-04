@@ -7,6 +7,7 @@ import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirr
 import { type Command, type EditorState, Plugin, TextSelection } from "prosemirror-state"
 import { goToNextCell } from "prosemirror-tables"
 import type { EditorView, NodeView } from "prosemirror-view"
+import { chooseFiles, type FileChoice, FileView, insertFiles, PluginBlockView } from "./docs"
 import { toggleHeading } from "./formatting"
 import { safeImageSrc } from "./schema"
 import { nextCellOrRow, tablePlugins } from "./tables"
@@ -27,6 +28,10 @@ export interface ImageSource {
   upload?(file: File): Promise<ImageChoice | undefined>
   /** A URL to draw a kept image (its blob URI) from, when its address is not one the browser can load. */
   resolve?(blob: string): Promise<string | undefined>
+  /** Keeps any file as a file block; without it, the field takes only images. */
+  uploadFile?(file: File): Promise<FileChoice | undefined>
+  /** A URL to download a kept file (its blob URI) from. */
+  resolveFile?(blob: string): Promise<string | undefined>
 }
 
 /** The image files among a paste's or a drop's. */
@@ -200,6 +205,8 @@ class TaskView implements NodeView {
 export function blockViews(schema: Schema, images?: ImageSource) {
   return {
     ...(schema.nodes.image ? { image: (node: Node) => new ImageView(node, images) } : {}),
+    ...(schema.nodes.file ? { file: (node: Node) => new FileView(node, images) } : {}),
+    ...(schema.nodes.plugin_block ? { plugin_block: (node: Node) => new PluginBlockView(node) } : {}),
     ...(schema.nodes.task_item
       ? { task_item: (node: Node, view: EditorView, getPos: () => number | undefined) => new TaskView(node, view, getPos) }
       : {}),
@@ -384,6 +391,18 @@ export function blockCommands(schema: Schema, images?: ImageSource): BlockComman
       })
     } else out.push({ key: "image", label: "Image", glyph: "▣", words: ["picture", "photo", "img"], run: byAddress })
   }
+  if (n.file && images?.uploadFile)
+    out.push({
+      key: "file",
+      label: "File",
+      glyph: "▤",
+      words: ["attachment", "upload", "pdf", "document"],
+      async run(v) {
+        const files = await chooseFiles(v.dom.ownerDocument)
+        if (files.length) await insertFiles(v, images, files)
+        else v.focus()
+      },
+    })
   return out
 }
 

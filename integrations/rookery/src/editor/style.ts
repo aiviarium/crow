@@ -79,6 +79,15 @@ const CSS = `
   font-size: var(--sp-fs-caption); font-weight: 600; line-height: 16px; white-space: nowrap; user-select: none; }
 .ProseMirror-yjs-selection { background: var(--sp-selection); }
 .rk-mention { padding: 0 3px; border-radius: var(--sp-radius-xs); background: var(--sp-accent-soft); color: var(--sp-accent); white-space: nowrap; }
+.rk-mention--doc { padding: 0; background: none; text-decoration: underline; text-decoration-color: var(--sp-line-strong); text-underline-offset: 3px; cursor: pointer; white-space: normal; }
+.rk-mention--doc::before { content: "↗"; margin-right: 2px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+.rk-mention--doc:hover { text-decoration-color: currentColor; }
+.rk-fileblock { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-layer-2); }
+.rk-fileblock__icon { color: var(--sp-text-3); }
+.rk-fileblock__name { flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text); text-overflow: ellipsis; white-space: nowrap; }
+.rk-fileblock__name[href] { color: var(--sp-accent); }
+.rk-fileblock__meta { color: var(--sp-text-3); font-size: var(--sp-fs-caption); }
+.rk-plugin-block { padding: 8px 10px; border: 1px dashed var(--sp-line-strong); border-radius: var(--sp-radius); color: var(--sp-text-3); font-family: var(--sp-mono); font-size: var(--sp-fs-caption); }
 .rk-suggest { position: fixed; z-index: 2147483002; box-sizing: border-box; width: 280px; max-height: 280px; overflow-y: auto; padding: 4px;
   border-radius: var(--sp-radius-lg); background: var(--sp-layer-3); box-shadow: var(--sp-shadow);
   color: var(--sp-text); font-family: var(--sp-font); font-size: var(--sp-fs-body); line-height: 18px; overscroll-behavior: contain; }

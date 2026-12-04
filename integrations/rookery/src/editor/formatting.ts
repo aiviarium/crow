@@ -39,6 +39,7 @@ export function formattingKeys(schema: Schema): Plugin {
     "Mod-b": toggleMark(m.strong!),
     "Mod-i": toggleMark(m.em!),
     "Mod-e": toggleMark(m.code!),
+    "Mod-u": toggleMark(m.underline!),
     "Mod-Shift-x": toggleMark(m.strike!),
     "Mod-Alt-0": setBlockType(n.paragraph!),
     "Mod-Alt-1": toggleHeading(schema, 1),

@@ -30,6 +30,14 @@ export interface RichTextProps {
   images?: ImageSource
   /** A shared document to edit instead of `value`, through the collab module; the field stays plain if it can't load. */
   collab?: Collab
+  /** The pages [[ offers, with the links feature. */
+  links?: MentionSource
+  /** Follows a link to a page when it is clicked. */
+  openLink?: (uri: string) => void
+  /** Called after every change to the document, the others' too, for what reads its structure (an outline). */
+  onDocChange?: () => void
+  /** Given the field once the editor has made it, and undefined when it goes. */
+  onField?: (f: Field | undefined) => void
 }
 
 type MenuPoint = { x: number; y: number; items: MenuItem[]; back?: HTMLElement | null }
@@ -66,6 +74,12 @@ function RichTextField(p: RichTextProps): ReactNode {
   menuAtRef.current = menuAt
   const onChangeRef = useRef(p.onChange)
   onChangeRef.current = p.onChange
+  const onDocChangeRef = useRef(p.onDocChange)
+  onDocChangeRef.current = p.onDocChange
+  const openLinkRef = useRef(p.openLink)
+  openLinkRef.current = p.openLink
+  const onFieldRef = useRef(p.onField)
+  onFieldRef.current = p.onField
 
   const menuLabel = `${p.label} actions`
 
@@ -111,12 +125,20 @@ function RichTextField(p: RichTextProps): ReactNode {
       readOnly: p.readOnly,
       features: p.features,
       mentions: p.mentions,
+      links: p.links,
+      ...(p.openLink ? { openLink: (uri: string) => openLinkRef.current?.(uri) } : {}),
       images: p.images,
       collab,
-      onChange: (v) => {
-        shownRef.current = v
-        onChangeRef.current?.(v)
-      },
+      onDocChange: () => onDocChangeRef.current?.(),
+      // A shared document's value is read only by a caller that asks: serializing it on each key costs.
+      ...(collab && !p.onChange
+        ? {}
+        : {
+            onChange: (v: string) => {
+              shownRef.current = v
+              onChangeRef.current?.(v)
+            },
+          }),
     }),
   )
   // The modules and the shared document as the field is made; the field is remade for another document only.
@@ -143,6 +165,7 @@ function RichTextField(p: RichTextProps): ReactNode {
         const f = make(m, mountRef.current, c && shared && fragment ? c.bind({ ...shared, fragment }) : undefined)
         fieldRef.current = f
         setField(() => f)
+        onFieldRef.current?.(f)
         // A right-click or a long press opens the field's menu in place of the browser's.
         const onMenu = (e: MouseEvent) => {
           e.preventDefault()
@@ -170,6 +193,7 @@ function RichTextField(p: RichTextProps): ReactNode {
     return () => {
       gone = true
       cleanupField()
+      if (fieldRef.current) onFieldRef.current?.(undefined)
       fieldRef.current?.destroy()
       fieldRef.current = undefined
       setField(undefined)

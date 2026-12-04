@@ -75,6 +75,9 @@ jobs:
       - name: The code editor
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:code
+      - name: Notifications
+        working-directory: integrations/rookery
+        run: timeout 300 bun run e2e:notify
 
   # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
   parrot:

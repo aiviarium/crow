@@ -7,7 +7,7 @@ import { TextSelection } from "prosemirror-state"
 import type { EditorView } from "prosemirror-view"
 import { act } from "react"
 import { Api } from "../src/api"
-import { type Collab, collabPlugins, yjs } from "../src/editor/collab"
+import { type Collab, collabPlugins, colorFor, yjs } from "../src/editor/collab"
 import { createField, type Features, pasteSlice } from "../src/editor/field"
 import { parseMarkdown, toMarkdown } from "../src/editor/markdown"
 import { docFromText, textOf } from "../src/editor/plain"
@@ -758,7 +758,14 @@ group("a shared document in a view", () => {
     let loads = 0
     const collab = async () => {
       loads++
-      return { bind: (c: Collab) => ({ plugins: collabPlugins(c) }), yjs }
+      return {
+        bind: (c: Collab) => ({ plugins: collabPlugins(c) }),
+        yjs,
+        provider: () => {
+          throw new Error("no provider")
+        },
+        colorFor,
+      }
     }
     const d = draw((ctx) => () => (
       <>

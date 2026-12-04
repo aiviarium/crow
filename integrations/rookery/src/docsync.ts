@@ -1,0 +1,124 @@
+// A document's live connection: Documents.sync, with Yjs messages framed by a varuint length both ways (the
+// documents facet's framing). The collab module's provider speaks y-protocols over it.
+
+import type { Api } from "./api"
+import type { SyncConnection } from "./editor/api"
+import { asRpcError, Code } from "./rpc"
+
+/** The largest message the facet takes or sends. */
+const MAX_MESSAGE = 16 << 20
+
+/** A message with its varuint length in front. */
+export function frame(msg: Uint8Array): Uint8Array {
+  const head: number[] = []
+  let n = msg.length
+  while (n >= 0x80) {
+    head.push((n & 0x7f) | 0x80)
+    n = Math.floor(n / 128)
+  }
+  head.push(n)
+  const out = new Uint8Array(head.length + msg.length)
+  out.set(head, 0)
+  out.set(msg, head.length)
+  return out
+}
+
+/** Splits a byte stream into the messages framed in it, keeping a message cut between chunks for the next. */
+export class Unframer {
+  private buf = new Uint8Array(0)
+
+  push(chunk: Uint8Array): Uint8Array[] {
+    const joined = new Uint8Array(this.buf.length + chunk.length)
+    joined.set(this.buf, 0)
+    joined.set(chunk, this.buf.length)
+    const out: Uint8Array[] = []
+    let at = 0
+    for (;;) {
+      let n = 0
+      let mul = 1
+      let i = at
+      let whole = false
+      while (i < joined.length) {
+        const b = joined[i++]!
+        n += (b & 0x7f) * mul
+        mul *= 128
+        if (!(b & 0x80)) {
+          whole = true
+          break
+        }
+        if (mul > 2 ** 35) throw new Error("a sync message's length is too long")
+      }
+      if (!whole) break
+      if (n > MAX_MESSAGE) throw new Error(`a sync message of ${n} bytes`)
+      if (joined.length - i < n) break
+      out.push(joined.slice(i, i + n))
+      at = i + n
+    }
+    this.buf = joined.slice(at)
+    return out
+  }
+}
+
+/** Whether a sync error means trying again won't help: the document is gone, or the person may not see it. */
+export const syncRefused = (e: unknown) => {
+  const code = asRpcError(e).code
+  return (
+    code === Code.notFound || code === Code.permissionDenied || code === Code.invalidArgument || code === Code.unauthenticated
+  )
+}
+
+/** The output token the replica's messages come on (the facet's syncToken). */
+const SYNC_TOKEN = 1
+
+/**
+ * Opens one connection to a document's replica. A call whose output carries a byte token resolves its result only
+ * when it ends, so the connection is ready at the replica's first message; a viewer learns so from the auth message
+ * that comes first.
+ */
+export function docConnection(api: Api, id: string): SyncConnection {
+  const call = api.documents.sync(id)
+  let sending: Promise<unknown> = Promise.resolve()
+  let closed = false
+  let opened!: (v: { readOnly: boolean }) => void
+  let refused!: (e: unknown) => void
+  const ready = new Promise<{ readOnly: boolean }>((ok, fail) => {
+    opened = ok
+    refused = fail
+  })
+  // Not left unhandled when nobody waits for it.
+  ready.catch(() => {})
+  async function* messages(): AsyncGenerator<Uint8Array> {
+    const reader = new Unframer()
+    try {
+      for await (const chunk of call.byteChunks(SYNC_TOKEN)) {
+        opened({ readOnly: false })
+        for (const m of reader.push(chunk)) yield m
+      }
+      // The call's own end says why: a refusal (gone, not allowed) is its error.
+      await call.result()
+    } catch (e) {
+      const err = asRpcError(e)
+      refused(err)
+      throw err
+    }
+    refused(new Error("the document's connection ended"))
+  }
+  return {
+    ready,
+    messages: messages(),
+    send(msg) {
+      if (closed) return
+      const bytes = frame(msg)
+      sending = sending.then(() => call.sendBytes(1, bytes, false)).catch(() => {})
+    },
+    close() {
+      if (closed) return
+      closed = true
+      // What is queued goes first, then the end of our half; a call that won't end is cancelled.
+      void sending
+        .then(() => call.sendBytes(1, new Uint8Array(0), true))
+        .catch(() => {})
+        .finally(() => setTimeout(() => call.cancel(), 2000))
+    },
+  }
+}

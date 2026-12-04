@@ -5,6 +5,8 @@ import type {
   audit,
   blobs,
   console,
+  documents,
+  entities,
   host,
   hosts,
   Interfaces,
@@ -12,6 +14,7 @@ import type {
   Level,
   machines,
   mesh,
+  notify,
   plugins,
   profiles,
   provisioners,
@@ -38,6 +41,14 @@ export type {
   Value,
   ValueMap,
 } from "@rookery/api"
+
+export type DocumentInfo = documents.DocumentInfo
+export type DocumentContent = documents.Content
+export type DocumentFormat = documents.Format
+export type DocumentVersion = documents.Version
+export type SyncStream = documents.SyncStream
+export type EntityInfo = entities.EntityInfo
+export type Reference = entities.Reference
 
 export type Setting = settings.Setting
 export type SettingLayer = settings.SettingLayer
@@ -148,6 +159,9 @@ export type ContainerHealth = services.ContainerHealth
 export type TerminalTarget = services.TerminalTarget
 export type Volume = services.Volume
 export type SecretInfo = secrets.SecretInfo
+export type Notification = notify.Notification
+export type NotificationPage = notify.NotificationPage
+export type NotifyPreference = notify.Preference
 
 export type Detail = provisioners.Detail
 export type ProvisionerState = provisioners.ProvisionerState
@@ -644,7 +658,57 @@ export class Api {
       }),
   }
 
+  readonly documents = {
+    create: (r: { parent: string; space?: string; title: string; content?: documents.Content }) =>
+      this.call("rookery.documents", "Documents.create", r),
+    get: (id: string) => this.call("rookery.documents", "Documents.get", id),
+    /** The documents attached to an entity: a space's top pages (space://<hex>), or a page's own (document://<hex>). */
+    list: (parent: string) => this.call("rookery.documents", "Documents.list", parent),
+    rename: (id: string, title: string) => this.call("rookery.documents", "Documents.update", { id, title }),
+    remove: (id: string) => this.call("rookery.documents", "Documents.delete", id),
+    read: (id: string, format: documents.Format, version?: string) =>
+      this.call("rookery.documents", "Documents.read", { id, format, ...(version ? { version } : {}) }),
+    edit: (id: string, ops: documents.EditOp[]) => this.call("rookery.documents", "Documents.edit", { id, ops }),
+    versions: (id: string) => this.call("rookery.documents", "Documents.versions", id),
+    saveVersion: (id: string, name: string) => this.call("rookery.documents", "Documents.saveVersion", { id, name }),
+    restore: (id: string, version: string) => this.call("rookery.documents", "Documents.restore", { id, version }),
+    convert: (content: documents.Content, to: documents.Format) =>
+      this.call("rookery.documents", "Documents.convert", { content, to }),
+    /** Opens a document for live editing: the call, whose input data is byte token 1. */
+    sync: (id: string) => this.open("rookery.documents", "rookery.documents", "Documents.sync", { id, data: 1 }),
+  }
+
+  readonly entities = {
+    search: (text: string, opts: { schemes?: string[]; spaces?: string[]; limit?: number } = {}) =>
+      this.call("rookery.entities", "Entities.search", {
+        text,
+        schemes: opts.schemes ?? [],
+        spaces: opts.spaces ?? [],
+        limit: opts.limit ?? 20,
+      }),
+    resolve: (uris: string[]) => this.call("rookery.entities", "Entities.resolve", uris),
+    references: (uri: string, direction: entities.Direction) =>
+      this.call("rookery.entities", "Entities.references", { uri, direction }),
+  }
+
+  /** The caller's notifications: their inbox, answers, the kinds they muted, and new ones as they come. */
+  readonly notify = {
+    list: (q: { unreadOnly?: boolean; limit?: number; after?: Uint8Array } = {}) =>
+      this.call("rookery.notify", "Notify.list", {
+        unreadOnly: q.unreadOnly ?? false,
+        ...(q.limit ? { limit: q.limit } : {}),
+        ...(q.after ? { after: q.after } : {}),
+      }),
+    /** No ids: all of them. */
+    markRead: (ids: string[]) => this.call("rookery.notify", "Notify.markRead", { ids }),
+    answer: (id: string, action: string) => this.call("rookery.notify", "Notify.answer", { id, action }),
+    setPreference: (p: notify.Preference) => this.call("rookery.notify", "Notify.setPreference", p),
+    preferences: () => this.call("rookery.notify", "Notify.preferences", null),
+    watch: (): Call => this.open("rookery.notify", "rookery.notify", "Notify.watch", null),
+  }
+
   readonly spaces = {
+    personal: () => this.call("rookery.spaces", "Spaces.get", { variant: "personal", value: null }),
     list: () => this.call("rookery.spaces", "Spaces.list", null),
     get: (id: string) => this.call("rookery.spaces", "Spaces.get", { variant: "id", value: id }),
     kinds: () => this.call("rookery.spaces", "Spaces.kinds", null),

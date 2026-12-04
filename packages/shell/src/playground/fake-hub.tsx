@@ -550,6 +550,12 @@ export function registerFakeHub(): void {
         machines.set(machines.peek().filter((m) => !items.some((i) => i.id === m.id)));
         ui.nav.collection('machines')?.setQuery({});
       },
+      // A new name reaches the trail and the tabs through the navigation's refresh.
+      rename: (it, label) => {
+        machines.set(machines.peek().map((m) => (m.id === it.id ? { ...m, name: label } : m)));
+        ui.nav.collection('machines')?.refresh();
+        ui.nav.refresh();
+      },
     },
   });
   function MachineDetails(p: { target: Ref }): ReactNode {
