@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { AgentsClient, type Caller } from "@aiviarium/parrot-api"
 import { FakeProvider, MemoryStore, Runtime, serveConn } from "@aiviarium/parrot-service"
 import { MetaKeys, memPair, Session } from "@aiviarium/sparrow"
+import type { HostAccess } from "../src/host"
 import { type Hub, machinesOf, sessionCaller } from "../src/hub"
 
 export interface TestMachine {
@@ -69,7 +70,13 @@ export async function machine(name: string): Promise<TestMachine> {
 /** The page's hub as the integration sees it: the machines given, which a test adds and takes away. */
 export class TestHub implements Hub {
   private readonly listeners = new Set<() => void>()
+  /** What each machine's Rookery host offers, by facet; a machine not named has no host. */
+  access = new Map<string, HostAccess>()
   constructor(public list: TestMachine[]) {}
+
+  host(facet: string): HostAccess {
+    return this.access.get(facet) ?? {}
+  }
 
   machines() {
     return machinesOf(this.list.map((m) => ({ name: m.facet })))

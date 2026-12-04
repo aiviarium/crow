@@ -10,14 +10,18 @@ import {
   cell,
   Dialog,
   Field,
+  type HubPrefs,
   type Ref,
   Select,
   StoreHub,
   TextArea,
+  TextField,
   useCell,
   useVersion,
 } from "@crow/kit"
 import { type ReactNode, useEffect, useId, useState } from "react"
+import { type Checkouts, hasAbility } from "../checkout"
+import { busy as working } from "../format"
 import { describe } from "../hub"
 import { folderName, PROJECT_LABEL, sessionRef } from "../names"
 import { effortsFor, type Providers, pick } from "../providers"
@@ -32,6 +36,9 @@ export interface StartAsk {
 /** What the views share: the sessions, each machine's agents, and the start asked for. */
 export interface AgentsCtx extends SessionsCtx {
   providers: Providers
+  checkouts: Checkouts
+  /** The hub's keeper of a person's preferences, once the shell offers it. */
+  prefs: () => HubPrefs | undefined
   starting: Cell<StartAsk | undefined>
   drawn: Drawn
 }
@@ -170,6 +177,8 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   const [message, setMessage] = useState("")
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [branch, setBranch] = useState<"current" | "new">("current")
+  const [branchName, setBranchName] = useState("")
 
   const machines = ctx.directory.machines()
   const entry = machine ? ctx.providers.of(machine) : undefined
@@ -178,6 +187,15 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   const settings = provider ? settingsFor(provider, want) : {}
   const folders = machine ? knownFolders(ctx, machine, ask.project) : []
   const folderBad = folder.trim() !== "" && !folder.trim().startsWith("/")
+  // Only a checkout a session worked in is asked about: a folder typed on the way is not read for each key.
+  const known = folders.includes(folder.trim())
+  const checkout = ctx.checkouts.of(machine, known ? folder.trim() : undefined)
+  const canBranch = hasAbility(checkout.info, "branches") && hasAbility(checkout.info, "workingCopy")
+  const newBranch = canBranch && branch === "new"
+  const sharing = ctx.directory
+    .all()
+    .filter((l) => l.machine.facet === machine && (l.session.workspace.root ?? l.session.workspace.path) === folder.trim())
+    .some((l) => working(l.session))
 
   const submit = async () => {
     if (busy || !provider || !machine) return
@@ -186,9 +204,19 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
       setProblem("The folder must be an absolute path.")
       return
     }
+    if (newBranch && !branchName.trim()) {
+      setProblem("The new branch needs a name.")
+      return
+    }
     setBusy(true)
     setProblem(undefined)
     try {
+      if (newBranch) {
+        const vcs = ctx.hub.host(machine).vcs
+        if (!vcs) throw new Error("The machine has no version control provider")
+        await vcs.createBranch(cwd, branchName.trim(), { switchTo: true })
+        ctx.checkouts.refresh(machine, cwd)
+      }
       const s: Session = await ctx.hub.client(machine).call("Sessions.start", {
         provider: provider.id,
         cwd,
@@ -241,6 +269,29 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
           invalid={folderBad}
         />
       </Field>
+      {canBranch ? (
+        <Field label="Branch" for={`${id}-branch`}>
+          <Select
+            id={`${id}-branch`}
+            value={branch}
+            onChange={(v) => setBranch(v as "current" | "new")}
+            options={[
+              { value: "current", label: checkout.branch ? `Stay on ${checkout.branch}` : "Stay on the current branch" },
+              { value: "new", label: "New branch…" },
+            ]}
+          />
+        </Field>
+      ) : null}
+      {newBranch ? (
+        <Field label="Branch name" for={`${id}-branch-name`} required>
+          <TextField id={`${id}-branch-name`} value={branchName} onChange={setBranchName} placeholder="feature/name" />
+        </Field>
+      ) : null}
+      {newBranch && sharing ? (
+        <Callout tone="warn" title="Another session works in this folder">
+          The checkout switches to the new branch under it too.
+        </Callout>
+      ) : null}
       {entry?.error && !entry.list ? (
         <Callout tone="danger" title="The agents could not be listed">
           {entry.error}

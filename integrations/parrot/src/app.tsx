@@ -1,7 +1,8 @@
 // What the integration adds to the navigation: the Agents view of every machine's sessions, the agents of a project in
 // its workbench, and a session's chat.
 
-import type { CollectionNode, Item, Ref, Ui } from "@crow/kit"
+import type { CollectionNode, HubPrefs, Item, Ref, Ui } from "@crow/kit"
+import { Checkouts } from "./checkout"
 import type { Hub } from "./hub"
 import { kinds, nodeIds, PROJECT_KIND, sessionItemId } from "./names"
 import { Providers } from "./providers"
@@ -17,12 +18,14 @@ import {
   sessionSort,
 } from "./views/sessions"
 import { type AgentsCtx, Drawn, StartDialog, startCell } from "./views/start"
+import { chatWidgets } from "./widgets"
 
 /** Registers the integration on a UI handle. Everything goes when the handle is disposed; the result stops the watches. */
-export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
+export function registerAgents(ui: Ui, hub: Hub, ns: string, prefs: () => HubPrefs | undefined = () => undefined): () => void {
   const directory = new Directory(hub)
   const providers = new Providers(hub)
-  const ctx: AgentsCtx = { ui, ns, hub, directory, providers, starting: startCell(), drawn: new Drawn() }
+  const checkouts = new Checkouts(hub)
+  const ctx: AgentsCtx = { ui, ns, hub, directory, providers, checkouts, prefs, starting: startCell(), drawn: new Drawn() }
   const ids = nodeIds(ns)
   const k = kinds(ns)
 
@@ -78,7 +81,7 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
     },
   })
 
-  const offs = [
+  const offs: (() => void)[] = [
     ui.node({
       kind: "collection",
       id: ids.sessions,
@@ -121,6 +124,7 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
       render: (p: { target: Ref }) => <ChatView ctx={ctx} target={p.target} />,
     }),
   ]
+  for (const w of chatWidgets(ns)) offs.push(ui.widget(w))
   directory.start()
   return () => {
     stopRefresh()

@@ -102,6 +102,28 @@ async function desktop(browser: Browser, hub: Hub) {
     await chat(page).getByText("You said: And the todo list?").waitFor()
   })
 
+  await step(page, "the chat's widgets are arranged in place, take only what fits a chat, and the layout is kept", async () => {
+    // The fake agent reports no usage, so none of the chat's widgets has anything to say yet: they only show while
+    // the layout is edited, where every one of them can be moved and set up.
+    if (await chat(page).locator(".pa-chat__side .sp-widget").count()) throw new Error("a widget with nothing to say is drawn")
+    await page.getByRole("button", { name: "More actions" }).click()
+    await page.getByRole("menuitem", { name: "Edit widgets" }).click()
+    await page.getByRole("button", { name: "Done", exact: true }).first().waitFor()
+    await shot(page, "widgets-editing")
+    // Take one out: Add then offers it back, and nothing but a chat's widgets.
+    await chat(page).getByRole("button", { name: "Queue widget" }).click()
+    await page.getByRole("menuitem", { name: "Remove" }).click()
+    await chat(page).getByRole("button", { name: /^Add/ }).first().click()
+    const offered = (await page.getByRole("menuitem").allTextContents()).map((t) => t.trim())
+    if (offered.length !== 1 || !offered[0]!.startsWith("Queue")) throw new Error(`Add offers ${JSON.stringify(offered)}`)
+    await page.getByRole("menuitem", { name: /^Queue/ }).click()
+    await page.getByRole("button", { name: "Done", exact: true }).first().click()
+    await page.getByRole("button", { name: "Done", exact: true }).first().waitFor({ state: "detached" })
+    // The arrangement is the person's, kept on the device.
+    const kept = await page.evaluate(() => localStorage.getItem("parrot.agents.chat"))
+    if (!kept?.includes("parrot.agents.chat.queue")) throw new Error(`the layout was not kept: ${kept}`)
+  })
+
   await step(page, "Stop interrupts a turn that runs", async () => {
     await write(page, "[[hold]]")
     await chat(page).locator('[data-state="running"]').or(page.locator('.pa-chat[data-state="running"]')).first().waitFor()

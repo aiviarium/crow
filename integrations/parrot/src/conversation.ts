@@ -8,6 +8,7 @@ import type {
   Delivery,
   Event,
   Item,
+  Prompt,
   PromptResult,
   Request,
   Session,
@@ -70,9 +71,16 @@ export class Conversation {
     return [...this.requests.values()].filter((r) => r.status === "open")
   }
 
-  /** Sends a prompt; while a turn runs, `delivery` says whether it steers the turn, waits in the queue or interrupts. */
-  prompt(text: string, delivery?: Delivery): Promise<PromptResult> {
-    return this.client.call("Sessions.prompt", { session: this.id, prompt: { text }, delivery })
+  /**
+   * Sends a prompt, text alone or with the context and files it carries; while a turn runs, `delivery` says whether it
+   * steers the turn, waits in the queue or interrupts.
+   */
+  prompt(prompt: string | Prompt, delivery?: Delivery): Promise<PromptResult> {
+    return this.client.call("Sessions.prompt", {
+      session: this.id,
+      prompt: typeof prompt === "string" ? { text: prompt } : prompt,
+      delivery,
+    })
   }
 
   /** Takes a queued prompt out of the queue. */

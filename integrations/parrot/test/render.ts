@@ -101,9 +101,10 @@ export async function until(cond: () => boolean, what: string, ms = 3000): Promi
 export const text = (el: Element) => el.textContent ?? ""
 
 /** The button with this text or name (the first). */
-export function button(el: ParentNode, label: string): HTMLButtonElement {
+export function button(el: ParentNode, label: string | RegExp): HTMLButtonElement {
+  const is = (v: string) => (typeof label === "string" ? v === label : label.test(v))
   const b = [...el.querySelectorAll("button")].find(
-    (x) => (x.textContent ?? "").trim() === label || x.getAttribute("aria-label") === label,
+    (x) => is((x.textContent ?? "").trim()) || is(x.getAttribute("aria-label") ?? ""),
   )
   if (!b) throw new Error(`no button "${label}"`)
   return b as HTMLButtonElement

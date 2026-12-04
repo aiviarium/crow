@@ -36,8 +36,11 @@ export interface StreamOptions {
   resize?: (cols: number, rows: number) => void
 }
 
+/** What a stream needs of an attach call: its output and its input. */
+export type AttachCall = Pick<Call, "byteChunks" | "sendBytes">
+
 /** A TerminalStream over an attach call. */
-export function sessionStream(call: Call, o: StreamOptions = {}): TerminalStream {
+export function sessionStream(call: AttachCall, o: StreamOptions = {}): TerminalStream {
   const data = new Set<(b: Uint8Array) => void>()
   const closes = new Set<(r?: string) => void>()
   let held: Uint8Array[] | undefined = []

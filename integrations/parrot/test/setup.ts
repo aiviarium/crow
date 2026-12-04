@@ -3,7 +3,13 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { act } from "react"
 
-GlobalRegistrator.register({ url: "http://localhost/", width: 1280, height: 800 })
+// The terminal links its emulator's stylesheet, which a test has no use for: loading it counts as done.
+GlobalRegistrator.register({
+  url: "http://localhost/",
+  width: 1280,
+  height: 800,
+  settings: { handleDisabledFileLoadingAsSuccess: true },
+})
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 // A click is drawn before the next line of a test runs, as a person sees it before clicking again: the tests read
