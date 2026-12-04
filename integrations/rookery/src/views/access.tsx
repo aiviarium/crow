@@ -304,7 +304,7 @@ function accessStore(ctx: Ctx) {
   const me = load(async () => (has() ? (await ctx.api.users.me()).admin : false))
   me.subscribe(() => ctx.ui.nav.refresh())
   const admin = () => me.value() === true
-  return { has, users, groups, directory, groupName, admin }
+  return { has, users, groups, directory, groupName, me, admin }
 }
 
 type Store = ReturnType<typeof accessStore>
@@ -412,8 +412,10 @@ function peoplePlace(ctx: Ctx, store: Store) {
       notes: "",
       groups: groupsOf(u.groups),
       seen: u.lastSeenAt?.getTime() ?? 0,
-      // No last visit comes with a person an administrator isn't looking at, not a person who never came.
-      seenAgo: u.lastSeenAt ? ago(u.lastSeenAt) : store.admin() ? "never" : "",
+      seenAgo: ago(u.lastSeenAt),
+      handle: u.handle ? `@${u.handle}` : "",
+      since: ago(u.createdAt),
+      sinceAt: u.createdAt?.getTime() ?? 0,
     },
   })
   const items = (): Item[] => {
@@ -422,7 +424,14 @@ function peoplePlace(ctx: Ctx, store: Store) {
     return dir.d.available ? dir.accounts.map(accountItem) : (store.users.value() ?? []).map(userItem)
   }
   const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
-  const columns: Column<Item>[] = [
+  // What anyone may read of a person: their name, handle and since when they are here. An administrator also sees how
+  // they sign in, their email, state, groups and last visit.
+  const publicColumns: Column<Item>[] = [
+    { key: "name", title: "Name", value: (it) => it.label },
+    { key: "handle", title: "Handle", value: (it) => field(it, "handle") },
+    { key: "since", title: "Here since", value: (it) => field(it, "since"), sortValue: (it) => it.fields?.sinceAt },
+  ]
+  const adminColumns: Column<Item>[] = [
     { key: "name", title: "Name", value: (it) => it.label },
     { key: "login", title: "Sign-in", value: (it) => field(it, "login") },
     { key: "email", title: "Email", value: (it) => field(it, "email") },
@@ -441,6 +450,7 @@ function peoplePlace(ctx: Ctx, store: Store) {
     { key: "groups", title: "Groups", value: (it) => field(it, "groups") },
     { key: "seen", title: "Last seen", value: (it) => field(it, "seenAgo"), sortValue: (it) => it.fields?.seen },
   ]
+  const columns = () => (store.admin() ? adminColumns : publicColumns)
   const filters: Filter[] = [{ kind: "facet", id: "state", label: "State", field: "state" }]
   const actions = (): MenuItem[] =>
     managed() ? [{ label: "Add person", icon: "plus", primary: true, run: () => adding.set(true) }] : []
@@ -450,6 +460,7 @@ function peoplePlace(ctx: Ctx, store: Store) {
     const dirVer = useVersion(store.directory)
     const usersVer = useVersion(store.users)
     const groupsVer = useVersion(store.groups)
+    const meVer = useVersion(store.me)
     const isAdding = useCell(adding)
     const reset = useCell(resetting)
     const shown = useCell(link)
@@ -459,7 +470,7 @@ function peoplePlace(ctx: Ctx, store: Store) {
       void store.users.reload()
       void store.groups.reload()
     }, [])
-    useNotifyCollection(ctx, Layer, [dirVer, usersVer, groupsVer])
+    useNotifyCollection(ctx, Layer, [dirVer, usersVer, groupsVer, meVer])
     return (
       <>
         {managed() ? (

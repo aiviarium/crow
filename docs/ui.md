@@ -355,7 +355,7 @@ type Collection = NodeBase & {
   groupBy?: Grouping[]
   layout?: "list" | "table" | "tiles" | "board"
   forms?: ("list" | "table" | "tiles" | "board")[] // the forms a person may pick between on the stage; the first is where it starts
-  columns?: Column<Item>[]                      // section 3.1, for the table layout
+  columns?: Column<Item>[] | ((target?: Ref) => Column<Item>[])  // section 3.1, for the table layout; a function is asked each time it draws, so what a viewer may see can differ (`refresh()` draws it again)
   actions?: (target?) => MenuItem[]             // on the collection: New, Import, Roll out
   bulk?: () => BulkAction[]                     // on a selection
   groupActions?: (g: ItemGroup) => MenuItem[]   // on one dynamic group

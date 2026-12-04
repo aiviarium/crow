@@ -233,7 +233,11 @@ export interface CollectionNode extends NodeBase, QueryShape {
   layout?: 'list' | 'table' | 'tiles' | 'board';
   /** The forms a person may switch it between where it has the stage, such as a list and a board. */
   forms?: readonly ('list' | 'table' | 'tiles' | 'board')[];
-  columns?: Column<Item>[];
+  /**
+   * The table's columns: fixed, or chosen each time it draws for who is looking (an administrator's extra columns,
+   * say), from what the module has loaded; `refresh()` draws it again. Default: the name, what it is, its short fact.
+   */
+  columns?: Column<Item>[] | ((target?: Ref) => Column<Item>[]);
   /** What can be done with the collection; one `for` a kind gets its thing. */
   actions?: (target?: Ref) => MenuItem[];
   bulk?: () => BulkAction[];

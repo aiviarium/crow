@@ -90,6 +90,14 @@ async function write(box: Locator, text: string) {
   await box.press("Enter")
 }
 
+/** Opens the command palette with some text typed. */
+async function palette(page: Page, text: string) {
+  await page.keyboard.press("Control+k")
+  const input = page.locator('[data-part="command-palette"] input')
+  await input.waitFor()
+  await input.fill(text)
+}
+
 async function run(browser: Browser, info: Info, ada: Session) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   await hostFor(ctx, info)
@@ -223,6 +231,32 @@ async function run(browser: Browser, info: Info, ada: Session) {
   await ctx.close()
 }
 
+/** The member's own console: People shows what anyone may read of a person, with no email, sign-in, groups or last visit. */
+async function asMember(browser: Browser, info: Info) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  const profile = (info.config.savedProfiles as Record<string, unknown>[])[0]!
+  await hostFor(ctx, info, {
+    remote: { ...(info.config.remote as object), token: info.member },
+    savedProfiles: [{ ...profile, token: info.member }],
+  })
+  await ctx.addInitScript(() => localStorage.setItem("sparrow.ui.mode", "console"))
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(STEP_MS)
+  await step(page, "the member's People shows names, handles and since when, and nothing only an administrator reads", async () => {
+    await page.goto(info.url)
+    await page.locator(".sp-bench__activity").first().waitFor()
+    await palette(page, "People")
+    await page.getByRole("option", { name: /^People/ }).first().click()
+    const heads = page.locator("thead th[data-col]")
+    await heads.first().waitFor()
+    const cols = await heads.evaluateAll((hs) => hs.map((h) => h.getAttribute("data-col")))
+    if (cols.join() !== "name,handle,since") throw new Error(`the member sees the columns ${cols.join()}`)
+    await page.getByText("ada", { exact: true }).first().waitFor()
+    for (const gone of ["Groups", "Grants"]) if (await page.getByRole("button", { name: gone, exact: true }).count()) throw new Error(`${gone} is offered to a member`)
+  })
+  await ctx.close()
+}
+
 /** The conversation on a phone, in dark and light, with its thread as a sheet: for the screenshots. */
 async function phone(browser: Browser, info: Info) {
   for (const scheme of ["dark", "light"] as const) {
@@ -255,6 +289,7 @@ const ada = await connect(server.info, server.info.owner, "messages e2e")
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined })
 try {
   await run(browser, server.info, ada)
+  await asMember(browser, server.info)
   await phone(browser, server.info)
   log(`\nall ${n} steps passed in ${since(t0)}`)
 } catch (e) {
