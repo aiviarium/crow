@@ -183,6 +183,7 @@ async function run(browser: Browser, info: Info, ada: Session) {
   const mo = await connect(info, info.member, "messages e2e (member)")
   try {
     let withMo!: string
+    let ownerHex = ""
     await step(page, "a member sees only the public fields of other people", async () => {
       const list = (await mo.call("rookery.users", "Users.list", { includeDisabled: true, limit: 50 })) as unknown as {
         users: { principal: string; email?: string | null; login?: string | null; lastSeenAt?: unknown; groups: string[] }[]
@@ -196,6 +197,7 @@ async function run(browser: Browser, info: Info, ada: Session) {
       const list = (await mo.call("rookery.users", "Users.list", { includeDisabled: false, limit: 50 })) as unknown as { users: { id: string; principal: string }[] }
       const owner = list.users.find((u) => u.principal === "user:ada")
       if (!owner) throw new Error("the member can't find the owner among the people")
+      ownerHex = hex(owner.id)
       withMo = ((await messages(mo, "Conversations.open", { members: ["user:ada"] })) as { id: string }).id
       await post(mo, withMo, `Hello [Ada](user://${hex(owner.id)}), the studio opens at nine`)
       await unreadBadge(page).getByText("1", { exact: true }).waitFor()
@@ -215,6 +217,14 @@ async function run(browser: Browser, info: Info, ada: Session) {
       await page.getByRole("menuitem", { name: "Mark as read" }).click()
       await unreadBadge(page).waitFor({ state: "detached" })
     })
+
+    await step(page, "a tab opened from a notification is named after the other person", async () => {
+      await post(mo, withMo, `Hello again [Ada](user://${ownerHex}), the keys are under the mat`)
+      const toast = page.locator('[data-part="toast"]', { hasText: "keys are under the mat" }).last()
+      await toast.getByRole("button", { name: "Open" }).click()
+      await page.locator(".sp-editors").getByText("mo", { exact: true }).first().waitFor()
+    })
+
   } finally {
     await mo.close().catch(() => {})
   }

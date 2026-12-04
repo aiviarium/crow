@@ -91,7 +91,7 @@ export function paletteSearch(_h: PaletteHooks): (q: string) => PaletteSection[]
         if (items.length === 0) continue;
         found.push({ id: col.id, ...(col.target ? { target: col.target } : {}), items });
         lists.push({
-          title: col.target ? `${col.label} · ${col.target.label ?? col.target.id}` : col.label,
+          title: col.target ? `${col.label} · ${nav.nameOf(col.target)}` : col.label,
           commands: items.map((it) => ({ id: `i:${s.key}:${it.id}`, label: it.label, hint: it.meta, icon: it.icon ?? s.node().icon, run: () => s.open(it) })),
         });
       }

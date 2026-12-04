@@ -367,6 +367,23 @@ export class Registry<T extends Owned> {
   }
 }
 
+/**
+ * How things of a kind are named from their ref alone, for a tab or a title opened from a link that knows only an id
+ * (a notification, a pasted address). `name` reads whatever the module has loaded, so it answers undefined while it
+ * has nothing; the module calls `nav.refresh()` when that changes, and the places showing the name take it. Without a
+ * name the shell shows the ref's own label, then `noun`, then the id.
+ */
+export interface RefLabel {
+  /** Unique, like any contribution's: namespaced by the module. */
+  id: string;
+  /** The kind of ref it names. Where several name one kind, the first with an answer wins. */
+  for: string;
+  /** What to call the thing while its name is not known: "Conversation", "Host". */
+  noun?: string;
+  name?: (ref: Ref) => string | undefined;
+  order?: number;
+}
+
 export class Contributions {
   private readonly hub = new StoreHub();
   readonly nodes = new Registry<NavNode>('node', this.hub.notify);
@@ -374,6 +391,7 @@ export class Contributions {
   readonly commands = new Registry<Command>('command', this.hub.notify);
   readonly status = new Registry<StatusItem>('status item', this.hub.notify);
   readonly widgets = new Registry<Widget>('widget', this.hub.notify);
+  readonly refLabels = new Registry<RefLabel>('ref label', this.hub.notify);
 
   subscribe = this.hub.subscribe;
   version = this.hub.version;
@@ -1408,7 +1426,25 @@ export class Nav {
     if (!seg) return '';
     if (!seg.ref) return this.nodeAt(seg.node)?.label ?? seg.node;
     // The item's name first: the ref keeps the name it had when opened, and the thing may have been renamed since.
-    return this.itemAt(stack, i)?.label ?? seg.ref.label ?? seg.ref.id;
+    return this.itemAt(stack, i)?.label ?? this.nameOf(seg.ref);
+  }
+
+  /**
+   * What to call a thing from its ref: the name its kind's resolver gives now, else the name the ref was opened with,
+   * else what its kind is called, else `fallback` (the id).
+   */
+  nameOf(ref: Ref, fallback: string = ref.id): string {
+    const named = this.c.refLabels.list().filter((r) => r.for === ref.kind);
+    for (const r of named) {
+      let name: string | undefined;
+      try {
+        name = r.name?.(ref);
+      } catch {
+        // A resolver that fails names nothing: the next answers, or the fallbacks do.
+      }
+      if (name) return name;
+    }
+    return ref.label || named.find((r) => r.noun)?.noun || fallback;
   }
 
   iconAt(stack: readonly Segment[], i: number): string | undefined {

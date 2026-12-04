@@ -737,6 +737,40 @@ describe('purposes and the workspace', () => {
   });
 });
 
+describe('names of things opened from a link', () => {
+  const nameOf = (nav: Nav, ref: Ref) => nav.labelAt([{ node: 'acme.hosts', ref }], 0);
+
+  it('names a thing its collection lists by the item, whatever the resolver knows', () => {
+    const { c, nav } = setup();
+    c.refLabels.add({ id: 'acme.host.name', for: 'acme.host', noun: 'Host', name: () => 'from the resolver' });
+    expect(nameOf(nav, host('a'))).toBe('host-a');
+  });
+
+  it('names one it does not list by the resolver, else the ref, else the kind, else the id', () => {
+    const { c, nav } = setup();
+    expect(nameOf(nav, host('zz'))).toBe('zz');
+    c.refLabels.add({ id: 'acme.host.noun', for: 'acme.host', noun: 'Host' });
+    expect(nameOf(nav, host('zz'))).toBe('Host');
+    expect(nameOf(nav, { ...host('zz'), label: 'Opened as' })).toBe('Opened as');
+    let known: string | undefined;
+    c.refLabels.add({ id: 'acme.host.name', for: 'acme.host', name: () => known });
+    expect(nameOf(nav, host('zz'))).toBe('Host');
+    known = 'studio-7';
+    // Live: the resolver is asked again, and wins over the name the ref was opened with.
+    expect(nameOf(nav, { ...host('zz'), label: 'Opened as' })).toBe('studio-7');
+    expect(nav.nameOf(host('zz'))).toBe('studio-7');
+    expect(nav.nameOf(job('9'), 'Details')).toBe('Details');
+  });
+
+  it('asks the next resolver when one has no answer or fails', () => {
+    const { c, nav } = setup();
+    c.refLabels.add({ id: 'acme.host.a', for: 'acme.host', order: 1, name: () => { throw new Error('not loaded'); } });
+    c.refLabels.add({ id: 'acme.host.b', for: 'acme.host', order: 2, name: () => undefined });
+    c.refLabels.add({ id: 'acme.host.c', for: 'acme.host', order: 3, name: () => 'third' });
+    expect(nameOf(nav, host('zz'))).toBe('third');
+  });
+});
+
 describe('matchEntries', () => {
   const page = (id: string, label: string, keywords?: string[]): Entry => ({ kind: 'page', id, label, current: false, within: false, open: () => {}, ...(keywords ? { keywords } : {}) });
   const entries: Entry[] = [
