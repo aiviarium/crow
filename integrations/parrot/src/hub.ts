@@ -3,6 +3,7 @@
 
 import { AgentsClient, agentsHash, type Caller } from "@aiviarium/parrot-api"
 import type { ModuleHost } from "@aiviarium/sparrow-client"
+import { type HostAccess, hostAccess, sessionWire } from "./host"
 
 export interface Machine {
   /** The facet's name, as the page's session reaches it: "host.web-1.parrot", "lab/host.web-1.parrot". */
@@ -15,6 +16,8 @@ export interface Machine {
 export interface Hub {
   machines(): Machine[]
   client(facet: string): AgentsClient
+  /** What the Rookery host of a machine offers beside the service: terminals and version control. */
+  host(facet: string): HostAccess
   /** Calls cb when the facets change or the connection comes back. */
   onChange(cb: () => void): () => void
 }
@@ -64,9 +67,21 @@ export function sessionCaller(session: () => Caller | undefined): Caller {
 /** The page's hub, through the module's host. */
 export function hostHub(host: ModuleHost): Hub {
   const caller = sessionCaller(() => host.session)
+  const wire = sessionWire(host)
+  // What a machine's host offers follows the schema the hub gave, so it is kept until the schema changes.
+  const access = new Map<string, HostAccess>()
+  host.onDispose(host.onSchemaChange(() => access.clear()))
   return {
     machines: () => machinesOf(host.implementationsOf(agentsHash)),
     client: (facet) => new AgentsClient(caller, facet),
+    host(facet) {
+      let a = access.get(facet)
+      if (!a) {
+        a = hostAccess(wire, facet)
+        access.set(facet, a)
+      }
+      return a
+    },
     onChange(cb) {
       const a = host.onSchemaChange(() => cb())
       const b = host.onConnectionChange(() => cb())

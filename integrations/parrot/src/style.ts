@@ -5,7 +5,23 @@ const css = `
   /* The chat fills its editor group: the conversation scrolls, the composer stays at the foot. */
   .pa-chat { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; background: var(--sp-layer-1); }
   .pa-chat--empty { align-items: center; justify-content: center; }
-  .pa-chat__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .pa-chat__body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .pa-chat__body > .sp-split { flex: 1; min-height: 0; }
+  .pa-chat__main { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; height: 100%; }
+  .pa-chat__stage { display: flex; flex: 1; min-height: 0; }
+  .pa-chat__scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  /* The column of widgets beside the conversation; it folds into the bar when the chat is narrow. */
+  .pa-chat__side { flex: none; width: 280px; padding: 16px 16px 16px 0; overflow-y: auto; box-sizing: border-box; }
+  .pa-chat__switch { flex: none; padding: 8px 12px 0; }
+
+  /* A session's terminal beside the chat, or in its place on a phone. */
+  .pa-term { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; height: 100%; background: var(--sp-layer-1); }
+  .pa-term[data-state="none"], .pa-term[data-state="failed"] { align-items: center; justify-content: center; }
+  .pa-term__head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--sp-line); color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  .pa-term__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sp-mono); font-size: var(--sp-fs-caption); }
+  .pa-term__body { flex: 1; min-height: 0; min-width: 0; display: flex; }
+  .pa-term__body > * { flex: 1; min-width: 0; }
+
   .pa-chat__column {
     display: flex; flex-direction: column; gap: 16px; box-sizing: border-box;
     width: 100%; max-width: 820px; margin: 0 auto; padding: 20px 24px;
@@ -15,6 +31,7 @@ const css = `
 
   .pa-where { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
   .pa-where__part { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pa-where__changes { color: var(--sp-warn); font-family: var(--sp-font); }
   .pa-where__part:first-child { font-family: var(--sp-mono); font-size: var(--sp-fs-caption); }
 
   .pa-user { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -62,6 +79,7 @@ const css = `
   .pa-md th[data-align="center"], .pa-md td[data-align="center"] { text-align: center; }
   .pa-md th[data-align="right"], .pa-md td[data-align="right"] { text-align: right; }
 
+  :root[data-phone] .pa-chat__side { display: none; }
   :root[data-phone] .pa-chat__column { padding-left: 12px; padding-right: 12px; }
   :root[data-phone] .pa-where__part:last-child { display: none; }
 }

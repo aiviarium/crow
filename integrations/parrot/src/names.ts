@@ -9,6 +9,12 @@ export const PROJECT_KIND = "rookery.console.space"
 /** The label that ties a session to a project: the project's id. */
 export const PROJECT_LABEL = "project"
 
+/**
+ * The label on a Rookery terminal that ties it to a Parrot session: the session's id. The chat shows the terminal that
+ * has it beside the conversation, and a terminal it opens itself gets it.
+ */
+export const TERMINAL_LABEL = "parrot.session"
+
 export const kinds = (ns: string) => ({
   /** A session, by its id on its machine, with the machine's facet in `params.facet`. */
   session: `${ns}.session`,

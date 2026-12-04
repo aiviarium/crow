@@ -23,6 +23,11 @@ The types and the client come from `@aiviarium/parrot-api` (`deps/parrot/package
 | `src/providers.ts` | `Providers`: each machine's agents from `Providers.list`, read when first asked for; `effortsFor`, `pick`, `can` |
 | `src/conversation.ts` | `Conversation`: one session's items, turns and requests from `Sessions.watch`, resumed from the last `seq`; prompts with a delivery, unqueue, configure, answer |
 | `src/follow.ts` | `Follow`: a watch started again a while after it ends, and at once when the hub changes |
+| `src/host.ts` | `HostAccess`: what a machine's Rookery host offers beside the service, found from the schema (`host.<id>` and `host.<id>.vcs`): terminals (`Sessions.list`, `Terminals.run`, `Sessions.attach`) and version control (`rookery.vcs@1`). Absent where the machine has no host |
+| `src/checkout.ts` | `Checkouts`: a checkout's branch and changed paths through the provider, read when first asked for and after a turn ends |
+| `src/widgets.tsx`, `src/rate.ts` | The chat's widget area and its widgets (context, output rate, usage, checkout, queue); `Rate` turns usage totals into tokens per second |
+| `src/composer.ts` | What a prompt carries beyond text: `@` mentions read through the provider, attached files, `promptOf` |
+| `src/views/terminal.tsx` | The terminal pane: the host terminal labelled with the session, joined live |
 | `src/names.ts` | Ids and ref kinds; a session's ref carries its machine's facet in `params.facet` |
 | `src/views/sessions.tsx` | Sessions as collection items: state, where they work, their menu (Rename, Stop, Remove) |
 | `src/views/start.tsx` | The New session dialog: machine, folder, agent, model, effort, mode and a first message |
@@ -51,6 +56,13 @@ Both collections have `ops.create`, so the kit gives them New session. It sets t
 - Queued messages carry Take out of the queue (`Sessions.unqueue`). When an interrupt paused the queue, the composer's notice says so.
 - The agent's commands and skills fill the `/` menu: a prompt that starts with `/name` runs one.
 
+## Beside the chat
+
+- **Terminal.** Where the machine's Rookery host offers terminals, the chat head has Show terminal (a split on desktop, kept per device) and a phone gets a Chat / Terminal switch. The pane joins the running host terminal that carries the label `parrot.session=<session id>` (`TERMINAL_LABEL`), the newest; without one it offers a shell in the session's folder, labelled the same. A Parrot driving an agent in a terminal labels it so, and the pane shows it from the start.
+- **Checkout.** The session's branch and its changed paths come from the host's `rookery.vcs@1` provider (`Checkouts`), not from the branch the session started on, and are read again when a turn ends. Offer only what the provider declares: a new branch at start needs `branches` and `workingCopy`; there is no worktree ability, so none is offered. The start dialog asks only about checkouts a session has worked in.
+- **Widgets.** One board per chat (`createWidgetBoard`), area `parrot.agents.chat` with a side column and a bar over the composer; the column folds into the bar below `SIDE_MIN_WIDTH`. The widgets are contributed with `ui.widget`, fit only `parrot.agents.chat` and need `parrot.agents.session`, so dashboards never offer them and the chat never offers a dashboard's. They leave the view while they have nothing to say (`hideEmpty`). The layout is kept on the device and on the hub under `chat`.
+- **Composer.** `/` runs the agent's commands and skills. `@` lists the checkout's files folder by folder through the provider and sends the picked file's text (or a folder's listing) as `context`; files attach by the Attach button, paste or drop where the agent lists `images` or `files`, and travel as `attachments`. Not wired: `$` skills (Parrot has no syntax for them beyond `/name`) and dictation (Crow has no `TranscriberProvider`).
+
 ## What the agent asks
 
 Open requests sit at the end of the conversation, oldest first. An approval is an `ApprovalCard`: Allow is the choice that allows once, the quieter third button the one that allows for longer, Deny the denial, and any other choice a button under the card. Questions are a form: one option each, several where `multiple`, and a text field where `free`. Input and sign-in take text; a sign-in links to its page (web links only) and shows its code. A request kind the client doesn't know takes free text.
@@ -63,7 +75,8 @@ Open requests sit at the end of the conversation, oldest first. An approval is a
 | Logic: settings, deliveries, commands, approval buttons, answers | `test/start-logic.test.ts` | `bun run test` |
 | The stores against real Parrot services on the fake provider, over Sparrow's in-memory binding | `test/stores.test.ts`, `test/machines.ts` | `bun run test` |
 | The nodes and the chat in happy-dom against the same | `test/views.test.tsx`, `test/render.ts` | `bun run test` |
-| End to end in Chromium, desktop and phone | `e2e/chat.ts`, `e2e/hub.ts` | `bun run e2e` |
+| The host side (terminal pane, checkout, widgets, files in a prompt, start on a branch) against a scripted host | `test/chat-host.test.tsx`, `test/host.test.ts`, `test/hosts.ts` | `bun run test` |
+| End to end in Chromium, desktop and phone (the hub has no Rookery host, so no terminal) | `e2e/chat.ts`, `e2e/hub.ts` | `bun run e2e` |
 
 Every test drives `parrot serve`'s runtime with the fake provider: its directives (`[[text:…]]`, `[[command:ls]]`, `[[edit:a.ts]]`, `[[approve:make]]`, `[[ask:Which?|a|b]]`, `[[hold]]`) script what the agent does, with no model and no timers. A held turn ends when it is steered or interrupted. Every wait has a deadline.
 
