@@ -3,15 +3,16 @@
 @layer components {
   /* ---------- The frame: one backdrop under every layout ---------- */
   :where(.sp-ui.sp-shell-root) { height: 100%; }
-  /* The ground and the picture on it. With no backdrop chosen it is the theme's glow; a wallpaper gets a dim so text
-     drawn on it still reads. */
-  :where(.sp-ui) :where(.sp-shell) {
-    position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; isolation: isolate;
-    background: linear-gradient(var(--sp-backdrop-dim), var(--sp-backdrop-dim)), var(--sp-backdrop-image, var(--sp-backdrop-default)) center / cover no-repeat, var(--sp-ground);
-  }
+  /* The ground and the picture under it. With no backdrop chosen the picture is the theme's glow; a wallpaper gets a
+     dim so text drawn on it still reads. The picture is fixed to the window, so another surface that shows it (raised
+     chrome's content, below) lines up with it; it reaches past the edges by twice its blur, so they stay sharp. */
+  :where(.sp-ui) :where(.sp-shell) { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; isolation: isolate; background: var(--sp-ground); }
+  :where(.sp-ui) :where(.sp-shell)::before { content: ""; position: absolute; inset: var(--sp-ground-reach); z-index: -1; background: var(--sp-backdrop), var(--sp-ground); filter: var(--sp-ground-filter); pointer-events: none; }
+  :where(.sp-ui) :where(.sp-shell)::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sp-backdrop-dim); pointer-events: none; }
   :where(.sp-ui) :where(.sp-shell > *) { flex: 1; min-height: 0; }
   /* Over an app (tab-out) the app shows through instead. */
   :where(.sp-ui.sp-tabout) :where(.sp-shell) { background: transparent; }
+  :where(.sp-ui.sp-tabout) :where(.sp-shell)::before, :where(.sp-ui.sp-tabout) :where(.sp-shell)::after { content: none; }
   /* Text on the ground gets the wallpaper halo; text on a layer does not need it. */
   :where(.sp-ui) :where(.sp-appbar, .sp-imm__stage, .sp-imm-rail, .sp-sidebar, .sp-bench__activity) { text-shadow: var(--sp-ground-halo, none); }
   :where(.sp-ui) :where(.sp-main, .sp-bench__frame, .sp-bench__aux, .sp-imm-omni__box, .sp-imm-omni__results, .sp-card, .sp-stat, .sp-widget, .sp-table, .sp-input, .sp-btn, .sp-dialog, .sp-pop, .sp-menu, .sp-sheet, .sp-toast, .sp-tooltip, .sp-calendar, .sp-imm-mark, .sp-seg, .sp-segmented, .sp-option, .sp-code, .sp-log, .sp-json, .cr-composer__box, .cr-approval) { text-shadow: none; }
@@ -19,7 +20,8 @@
   :where(:root[data-backdrop="image"]) :where(.sp-ui) :where(.sp-shell) { --sp-text-3: var(--sp-text-2); --sp-text-4: color-mix(in srgb, var(--sp-text-2) 75%, transparent); }
   /* Translucent layers blur what is behind them. Only while transparency is on: a backdrop-filter, even of 0px, makes
      its element the containing block of fixed descendants. */
-  :where(:root[data-translucent]) :where(.sp-ui) :where(.sp-main, .sp-bench__frame, .sp-bench__aux, .sp-imm-omni__results, .sp-palette, .sp-dialog, .sp-pop, .sp-menu, .sp-sheet, .sp-toast, .sp-calendar, .sp-tooltip, .sp-savebar, .sp-selection-bar, .sp-card, .sp-stat, .sp-widget, .sp-imm-omni__box, .sp-imm-mark, .sp-table thead th, .cr-composer__box, .cr-approval) { -webkit-backdrop-filter: var(--sp-layer-blur); backdrop-filter: var(--sp-layer-blur); }
+  :where(:root[data-translucent]) :where(.sp-ui) :where(.sp-main, .sp-bench__frame, .sp-bench__aux) { -webkit-backdrop-filter: var(--sp-panel-filter); backdrop-filter: var(--sp-panel-filter); }
+  :where(:root[data-translucent]) :where(.sp-ui) :where(.sp-imm-omni__results, .sp-palette, .sp-dialog, .sp-pop, .sp-menu, .sp-sheet, .sp-toast, .sp-calendar, .sp-tooltip, .sp-savebar, .sp-selection-bar, .sp-card, .sp-stat, .sp-widget, .sp-imm-omni__box, .sp-imm-mark, .sp-table thead th, .cr-composer__box, .cr-approval) { -webkit-backdrop-filter: var(--sp-layer-blur); backdrop-filter: var(--sp-layer-blur); }
 
   /* ---------- Workbench layout ---------- */
   :where(.sp-ui) :where(.sp-workspace) { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -81,23 +83,31 @@
   :where(.sp-ui) :where(.sp-editors__line[data-dir="col"])::after { inset: -4px 0; }
   :where(.sp-ui) :where(.sp-editors__line:hover, .sp-editors__line[data-dragging], .sp-editors__line:focus-visible) { background: var(--sp-accent); }
   :where(.sp-ui) :where(.sp-egroup) { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
-  :where(.sp-ui) :where(.sp-egroup__bar) { display: flex; flex: none; align-items: stretch; min-width: 0; border-bottom: 1px solid var(--sp-line); }
-  :where(.sp-ui) :where(.sp-egroup__tabs) { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; min-height: 38px; padding: 6px 8px 0; overflow-x: auto; scrollbar-width: none; }
-  :where(.sp-ui) :where(.sp-egroup__new) { display: flex; flex: none; align-items: center; padding: 4px 2px 0; }
+  :where(.sp-ui) :where(.sp-egroup__bar) { display: flex; flex: none; align-items: stretch; min-width: 0; }
+  /* Tabs fill the bar from its top to its line and sit edge to edge. The bar is a step down from the content; the current
+     tab is clear, so it shows what the content shows, with a line to each neighbour and none under it: it opens into
+     the page. The bar's shade and line are drawn by everything in it but the current tab. */
+  :where(.sp-ui) :where(.sp-egroup__bar > :not(.sp-egroup__tabs), .sp-etab:not([data-current]), .sp-bench__tab:not([data-current])) { background-color: var(--sp-bar-shade); box-shadow: inset 0 -1px 0 var(--sp-line); }
+  :where(.sp-ui) :where(.sp-egroup__tabs) { display: flex; flex: 0 1 auto; align-items: stretch; min-width: 0; min-height: 38px; overflow-x: auto; scrollbar-width: none; }
+  :where(.sp-ui) :where(.sp-egroup__new) { display: flex; flex: none; align-items: center; padding: 0 4px; }
   :where(.sp-ui) :where(.sp-egroup__fill) { flex: 1; min-width: 12px; }
   :where(.sp-ui) :where(.sp-egroup__start) { display: flex; flex: none; align-items: center; padding: 0 2px 0 6px; }
   :where(.sp-ui) :where(.sp-egroup__actions) { display: flex; flex: none; align-items: center; gap: 2px; padding: 0 6px; }
   :where(.sp-ui) :where(.sp-egroup__actions > [data-part="actions"]) { margin-right: 4px; padding-right: 6px; border-right: 1px solid var(--sp-line); }
-  :where(.sp-ui) :where(.sp-etab) { position: relative; display: inline-flex; flex: none; align-items: center; max-width: 220px; height: 32px; border-radius: var(--sp-radius-md) var(--sp-radius-md) 0 0; color: var(--sp-text-3); }
-  :where(.sp-ui) :where(.sp-etab:hover) { background: var(--sp-hover); color: var(--sp-text-2); }
-  :where(.sp-ui) :where(.sp-etab[data-current]) { background: var(--sp-hover); color: var(--sp-text-2); box-shadow: inset 0 -2px 0 var(--sp-line-strong); }
-  :where(.sp-ui) :where(.sp-egroup[data-focused] .sp-etab[data-current]) { background: var(--sp-active); color: var(--sp-text); box-shadow: inset 0 -2px 0 var(--sp-accent-text); }
+  :where(.sp-ui) :where(.sp-etab) { position: relative; display: inline-flex; flex: none; align-items: center; max-width: 220px; color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-etab:hover) { background-image: linear-gradient(var(--sp-hover), var(--sp-hover)); color: var(--sp-text-2); }
+  :where(.sp-ui) :where(.sp-etab[data-current]) { background: transparent; color: var(--sp-text-2); box-shadow: inset 1px 0 0 var(--sp-line), inset -1px 0 0 var(--sp-line); }
+  :where(.sp-ui) :where(.sp-etab[data-current]:first-child) { box-shadow: inset -1px 0 0 var(--sp-line); }
+  :where(.sp-ui) :where(.sp-egroup[data-focused] .sp-etab[data-current]) { color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-etab[data-drop="before"])::before, :where(.sp-ui) :where(.sp-etab[data-drop="after"])::after { content: ""; position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: var(--sp-radius-xs); background: var(--sp-accent); pointer-events: none; }
   :where(.sp-ui) :where(.sp-etab[data-drop="before"])::before { left: -2px; }
   :where(.sp-ui) :where(.sp-etab[data-drop="after"])::after { right: -2px; }
-  :where(.sp-ui) :where(.sp-etab__open) { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 2px 0 10px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; font-size: var(--sp-fs-small); cursor: pointer; }
+  /* The strip scrolls, so it clips a mark past its ends: at the first and last tab it goes inside. */
+  :where(.sp-ui) :where(.sp-etab[data-drop="before"]:first-child)::before { left: 0; }
+  :where(.sp-ui) :where(.sp-etab[data-drop="after"]:last-child)::after { right: 0; }
+  :where(.sp-ui) :where(.sp-etab__open) { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 2px 0 12px; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: var(--sp-fs-small); cursor: pointer; }
   :where(.sp-ui) :where(.sp-etab[data-pinned] .sp-etab__open) { padding-right: 0; }
-  :where(.sp-ui) :where(.sp-etab__open:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-etab__open:focus-visible) { outline: 0; box-shadow: inset 0 0 0 1px var(--sp-accent-text); }
   :where(.sp-ui) :where(.sp-etab__label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A preview is in italics: the next place opened here replaces it. */
   :where(.sp-ui) :where(.sp-etab[data-preview] .sp-etab__label) { font-style: italic; }
@@ -108,40 +118,38 @@
   :where(.sp-ui) :where(.sp-etab__btn:hover) { background: var(--sp-active); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-egroup__stage) { position: relative; display: flex; flex: 1; min-height: 0; }
   :where(.sp-ui) :where(.sp-egroup__stage > .sp-main__body) { flex: 1; min-width: 0; }
-  :where(.sp-ui) :where(.sp-main__body, .sp-panel__body)::-webkit-scrollbar-corner { background: transparent; }
   /* Where a dragged tab would go: the half of the group it would split off, or all of it to join. */
   :where(.sp-ui) :where(.sp-egroup__drop) { position: absolute; inset: 4px; z-index: 3; border: 1px solid var(--sp-accent); border-radius: var(--sp-radius-md); background: color-mix(in srgb, var(--sp-accent) 14%, transparent); pointer-events: none; transition: inset 120ms; }
   :where(.sp-ui) :where(.sp-egroup__drop[data-zone="left"]) { right: 50%; }
   :where(.sp-ui) :where(.sp-egroup__drop[data-zone="right"]) { left: 50%; }
   :where(.sp-ui) :where(.sp-egroup__drop[data-zone="up"]) { bottom: 50%; }
   :where(.sp-ui) :where(.sp-egroup__drop[data-zone="down"]) { top: 50%; }
-  :where(.sp-ui) :where(.sp-bench__tabs--set) { padding-top: 4px; background: var(--sp-layer-0); }
   :where(.sp-ui) :where(.sp-bench .sp-main) { border-radius: var(--sp-radius-lg); }
   :where(.sp-ui) :where(.sp-bench__activity) { display: flex; flex-direction: column; align-items: center; flex: none; gap: 4px; width: 48px; padding: 0 0 8px; }
   :where(.sp-ui) :where(.sp-bench__act) { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: var(--sp-text-3); cursor: pointer; }
   :where(.sp-ui) :where(.sp-bench__act:hover) { background: var(--sp-hover); color: var(--sp-text-2); }
   :where(.sp-ui) :where(.sp-bench__act[aria-pressed="true"]) { background: var(--sp-active); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-bench__act:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
-  :where(.sp-ui) :where(.sp-bench__act[data-tip]:hover, .sp-bench__act[data-tip]:focus-visible)::after { content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); z-index: 10; padding: 4px 8px; border-radius: var(--sp-radius); background: var(--sp-layer-3); box-shadow: var(--sp-shadow); color: var(--sp-text); font-size: var(--sp-fs-label); white-space: pre; pointer-events: none; text-shadow: none; }
   :where(.sp-ui) :where(.sp-bench__act-fill) { flex: 1; }
   :where(.sp-ui) :where(.sp-bench__none) { margin: 0; padding: 8px 6px; color: var(--sp-text-3); font-size: var(--sp-fs-small); }
   /* The editor's tabs: the places open, or a module's working set. */
-  :where(.sp-ui) :where(.sp-bench__tabs) { display: flex; flex: none; gap: 2px; padding: 6px 10px 0; overflow-x: auto; border-bottom: 1px solid var(--sp-line); scrollbar-width: none; }
-  :where(.sp-ui) :where(.sp-bench__tab) { position: relative; display: inline-flex; flex: none; align-items: center; max-width: 220px; height: 32px; border-radius: var(--sp-radius-md) var(--sp-radius-md) 0 0; color: var(--sp-text-3); }
-  :where(.sp-ui) :where(.sp-bench__tab:hover) { background: var(--sp-hover); color: var(--sp-text-2); }
-  :where(.sp-ui) :where(.sp-bench__tab[data-current]) { background: var(--sp-active); color: var(--sp-text); box-shadow: inset 0 -2px 0 var(--sp-accent-text); }
-  :where(.sp-ui) :where(.sp-bench__tab-open) { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 2px 0 10px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; font-size: var(--sp-fs-small); cursor: pointer; }
-  :where(.sp-ui) :where(.sp-bench__tab-open:focus-visible) { outline: 0; box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-bench__tabs) { display: flex; flex: none; align-items: stretch; min-height: 34px; overflow-x: auto; scrollbar-width: none; }
+  :where(.sp-ui) :where(.sp-bench__tabs)::after { content: ""; flex: 1 0 0; background-color: var(--sp-bar-shade); box-shadow: inset 0 -1px 0 var(--sp-line); }
+  :where(.sp-ui) :where(.sp-bench__tab) { position: relative; display: inline-flex; flex: none; align-items: center; max-width: 220px; color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-bench__tab:hover) { background-image: linear-gradient(var(--sp-hover), var(--sp-hover)); color: var(--sp-text-2); }
+  :where(.sp-ui) :where(.sp-bench__tab[data-current]) { background: transparent; color: var(--sp-text); box-shadow: inset 1px 0 0 var(--sp-line), inset -1px 0 0 var(--sp-line); }
+  :where(.sp-ui) :where(.sp-bench__tab[data-current]:first-child) { box-shadow: inset -1px 0 0 var(--sp-line); }
+  :where(.sp-ui) :where(.sp-bench__tab-open) { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 2px 0 12px; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: var(--sp-fs-small); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-bench__tab-open:focus-visible) { outline: 0; box-shadow: inset 0 0 0 1px var(--sp-accent-text); }
   :where(.sp-ui) :where(.sp-bench__tab-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-bench__tab-close) { display: grid; place-items: center; flex: none; width: 20px; height: 20px; margin-right: 6px; padding: 0; border: 0; border-radius: var(--sp-radius-sm); background: transparent; color: inherit; opacity: 0; cursor: pointer; }
   :where(.sp-ui) :where(.sp-bench__tab:hover .sp-bench__tab-close, .sp-bench__tab[data-current] .sp-bench__tab-close) { opacity: 1; }
   :where(.sp-ui) :where(.sp-bench__tab-close:hover) { background: var(--sp-active); }
   /* A workspace's page drawn in a side bar: one column, and a surface such as a desktop edge to edge. */
   :where(.sp-ui) :where(.sp-bench__sidepage) { display: block; }
-  :where(.sp-ui) :where(.sp-bench__sidepage[data-fill]) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-  :where(.sp-ui) :where(.sp-bench__sidepage[data-fill] > *) { flex: 1; min-height: 0; }
+  :where(.sp-ui) :where(.sp-bench__sidepage:is([data-fill], :has(.sp-log--fill))) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  :where(.sp-ui) :where(.sp-bench__sidepage:is([data-fill], :has(.sp-log--fill)) > *) { flex: 1; min-height: 0; }
   /* A thing's pages inside a workspace, over the editor. */
-  :where(.sp-ui) :where(.sp-bench__tabs--pages) { padding-top: 4px; background: var(--sp-layer-0); }
   /* The window's last line. */
   :where(.sp-ui) :where(.sp-sidebar) { display: flex; flex-direction: column; flex: none; width: 240px; min-height: 0; }
   :where(.sp-ui) :where(.sp-perf) { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: -8px 16px 6px; color: var(--sp-text-3); font-weight: 400; font-size: var(--sp-fs-caption); line-height: 16px; font-family: var(--sp-mono); font-variant-numeric: tabular-nums; }
@@ -181,12 +189,12 @@
   }
   /* A fill page in an editor group: no page margins and no scroll gutter, the surface takes the group to its edges.
      After the column's own rules, which have the same weight, so it wins on a phone too. */
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill]) { display: flex; flex-direction: column; overflow: hidden; scrollbar-gutter: auto; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] > .sp-main__inner) { display: flex; flex: 1; flex-direction: column; min-height: 0; max-width: none; padding: 0; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] :is(.sp-area, .sp-area__row, .sp-area__main)) { display: flex; flex: 1; min-height: 0; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area) { flex-direction: column; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main) { flex-direction: column; min-width: 0; }
-  :where(.sp-ui) :where(.sp-egroup__body[data-fill] .sp-area__main > *) { flex: 1; min-height: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body:is([data-fill], :has(.sp-log--fill))) { display: flex; flex-direction: column; overflow: hidden; scrollbar-gutter: auto; }
+  :where(.sp-ui) :where(.sp-egroup__body:is([data-fill], :has(.sp-log--fill)) > .sp-main__inner) { display: flex; flex: 1; flex-direction: column; min-height: 0; max-width: none; padding: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body:is([data-fill], :has(.sp-log--fill)) :is(.sp-area, .sp-area__row, .sp-area__main)) { display: flex; flex: 1; min-height: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body:is([data-fill], :has(.sp-log--fill)) .sp-area) { flex-direction: column; }
+  :where(.sp-ui) :where(.sp-egroup__body:is([data-fill], :has(.sp-log--fill)) .sp-area__main) { flex-direction: column; min-width: 0; }
+  :where(.sp-ui) :where(.sp-egroup__body:is([data-fill], :has(.sp-log--fill)) .sp-area__main > *) { flex: 1; min-height: 0; }
 
   /* ---------- Boot ---------- */
   :where(.sp-ui.sp-boot) { display: grid; place-items: center; height: 100%; background: var(--sp-bg); }
@@ -199,7 +207,7 @@
   :where(.sp-ui) :where(.sp-immersive__bar) { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 20px; flex: none; }
   :where(.sp-ui) :where(.sp-immersive__brand) { height: 22px; width: auto; }
   :where(.sp-ui) :where(.sp-immersive__stage) { display: grid; flex: 1; place-items: center; padding: 16px 16px 32px; }
-  :where(.sp-ui) :where(.sp-immersive__card) { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 400px; text-align: center; animation: sp-rise 200ms ease-out; }
+  :where(.sp-ui) :where(.sp-immersive__card) { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 400px; text-align: center; animation: sp-fade 200ms ease-out; }
   :where(.sp-ui) :where(.sp-immersive__foot) { display: flex; justify-content: center; gap: 8px; min-height: 56px; padding: 0 16px 20px; flex: none; }
   :where(.sp-ui) :where(.sp-immersive__mark) { width: 56px; height: 56px; margin-bottom: 4px; }
   :where(.sp-ui) :where(.sp-immersive__title) { font-size: var(--sp-fs-title); font-weight: 600; line-height: 30px; letter-spacing: -0.01em; text-wrap: balance; }
@@ -278,9 +286,10 @@
   :where(.sp-ui) :where(.sp-head-row) { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; padding: 4px 8px; border-bottom: 1px solid var(--sp-line); }
   :where(.sp-ui) :where(.sp-head-row__end) { display: flex; align-items: center; gap: 4px; margin-left: auto; }
   :where(.sp-ui) :where(.sp-head-row__search) { display: flex; flex: 1 1 100%; align-items: flex-start; gap: 4px; min-width: 0; }
+  /* The open search is the row: its field takes the width, the close button ends it. */
   :where(.sp-ui) :where(.sp-head-row__search > .sp-coll-query) { flex: 1; min-width: 0; }
-  :where(.sp-ui) :where(.sp-head-row__search > [data-part="search-field"]) { flex: 0 1 320px; min-width: 0; }
-  :where(.sp-ui) :where(.sp-head-row__search .sp-filter-bar__row > [data-part="search-field"]) { flex: 0 1 320px; min-width: 120px; }
+  :where(.sp-ui) :where(.sp-head-row__search > [data-part="search-field"]) { flex: 1; min-width: 0; }
+  :where(.sp-ui) :where(.sp-head-row__search .sp-filter-bar__row > [data-part="search-field"]) { flex: 1 1 120px; min-width: 0; }
   :where(.sp-ui) :where(.sp-head-row__search > .sp-icon-btn) { flex: none; margin-top: 2px; }
   :where(.sp-ui) :where(.sp-egroup__row) { padding-inline: 12px; }
   /* A page's search placed as a tool: a field of a usable width on the line, the row's width on the row. */
@@ -298,9 +307,21 @@
   /* As a window's title bar: it drags the window, its controls don't, and it keeps clear of the window's own buttons. */
   :where(.sp-ui) :where(.sp-appbar[data-window]) { -webkit-app-region: drag; app-region: drag; padding-left: max(var(--sp-appbar-start), env(titlebar-area-x, 0px)); padding-right: max(var(--sp-appbar-end), calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); }
   :where(.sp-ui) :where(.sp-appbar[data-window]) :where(button, a, input, [role="button"], [role="search"], [tabindex]) { -webkit-app-region: no-drag; app-region: no-drag; }
+  /* Electron drags the window by these regions whatever is drawn over them, so while a layer covers the bar it stops
+     dragging and the layer's controls get the clicks. A full-window flow drags the window by its own bar instead. */
+  :where(:root:has(.sp-ui.sp-flow, .sp-ui.sp-scrim)) :where(.sp-ui) :where(.sp-appbar[data-window]) { -webkit-app-region: no-drag; app-region: no-drag; }
+  :where(.sp-ui.sp-flow, .sp-ui.sp-scrim, .sp-ui.sp-dialog, .sp-ui.sp-menu, .sp-ui.sp-pop, .sp-ui.sp-sheet, .sp-ui.sp-toast) { -webkit-app-region: no-drag; app-region: no-drag; }
+  :where(:root[data-frameless]) :where(.sp-ui) :where(.sp-flow__bar) { -webkit-app-region: drag; app-region: drag; padding-left: max(16px, env(titlebar-area-x, 0px)); padding-right: max(16px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))); }
+  :where(:root[data-frameless]) :where(.sp-ui) :where(.sp-flow__bar) :where(button, a, input, [role="button"], [tabindex]) { -webkit-app-region: no-drag; app-region: no-drag; }
   /* A dense bar's mark: as wide as the activity bar's buttons and over them. It names the app and goes nowhere. */
   :where(.sp-ui) :where(.sp-appbar__mark) { display: grid; place-items: center; flex: none; width: 40px; height: 32px; }
   :where(.sp-ui) :where(.sp-appbar__mark) > img { width: 18px; height: 18px; }
+  /* The app's menu behind its mark. A button, so a frameless window's title bar does not take its clicks to drag or
+     double clicks to maximize. */
+  :where(.sp-ui) :where(.sp-appbar__menu) { display: grid; place-items: center; width: 32px; height: 28px; padding: 0; border: 0; border-radius: var(--sp-radius-md); background: transparent; color: inherit; cursor: pointer; }
+  :where(.sp-ui) :where(.sp-appbar__menu:hover, .sp-appbar__menu[data-popup-open]) { background: var(--sp-hover); }
+  :where(.sp-ui) :where(.sp-appbar__menu:focus-visible) { outline: none; box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-appbar__menu) > img { width: 18px; height: 18px; }
   /* The search in the middle of a dense bar: a field-like button that opens the palette. */
   :where(.sp-ui) :where(.sp-appbar__search) { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; width: min(42vw, 440px); height: 28px; padding: 0 6px 0 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-field); color: var(--sp-text-3); font: inherit; font-size: var(--sp-fs-label); cursor: pointer; }
   :where(.sp-ui) :where(.sp-appbar__search:hover) { background: var(--sp-hover); color: var(--sp-text-2); }
@@ -373,7 +394,7 @@
   /* Immersive omnibox (cmdk uses [data-selected="true"]). */
   :where(.sp-ui) :where(.sp-imm-omni) { position: relative; width: min(620px, 100%); }
   :where(.sp-ui) :where(.sp-imm-omni__box) { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px 0 14px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-2); box-shadow: 0 0 0 1px var(--sp-line-strong), var(--sp-shadow-soft); color: var(--sp-text-3); cursor: text; }
-  :where(.sp-ui) :where(.sp-imm-omni__box:focus-within) { box-shadow: var(--sp-focus), var(--sp-shadow-soft); }
+  :where(.sp-ui) :where(.sp-imm-omni__box:focus-within) { box-shadow: 0 0 0 1px var(--sp-line-focus), var(--sp-shadow-soft); }
   :where(.sp-ui) :where(.sp-imm-omni__box) input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--sp-text); font-size: var(--sp-fs-heading); }
   :where(.sp-ui) :where(.sp-imm-omni__box) input::placeholder { color: var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-imm-omni__results) { margin-top: 8px; max-height: 50vh; overflow: auto; padding: 6px; border-radius: var(--sp-radius-lg); background: var(--sp-layer-3); box-shadow: var(--sp-shadow); }
@@ -437,10 +458,8 @@
   :where(.sp-ui) :where(.sp-imm-tab) { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: var(--sp-radius-xl); background: transparent; color: var(--sp-text-3); cursor: pointer; transition: background-color 100ms, color 100ms; }
   :where(.sp-ui) :where(.sp-imm-tab:hover) { background: var(--sp-hover); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-imm-tab[aria-current="true"]) { background: var(--sp-active); color: var(--sp-text); }
-  :where(.sp-ui) :where(.sp-imm-tab[data-tip]:hover, .sp-imm-tab[data-tip]:focus-visible)::after { content: attr(data-tip); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: 5px 9px; border-radius: var(--sp-radius-md); background: var(--sp-layer-3); box-shadow: inset 0 0 0 1px var(--sp-line), var(--sp-shadow); color: var(--sp-text); font-size: var(--sp-fs-small); white-space: pre; pointer-events: none; }
   :where(.sp-ui) :where(.sp-imm-rail--end) { width: 72px; }
   :where(.sp-ui) :where(.sp-imm-rail--end:empty) { display: none; }
-  :where(.sp-ui) :where(.sp-imm-rail--end .sp-imm-tab[data-tip]:hover, .sp-imm-rail--end .sp-imm-tab[data-tip]:focus-visible)::after { left: auto; right: calc(100% + 10px); }
   :where(.sp-ui) :where(.sp-imm-tab:focus-visible) { box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-imm-tab .sp-icon) { width: 19px; height: 19px; }
   :where(.sp-ui) :where(.sp-imm-tab--danger) { color: var(--sp-danger); }
@@ -474,20 +493,22 @@
 
   /* ---------- Command palette (cmdk) ---------- */
   :where(.sp-ui.sp-palette-scrim, .sp-ui .sp-palette-scrim) { position: fixed; inset: 0; z-index: 2147483000; background: var(--sp-scrim); }
-  :where(.sp-ui.sp-palette, .sp-ui .sp-palette) { position: fixed; top: 12vh; left: 50%; z-index: 2147483001; display: flex; flex-direction: column; width: min(600px, calc(100vw - 32px)); max-height: 70vh; margin: 0; padding: 0; overflow: hidden; transform: translateX(-50%); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-xl); background: var(--sp-layer-3); box-shadow: var(--sp-shadow-drop); outline: none; }
+  :where(.sp-ui.sp-palette, .sp-ui .sp-palette) { position: fixed; top: 12vh; left: 50%; z-index: 2147483001; display: flex; flex-direction: column; width: min(640px, calc(100vw - 32px)); max-height: min(520px, 70vh); margin: 0; padding: 0; overflow: hidden; transform: translateX(-50%); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-xl); background: var(--sp-layer-3); box-shadow: var(--sp-shadow-drop); outline: none; }
   :where(.sp-ui) :where(.sp-palette__command) { display: flex; flex-direction: column; min-height: 0; }
-  :where(.sp-ui) :where(.sp-palette__field) { display: flex; flex: none; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--sp-line-faint); color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-palette__field) { display: flex; flex: none; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--sp-line); color: var(--sp-text-3); }
   :where(.sp-ui) :where(.sp-palette__input) { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--sp-text); font: inherit; font-size: var(--sp-fs-body); }
   :where(.sp-ui) :where(.sp-palette__cancel) { border: 0; background: none; color: var(--sp-accent-text); font: inherit; cursor: pointer; }
-  :where(.sp-ui) :where(.sp-palette__list) { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
-  :where(.sp-ui) :where(.sp-palette__title) { padding: 8px 8px 4px; color: var(--sp-text-3); font-size: var(--sp-fs-micro); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-  :where(.sp-ui) :where(.sp-palette__item) { display: flex; align-items: center; gap: 10px; height: var(--sp-row-lg); padding: 0 8px; border-radius: var(--sp-radius); color: var(--sp-text-2); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-palette__list) { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 6px; scroll-padding-block: 6px; }
+  :where(.sp-ui) :where(.sp-palette__title) { padding: 10px 10px 4px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-weight: 500; }
+  :where(.sp-ui) :where(.sp-palette__item) { display: flex; align-items: center; gap: 10px; height: var(--sp-row); padding: 0 10px; border-radius: var(--sp-radius); color: var(--sp-text-2); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-palette__item > .sp-icon) { flex: none; color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-palette__item[data-selected="true"] > .sp-icon) { color: var(--sp-text-2); }
   :where(.sp-ui) :where(.sp-palette__item[data-highlighted], .sp-palette__item[data-selected="true"]) { background: var(--sp-active); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-palette__label) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-palette__hint) { flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-meta); text-overflow: ellipsis; white-space: nowrap; }
-  :where(.sp-ui) :where(.sp-palette__item > .sp-kbd) { margin-left: auto; }
+  :where(.sp-ui) :where(.sp-palette__item > .sp-kbd) { flex: none; margin-left: auto; }
   :where(.sp-ui) :where(.sp-palette__empty) { padding: 24px 8px; color: var(--sp-text-3); text-align: center; }
-  :where(.sp-ui) :where(.sp-palette__foot) { display: flex; flex: none; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--sp-line-faint); color: var(--sp-text-3); font-size: var(--sp-fs-meta); }
+  :where(.sp-ui) :where(.sp-palette__foot) { display: flex; flex: none; align-items: center; gap: 16px; height: 34px; padding: 0 16px; border-top: 1px solid var(--sp-line); color: var(--sp-text-3); font-size: var(--sp-fs-meta); }
   :where(.sp-ui.sp-palette[data-full], .sp-ui .sp-palette[data-full]) { inset: 0; top: 0; width: 100%; max-height: none; height: 100dvh; padding-top: var(--sp-safe-top, 0px); transform: none; border: 0; border-radius: 0; }
 
   /* ---------- Split (react-resizable-panels v4 Group & Separator) ---------- */
@@ -505,8 +526,12 @@
   /* ---------- Appearance settings ---------- */
   :where(.sp-ui) :where(.sp-appearance-pad) { padding: 14px 16px; }
   :where(.sp-ui) :where(.sp-appearance) { display: grid; gap: 14px; max-width: 420px; }
+  :where(.sp-ui) :where(.sp-inspector .sp-appearance) { max-width: none; }
   :where(.sp-ui) :where(.sp-appearance__accent) { display: inline-flex; align-items: center; gap: 8px; }
-  :where(.sp-ui) :where(.sp-appearance__accent input[type="color"]) { width: 36px; height: 28px; padding: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-sm); background: none; cursor: pointer; }
+  /* A layer's fields under its name, set off by a line. The legend floats so it lays out as the grid's first row. */
+  :where(.sp-ui) :where(.sp-appearance__layer) { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-appearance__layer + :not(.sp-appearance__layer)) { padding-top: 14px; border-top: 1px solid var(--sp-line); }
+  :where(.sp-ui) :where(.sp-appearance__layer > legend) { float: left; width: 100%; padding: 0; color: var(--sp-text); font-size: var(--sp-fs-body); font-weight: 600; }
 
   /* ---------- sparrow.terminal@1 ---------- */
   :where(.sp-ui) :where(.sp-terminal), :where(.sp-terminal) { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; overflow: hidden; border-radius: var(--sp-radius-md); background: var(--sp-term-bg); color: var(--sp-term-fg); }
@@ -543,8 +568,53 @@
   :where(.sp-ui) :where(.sp-bench__frame .sp-bench__vhead) { height: 39px; border-bottom: 1px solid var(--sp-line); }
   :where(.sp-ui) :where(.sp-bench__frame .sp-bench__vhead[data-searching]) { height: auto; min-height: 39px; }
   :where(.sp-ui) :where(.sp-bench__frame .sp-bench__vhead + .sp-sidebar__body) { padding-top: 8px; }
+
+  /* ---------- A pane that is one list ----------
+     A page or collection whose whole content is one table or list fills its editor group edge to edge, as a grid in an
+     editor does: no column in the middle and no card around it, its head stuck under the tab bar and the page's gutter
+     inside the first and last cells. A hub screen of one section with one list gets the same. Nested rules stay in
+     :where() so they keep the kit's zero specificity. */
+  :where(.sp-ui) :where(.sp-egroup__body:has(> .sp-main__inner > .sp-area > .sp-area__row > .sp-area__main > :is(.sp-coll--table, .sp-coll--list, .sp-list, .sp-view-stack:has(> .sp-section:only-child > .sp-card:last-child > :is(.sp-table, .sp-list))):only-child)) {
+    --sp-list-head: var(--sp-layer-1);
+    overflow-y: auto;
+    scrollbar-gutter: auto;
+    & > :where(.sp-main__inner) { max-width: none; padding: 0; }
+    & :where(.sp-area__main > .sp-coll, .sp-view-stack, .sp-view-stack > .sp-section) { gap: 0; }
+    & :where(.sp-area__main :is(.sp-card, .sp-list, .sp-table)) { border: 0; border-radius: 0; background: transparent; }
+    & :where(.sp-area__main .sp-table :is(th, td)) { border-radius: 0; }
+    & :where(.sp-area__main .sp-table thead th) { position: sticky; top: 0; z-index: 1; background: var(--sp-list-head); }
+    & :where(.sp-area__main .sp-table :is(th, td):first-child) { padding-left: 20px; }
+    & :where(.sp-area__main .sp-table :is(th, td):last-child) { padding-right: 16px; }
+    & :where(.sp-area__main .sp-list__row) { padding-inline: 20px 16px; }
+    & :where(.sp-area__main .sp-section__head) { min-height: 40px; padding: 4px 12px 4px 20px; }
+  }
+
+  /* The search row over such a list needs no line of its own: the list's head follows it. */
+  :where(.sp-ui) :where(.sp-head-row:has(+ .sp-egroup__stage > .sp-egroup__body > .sp-main__inner > .sp-area > .sp-area__row > .sp-area__main > :is(.sp-coll--table, .sp-coll--list, .sp-list, .sp-view-stack:has(> .sp-section:only-child > .sp-card:last-child > :is(.sp-table, .sp-list))):only-child)) { border-bottom: 0; }
+
+  /* Where something shows through the content (transparent panels, raised chrome) any surface under the head would be
+     a band of another colour, so the head has none: at the top it is the content. Once rows scroll under it, it blurs
+     them, the blur following the scroll so nothing changes at rest. */
+  :where(:root:is([data-translucent], [data-chrome="raised"])) :where(.sp-ui) :where(.sp-egroup__body) { --sp-list-head: transparent; }
+  :where(:root:is([data-translucent], [data-chrome="raised"])) :where(.sp-ui) :where(.sp-egroup__body .sp-table thead th) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  @supports not (animation-timeline: scroll()) {
+    :where(:root:is([data-translucent], [data-chrome="raised"])) :where(.sp-ui) :where(.sp-egroup__body .sp-table thead th) { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+  }
+  @supports (animation-timeline: scroll()) {
+    :where(:root:is([data-translucent], [data-chrome="raised"])) :where(.sp-ui) :where(.sp-egroup__body .sp-table thead th) { animation: sp-list-head-under linear both; animation-timeline: scroll(nearest block); animation-range: 0 24px; }
+  }
+
+  /* ---------- Raised chrome ----------
+     The bars and rails are a panel over the content, which lies on the ground: the shell's own surface is the chrome,
+     the ground's picture under the panel's colour, and the frame shows the ground as the shell does without it. */
+  :where(:root[data-chrome="raised"]) :where(.sp-ui) :where(.sp-shell[data-layout="workbench"])::before { inset: var(--sp-chrome-reach); filter: var(--sp-chrome-filter); }
+  :where(:root[data-chrome="raised"]) :where(.sp-ui) :where(.sp-shell[data-layout="workbench"])::after { background: linear-gradient(var(--sp-layer-1), var(--sp-layer-1)), linear-gradient(var(--sp-backdrop-dim), var(--sp-backdrop-dim)); }
+  :where(:root[data-chrome="raised"]) :where(.sp-ui) :where(.sp-shell[data-layout="workbench"] .sp-bench__frame) { position: relative; isolation: isolate; background: var(--sp-ground); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :where(:root[data-chrome="raised"]) :where(.sp-ui) :where(.sp-shell[data-layout="workbench"] .sp-bench__frame)::before { content: ""; position: absolute; inset: var(--sp-ground-reach); z-index: -1; background: var(--sp-backdrop), var(--sp-ground); filter: var(--sp-ground-filter); pointer-events: none; }
+  :where(:root[data-chrome="raised"]) :where(.sp-ui) :where(.sp-shell[data-layout="workbench"] .sp-bench__frame)::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--sp-backdrop-dim); pointer-events: none; }
+  /* Text on the chrome is on a layer now. */
+  :where(:root[data-chrome="raised"]) :where(.sp-ui) :where(.sp-shell[data-layout="workbench"]) :where(.sp-appbar, .sp-bench__activity) { text-shadow: none; }
   :where(.sp-ui) :where(.sp-bench__side > .sp-sidebar, .sp-bench__right) { flex: 1; width: auto; min-width: 0; }
   /* The right rail mirrors the activity bar: its tips open to the left, its marks are on its right edge. */
-  :where(.sp-ui) :where(.sp-bench__activity--right .sp-bench__act[data-tip]:hover, .sp-bench__activity--right .sp-bench__act[data-tip]:focus-visible)::after { left: auto; right: calc(100% + 8px); }
   :where(.sp-ui) :where(.sp-bench__activity--right .sp-bench__act[data-here]:not([aria-pressed="true"]), .sp-bench__activity--right .sp-bench__act[aria-pressed="true"])::before { left: auto; right: -6px; }
 }

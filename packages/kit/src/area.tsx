@@ -242,7 +242,7 @@ export function ViewRail(props: { children?: ReactNode }): ReactNode {
   return el ? createPortal(props.children, el) : null;
 }
 
-/** An icon tile on a rail: the label names it on hover and focus, and to screen readers. */
+/** An icon tile on the end rail: the label names it on hover and focus, and to screen readers. */
 export function RailButton(props: { icon: string; label: string; onClick?: () => void; disabled?: boolean; danger?: boolean; pressed?: boolean }): ReactNode {
   return (
     <button
@@ -251,6 +251,7 @@ export function RailButton(props: { icon: string; label: string; onClick?: () =>
       data-nav=""
       aria-label={props.label}
       data-tip={props.label}
+      data-tip-side="left"
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? 'true' : 'false'}
       disabled={props.disabled}
       onClick={() => props.onClick?.()}

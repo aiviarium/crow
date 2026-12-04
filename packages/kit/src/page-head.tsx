@@ -89,7 +89,7 @@ export function PageHead(p: PageHeadProps): ReactNode {
   // goes again only when what it shows changes, so a page that draws each time doesn't loop through the shell.
   const latest = useRef(p.actions);
   latest.current = p.actions;
-  const shape = p.actions?.map((a) => [a.label, a.icon, a.group, a.primary, a.danger, a.disabled, a.busy, placeKey(a.place)].join('\u0001')).join('\u0002');
+  const shape = p.actions ? itemsKey(p.actions) : undefined;
   useEffect(() => {
     if (!takes) return;
     takes(shape === undefined ? undefined : (latest.current ?? []).map((a, i) => ({ ...a, run: () => latest.current?.[i]?.run() })));
@@ -159,6 +159,10 @@ export function PageHead(p: PageHeadProps): ReactNode {
     </>
   );
 }
+
+/** What a list of items shows, submenus and checks included: the list goes to the shell again when it changes. */
+const itemsKey = (items: readonly (ActionItem | MenuItem)[]): string =>
+  items.map((a) => `[${[a.label, a.icon, a.group, a.primary, a.danger, a.disabled, (a as ActionItem).busy, a.checked, placeKey(a.place), a.items ? itemsKey(a.items) : ''].join('\u0001')}]`).join('');
 
 const placeKey = (p?: Placement): string => (p ? [p.order, p.priority, p.anchor, p.layout, p.minWidth].join(',') : '');
 

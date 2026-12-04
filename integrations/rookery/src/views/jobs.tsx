@@ -220,7 +220,8 @@ export function auditPlace(ctx: Ctx) {
       id: String(e.seq),
       label: e.action,
       icon: "shield",
-      meta: [people(e.actor), e.subject, e.outcome?.message].filter(Boolean).join(" · "),
+      meta: people(e.actor),
+      ...(e.subject ? { description: e.subject } : {}),
       ...(e.outcome ? { status: { tone: "danger" as const, label: e.outcome.message } } : {}),
       fields: {
         at: e.at?.getTime() ?? 0,

@@ -13,7 +13,7 @@ import { cx } from '@crow/kit/common.js';
 import { cell, useCell } from '@crow/kit/cell.js';
 import { Layers, ShownView, SideView } from '@crow/kit/area.js';
 import { HeadActions, ICON, PageHeadSlots, ToolHost, useElementWidth, type PlacedTool } from '@crow/kit/page-head.js';
-import { Button, Icon, IconButton, Menu, splitActions } from '@crow/kit/kit.js';
+import { Icon, IconButton, Menu, splitActions } from '@crow/kit/kit.js';
 import type { ActionItem } from '@crow/kit/types.js';
 import { itemMenu, menuExtras } from '@crow/kit/menus.js';
 import { keyTaken, keyTarget, typingIn, type Entry, type MenuItem, type Segment } from '@crow/kit/nav.js';
@@ -45,6 +45,7 @@ import {
   visit,
   type Box,
   type Editors,
+  type From,
   type Group,
   type OpenAs,
   type Side,
@@ -94,6 +95,12 @@ function loadShelf(): Shelf {
   }
 }
 const shelf: Shelf = loadShelf();
+
+/** Forgets every workspace's tabs and starts the editors empty, as on a new device. */
+export function resetEditors(): void {
+  Object.assign(shelf, { key: '', sets: {}, order: [] });
+  editors.set(emptyEditors());
+}
 function saveShelf(): void {
   try {
     localStorage.setItem(SHELF, JSON.stringify(shelf));
@@ -114,11 +121,16 @@ export function heldScope(): Segment[] | undefined {
   return shelf.key && scopeRoot && workspaceOf(scopeRoot) === shelf.key && appWide(nav.location().stack) ? scopeRoot : undefined;
 }
 
-/** Runs a move so that what it opens gets a tab of its own, as a middle-click would. */
-export function openInTab(move: () => void): void {
+/** Runs a move so that what it opens gets a tab of its own, as a middle-click would; `el` is what it was asked from. */
+export function openInTab(move: () => void, el?: Element): void {
   const before = nav.location();
   pendingAs = 'tab';
-  move();
+  acting = sideOf(el ?? null);
+  try {
+    move();
+  } finally {
+    acting = undefined;
+  }
   if (nav.location() === before) pendingAs = undefined;
 }
 
@@ -185,6 +197,16 @@ function placeOf(stack: readonly Segment[]): Tab | undefined {
   };
 }
 
+/** The node a location shows: on a workspace, its page shown; else the last thing's page, or the last node. */
+function shownNode(stack: readonly Segment[]): string | undefined {
+  const i = stack.length - 1;
+  if (i < 0) return undefined;
+  const ws = nav.workspace(stack);
+  const page = ws && ws.depth === i ? pageOf(ws.level.entries) : undefined;
+  if (page && page.kind !== 'section' && page.kind !== 'set') return page.id;
+  return stack[i]!.page ?? stack[i]!.node;
+}
+
 /** Puts a new state in place and moves the location to its focused tab, or home when the focused group has none. */
 export function commit(next: Editors): void {
   editors.set(next);
@@ -234,6 +256,26 @@ const MIME = 'application/x-crow-tab';
 
 /** How the next place opened opens: set around a middle-click, a Ctrl+click or "Open in new tab", then used once. */
 let pendingAs: OpenAs | undefined;
+
+/** The side the next place opened was opened from, when a click or key there moved the location; used once. */
+let pendingFrom: From | undefined;
+
+/** The side of the click or key being handled, while it is: each location change takes it as `pendingFrom`. */
+let acting: From | undefined;
+
+/**
+ * A click or key in a page (a row of its list) is being handled: the place it opens is a tab after the page's, and the
+ * page's preview tab is kept, so opening from a list never takes the list's tab.
+ */
+let actingInPage = false;
+let pendingKeep = false;
+
+/** The side of the workbench an element is on: the activity bar and side bar, or the right rail and side bar. */
+function sideOf(el: Element | null): From | undefined {
+  if (el?.closest('.sp-bench__activity--right, .sp-bench__right')) return 'right';
+  if (el?.closest('.sp-bench__activity, .sp-bench__side')) return 'left';
+  return undefined;
+}
 
 /** What opens a place when clicked: the side bar's rows, a collection's items, the home's tiles. */
 const OPENER = [
@@ -321,7 +363,8 @@ function TabView(p: { g: Group; t: Tab; index: number; current: boolean; focused
       data-pinned={t.pinned ? '' : undefined}
       data-drop={p.drop}
       draggable
-      title={t.preview ? `${title} (preview)` : title}
+      data-tip={t.preview ? `${title} (preview)` : title}
+      data-tip-side="bottom"
       ref={itemMenu(() => tabMenu(g, t, editors.peek()), { label: t.label })}
       onAuxClick={(e) => {
         if (e.button !== 1) return;
@@ -376,11 +419,11 @@ function TabView(p: { g: Group; t: Tab; index: number; current: boolean; focused
         {p.twin && !iconOnly && t.path?.length ? <span className="sp-etab__where">{t.path[t.path.length - 1]}</span> : null}
       </button>
       {t.pinned ? (
-        <button type="button" className="sp-etab__btn sp-etab__btn--pin" tabIndex={-1} aria-label={`Unpin ${t.label}`} onClick={() => edit((s) => pin(s, g.id, t.key, false))}>
+        <button type="button" className="sp-etab__btn sp-etab__btn--pin" tabIndex={-1} aria-label={`Unpin ${t.label}`} data-tip={`Unpin ${t.label}`} onClick={() => edit((s) => pin(s, g.id, t.key, false))}>
           <Icon name="pin" size="sm" />
         </button>
       ) : (
-        <button type="button" className="sp-etab__btn" tabIndex={-1} aria-label={`Close ${t.label}`} onClick={() => edit((s) => close(s, g.id, t.key))}>
+        <button type="button" className="sp-etab__btn" tabIndex={-1} aria-label={`Close ${t.label}`} data-tip={`Close ${t.label}`} onClick={() => edit((s) => close(s, g.id, t.key))}>
           <Icon name="x" size="sm" />
         </button>
       )}
@@ -396,6 +439,13 @@ function dropIndex(strip: HTMLElement, x: number): number {
     return x < r.left + r.width / 2;
   });
   return i < 0 ? tabs.length : i;
+}
+
+/** Where a dragged tab lands in group `g`: pinned tabs stay first, so a tab goes on its own side of them. */
+function landing(g: Group, d: { group: string; key: string }, at: number): number {
+  const pinned = g.tabs.filter((t) => t.pinned).length;
+  const isPinned = !!editors.peek().groups[d.group]?.tabs.find((t) => t.key === d.key)?.pinned;
+  return isPinned ? Math.min(at, pinned) : Math.max(at, pinned);
 }
 
 function TabStrip(p: {
@@ -427,6 +477,17 @@ function TabStrip(p: {
   const head = p.head;
   const { g, e } = p;
   const [over, setOver] = useState<number | undefined>(undefined);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  // The current tab stays in sight when the bar is too narrow for all of them.
+  useEffect(() => {
+    const strip = tabsRef.current;
+    const tab = strip?.querySelector<HTMLElement>('.sp-etab[data-current]');
+    if (!strip || !tab) return;
+    const s = strip.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    if (t.left < s.left) strip.scrollLeft -= s.left - t.left;
+    else if (t.right > s.right) strip.scrollLeft += t.right - s.right;
+  }, [g.active, g.blank, g.tabs.length]);
   const counts = new Map<string, number>();
   for (const t of g.tabs) counts.set(t.label, (counts.get(t.label) ?? 0) + 1);
   const onDrag = (ev: DragEvent<HTMLElement>) => {
@@ -434,12 +495,13 @@ function TabStrip(p: {
     ev.preventDefault();
     ev.stopPropagation();
     ev.dataTransfer.dropEffect = 'move';
-    setOver(dropIndex(ev.currentTarget, ev.clientX));
+    setOver(landing(g, dragging, dropIndex(ev.currentTarget, ev.clientX)));
   };
   return (
     <div className="sp-egroup__bar" ref={head?.bar}>
       {p.start ? <div className="sp-egroup__start">{p.start}</div> : null}
       <div
+        ref={tabsRef}
         className="sp-egroup__tabs"
         role="tablist"
         aria-label={p.n > 1 ? `Open places, group ${groupOrder(e.tile).indexOf(g.id) + 1}` : 'Open places'}
@@ -450,10 +512,10 @@ function TabStrip(p: {
         }}
         onDrop={(ev) => {
           const d = dragging;
-          const at = dropIndex(ev.currentTarget, ev.clientX);
           setOver(undefined);
           dragging = undefined;
           if (!d) return;
+          const at = landing(g, d, dropIndex(ev.currentTarget, ev.clientX));
           ev.preventDefault();
           edit((s) => move(s, d.group, d.key, g.id, at));
         }}
@@ -473,11 +535,11 @@ function TabStrip(p: {
         {/* A new tab opened beside others; an empty group has no tab at all. */}
         {g.blank && g.tabs.length ? (
           <span className="sp-etab sp-etab--new" data-current="">
-            <button type="button" role="tab" aria-selected="true" tabIndex={0} className="sp-etab__open" title="What you open here gets a tab of its own">
+            <button type="button" role="tab" aria-selected="true" tabIndex={0} className="sp-etab__open" data-tip="What you open here gets a tab of its own" data-tip-side="bottom">
               <Icon name="file" size="sm" />
               <span className="sp-etab__label">New tab</span>
             </button>
-            <button type="button" className="sp-etab__btn" tabIndex={-1} aria-label="Close the new tab" onClick={() => edit((s) => closeBlank(s, g.id))}>
+            <button type="button" className="sp-etab__btn" tabIndex={-1} aria-label="Close the new tab" data-tip="Close the new tab" onClick={() => edit((s) => closeBlank(s, g.id))}>
               <Icon name="x" size="sm" />
             </button>
           </span>
@@ -507,12 +569,11 @@ function TabStrip(p: {
           </>
         ) : null}
         {p.tools}
-        {/* The node's main actions as buttons; everything else, the page's, the node's and the group's, in one menu. */}
+        {/* The node's main actions as icons, named by their tips; everything else, the page's, the node's and the
+            group's, in one menu. */}
         <span className="sp-egroup__own" ref={head?.own}>
           {nodeActs.buttons.map((a, i) => (
-            <Button key={`${i}-${a.label}`} size="sm" variant={i === 0 && a.primary ? 'primary' : undefined} icon={a.icon} busy={a.busy} disabled={a.disabled} onClick={() => a.run()}>
-              {a.label}
-            </Button>
+            <IconButton key={`${i}-${a.label}`} icon={a.icon ?? 'circle'} size="sm" label={a.label} busy={a.busy} disabled={a.disabled} onClick={() => a.run()} />
           ))}
         </span>
         <HeadActions items={[...(p.pageActions ?? []), ...nodeActs.menu]} icons={head?.icons ?? []} menu={[...(head?.view ?? []), ...groupMenu(g, p.e)]} label="More actions">
@@ -692,7 +753,7 @@ function GroupView(p: { g: Group; e: Editors; props: EditorAreaProps }): ReactEl
                   {shown ? (
                     // Only the focused group's page has a head: the others draw what their tab shows, without its tools.
                     <PageHeadSlots slots={isFocus ? { title: titleEl, tools: toolsEl, ...ph.takes } : null}>
-                      <ShownView shown={shown} layout="workbench" collectionOpen="side" collectionQuery={false} />
+                      <ShownView shown={shown} layout="workbench" collectionQuery={false} />
                     </PageHeadSlots>
                   ) : null}
                   {isFocus ? <GroupLayers /> : null}
@@ -858,6 +919,26 @@ function useEditorKeys(): void {
  */
 function useOpeners(): void {
   useEffect(() => {
+    // A click or key on a side marks the location change it makes with that side, while the event runs; any other
+    // change (the palette, a link, history) is from no side.
+    let was = nav.location();
+    const offNav = nav.subscribe(() => {
+      const now = nav.location();
+      if (now === was) return;
+      was = now;
+      pendingFrom = acting;
+      pendingKeep = actingInPage;
+    });
+    const onAct = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
+      const side = sideOf(e.target as Element);
+      acting = side;
+      if (side) setTimeout(() => acting === side && (acting = undefined));
+      actingInPage = !!(e.target as Element).closest?.('.sp-egroup__body');
+      if (actingInPage) setTimeout(() => (actingInPage = false));
+    };
+    document.addEventListener('click', onAct, true);
+    document.addEventListener('keydown', onAct, true);
     const onAux = (e: MouseEvent) => {
       if (e.button !== 1) return;
       const el = openerAt(e.target as Element);
@@ -900,6 +981,11 @@ function useOpeners(): void {
       };
     });
     return () => {
+      offNav();
+      acting = pendingFrom = undefined;
+      actingInPage = pendingKeep = false;
+      document.removeEventListener('click', onAct, true);
+      document.removeEventListener('keydown', onAct, true);
       document.removeEventListener('auxclick', onAux, true);
       document.removeEventListener('mousedown', onDown, true);
       document.removeEventListener('click', onClick, true);
@@ -936,9 +1022,14 @@ export function EditorArea(props: EditorAreaProps): ReactElement {
   const sig = place ? `${JSON.stringify(place.stack)}\u0000${place.label}\u0000${place.icon ?? ''}\u0000${(place.path ?? []).join('/')}` : '';
   useEffect(() => {
     if (!started) return;
-    const as = pendingAs;
-    pendingAs = undefined;
+    const from = pendingFrom;
+    pendingFrom = undefined;
+    const keepShown = pendingKeep;
+    pendingKeep = false;
     const here = nav.location().stack;
+    // A place that prefers a split, opened plainly from a side, opens in the group at that side's edge.
+    const as = pendingAs ?? (from && nav.node(shownNode(here) ?? '')?.opens === 'split' ? 'split' : undefined);
+    pendingAs = undefined;
     // A place of another workspace brings that workspace's tabs. Home (a new tab) and the app's own places (Settings)
     // stay in the workspace they were opened in, and a place whose module is not loaded yet changes nothing.
     if (here.length && nav.node(here[0]!.node) && !appWide(here)) {
@@ -948,7 +1039,10 @@ export function EditorArea(props: EditorAreaProps): ReactElement {
     // An empty workspace stays empty until a place of it is opened.
     if (holding && JSON.stringify(plain(here)) === holding && !as) return;
     holding = undefined;
-    const next = visit(editors.peek(), placeOf(here), as);
+    let base = editors.peek();
+    const shownTab = focused(base);
+    if (keepShown && shownTab?.preview && shownTab.key !== placeOf(here)?.key) base = keep(base, base.focus, shownTab.key);
+    const next = visit(base, placeOf(here), as, from);
     editors.set(next);
     save(next);
   }, [sig, started]);

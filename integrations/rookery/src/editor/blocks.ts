@@ -100,8 +100,8 @@ class ImageView implements NodeView {
   private draw() {
     const { src, alt, title, blob } = this.node.attrs
     this.img.alt = alt ?? ""
-    if (title) this.img.title = title
-    else this.img.removeAttribute("title")
+    if (title) this.img.dataset.tip = title
+    else delete this.img.dataset.tip
     const key = `${blob ?? ""} ${src}`
     if (key === this.shown) return
     this.shown = key

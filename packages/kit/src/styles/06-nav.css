@@ -58,12 +58,32 @@
   :where(.sp-ui) :where(.sp-side__label) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-side__drill) { display: grid; flex: none; place-items: center; margin-left: auto; color: var(--sp-text-4, var(--sp-text-3)); }
   :where(.sp-ui) :where(.sp-side__row:hover .sp-side__drill, .sp-side__open:focus-visible .sp-side__drill) { color: var(--sp-text-2); }
-  :where(.sp-ui) :where(.sp-side__twist) { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-right: 4px; padding: 0; border: 0; border-radius: var(--sp-radius-xs); background: none; color: var(--sp-text-4, var(--sp-text-3)); cursor: pointer; }
+  /* A row that folds out: its open button is as wide as its label, with an overlay over the whole row, so the fold
+     button can sit right after the label and the rest of the row still opens it. */
+  :where(.sp-ui) :where(.sp-side__row[data-twist] > .sp-side__open) { flex: 0 1 auto; padding-right: 2px; }
+  :where(.sp-ui) :where(.sp-side__row[data-twist] > .sp-side__open)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  :where(.sp-ui) :where(.sp-side__row[data-twist] > :is(.sp-side__twist, .sp-side__menu)) { position: relative; z-index: 1; }
+  :where(.sp-ui) :where(.sp-side__row[data-twist] > .sp-side__menu) { margin-left: auto; }
+  :where(.sp-ui) :where(.sp-side__twist) { display: grid; flex: none; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--sp-radius-xs); background: none; color: var(--sp-text-3); cursor: pointer; }
   :where(.sp-ui) :where(.sp-side__twist:hover) { background: var(--sp-hover); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-side__twist:focus-visible) { box-shadow: var(--sp-focus); outline: none; }
-  :where(.sp-ui) :where(.sp-side__twist > svg) { transition: transform 120ms ease-out; }
-  :where(.sp-ui) :where(.sp-side__twist[aria-expanded="true"] > svg) { transform: rotate(180deg); }
-  :where(.sp-ui) :where(.sp-side__meta) { flex: none; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; }
+  :where(.sp-ui) :where(.sp-side__twist[aria-expanded="true"] > svg) { transform: rotate(90deg); }
+  /* An item's text: its label with the short fact at the line's end, and its sentence under them. Each line is cut
+     short to fit, the label keeping at least half the line, and the item's tip has the rest. */
+  :where(.sp-ui) :where(.sp-side__text) { display: flex; flex: 1; flex-direction: column; justify-content: center; min-width: 0; }
+  :where(.sp-ui) :where(.sp-side__line) { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-side__line > .sp-side__label) { flex: 1 1 auto; }
+  :where(.sp-ui) :where(.sp-side__meta) { flex: 0 1 auto; max-width: 50%; min-width: 0; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+  :where(.sp-ui) :where(.sp-side__desc) { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+  /* Two lines: the icon is centred on both, as the mark of the whole entry. */
+  :where(.sp-ui) :where(.sp-side__open[data-lines="2"]) { height: auto; min-height: var(--sp-row); padding-block: 5px; }
+  :where(.sp-ui) :where(.sp-side__open[data-lines="2"] > .sp-side__icon) { width: 20px; }
+  /* A suffix: an icon and a value, quiet unless its tone says otherwise. */
+  :where(.sp-ui) :where(.sp-item-mark) { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-weight: 400; font-variant-numeric: tabular-nums; line-height: 16px; }
+  :where(.sp-ui) :where(.sp-item-mark .sp-icon) { width: 13px; height: 13px; }
+  :where(.sp-ui) :where(.sp-item-mark[data-tone="ok"]) { color: var(--sp-ok); }
+  :where(.sp-ui) :where(.sp-item-mark[data-tone="warn"]) { color: var(--sp-warn); }
+  :where(.sp-ui) :where(.sp-item-mark[data-tone="danger"]) { color: var(--sp-danger); }
   :where(.sp-ui) :where(.sp-side__menu) { display: none; flex: none; }
   :where(.sp-ui) :where(.sp-side__row:hover .sp-side__menu, .sp-side__row:focus-within .sp-side__menu, .sp-side__menu:has([data-state="open"], [data-popup-open])) { display: inline-flex; }
   :where(.sp-ui) :where(.sp-side__more) { padding: 2px 6px 2px 30px; border: 0; background: none; color: var(--sp-text-3); font: inherit; font-size: var(--sp-fs-meta); cursor: pointer; }

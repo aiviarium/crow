@@ -87,8 +87,8 @@ async function reveal(page: Page, label: string) {
   const out = page.locator('.sp-bench [data-part="app-bar"] [aria-label="Go to Home"]')
   if (await out.count()) await out.first().click()
   // A top-level collection is a view of its own: its icon shows its list, and its head opens its table.
-  // The activity bar's views, and the hub's behind the app bar's mark.
-  const own = page.locator(`.sp-appbar__mark[aria-label="${label}"], .sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act[aria-label="${label}"]`)
+  // The activity bar's views.
+  const own = page.locator(`.sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act[aria-label="${label}"]`)
   if (await own.count()) {
     if ((await own.getAttribute("aria-pressed")) !== "true") await own.click()
     // A section's view (Mesh) is its rows; only a collection's has a table to open.
@@ -100,7 +100,8 @@ async function reveal(page: Page, label: string) {
     await page.locator(".sp-bench__side").getByRole("button", { name: `${label} view options` }).click()
     return page.getByRole("menuitem", { name: `Open ${label} as a tab` })
   }
-  const acts = page.locator(".sp-appbar__mark, .sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act")
+  // The app bar's mark opens the app's menu, not a view.
+  const acts = page.locator(".sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act")
   const n = await acts.count()
   for (let i = 0; i < n && !(await row.isVisible()); i++) {
     const a = acts.nth(i)

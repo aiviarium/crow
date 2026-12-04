@@ -46,10 +46,10 @@ export function mountPerf(el: HTMLElement, src: PerfSource): () => void {
 
   const draw = () => {
     const ms = rtt === undefined ? (rttFailed ? '—' : '…') : String(Math.round(rtt));
-    el.innerHTML = `<span title="Frames drawn in the last second"><b>${fps}</b> fps</span>`
-      + `<span title="Round trip to the hub, measured with a Ping"><b>${ms}</b> ms</span>`
-      + `<span title="The longest gap between two frames in the last second"><b>${Math.round(worst)}</b> ms max</span>`
-      + `<span title="Transport">${src.transport()}</span>`;
+    el.innerHTML = `<span data-tip="Frames drawn in the last second"><b>${fps}</b> fps</span>`
+      + `<span data-tip="Round trip to the hub, measured with a Ping"><b>${ms}</b> ms</span>`
+      + `<span data-tip="The longest gap between two frames in the last second"><b>${Math.round(worst)}</b> ms max</span>`
+      + `<span data-tip="Transport">${src.transport()}</span>`;
   };
   let last = performance.now();
   const frame = (now: number) => {

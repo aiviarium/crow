@@ -112,18 +112,30 @@ test('Electron window loads the hub UI and calls a binding', { timeout: 120000 }
   // "Skip for now" stays on the embedded hub and shows its workspace.
   // (Clicked from the page: a headless window can be phone-sized, with the button outside the viewport.)
   // Clicked until it goes: a click while the sign-in screen is still opening can be dropped.
-  const skipped = await page.evaluate(() => [...document.querySelectorAll('button')].some((el) => el.textContent.trim() === 'Skip for now'));
+  // A fresh profile shows the sign-in screen a moment after the workspace renders.
+  const skipped = await page.waitForFunction(() => [...document.querySelectorAll('button')].some((el) => el.textContent.trim() === 'Skip for now'), null, { timeout: 10000, polling: 250 }).then(() => true, () => false);
   if (skipped) {
     await page.waitForFunction(() => {
       const b = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === 'Skip for now');
       b?.click();
       return !b;
     }, null, { timeout: 15000, polling: 500 });
-    // The hull's transport label: "WT" is native WebTransport ("WT-Bridge" would be the Go bridge, "WS" WebSocket).
-    await page.waitForFunction(() => /connected\s*·\s*W/.test(document.body.innerText), null, { timeout: 15000, polling: 250 });
-    const text = (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
-    t.diagnostic(`workspace: ${text.slice(0, 120)}`);
-    assert.match(text, /connected · WT(?!-)/, 'hull on native WebTransport');
+    // The hull's transport once connected: "WT" is native WebTransport ("WT-Bridge" would be the Go bridge, "WS"
+    // WebSocket). Immersive (a phone-sized window) shows it on its home; the workbench stays quiet while connected, so
+    // it is read from Settings > About there. Clicked from the page, as above.
+    const transport = await (await page.waitForFunction(() => {
+      const hero = document.querySelector('.sp-imm-hero p')?.textContent.match(/^connected\s*·\s*([\w-]+)/);
+      if (hero) return hero[1];
+      const stats = [...document.querySelectorAll('.sp-stat')].map((el) => el.textContent);
+      if (stats.includes('Statusconnected')) return stats.find((x) => x.startsWith('Transport')).replace(/^Transport/, '');
+      if (stats.length || !document.querySelector('.sp-bench')) return false;
+      const about = [...document.querySelectorAll('.sp-settings-win a, .sp-settings-win button')].find((el) => el.textContent.trim().startsWith('About'));
+      if (about) about.click();
+      else document.querySelector('button[aria-label="Settings"]')?.click();
+      return false;
+    }, null, { timeout: 15000, polling: 500 })).jsonValue();
+    t.diagnostic(`transport: ${transport}`);
+    assert.equal(transport, 'WT', 'hull on native WebTransport');
   }
   assert.deepEqual(cspErrors, [], 'no CSP violations');
 

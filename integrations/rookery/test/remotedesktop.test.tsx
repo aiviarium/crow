@@ -4,7 +4,7 @@ import { Code, RpcError } from "../src/rpc"
 import { DESKTOP_FEATURE, parseCredential, remoteDesktopView } from "../src/views/remotedesktop"
 import { type ByteCall, DesktopViewer, INPUT_TOKEN, type RfbFactory, type RfbLike, StreamChannel } from "../src/vnc"
 import { FakeRpc, HOST_HEX, HOST_ID } from "./fake"
-import { button, type Drawn, draw, NS, text, until } from "./render"
+import { button, type Drawn, draw, menuItem, NS, text, until } from "./render"
 
 let drawn: Drawn[] = []
 afterEach(() => {
@@ -376,7 +376,7 @@ group("the remote desktop tab", () => {
     expect(parseCredential("username=agent\n")).toBeUndefined()
   })
 
-  test("draws the shared desktop over Network.connect, with its controls and the full window", async () => {
+  test("draws the shared desktop over Network.connect, with its controls in the head and the full window", async () => {
     const fake = new DesktopRpc([VNC, RDP])
     const rfb = fakeRfb()
     const d = draw((c) => remoteDesktopView(c, { rfb: rfb.load }), target, fake)
@@ -390,9 +390,11 @@ group("the remote desktop tab", () => {
     expect(r.target.dataset.desktop).toBe(HOST_ID)
     await until(() => text(d.el).includes("Connecting"), "connecting")
     r.fire("connect")
-    await until(() => text(d.el).includes("Connected"), "connected")
+    // Connected is the usual state: the head says nothing of it.
+    await until(() => !text(d.el).includes("Connecting"), "connected")
+    expect(text(d.el)).not.toContain("Connected")
 
-    button(d.el, "Ctrl+Alt+Del").click()
+    await menuItem(d.el, "Desktop actions", "Send Ctrl+Alt+Del")
     expect(r.did).toContain("ctrlaltdel")
 
     // The full window takes the same element, so the connection stays.
@@ -405,13 +407,16 @@ group("the remote desktop tab", () => {
     expect(d.el.contains(r.target)).toBe(true)
     expect(rfb.made).toHaveLength(1)
 
-    // The RDP login for native clients, without its password; the ports in the details.
-    expect(text(d.el)).toContain("rookery desktop web-1")
-    await until(() => text(d.el).includes("agent"), "the username")
-    expect(text(d.el)).not.toContain("s3cret")
-    expect(text(d.el)).toContain("rookery forward web-1 vnc")
+    // The RDP login for native clients, without its password, and the ports, in the connection details.
+    await menuItem(d.el, "Desktop actions", "Connection details")
+    const dialog = () => document.body.querySelector<HTMLElement>(".sp-dialog")
+    await until(() => !!dialog() && text(dialog()!).includes("agent"), "the username")
+    expect(text(dialog()!)).toContain("rookery desktop web-1")
+    expect(text(dialog()!)).not.toContain("s3cret")
+    expect(text(dialog()!)).toContain("rookery forward web-1 vnc")
+    expect(text(d.el)).not.toContain("rookery desktop web-1")
 
-    button(d.el, "Disconnect").click()
+    await menuItem(d.el, "Desktop actions", "Disconnect")
     await until(() => text(d.el).includes("Disconnected"), "disconnected")
     expect(s.call.cancelled).toBe(true)
     button(d.el, "Connect").click()
@@ -445,7 +450,9 @@ group("the remote desktop tab", () => {
     const d = draw((c) => remoteDesktopView(c, { rfb: rfb.load }), target, fake)
     drawn.push(d)
     await until(() => text(d.el).includes("No shared desktop"), "the empty state")
-    expect(text(d.el)).toContain("rookery desktop web-1")
+    await menuItem(d.el, "Desktop actions", "Connection details")
+    await until(() => text(document.body).includes("rookery desktop web-1"), "the RDP command")
+    button(document.body.querySelector(".sp-dialog")!, "Close").click()
     button(d.el, "Add it to the profile").click()
     await until(() => fake.called("Actions.apply").length === 1, "the apply")
     expect(puts).toEqual([

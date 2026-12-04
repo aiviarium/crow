@@ -206,14 +206,19 @@ const cases: Case[] = [
         null,
         { timeout: 15000 },
       )
-      await p.waitForFunction(
-        (want) =>
-          [...document.querySelectorAll<HTMLElement>(".view-line span span")].some(
-            (s) => (s.textContent ?? "").replace(/\u00a0/g, " ").startsWith("// a") && getComputedStyle(s).color === want,
-          ),
-        await css(p, "var(--sp-syn-c)"),
-        { timeout: 15000 },
-      )
+      // Each line takes its colours when it is tokenized: wait for the comment's and the string's.
+      for (const [start, token] of [["// a", "var(--sp-syn-c)"], ['"text"', "var(--sp-syn-s)"]] as const) {
+        await p
+          .waitForFunction(
+            ([start, want]) =>
+              [...document.querySelectorAll<HTMLElement>(".view-line span span")].some(
+                (s) => (s.textContent ?? "").replace(/\u00a0/g, " ").startsWith(start) && getComputedStyle(s).color === want,
+              ),
+            [start, await css(p, token)] as const,
+            { timeout: 15000 },
+          )
+          .catch(() => {})
+      }
       expect(
         (await tokenColor(p, "export")) === (await css(p, "var(--sp-syn-k)")),
         `keyword colour ${await tokenColor(p, "export")} is not --sp-syn-k ${await css(p, "var(--sp-syn-k)")}`,

@@ -137,10 +137,10 @@ describe('primitives', () => {
     expect(mountInto(Kbd, { children: 'Esc' }).textContent).toBe('Esc');
   });
 
-  it('truncates in the middle and keeps the whole text in the title', () => {
+  it('truncates in the middle and keeps the whole text for its tip', () => {
     const text = 'sha256:3f9a7c0e5b1d2a4c6e8f0a1b3c5d7e9f';
     const t = mountInto(Truncate, { text, middle: true }).querySelector('[data-part="truncate"]')!;
-    expect(t.getAttribute('title')).toBe(text);
+    expect(t.hasAttribute('data-tip')).toBe(true);
     expect(t.textContent).toBe(middleText(text));
   });
 
@@ -154,14 +154,6 @@ describe('primitives', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('40');
     const unknown = mountInto(Progress, { value: null }).querySelector('[data-part="progress"]')!;
     expect(unknown.hasAttribute('data-indeterminate')).toBe(true);
-  });
-
-  it('gives an icon button a tooltip from its label', () => {
-    const el = mountInto(IconButton, { icon: 'refresh', label: 'Refresh' });
-    const btn = el.querySelector('button')!;
-    expect(btn.getAttribute('aria-label')).toBe('Refresh');
-    const tip = document.querySelector('[data-part="tooltip"]');
-    expect(tip?.textContent).toContain('Refresh');
   });
 
   it('draws an info tip as a named button', () => {

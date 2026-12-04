@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-// One frame, two layouts: Ctrl+B and the settings switch the arrangement in place, and the workbench's own parts
-// (activity bar, open places as tabs, app bar).
+// The frame draws the workbench, or immersive where a mount asks for it, and the workbench's own parts: open places
+// as tabs, the activity bar, the app bar and the app's menu behind its mark.
 import { afterEach, describe, expect, it } from 'vitest';
 import { run, tick } from './react.js';
 import { forcePhone, mountShell, root } from '../src/hub-ui.js';
-import { layoutOf, nextLayout } from '../src/layouts.js';
+import { layoutOf } from '../src/layouts.js';
 import { FAKE_CONTEXT, registerFakeHub } from '../src/playground/fake-hub.js';
 import { editors } from '../src/editor-area.js';
 import { emptyEditors } from '../src/editors.js';
@@ -20,58 +20,40 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function shell(layout: string) {
+async function shell(layout?: string) {
   registerFakeHub();
   run(() => forcePhone(false));
   const el = document.createElement('div');
   document.body.append(el);
-  const s = run(() => mountShell(el, FAKE_CONTEXT, { layout }));
+  const s = run(() => mountShell(el, FAKE_CONTEXT, layout ? { layout } : {}));
   cleanups.push(() => s.dispose());
   await tick();
   await tick();
   return { el, s };
 }
 
-const ctrlB = () => run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true })));
+/** The items of the menu open now, by their names. */
+const menuItems = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menu"]:not([data-ending-style]) [role="menuitem"] > span')).map((m) => m.textContent?.trim() ?? '');
 
 describe('layouts', () => {
-  it('reads saved names, the workbench’s old one too, and cycles', () => {
+  it('reads asked-for names, the workbench’s old one too', () => {
     expect(layoutOf('console')).toBe('workbench');
     expect(layoutOf('immersive')).toBe('immersive');
     expect(layoutOf('nope')).toBeUndefined();
-    expect(nextLayout('immersive')).toBe('workbench');
-    expect(nextLayout('workbench')).toBe('immersive');
   });
 
-  it('switches with Ctrl+B in the same frame, keeping the place', async () => {
-    const { el, s } = await shell('immersive');
-    run(() => root.nav.go('settings'));
-    await tick();
-    const frame = el.querySelector('.sp-shell');
-    expect(frame?.getAttribute('data-layout')).toBe('immersive');
-    ctrlB();
-    await tick();
+  it('draws the workbench unless immersive is asked for, and offers no switch between them', async () => {
+    const { el, s } = await shell();
     expect(s.layout()).toBe('workbench');
-    expect(el.querySelector('.sp-shell')).toBe(frame);
-    expect(frame?.getAttribute('data-layout')).toBe('workbench');
-    expect(el.querySelector('.sp-bench')).not.toBeNull();
-    expect(root.nav.location().stack[0]?.node).toBe('settings');
+    expect(el.querySelector('.sp-shell')?.getAttribute('data-layout')).toBe('workbench');
     expect(root.renderer.peek()).toBe('console');
-    ctrlB();
+    expect(el.querySelector('[aria-label="Immersive layout"]')).toBeNull();
+    run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true })));
     await tick();
-    expect(el.querySelector('.sp-imm')).not.toBeNull();
+    expect(el.querySelector('.sp-imm')).toBeNull();
+    const imm = await shell('immersive');
+    expect(imm.s.layout()).toBe('immersive');
     expect(root.renderer.peek()).toBe('immersive');
-  });
-
-  it('offers the layouts to Appearance settings, and picking one there switches', async () => {
-    const { el, s } = await shell('immersive');
-    const choice = root.layout.peek()!;
-    expect(choice.current).toBe('immersive');
-    expect(choice.choices.map((c) => c.id)).toEqual(['immersive', 'workbench']);
-    run(() => choice.choose('workbench'));
-    await tick();
-    expect(s.layout()).toBe('workbench');
-    expect(el.querySelector('.sp-bench')).not.toBeNull();
   });
 });
 
@@ -122,13 +104,28 @@ describe('workbench', () => {
     expect(el.querySelector('.sp-sidebar')?.getAttribute('aria-label')).toBe('Mesh');
   });
 
-  it('draws the next layout in the app bar, and the connection only while it is not up', async () => {
-    const { el, s } = await shell('workbench');
+  it('draws the connection in the app bar only while it is not up', async () => {
+    const { el } = await shell('workbench');
     const bar = el.querySelector('.sp-bench [data-part="app-bar"]')!;
     expect(bar.textContent).not.toContain(FAKE_CONTEXT.status);
-    run(() => bar.querySelector<HTMLButtonElement>('[aria-label="Immersive layout"]')!.click());
+  });
+
+  it('opens the app’s menu from its mark, with what to open, where to go, the view and the app’s own places', async () => {
+    const { el } = await shell('workbench');
+    const mark = el.querySelector<HTMLButtonElement>('.sp-appbar__start button[aria-label="Crow menu"]')!;
+    expect(mark).not.toBeNull();
+    run(() => {
+      mark.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      mark.click();
+    });
     await tick();
-    expect(s.layout()).toBe('immersive');
+    expect(menuItems()).toEqual(expect.arrayContaining(['Open', 'Go', 'View', 'Search', 'Commands', 'Settings', 'Refresh']));
+    const search = Array.from(document.querySelectorAll('[role="menuitem"]')).find((m) => m.textContent?.startsWith('Search'))!;
+    expect(search.getAttribute('aria-keyshortcuts')).toBe('mod+k');
+    run(() => (Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((m) => m.textContent?.trim() === 'Settings') as HTMLElement).click());
+    await tick();
+    await tick();
+    expect(document.querySelector('.sp-settings-win')).not.toBeNull();
   });
 });
 

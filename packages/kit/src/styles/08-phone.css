@@ -49,7 +49,6 @@
 
   /* ---------- Always-visible touch actions & disabled hover tips ---------- */
   :root[data-phone] :where(.sp-ui) :where(.sp-immersive__forget, .sp-nav__action) { opacity: 1; }
-  :root[data-phone] :where(.sp-ui) :where(.sp-imm-tab[data-tip])::after { content: none; }
   :root[data-phone] :where(.sp-ui) :where([data-menu]) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
   /* ---------- Overlays and bottom sheets ---------- */
@@ -66,7 +65,7 @@
   :where(.sp-ui.sp-calendar)[data-presentation="sheet"] { padding: 0 12px calc(12px + var(--sp-safe-bottom)); }
   :where(.sp-ui.sp-calendar)[data-presentation="sheet"] :where(.sp-calendar__grid) { margin: 0 auto; }
   :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]) { box-sizing: border-box; width: 100%; height: var(--sp-phone-control); margin: 4px 0 8px; padding: 0 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-field); color: var(--sp-text); font: inherit; font-size: var(--sp-phone-fs-input); outline: none; }
-  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]:focus) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(input[data-slot="combobox-input"]:focus) { border-color: var(--sp-line-focus); box-shadow: none; }
   :where(.sp-ui.sp-menu)[data-presentation="sheet"] :where(.sp-menu__item) { height: var(--sp-phone-row); padding: 0 12px; border-radius: var(--sp-radius-md); font-size: var(--sp-phone-fs-body); }
   :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot) { padding-bottom: 16px; }
   :where(.sp-ui.sp-dialog)[data-presentation="sheet"] :where(.sp-dialog__foot > .sp-btn) { flex: 1; height: var(--sp-control-lg); }

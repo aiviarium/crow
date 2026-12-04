@@ -1,14 +1,14 @@
 /// <reference lib="dom" />
 // Tooltips, avatars, identicons, counts, chips, dots, keys, truncation and loading marks.
 
-import { useId, useState, type CSSProperties, type ReactElement } from 'react';
+import { useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { Avatar as AvatarBase } from '@base-ui/react/avatar';
 import { Progress as ProgressBase } from '@base-ui/react/progress';
 import { Tooltip as TooltipBase } from '@base-ui/react/tooltip';
 import { cx } from './common.js';
 import { def } from './def.js';
-import { usePhone, useTouchScreen } from './phone.js';
 import { Icon } from './kit.js';
+import { formatShortcut, isCut, tip } from './tips.js';
 import type { Hue } from './types.js';
 
 export const HUES: Hue[] = ['sky', 'teal', 'mint', 'amber', 'ember', 'rose', 'orchid'];
@@ -55,79 +55,18 @@ export function middleText(text: string, keep = 24): string {
   return `${text.slice(0, keep - tail)}…${text.slice(-tail)}`;
 }
 
-const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export { formatShortcut };
 
-const KEY_LABELS: Record<string, string> = {
-  up: '↑',
-  arrowup: '↑',
-  down: '↓',
-  arrowdown: '↓',
-  left: '←',
-  arrowleft: '←',
-  right: '→',
-  arrowright: '→',
-  enter: '↵',
-  return: '↵',
-  esc: 'Esc',
-  escape: 'Esc',
-  backspace: '⌫',
-  delete: 'Del',
-  del: 'Del',
-  space: 'Space',
-  tab: 'Tab',
-};
-
-/** Formats a shortcut like "mod+k" for the current platform ("⌘K" on Mac, "Ctrl+K" elsewhere). */
-export function formatShortcut(keys: string): string {
-  const mac = isMac();
-  const parts = keys.split('+').map((raw) => {
-    const k = raw.trim().toLowerCase();
-    if (k === 'mod') return mac ? '⌘' : 'Ctrl';
-    if (k === 'meta' || k === 'cmd' || k === 'command') return mac ? '⌘' : 'Meta';
-    if (k === 'ctrl' || k === 'control') return mac ? '⌃' : 'Ctrl';
-    if (k === 'alt' || k === 'option' || k === 'opt') return mac ? '⌥' : 'Alt';
-    if (k === 'shift') return mac ? '⇧' : 'Shift';
-    if (KEY_LABELS[k]) return KEY_LABELS[k];
-    return raw.trim().length === 1 ? raw.trim().toUpperCase() : raw.trim();
-  });
-  return mac ? parts.join('') : parts.join('+');
-}
-
-/** A press by a finger or pen, which has no hover to show a tooltip by. */
-const notMouse = (ev: unknown) => typeof PointerEvent !== 'undefined' && ev instanceof PointerEvent && ev.pointerType !== '' && ev.pointerType !== 'mouse';
-
-// A tooltip needs hover: none shows on a phone or a touch screen, or for a finger, where it would stay over the
-// content after a tap. The label stays the trigger's name.
+// The trigger gets its tip from the page's one tip host (tips.tsx), which does the waiting, grouping and placing.
+// The label stays the trigger's name.
 export const Tooltip = def('sparrow.tooltip@1', (p) => {
-  const isPhone = usePhone();
-  const isTouch = useTouchScreen();
-  return (
-    <TooltipBase.Root
-      disabled={isPhone || isTouch}
-      onOpenChange={(open, details) => {
-        if (open && notMouse(details.event)) details.cancel();
-      }}
-    >
-      <TooltipBase.Trigger
-        delay={500}
-        closeDelay={80}
-        render={(props) =>
-          p.children({
-            ...props,
-            ...(p.shortcut ? { 'aria-keyshortcuts': p.shortcut } : {}),
-          }) as ReactElement
-        }
-      />
-      <TooltipBase.Portal keepMounted>
-        <TooltipBase.Positioner side={p.side ?? 'top'} sideOffset={6} collisionPadding={8}>
-          <TooltipBase.Popup className="sp-ui sp-tooltip" data-part="tooltip">
-            {p.content}
-            {p.shortcut ? <span className="sp-tooltip__keys">{formatShortcut(p.shortcut)}</span> : null}
-          </TooltipBase.Popup>
-        </TooltipBase.Positioner>
-      </TooltipBase.Portal>
-    </TooltipBase.Root>
+  const content = useRef(p.content);
+  content.current = p.content;
+  const ref = useMemo(
+    () => tip(() => (typeof content.current === 'function' ? (content.current as () => ReactNode)() : content.current), { ...(p.side ? { side: p.side } : {}), ...(p.shortcut ? { shortcut: p.shortcut } : {}), label: p.type === 'label' }),
+    [p.side, p.shortcut, p.type],
   );
+  return p.children({ ref, ...(p.shortcut ? { 'aria-keyshortcuts': p.shortcut } : {}) }) as ReactElement;
 });
 
 export const InfoTip = def('sparrow.info-tip@1', (p) => {
@@ -262,16 +201,22 @@ export const Kbd = def('sparrow.kbd@1', (p) => (
   </kbd>
 ));
 
-export const Truncate = def('sparrow.truncate@1', (p) => (
-  <span
-    className={cx('sp-truncate', { 'sp-truncate--lines': (p.lines ?? 1) > 1, 'sp-mono': !!p.mono })}
-    data-part="truncate"
-    data-lines={p.lines && p.lines > 1 ? String(p.lines) : undefined}
-    title={p.text}
-  >
-    {p.middle ? middleText(p.text) : p.text}
-  </span>
-));
+// The whole text is its tip while it is cut short.
+export const Truncate = def('sparrow.truncate@1', (p) => {
+  const text = useRef(p.text);
+  text.current = p.text;
+  const ref = useMemo(() => tip((el) => (el.textContent !== text.current || isCut(el) ? text.current : null)), []);
+  return (
+    <span
+      ref={ref}
+      className={cx('sp-truncate', { 'sp-truncate--lines': (p.lines ?? 1) > 1, 'sp-mono': !!p.mono })}
+      data-part="truncate"
+      data-lines={p.lines && p.lines > 1 ? String(p.lines) : undefined}
+    >
+      {p.middle ? middleText(p.text) : p.text}
+    </span>
+  );
+});
 
 export const Skeleton = def('sparrow.skeleton@1', (p) => {
   const style: CSSProperties | undefined =

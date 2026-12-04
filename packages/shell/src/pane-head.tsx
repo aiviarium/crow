@@ -73,7 +73,10 @@ export function usePaneHead(o: { shown: Shown | undefined; line: HTMLElement | n
   const searchable = coll ? hasQueryRow(coll) : !!pageSearch && !field;
   const narrowing = coll ? filtered(coll) : !!pageSearch?.value && !field;
   const rowOpen = searchable && ((o.active && searching) || narrowing);
-  const tools = [...(field ? [{ id: 'search', place: { layout: 'row' as const, minWidth: SEARCH_ROOM, order: -1 }, el: fieldEl }] : []), ...(pageTools ?? [])];
+  const tools = [
+    ...(field ? [{ id: 'search', place: { layout: 'row' as const, minWidth: SEARCH_ROOM, order: -1 }, el: fieldEl }] : []),
+    ...(pageTools ?? []),
+  ];
   const layout = useHeadLayout({
     line: o.active ? o.line : null,
     reserve: o.reserve + (searchable ? ICON : 0),
@@ -115,6 +118,7 @@ export function usePaneHead(o: { shown: Shown | undefined; line: HTMLElement | n
     row: (
       <>
       {field ? createPortal(<SearchField value={pageSearch!.value} onChange={pageSearch!.onChange} label={pageSearch!.placeholder} placeholder={pageSearch!.placeholder} />, fieldEl) : null}
+      {/* The open search fills the row under the line, before what didn't fit the line. */}
       <HeadRow {...(o.className ? { className: o.className } : {})} tools={layout.row} actions={layout.rowActions} label={`${label} tools`}>
         {rowOpen ? (
           // biome-ignore lint/a11y/noStaticElementInteractions: Escape from the search inside closes it

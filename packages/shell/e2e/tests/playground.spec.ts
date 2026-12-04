@@ -112,7 +112,10 @@ test('the theme and the accent change the parts', async ({ page }, info) => {
   await open(page, '#/part/sparrow.button%401');
   await page.getByRole('radio', { name: 'Light', exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
-  await page.locator('input[type="color"]').fill('#3366ff');
+  // The accent is a colour field: its picker takes a hex code.
+  await page.locator('.pg-knob .sp-color').click();
+  await page.getByRole('textbox', { name: 'Hex code' }).fill('#3366ff');
+  await page.keyboard.press('Escape');
   // toHaveCSS waits out the button's colour transition.
   await expect(page.locator('[data-part="button"][data-variant="primary"]').first()).toHaveCSS('background-color', 'rgb(51, 102, 255)');
 });

@@ -52,7 +52,17 @@
   :where(.sp-ui) :where(.sp-props--stacked dd) { padding-top: 2px; }
 
   /* ---------- Tables ---------- */
-  :where(.sp-ui) :where(.sp-table) { width: 100%; border-collapse: collapse; font-size: var(--sp-fs-small); }
+  /* A table is a box of its own, like a list: its own border and corners, unless a card or a scroll box already draws
+     one, or it fills an editor group edge to edge. Cells keep separate borders so the corner cells can round. */
+  :where(.sp-ui) :where(.sp-table) { width: 100%; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); border-collapse: separate; border-spacing: 0; background: var(--sp-layer-1); font-size: var(--sp-fs-small); }
+  :where(.sp-ui) :where(.sp-table > thead > tr:first-child > th:first-child) { border-start-start-radius: calc(var(--sp-radius-lg) - 1px); }
+  :where(.sp-ui) :where(.sp-table > thead > tr:first-child > th:last-child) { border-start-end-radius: calc(var(--sp-radius-lg) - 1px); }
+  :where(.sp-ui) :where(.sp-table > :is(thead[hidden] + tbody, tbody:first-child) > tr:first-child > td:first-child) { border-start-start-radius: calc(var(--sp-radius-lg) - 1px); }
+  :where(.sp-ui) :where(.sp-table > :is(thead[hidden] + tbody, tbody:first-child) > tr:first-child > td:last-child) { border-start-end-radius: calc(var(--sp-radius-lg) - 1px); }
+  :where(.sp-ui) :where(.sp-table > tbody > tr:last-child > td:first-child) { border-end-start-radius: calc(var(--sp-radius-lg) - 1px); }
+  :where(.sp-ui) :where(.sp-table > tbody > tr:last-child > td:last-child) { border-end-end-radius: calc(var(--sp-radius-lg) - 1px); }
+  :where(.sp-ui) :where(:is(.sp-card, .sp-table-scroll) .sp-table) { border: 0; border-radius: 0; background: transparent; }
+  :where(.sp-ui) :where(:is(.sp-card, .sp-table-scroll) .sp-table :is(th, td)) { border-radius: 0; }
   :where(.sp-ui) :where(.sp-table th) { height: var(--sp-row); padding: 0 14px; border-bottom: 1px solid var(--sp-line); background: var(--sp-fill-faint); color: var(--sp-text-3); font-size: var(--sp-fs-caption); font-weight: 500; text-align: left; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-table td) { height: var(--sp-row-lg); padding: 8px 14px; border-bottom: 1px solid var(--sp-line); vertical-align: middle; overflow-wrap: anywhere; }
   :where(.sp-ui) :where(.sp-table tr:last-child td) { border-bottom: 0; }
@@ -97,7 +107,7 @@
   /* The head is held only in a table's own scroll box, flush with its top; on a page or in a side bar it scrolls away with the rows, never floating over them. */
   :where(.sp-ui) :where(.sp-table-scroll > .sp-table > thead th) { position: sticky; top: 0; z-index: 1; }
   :where(.sp-ui) :where(.sp-table[data-fixed]) { table-layout: fixed; }
-  :where(.sp-ui) :where(.sp-table[data-fixed] th, .sp-table[data-fixed] td) { overflow: hidden; text-overflow: ellipsis; }
+  :where(.sp-ui) :where(.sp-table[data-fixed] th, .sp-table[data-fixed] td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-table__col-drag) { width: 30px; }
   :where(.sp-ui) :where(.sp-table__col-check) { width: 40px; }
   :where(.sp-ui) :where(.sp-table__col-menu) { width: 44px; }
@@ -107,10 +117,18 @@
   :where(.sp-ui) :where(.sp-table tbody tr[data-row-key]:focus-visible) { outline: 2px solid var(--sp-accent-text); outline-offset: -2px; box-shadow: none; }
   :where(.sp-ui) :where(.sp-table tbody tr[data-selected]:hover td) { background: var(--sp-active); }
   /* A column's edge: drag it, or focus it and use the arrow keys; a double click or Enter puts it back. */
-  :where(.sp-ui) :where(.sp-table__resize) { position: absolute; top: 0; bottom: 0; inset-inline-end: 0; z-index: 2; width: 10px; cursor: col-resize; touch-action: none; }
-  :where(.sp-ui) :where(.sp-table__resize)::after { content: ""; position: absolute; top: 25%; bottom: 25%; inset-inline-end: 0; width: 2px; border-radius: var(--sp-radius-xs); background: transparent; }
-  :where(.sp-ui) :where(.sp-table thead th:hover .sp-table__resize)::after { background: var(--sp-line-strong); }
-  :where(.sp-ui) :where(.sp-table__resize:hover, .sp-table__resize[data-dragging], .sp-table__resize:focus-visible)::after { background: var(--sp-accent-text); }
+  /* Each half is 6px of its own title, so the edge is grabbed from either side; the halves' 1px lines meet on it. */
+  :where(.sp-ui) :where(.sp-table thead th) { position: relative; }
+  :where(.sp-ui) :where(.sp-table__resize) { position: absolute; top: 0; bottom: 0; inset-inline-end: 0; z-index: 2; width: 6px; cursor: col-resize; touch-action: none; }
+  :where(.sp-ui) :where(.sp-table__resize--start) { inset-inline: 0 auto; }
+  :where(.sp-ui) :where(.sp-table__resize)::after { content: ""; position: absolute; top: 25%; bottom: 25%; inset-inline-end: 0; width: 1px; background: transparent; }
+  :where(.sp-ui) :where(.sp-table__resize--start)::after { inset-inline: 0 auto; }
+  :where(.sp-ui) :where(.sp-table thead th:hover > .sp-table__resize)::after { background: var(--sp-line-strong); }
+  :where(.sp-ui) :where(
+    .sp-table__resize:hover, .sp-table__resize[data-dragging], .sp-table__resize:focus-visible,
+    th:has(> .sp-table__resize:not(.sp-table__resize--start):is(:hover, [data-dragging], :focus-visible)) + th > .sp-table__resize--start,
+    th:has(+ th > .sp-table__resize--start:is(:hover, [data-dragging])) > .sp-table__resize:not(.sp-table__resize--start)
+  )::after { background: var(--sp-accent-text); }
   :where(.sp-ui) :where(.sp-table__resize:focus-visible) { outline: none; box-shadow: none; }
   :where(.sp-ui) :where(.sp-table__skeleton td) { padding: 9px 12px; }
 
@@ -190,11 +208,13 @@
   :where(.sp-ui) :where(.sp-tree__item:focus-visible > .sp-tree__row) { box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-tree__item[data-disabled] > .sp-tree__row) { opacity: 0.55; cursor: default; }
   :where(.sp-ui) :where(.sp-tree__indicator, .sp-tree__spacer) { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--sp-text-3); }
-  :where(.sp-ui) :where(.sp-tree__indicator > .sp-icon) { transition: transform 120ms ease-out; }
   :where(.sp-ui) :where(.sp-tree__item[data-expanded] > .sp-tree__row .sp-tree__indicator > .sp-icon) { transform: rotate(90deg); }
   :where(.sp-ui) :where(.sp-tree__item[data-loading] > .sp-tree__row .sp-tree__indicator) { opacity: 0.5; }
   :where(.sp-ui) :where(.sp-tree__label) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-tree__meta) { flex: none; color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; }
   /* The focused tree item rings its own row, not the whole branch under it (beats the [tabindex] ring). */
   :where(.sp-ui) :where(.sp-tree__item:focus-visible) { box-shadow: none; }
+  /* A collection row's end: an item's marks and its short fact. */
+  :where(.sp-ui) :where(.sp-row-marks) { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-row-marks__meta) { color: var(--sp-text-3); font-size: var(--sp-fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
 }

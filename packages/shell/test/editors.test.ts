@@ -162,3 +162,47 @@ describe('opening as a tab', () => {
     expect(keys(e, 'g2')).toEqual(['c']);
   });
 });
+
+describe('opening from a side', () => {
+  it('replaces only the preview opened from the same side', () => {
+    let e = visit(emptyEditors(), place('a'));
+    e = visit(e, place('r'), 'preview', 'right');
+    expect(keys(e)).toEqual(['a', 'r']);
+    e = visit(e, place('b'));
+    expect(keys(e)).toEqual(['b', 'r']);
+    e = visit(e, place('s'), 'preview', 'right');
+    expect(keys(e)).toEqual(['b', 's']);
+    e = keep(e, 'g1', 's');
+    expect(e.groups.g1!.tabs[1]).not.toHaveProperty('from');
+  });
+
+  it('opens a place that prefers a split in the group docked at its side, made at the edge once', () => {
+    let e = opened('a');
+    e = split(e, 'g1', 'a', 'right', true);
+    e = visit(e, place('t'), 'split', 'right');
+    const [, , dock] = groupOrder(e.tile);
+    expect(groupOrder(e.tile)).toHaveLength(3);
+    expect(e.groups[dock!]!.dock).toBe('right');
+    expect(e.focus).toBe(dock);
+    e = visit({ ...e, focus: 'g1' }, place('u'), 'split', 'right');
+    expect(groupOrder(e.tile)).toHaveLength(3);
+    expect(keys(e, dock)).toEqual(['u']);
+    e = visit(e, place('l'), 'split', 'left');
+    expect(groupOrder(e.tile)[0]).toBe(e.focus);
+    expect(e.groups[e.focus]!.dock).toBe('left');
+    // Open somewhere already, it is shown there.
+    e = visit(e, place('a'), 'split', 'left');
+    expect(e.focus).toBe('g1');
+    // From the left, a place doesn't go into the group docked at the right.
+    e = visit({ ...e, focus: dock! }, place('b'), 'preview', 'left');
+    expect(e.focus).not.toBe(dock);
+    expect(keys(e, dock)).toEqual(['u']);
+  });
+
+  it('docks nothing once the docked group is all that is left', () => {
+    let e = visit(opened('a'), place('t'), 'split', 'right');
+    e = close(e, 'g1', 'a');
+    expect(groupOrder(e.tile)).toHaveLength(1);
+    expect(e.groups[e.focus]!.dock).toBeUndefined();
+  });
+});

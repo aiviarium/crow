@@ -13,8 +13,6 @@ const c = root.contributions;
 
 export interface PaletteHooks {
   ctx: HubContext;
-  /** The other renderer, as an action. */
-  swap?: { label: string; icon: string; run: () => void };
   onRefresh?: () => void;
 }
 
@@ -98,7 +96,6 @@ export function paletteActions(h: PaletteHooks): PaletteSection[] {
     {
       title: 'Crow',
       commands: [
-        ...(h.swap ? [{ id: 's:swap', label: h.swap.label, icon: h.swap.icon, shortcut: 'mod+b', run: h.swap.run }] : []),
         ...(h.ctx.connections && nav.childrenOf('manage').some((n) => n.id === 'settings')
           ? [{ id: 's:hubs', label: 'Hubs', icon: 'globe', keywords: ['switch', 'add', 'connect', 'link'], run: () => nav.go('hub.hubs') }]
           : []),

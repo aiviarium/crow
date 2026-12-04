@@ -70,11 +70,23 @@
   :where(.sp-ui) :where(.sp-spinner--sm) { width: 12px; height: 12px; border-width: 2px; }
 
   /* ---------- Tooltip, info tip, avatar, chip, skeleton, progress (kit/primitives.tsx) ---------- */
-  :where(.sp-ui.sp-tooltip, .sp-ui .sp-tooltip) { z-index: 60; max-width: 260px; margin: 0; padding: 4px 8px; border: 0; border-radius: var(--sp-radius); background: var(--sp-layer-3); box-shadow: 0 0 0 1px var(--sp-line-strong), var(--sp-shadow-soft); color: var(--sp-text); font-size: var(--sp-fs-meta); line-height: 16px; pointer-events: none; transition: opacity 120ms ease-out; }
+  :where(.sp-ui.sp-tooltip, .sp-ui .sp-tooltip) { z-index: 60; width: max-content; max-width: 260px; margin: 0; padding: 4px 8px; border: 0; border-radius: var(--sp-radius); background: var(--sp-layer-3); box-shadow: 0 0 0 1px var(--sp-line-strong), var(--sp-shadow-soft); color: var(--sp-text); font-size: var(--sp-fs-meta); line-height: 16px; pointer-events: none; transition: opacity 120ms ease-out; }
   :where(.sp-ui.sp-tooltip, .sp-ui .sp-tooltip)[data-open] { animation: sp-fade 120ms ease-out; }
   :where(.sp-ui.sp-tooltip, .sp-ui .sp-tooltip):is([data-starting-style], [data-ending-style], [data-closed]) { opacity: 0; }
   :where(.sp-ui.sp-tooltip, .sp-ui .sp-tooltip)[data-ending-style] { transition: opacity 80ms; }
   :where(.sp-ui.sp-tooltip--wide, .sp-ui .sp-tooltip--wide) { max-width: 300px; padding: 8px 10px; line-height: 18px; }
+  /* A tip with an item's details: its name and fact, its sentence, its marks, then name and value pairs. */
+  :where(.sp-ui.sp-tooltip, .sp-ui .sp-tooltip):has(> .sp-tip-card) { max-width: 320px; padding: 8px 10px; line-height: 18px; }
+  :where(.sp-ui) :where(.sp-tip-card) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-tip-card__head) { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  :where(.sp-ui) :where(.sp-tip-card__title) { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  :where(.sp-ui) :where(.sp-tip-card__meta) { flex: none; margin-left: auto; color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
+  :where(.sp-ui) :where(.sp-tip-card__text) { color: var(--sp-text-2); overflow-wrap: anywhere; }
+  :where(.sp-ui) :where(.sp-tip-card__marks) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  :where(.sp-ui) :where(.sp-tip-card__facts) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 0; }
+  :where(.sp-ui) :where(.sp-tip-card__facts > div) { display: contents; }
+  :where(.sp-ui) :where(.sp-tip-card__facts dt) { color: var(--sp-text-3); }
+  :where(.sp-ui) :where(.sp-tip-card__facts dd) { margin: 0; overflow-wrap: anywhere; }
   :where(.sp-ui) :where(.sp-tooltip__keys) { margin-left: 8px; color: var(--sp-text-3); font-family: var(--sp-mono); font-size: var(--sp-fs-micro); }
   :where(.sp-ui) :where(.sp-info-tip) { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--sp-radius-full); background: transparent; color: var(--sp-text-3); vertical-align: middle; cursor: help; }
   :where(.sp-ui) :where(.sp-info-tip:hover, .sp-info-tip[data-open], .sp-info-tip[data-popup-open]) { color: var(--sp-text); }
@@ -184,6 +196,11 @@
 
   :where(.sp-ui) :where(.sp-log) { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-layer-field); }
   :where(.sp-ui) :where(.sp-log--bare) { border: 0; border-radius: 0; background: transparent; }
+  /* A log that is its pane's content grows into it; the pane gives it its height (07-shell.css). */
+  :where(.sp-ui) :where(.sp-log--fill) { flex: 1; min-height: 0; border: 0; border-radius: 0; background: transparent; }
+  :where(.sp-ui) :where(.sp-log--fill > .sp-log__stage) { display: flex; flex: 1; flex-direction: column; }
+  :where(.sp-ui) :where(.sp-log--fill .sp-log__body) { flex: 1; min-height: 0; }
+  :where(.sp-ui) :where(.sp-view-stack:has(> .sp-log--fill)) { display: flex; flex-direction: column; gap: 0; min-height: 0; }
   :where(.sp-ui) :where(.sp-log__head) { display: flex; align-items: center; gap: 8px; min-height: var(--sp-row-lg); padding: 0 6px 0 12px; border-bottom: 1px solid var(--sp-line); }
   :where(.sp-ui) :where(.sp-log__title) { flex: 1; min-width: 0; margin: 0; font-size: var(--sp-fs-small); font-weight: 600; }
   :where(.sp-ui) :where(.sp-log__actions) { display: flex; flex: none; align-items: center; gap: 2px; }

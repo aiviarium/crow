@@ -2,7 +2,7 @@
   "name": "@crow/shell",
   "version": "0.1.0",
   "private": true,
-  "description": "Crow's stock shells on @crow/kit: immersive and console, the hub screens, settings, sign-in and the trust notice, plus the kit's playground. The page serves it at /lib/crow/shell.",
+  "description": "Crow's stock shell on @crow/kit: the workbench and immersive, the hub screens, settings, sign-in and the trust notice, plus the kit's playground. The page serves it at /lib/crow/shell.",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "main": "./dist/hub-ui.js",

@@ -262,7 +262,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "stack",
         "type": "boolean",
         "optional": true,
-        "doc": "The control under the text, at the width of a field, as in a settings editor; else it sits at the row's end."
+        "doc": "A settings editor's row: the control under the text at a field's width, or beside it in an `sp-inspector` box; else it sits at the row's end."
       },
       {
         "name": "modified",
@@ -443,6 +443,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "boolean",
         "optional": true,
         "doc": "No head and no edge."
+      },
+      {
+        "name": "fill",
+        "type": "boolean",
+        "optional": true,
+        "doc": "The log is the pane's content: it fills the pane edge to edge, without a box or a title of its own, and its Wrap, Copy and `actions` go to the page's head (`PageHead`). `height` is ignored."
       }
     ]
   },
@@ -2534,6 +2540,66 @@ export const PART_PROPS: Record<string, PartDoc> = {
       }
     ]
   },
+  "sparrow.color-field@1": {
+    "type": "ColorFieldProps",
+    "doc": "",
+    "props": [
+      {
+        "name": "id",
+        "type": "string",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "value",
+        "type": "string",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "onChange",
+        "type": "(value: string) => void",
+        "optional": false,
+        "doc": ""
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "placeholder",
+        "type": "string",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "invalid",
+        "type": "boolean",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "readOnly",
+        "type": "boolean",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "optional": true,
+        "doc": ""
+      },
+      {
+        "name": "presets",
+        "type": "string[]",
+        "optional": true,
+        "doc": "Colours offered under the picker, as hex codes."
+      }
+    ]
+  },
   "sparrow.tag-input@1": {
     "type": "TagInputProps",
     "doc": "",
@@ -2786,9 +2852,9 @@ export const PART_PROPS: Record<string, PartDoc> = {
     "props": [
       {
         "name": "content",
-        "type": "ReactNode",
+        "type": "ReactNode | (() => ReactNode)",
         "optional": false,
-        "doc": "The hint: plain text, since a tooltip can't be focused."
+        "doc": "The hint: plain text, since a tooltip can't be focused. A function is read when it opens; one that gives nothing keeps it shut."
       },
       {
         "name": "children",
@@ -2806,7 +2872,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "side",
         "type": "'top' | 'right' | 'bottom' | 'left'",
         "optional": true,
-        "doc": ""
+        "doc": "Where it opens: below by default; a vertical bar's tips open beside it."
       },
       {
         "name": "type",
@@ -3208,7 +3274,7 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "name": "title",
         "type": "string",
         "optional": true,
-        "doc": ""
+        "doc": "Its tip: what the label doesn't say, such as why it would do what it does."
       },
       {
         "name": "onClick",

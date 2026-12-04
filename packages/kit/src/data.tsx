@@ -22,7 +22,7 @@ import { cx } from './common.js';
 import { Checkbox, SearchField } from './controls.js';
 import { def } from './def.js';
 import { Button, Callout, DOT, Icon, IconButton, Menu, Value, ordered, textOf } from './kit.js';
-import { MIN_COLUMN, canSort, tooNarrow, cellValue, listSlots, nextSort, resizeWidth, rowKeys, sortRows, type RowKeys } from './lists.js';
+import { MIN_COLUMN, canSort, fitWidths, tooNarrow, cellValue, listSlots, nextSort, resizeWidth, rowKeys, sortRows, type RowKeys } from './lists.js';
 import type { MenuItem } from './nav.js';
 import { itemMenu } from './menus.js';
 import { Popover } from './overlays.js';
@@ -332,17 +332,19 @@ function ListLayout<R>(q: ListLayoutProps<R>): ReactNode {
  * Whether the box a table is drawn in is too narrow for its columns, read from a probe drawn in it (the table's own
  * element changes between the table and the list, its box does not).
  */
-function useNarrow(columns: number): [boolean, ReactNode] {
+function useNarrow(columns: number): [boolean, ReactNode, { width: number; scrolls: boolean }] {
   const [width, setWidth] = useState(0);
+  const [scrolls, setScrolls] = useState(false);
   const ref = useCallback((el: HTMLSpanElement | null) => {
     const box = el?.parentElement;
     if (!box || typeof ResizeObserver === 'undefined') return;
+    setScrolls(!!box.closest('.sp-table-scroll'));
     const ro = new ResizeObserver(() => setWidth(Math.round(box.getBoundingClientRect().width)));
     ro.observe(box);
     setWidth(Math.round(box.getBoundingClientRect().width));
     return () => ro.disconnect();
   }, []);
-  return [tooNarrow(width, columns), <span key="probe" className="sp-table__probe" hidden ref={ref} />];
+  return [tooNarrow(width, columns), <span key="probe" className="sp-table__probe" hidden ref={ref} />, { width, scrolls }];
 }
 
 export const Table = def('sparrow.table@1', (p) => {
@@ -360,7 +362,7 @@ export const Table = def('sparrow.table@1', (p) => {
   const titleCol = p.columns[slots.indexOf('title')] ?? p.columns[0];
   const onPhone = usePhone();
   // A box too narrow for the columns (a side bar, a panel, a narrow editor group) draws the list too, flush with it.
-  const [narrow, probe] = useNarrow(p.columns.length);
+  const [narrow, probe, box] = useNarrow(p.columns.length);
   const asList = (onPhone || narrow) && p.phone !== 'table';
   const virtual = p.virtual ?? items.length > VIRTUAL_FROM;
 
@@ -428,13 +430,17 @@ export const Table = def('sparrow.table@1', (p) => {
   const lastKey = p.columns[p.columns.length - 1]?.key;
   const resizable = (col: Column<any>) => p.resizable !== false && p.head !== false && col.resizable !== false && col.key !== lastKey && !onPhone;
   const fixed = Object.keys(widths).length > 0;
+  // Widths kept from a wider window shrink so the last column keeps room; in a box of its own the table scrolls instead.
+  const fixedCols = (reorderable ? 30 : 0) + (p.onSelect ? 40 : 0) + (p.menu ? 44 : 0);
+  const shown = fixed && !box.scrolls ? fitWidths(widths, box.width, fixedCols) : widths;
   const widthOf = (col: Column<any>): string | undefined => {
-    const w = widths[col.key];
+    const w = shown[col.key];
     if (fixed && col.key === lastKey) return undefined;
     return w ? `${w}px` : col.width;
   };
   const frozen = (table: HTMLElement): Record<string, number> => {
-    const ws = { ...widthsRef.current };
+    const kept = widthsRef.current;
+    const ws = Object.keys(kept).length && !box.scrolls ? fitWidths(kept, box.width, fixedCols) : { ...kept };
     if (Object.keys(ws).length) return ws;
     table.querySelectorAll<HTMLElement>('thead th[data-col]').forEach((th) => {
       const k = th.dataset.col!;
@@ -454,12 +460,13 @@ export const Table = def('sparrow.table@1', (p) => {
     setWidths({});
     save({ widths: {} });
   };
-  const startResize = (ev: ReactPointerEvent<HTMLSpanElement>, col: Column<any>) => {
+  // A column's edge is grabbed from either side: its handle ends the column's title, and the next title starts with
+  // the other half (`th`), so a pointer coming from the right finds it too.
+  const startResize = (ev: ReactPointerEvent<HTMLSpanElement>, col: Column<any>, th: HTMLElement = ev.currentTarget.closest('th')!) => {
     if (ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
     const handle = ev.currentTarget;
-    const th = handle.closest('th')!;
     const table = th.closest('table')!;
     const base = frozen(table);
     const start = th.getBoundingClientRect().width;
@@ -574,7 +581,7 @@ export const Table = def('sparrow.table@1', (p) => {
               className="sp-table__grip"
               draggable
               aria-label="Move row (arrow keys)"
-              title="Drag to reorder"
+              data-tip="Drag to reorder"
               onKeyDown={(ev) => onHandleKey(ev, key)}
               onDragStart={(ev) => {
                 draggingRef.current = key;
@@ -652,13 +659,28 @@ export const Table = def('sparrow.table@1', (p) => {
               <Checkbox ariaLabel="Select all" checked={eng.keys.all()} onChange={() => eng.keys.toggleAll()} />
             </th>
           )}
-          {p.columns.map((col) => (
+          {p.columns.map((col, i) => {
+            const before = i > 0 ? p.columns[i - 1] : undefined;
+            return (
             <th
               key={col.key}
               data-col={col.key}
               className={cx({ 'sp-table__end': col.align === 'end' })}
               aria-sort={sort?.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
             >
+              {before && resizable(before) && (
+                <span
+                  className="sp-table__resize sp-table__resize--start"
+                  aria-hidden="true"
+                  data-no-tip=""
+                  onPointerDown={(ev) => startResize(ev, before, ev.currentTarget.closest('th')?.previousElementSibling as HTMLElement)}
+                  onDoubleClick={(ev) => {
+                    ev.stopPropagation();
+                    resetWidths();
+                  }}
+                  onClick={(ev) => ev.stopPropagation()}
+                />
+              )}
               {sortable(col) ? (
                 <button type="button" className="sp-table__sort" onClick={() => sortBy(col.key)}>
                   <span className="sp-table__title">{col.title}</span>
@@ -676,7 +698,7 @@ export const Table = def('sparrow.table@1', (p) => {
                   aria-valuenow={widths[col.key]}
                   aria-valuemin={col.minWidth ?? MIN_COLUMN}
                   tabIndex={0}
-                  title="Drag to resize; double-click to put the widths back"
+                  data-tip="Drag to resize, double-click to reset"
                   onPointerDown={(ev) => startResize(ev, col)}
                   onKeyDown={(ev) => resizeKey(ev, col)}
                   onDoubleClick={(ev) => {
@@ -687,7 +709,8 @@ export const Table = def('sparrow.table@1', (p) => {
                 />
               )}
             </th>
-          ))}
+            );
+          })}
           {p.menu && <th className="sp-actions" aria-label="Actions" />}
         </tr>
       </thead>

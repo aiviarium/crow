@@ -33,7 +33,8 @@ export * from './tabs.js';
 export * from './menus.js';
 export * from './shell.js';
 export { escLayer, closeTopLayer, openLayers } from './layers.js';
-export { APPEARANCE_DEFAULTS, appearance, applyAppearance, createAppearance, resolveTheme, useAppearance, type Appearance, type AppearanceChoice, type ThemeChoice } from './appearance.js';
+export { bindTips, closeTip, isCut, openTip, placeTip, tip, tipGroup, whenCut, type TipContent, type TipOptions, type TipSide } from './tips.js';
+export { APPEARANCE_DEFAULTS, LAYER_DEFAULTS, MAX_BLUR, appearance, applyAppearance, createAppearance, layerOf, resolveTheme, useAppearance, type Appearance, type AppearanceChoice, type SurfaceLayer, type ThemeChoice } from './appearance.js';
 export { HeadActions, HeadRow, PageHead, PageHeadSlots, ToolHost, anchored, placeHead, sortPlaced, useElementWidth, useHeadLayout, type HeadEntry, type HeadLayout, type HeadRoom, type HeadSearch, type HeadSlots, type HeadSpot, type HeadTool, type PageHeadProps, type PlacedTool } from './page-head.js';
 export { Guarded, Layers, PanelView, RailButton, ShownView, SideView, Stage, ViewRail, ensureOutlet, mount } from './area.js';
 export { FIELD_KINDS, JsonText, fieldsFor, grouped, problemsAt, startValues, structValue, titleOf, validate, withChoices, type FieldKind, type FieldOption, type FieldSpec, type FieldsForOptions } from './fields.js';
@@ -90,7 +91,7 @@ export {
   type Widget,
   type WidgetForm,
 } from './nav.js';
-export { applyQuery, cleanQuery, facetOptions, flatten, folderCounts, folderOf, formFor, groupItems, narrowed, type CollectionForm, type CollectionPlace, type Filter, type Grouping, type Item, type ItemGroup, type Query, type QueryShape, type SortKey } from './collection.js';
+export { applyQuery, cleanQuery, facetOptions, flatten, folderCounts, folderOf, formFor, groupItems, narrowed, type CollectionForm, type CollectionPlace, type Filter, type Grouping, type Item, type ItemBadge, type ItemFact, type ItemMark, type ItemGroup, type Query, type QueryShape, type SortKey } from './collection.js';
 export { RAIL, foldToFit, railLength, runLength } from './rail-fold.js';
 export * from './nav-parts.js';
 export {
@@ -122,7 +123,7 @@ export { highlight, knownLanguage, type CodeToken, type TokenKind } from './high
 export { PHONE_BOUNDS, PHONE_QUERY, PHONE_SCALE, SHEET_POSITIONER, TOUCH_QUERY, forcePhone, keyboardInset, phone, positionerStyle, sheetOr, touchScreen, trackViewport, useKeyboardInset, usePhone, useTouchScreen, watchPhone } from './phone.js';
 export { EDGE_WIDTH, LOCK_DISTANCE, LONG_PRESS_MS, createVelocityTracker, edgeFollow, edgeSwipe, lockDirection, longPress, rowSwipe, rubberBand, swipeBack, type EdgeSwipeOptions, type RowSwipe, type VelocityTracker } from './gestures.js';
 export { PART_NAME, PartRegistry, type LayerInfo, type PartImpl, type Rank } from './parts.js';
-export { Overlays, UiHandle, UiRoot, root, useContributions, useNav, useOverlays, useRailEnd, useRenderer, type HandleOptions, type LayoutChoice, type Modal, type Renderer } from './root.js';
+export { Overlays, UiHandle, UiRoot, root, useContributions, useNav, useOverlays, useRailEnd, useRenderer, type HandleOptions, type Modal, type Renderer } from './root.js';
 export type * from './types.js';
 
 /** A handle with the kit's components on it, so a module can write ui.Button as well as importing Button. */

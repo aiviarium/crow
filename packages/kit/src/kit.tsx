@@ -17,7 +17,7 @@ import { FIELD_KINDS, JsonText, grouped, startValues, titleOf, validate, type Fi
 import type { MenuItem, Tone } from './nav.js';
 import { PART_NAME } from './parts.js';
 import { positionerStyle, usePhone } from './phone.js';
-import { Tooltip } from './primitives.js';
+import { Tooltip, formatShortcut } from './primitives.js';
 import { root, useOverlays } from './root.js';
 import type { Choice, ControlProps, FlowProps, KitParts, Placement, Toast, ToastOptions } from './types.js';
 
@@ -54,7 +54,7 @@ export const Button = def('sparrow.button@1', (p) => (
     data-busy={p.busy ? '' : undefined}
     disabled={p.disabled || p.busy}
     aria-busy={p.busy ? true : undefined}
-    title={p.title}
+    data-tip={p.title}
     onClick={(ev) => p.onClick?.(ev)}
   >
     {p.busy ? <span className="sp-spinner sp-spinner--sm" /> : p.icon ? <Icon name={p.icon} size="sm" /> : null}
@@ -142,11 +142,13 @@ export function MenuEntries(p: { items: readonly MenuItem[]; onSelect?: (value: 
               label={m.label}
               className={cx('sp-menu__item', { 'sp-menu__item--danger': !!m.danger })}
               aria-checked={m.checked === undefined ? undefined : m.checked}
+              aria-keyshortcuts={m.shortcut}
               data-checked={m.checked ? '' : undefined}
               onClick={() => run(String(i))}
             >
               {icons ? <Icon name={m.icon ?? ''} size="sm" /> : null}
               <span>{m.label}</span>
+              {m.shortcut && !isPhone ? <kbd className="sp-menu__keys">{formatShortcut(m.shortcut)}</kbd> : null}
               {m.checked ? <Icon name="check" size="sm" /> : null}
             </MenuBase.Item>
           )}
@@ -179,7 +181,7 @@ export const Menu = def('sparrow.menu@1', (p) => {
     <MenuBase.Root>
       <MenuBase.Trigger
         render={(props) => (
-          <button {...props} type="button" className={p.className ?? 'sp-icon-btn'} data-part="menu" aria-label={p.label ?? 'More actions'} title={p.label ?? 'More actions'}>
+          <button {...props} type="button" className={p.className ?? 'sp-icon-btn'} data-part="menu" aria-label={p.label ?? 'More actions'} data-tip={p.label ?? 'More actions'}>
             {p.children ?? <Icon name={p.icon ?? 'more'} />}
           </button>
         )}

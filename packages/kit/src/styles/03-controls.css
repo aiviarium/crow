@@ -11,7 +11,7 @@
   :where(.sp-ui) :where(.sp-input) { width: 100%; height: var(--sp-input); padding: 0 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-layer-field); color: var(--sp-text); outline: none; }
   :where(.sp-ui) :where(.sp-input)::placeholder { color: var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-input:hover) { border-color: var(--sp-line-strong); }
-  :where(.sp-ui) :where(.sp-input:focus) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-input:focus) { border-color: var(--sp-line-focus); box-shadow: none; }
   :where(.sp-ui) :where(.sp-input--error) { border-color: var(--sp-danger); }
   :where(.sp-ui) :where(.sp-input--sm) { height: var(--sp-control-sm); padding: 0 8px; font-size: var(--sp-fs-small); }
   :where(.sp-ui) :where(.sp-input--lg) { height: var(--sp-input-lg); padding: 0 var(--sp-im-inset, 14px); font-size: var(--sp-fs-large); border-radius: var(--sp-radius-md); }
@@ -22,7 +22,6 @@
   :where(.sp-ui) :where(.sp-input--cell.sp-input--error) { border-color: var(--sp-danger); }
   :where(.sp-ui) :where(textarea.sp-input) { height: auto; min-height: 76px; padding: 8px 10px; line-height: 18px; resize: vertical; }
   :where(.sp-ui) :where(textarea.sp-input)::-webkit-resizer { background: linear-gradient(135deg, transparent 0 55%, var(--sp-text-4) 55% 62%, transparent 62% 72%, var(--sp-text-4) 72% 79%, transparent 79%); }
-  :where(.sp-ui) :where(textarea.sp-input)::-webkit-scrollbar-corner { background: transparent; }
   /* Native date and time inputs: the picker icon in the text colour, quiet until hovered. */
   :where(.sp-ui) :where(.sp-input)::-webkit-calendar-picker-indicator { opacity: 0.45; cursor: pointer; }
   :where(.sp-ui) :where(.sp-input:hover)::-webkit-calendar-picker-indicator { opacity: 0.8; }
@@ -74,7 +73,7 @@
   :where(.sp-ui) :where(.sp-option__desc) { display: -webkit-box; overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-small); line-height: 18px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   :where(.sp-ui) :where(.sp-option--on .sp-option__desc) { display: block; }
   :where(.sp-ui) :where(.sp-option__meta) { color: var(--sp-text-3); font-size: var(--sp-fs-label); line-height: 16px; }
-  :where(.sp-ui) :where(.sp-option__body) { display: flex; flex-direction: column; gap: 12px; margin: 0 14px; padding: 12px 0 14px; border-top: 1px solid var(--sp-line); animation: sp-rise 160ms ease-out; }
+  :where(.sp-ui) :where(.sp-option__body) { display: flex; flex-direction: column; gap: 12px; margin: 0 14px; padding: 12px 0 14px; border-top: 1px solid var(--sp-line); animation: sp-fade 160ms ease-out; }
   :where(.sp-ui) :where(.sp-switches) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; }
   :where(.sp-ui) :where(.sp-field--inline) { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background-clip: padding-box; transition: border-color 120ms; }
   :where(.sp-ui) :where(.sp-field__control) { flex: none; padding-top: 1px; }
@@ -97,7 +96,7 @@
   :where(.sp-ui) :where(.sp-input-row > :first-child) { flex: 1; }
   :where(.sp-ui) :where(.sp-input-row > :not(:first-child)) { flex: none; }
   :where(.sp-ui) :where(.sp-input--group) { display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; color: var(--sp-text-3); cursor: text; }
-  :where(.sp-ui) :where(.sp-input--group:focus-within) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-input--group:focus-within) { border-color: var(--sp-line-focus); box-shadow: none; }
   :where(.sp-ui) :where(.sp-input--group[data-disabled], .sp-input--group:has(:disabled)) { opacity: 0.6; cursor: default; }
   :where(.sp-ui) :where(.sp-input__bare) { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--sp-text); font: inherit; outline: none; }
   :where(.sp-ui) :where(.sp-input__bare)::placeholder { color: var(--sp-text-4); }
@@ -112,6 +111,7 @@
   :where(.sp-ui) :where(.sp-number .sp-input__bare) { font-variant-numeric: tabular-nums; }
   :where(.sp-ui) :where(.sp-number:has(.sp-input__btn) .sp-input__bare) { text-align: center; }
   :where(.sp-ui) :where(.sp-search) { border-color: transparent; background: var(--sp-fill-faint); }
+  :where(.sp-ui) :where(.sp-search:focus-within) { border-color: var(--sp-line-focus); }
   :where(.sp-ui) :where(.sp-search .sp-kbd) { flex: none; margin-right: 4px; }
   :where(.sp-ui) :where(textarea.sp-input--area[data-auto-resize]) { resize: none; max-height: 320px; }
 
@@ -149,8 +149,9 @@
   :where(.sp-ui) :where(.sp-segmented) { position: relative; isolation: isolate; display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--sp-radius); background: var(--sp-layer-field); box-shadow: inset 0 0 0 1px var(--sp-line); }
   :where(.sp-ui) :where(.sp-segmented[data-fill]) { display: flex; }
   :where(.sp-ui) :where(.sp-segmented[data-fill] > .sp-segmented__item) { flex: 1; }
-  :where(.sp-ui) :where(.sp-segmented__indicator) { position: absolute; z-index: -1; top: var(--active-tab-top, var(--segmented-control-indicator-top)); left: var(--active-tab-left, var(--segmented-control-indicator-left)); width: var(--active-tab-width, var(--segmented-control-indicator-width)); height: var(--active-tab-height, var(--segmented-control-indicator-height)); border-radius: var(--sp-radius-xs); background: var(--sp-active); transition-property: top, left, width, height; transition-duration: 160ms; }
-  :where(.sp-ui) :where(.sp-segmented__indicator[data-activation-direction="none"]) { transition: none; }
+  :where(.sp-ui) :where(.sp-segmented__indicator) { position: absolute; z-index: -1; top: var(--active-tab-top, var(--segmented-control-indicator-top)); left: var(--active-tab-left, var(--segmented-control-indicator-left)); width: var(--active-tab-width, var(--segmented-control-indicator-width)); height: var(--active-tab-height, var(--segmented-control-indicator-height)); border-radius: var(--sp-radius-xs); background: var(--sp-active); }
+  /* It slides only while the control is in use: placed when the control appears, it would grow from nothing first. */
+  :where(.sp-ui) :where(.sp-segmented:is(:hover, :focus-within) .sp-segmented__indicator:not([data-activation-direction="none"])) { transition-property: top, left, width, height; transition-duration: 160ms; }
   :where(.sp-ui) :where(.sp-segmented__item) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--sp-control); padding: 0 12px; border: 0; border-radius: var(--sp-radius-xs); background: transparent; color: var(--sp-text-2); font: inherit; font-size: var(--sp-fs-label); font-weight: 500; white-space: nowrap; cursor: pointer; }
   :where(.sp-ui) :where(.sp-segmented[data-size="sm"] .sp-segmented__item) { height: var(--sp-control-sm); padding: 0 10px; }
   :where(.sp-ui) :where(.sp-segmented__item:hover) { color: var(--sp-text); }
@@ -168,7 +169,7 @@
   :where(.sp-ui) :where(.sp-slider__thumb:focus-visible, .sp-slider__thumb:has(:focus-visible)) { box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-slider[data-disabled]) { opacity: 0.5; }
   :where(.sp-ui) :where(.sp-slider[data-disabled] .sp-slider__control, .sp-slider[data-readonly] .sp-slider__control) { cursor: default; }
-  :where(.sp-ui) :where(.sp-slider__value) { flex: none; min-width: 3ch; color: var(--sp-text); font-variant-numeric: tabular-nums; text-align: right; }
+  :where(.sp-ui) :where(.sp-slider__value) { flex: none; min-width: 6ch; color: var(--sp-text); font-variant-numeric: tabular-nums; text-align: right; }
 
   /* Select and combobox triggers & lists (Base UI Positioner owns popup placement). */
   :where(.sp-ui) :where(.sp-select) { display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
@@ -177,13 +178,45 @@
   :where(.sp-ui) :where(.sp-select[data-placeholder] .sp-select__value) { color: var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-select > .sp-icon) { color: var(--sp-text-3); }
   :where(.sp-ui) :where(.sp-select__list) { min-width: var(--anchor-width, 160px); max-height: min(280px, var(--available-height, 280px)); overflow: auto; }
+  /* A select's list is filtered as you type: its filter heads the list and stays while the choices scroll. */
+  :where(.sp-ui) :where(.sp-select__list:has(> .sp-select__search)) { display: flex; flex-direction: column; overflow: hidden; }
+  :where(.sp-ui) :where(.sp-select__search) { display: flex; flex: none; align-items: center; gap: 6px; height: var(--sp-control); margin: -4px -4px 4px; padding: 0 10px; border-bottom: 1px solid var(--sp-line); color: var(--sp-text-3); }
+  /* Nothing typed: the filter keeps focus, out of sight. */
+  :where(.sp-ui) :where(.sp-select__search[data-empty]) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+  :where(.sp-ui) :where(.sp-select__filter) { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--sp-text); font: inherit; font-size: var(--sp-fs-small); outline: none; box-shadow: none; }
+  :where(.sp-ui) :where(.sp-select__items) { flex: 1; min-height: 0; overflow-y: auto; }
   :where(.sp-ui) :where(.sp-select__item) { justify-content: space-between; }
+  /* A colour: its swatch and hex code, opening the picker. The picker draws real colours, so its washes and hue strip are literals. */
+  :where(.sp-ui) :where(.sp-color) { display: inline-flex; align-items: center; gap: 8px; width: auto; min-width: 0; padding-inline: 6px 10px; text-align: left; cursor: pointer; }
+  :where(.sp-ui) :where(.sp-color:disabled) { cursor: default; opacity: 0.6; }
+  :where(.sp-ui) :where(.sp-color__swatch, .sp-colorpick__swatch) { flex: none; width: 18px; height: 18px; border-radius: var(--sp-radius-xs); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+  :where(.sp-ui) :where(.sp-color__swatch[data-empty]) { background: repeating-conic-gradient(var(--sp-line-strong) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+  :where(.sp-ui) :where(.sp-color__hex) { color: var(--sp-text); font-family: var(--sp-mono); font-size: var(--sp-fs-meta); }
+  :where(.sp-ui.sp-colorpick-pop, .sp-ui .sp-colorpick-pop) { min-width: 0; padding: 10px; }
+  :where(.sp-ui) :where(.sp-colorpick) { display: flex; flex-direction: column; gap: 10px; width: 224px; }
+  :where(.sp-ui) :where(.sp-colorpick__area) { position: relative; height: 144px; border-radius: var(--sp-radius-sm); cursor: crosshair; touch-action: none; outline: none; }
+  :where(.sp-ui) :where(.sp-colorpick__area)::before, :where(.sp-ui) :where(.sp-colorpick__area)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  :where(.sp-ui) :where(.sp-colorpick__area)::before { background: linear-gradient(to right, #fff, rgb(255 255 255 / 0)); } /* lint-tokens-ignore */
+  :where(.sp-ui) :where(.sp-colorpick__area)::after { background: linear-gradient(to top, #000, rgb(0 0 0 / 0)); box-shadow: inset 0 0 0 1px var(--sp-line); } /* lint-tokens-ignore */
+  :where(.sp-ui) :where(.sp-colorpick__area:focus-visible) { box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-colorpick__thumb) { position: absolute; z-index: 1; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--sp-text); border-radius: var(--sp-radius-full); box-shadow: 0 0 0 1px var(--sp-shadow-drop), inset 0 0 0 1px var(--sp-shadow-drop); pointer-events: none; }
+  :where(.sp-ui) :where(.sp-colorpick__hue-slider) { display: flex; }
+  :where(.sp-ui) :where(.sp-colorpick__hue-slider .sp-slider__control) { height: 16px; }
+  :where(.sp-ui) :where(.sp-colorpick__hue) { position: relative; flex: 1; height: 10px; border-radius: var(--sp-radius-full); background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: inset 0 0 0 1px var(--sp-line); } /* lint-tokens-ignore */
+  :where(.sp-ui) :where(.sp-colorpick__hue-thumb) { width: 14px; height: 14px; border: 2px solid var(--sp-text); border-radius: var(--sp-radius-full); background: transparent; box-shadow: 0 0 0 1px var(--sp-shadow-drop); }
+  :where(.sp-ui) :where(.sp-colorpick__hue-thumb:has(:focus-visible)) { box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-colorpick__row) { display: flex; align-items: center; gap: 8px; }
+  :where(.sp-ui) :where(.sp-colorpick__swatch) { width: var(--sp-input); height: var(--sp-input); border-radius: var(--sp-radius); }
+  :where(.sp-ui) :where(.sp-colorpick__hex) { flex: 1; min-width: 0; text-transform: uppercase; }
+  :where(.sp-ui) :where(.sp-colorpick__presets) { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+  :where(.sp-ui) :where(.sp-colorpick__preset) { width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--sp-radius-xs); box-shadow: inset 0 0 0 1px var(--sp-line-strong); cursor: pointer; }
+  :where(.sp-ui) :where(.sp-colorpick__preset[aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--sp-line-strong), 0 0 0 2px var(--sp-bg), 0 0 0 3px var(--sp-text-2); }
   :where(.sp-ui) :where(.sp-select__item[data-selected]) { color: var(--sp-text); font-weight: 500; }
   :where(.sp-ui) :where(.sp-select__check) { display: inline-flex; color: var(--sp-accent-text); }
 
   /* Times and calendars. */
   :where(.sp-ui) :where(.sp-time) { display: inline-flex; align-items: center; align-self: flex-start; justify-self: start; width: max-content; max-width: 100%; gap: 1px; color: var(--sp-text-3); }
-  :where(.sp-ui) :where(.sp-time:focus-within) { border-color: var(--sp-accent-text); box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-time:focus-within) { border-color: var(--sp-line-focus); box-shadow: none; }
   :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"]) { box-sizing: content-box; width: 2ch; margin: 0; padding: 1px 2px; border: 0; border-radius: var(--sp-radius-2xs); background: transparent; color: var(--sp-text); font: inherit; font-variant-numeric: tabular-nums; text-align: center; outline: none; }
   :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"][data-type="literal"]) { width: auto; padding: 0; color: var(--sp-text-3); }
   :where(.sp-ui) :where(.sp-time [data-slot="time-input-segment"][data-type="dayPeriod"]) { width: 3ch; }
@@ -213,7 +246,7 @@
   :where(.sp-ui) :where(.sp-inline-field[data-variant="mono"]) { font-family: var(--sp-mono); font-size: var(--sp-fs-label); }
   :where(.sp-ui) :where(.sp-inline-field)::placeholder { color: var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-inline-field:not([readonly]):hover) { background: var(--sp-hover); }
-  :where(.sp-ui) :where(.sp-inline-field:not([readonly]):focus) { border-color: var(--sp-accent-text); background: var(--sp-layer-field); box-shadow: var(--sp-focus); }
+  :where(.sp-ui) :where(.sp-inline-field:not([readonly]):focus) { border-color: var(--sp-line-focus); background: var(--sp-layer-field); box-shadow: none; }
 
   :where(.sp-ui) :where(.sp-row-editor) { --sp-row-editor-cols: 2; --sp-row-editor-grid: repeat(var(--sp-row-editor-cols), minmax(0, 1fr)) var(--sp-control-sm); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   :where(.sp-ui) :where(.sp-row-editor__head) { display: grid; grid-template-columns: var(--sp-row-editor-grid); gap: 8px; padding: 0 2px; color: var(--sp-text-3); font-size: var(--sp-fs-caption); font-weight: 500; }
@@ -255,4 +288,24 @@
   :where(.sp-ui) :where(.sp-setting-row__modified) { flex: none; width: 6px; height: 6px; border-radius: var(--sp-radius-full); background: var(--sp-text-2); }
   :where(.sp-ui) :where(.sp-setting-row[data-dim] .sp-setting-row__text, .sp-setting-row[data-dim] .sp-setting-row__control) { opacity: 0.55; }
   @media (hover: none) { :where(.sp-ui) :where(.sp-setting-row__menu) { opacity: 1; } }
+
+  /*
+   * Inspector: in a box marked sp-inspector that is wide enough, each field and stacked setting is one row, its label
+   * (and description) on the left and its control in a column at the end. Small controls sit at the column's end, as
+   * in a plain setting row; inputs, selects and sliders fill it. Narrow, the rows stack as before.
+   */
+  :where(.sp-ui) :where(.sp-inspector) { container: sp-inspector / inline-size; --sp-inspector-cols: minmax(96px, 1fr) minmax(180px, 340px); }
+  @container sp-inspector (width >= 400px) {
+    :where(.sp-ui) :where(.sp-inspector .sp-field:not(.sp-field--inline, .sp-row-editor .sp-field)) { display: grid; grid-template-columns: var(--sp-inspector-cols); align-items: center; gap: 4px 24px; }
+    :where(.sp-ui) :where(.sp-inspector .sp-field:not(.sp-field--inline, .sp-row-editor .sp-field) > *) { grid-column: 2; min-width: 0; }
+    :where(.sp-ui) :where(.sp-inspector .sp-field:not(.sp-field--inline, .sp-row-editor .sp-field) > .sp-field__label) { grid-column: 1; grid-row: 1; color: var(--sp-text); font-size: var(--sp-fs-small); }
+    :where(.sp-ui) :where(.sp-inspector .sp-field > :is(.sp-segmented, .sp-seg, .sp-switch, .sp-check, .sp-checkbox, .sp-btn, .sp-color, .sp-appearance__accent:not(:has(.sp-select, select)))) { justify-self: end; }
+    :where(.sp-ui) :where(.sp-inspector .sp-setting-row[data-stack]) { display: grid; grid-template-columns: var(--sp-inspector-cols); align-items: center; gap: 2px 24px; padding-block: 10px; }
+    :where(.sp-ui) :where(.sp-inspector .sp-setting-row[data-stack] > .sp-setting-row__text) { grid-column: 1; grid-row: 1; }
+    :where(.sp-ui) :where(.sp-inspector .sp-setting-row[data-stack] > .sp-setting-row__control) { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; max-width: none; }
+    :where(.sp-ui) :where(.sp-inspector .sp-setting-row[data-stack] > .sp-setting-row__meta) { grid-column: 1; grid-row: 2; }
+    :where(.sp-ui) :where(.sp-inspector .sp-setting-row[data-stack] .sp-setting-row__description) { max-width: none; }
+    :where(.sp-ui) :where(.sp-inspector .sp-setting-row[data-stack] .sp-setting-row__label) { font-weight: 500; }
+    :where(.sp-ui) :where(.sp-inspector .sp-setting-row[data-stack] .sp-setting-row__control > :first-child:not(.sp-choice, .sp-checkbox, .sp-switch, .sp-button, .sp-segmented, .sp-seg)) { flex: 1 1 auto; }
+  }
 }

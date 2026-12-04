@@ -36,6 +36,8 @@ export interface MenuItem {
   place?: Placement;
   /** A choice that holds now (the level picked, a view option on): a menu draws a check by it. */
   checked?: boolean;
+  /** The keys that run it from anywhere ("mod+k"), drawn at the item's end. */
+  shortcut?: string;
   /** A submenu: the item opens these rather than running. `submenu()` makes one. */
   items?: readonly MenuItem[];
   run: () => void;
@@ -104,6 +106,11 @@ interface NodeBase {
   /** Listed only while true. */
   when?: () => boolean;
   badge?: () => Badge | undefined;
+  /**
+   * Where it opens in a shell with editor groups when picked from a side: a tab (the default), or `split`, a group of
+   * its own at that side's edge of the editors, which the next such place from that side reuses.
+   */
+  opens?: 'tab' | 'split';
 }
 
 export interface PageNode extends NodeBase {

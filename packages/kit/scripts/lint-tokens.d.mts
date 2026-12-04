@@ -2,7 +2,7 @@ export interface Finding {
   file: string;
   line: number;
   column: number;
-  rule: 'colour' | 'radius' | 'font-size' | 'tint';
+  rule: 'colour' | 'radius' | 'font-size' | 'tint' | 'title';
   message: string;
   snippet: string;
 }

@@ -18,7 +18,7 @@ export function Slash(p: { to: string; go?: () => void }): ReactElement {
     );
   const go = p.go;
   return (
-    <button type="button" className="sp-imm__slash" tabIndex={-1} aria-label={`Go to ${p.to}`} title={p.to} onClick={() => go()} data-nav="">
+    <button type="button" className="sp-imm__slash" tabIndex={-1} aria-label={`Go to ${p.to}`} data-tip={p.to} onClick={() => go()} data-nav="">
       /
     </button>
   );

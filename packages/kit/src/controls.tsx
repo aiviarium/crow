@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // Text, number, switch, choice, tag, date and time controls on Base UI. The field kinds in kit.tsx are built from these.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import { Checkbox as CheckboxBase } from '@base-ui/react/checkbox';
 import { Combobox as ComboboxBase } from '@base-ui/react/combobox';
 import { Drawer } from '@base-ui/react/drawer';
@@ -10,10 +10,10 @@ import { NumberField as NumberFieldBase } from '@base-ui/react/number-field';
 import { Popover as PopoverBase } from '@base-ui/react/popover';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup as RadioGroupBase } from '@base-ui/react/radio-group';
-import { Select as SelectBase } from '@base-ui/react/select';
 import { Slider as SliderBase } from '@base-ui/react/slider';
 import { Switch as SwitchBase } from '@base-ui/react/switch';
 import { cx } from './common.js';
+import { tip, whenCut } from './tips.js';
 import { def } from './def.js';
 import { Icon } from './kit.js';
 import { positionerStyle, usePhone } from './phone.js';
@@ -375,48 +375,85 @@ export const Slider = def('sparrow.slider@1', (p) => (
   </SliderBase.Root>
 ));
 
+/** A key that types a character: on a closed select it opens the list and starts its filter. */
+const typesChar = (e: ReactKeyboardEvent) => e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
+
 export const Select = def('sparrow.select@1', (p) => {
   const isPhone = usePhone();
+  const filterRef = useRef<HTMLInputElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const items = [
     ...(p.noneLabel !== undefined ? [{ value: '', label: p.noneLabel, disabled: false }] : []),
     ...p.options.map((o) => ({ value: o.value, label: labelOf(o), disabled: !!o.disabled })),
   ];
+  const values = items.map((o) => o.value);
+  const find = (v: string) => items.find((o) => o.value === v);
   const value = p.value ? p.value : p.noneLabel !== undefined ? '' : null;
+  const shown = value !== null ? find(value)?.label ?? value : undefined;
   return (
-    <SelectBase.Root
-      id={p.id}
-      items={items}
+    <ComboboxBase.Root
+      items={values}
       value={value}
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setQuery('');
+      }}
+      inputValue={query}
+      onInputValueChange={setQuery}
+      autoHighlight
       disabled={p.disabled || p.readOnly}
+      itemToStringLabel={(v: string) => find(v)?.label ?? v}
       onValueChange={(v) => p.onChange(typeof v === 'string' ? v : '')}
     >
-      <SelectBase.Trigger
+      <ComboboxBase.Trigger
+        ref={triggerRef}
+        id={p.id}
         className={cx('sp-input sp-select', { 'sp-input--error': !!p.invalid })}
         data-part="select"
+        data-placeholder={shown === undefined ? '' : undefined}
         aria-label={p.labelledBy ? undefined : p.label}
         aria-labelledby={p.labelledBy}
         aria-invalid={invalidAttr(p.invalid)}
+        onKeyDown={(e) => {
+          if (open || !typesChar(e)) return;
+          e.preventDefault();
+          setQuery(e.key);
+          setOpen(true);
+        }}
       >
-        <SelectBase.Value className="sp-select__value" placeholder={p.placeholder ?? 'Choose…'} />
+        <span className="sp-select__value">{shown ?? p.placeholder ?? 'Choose…'}</span>
         <Icon name="chevron-down" size="sm" />
-      </SelectBase.Trigger>
-      <SelectBase.Portal>
-        <SelectBase.Positioner sideOffset={4} alignItemWithTrigger={false} style={positionerStyle(isPhone)}>
-          <SelectBase.Popup className="sp-ui sp-menu sp-select__list" data-presentation={isPhone ? 'sheet' : 'popover'}>
-            <SelectBase.List>
-              {items.map((o) => (
-                <SelectBase.Item key={o.value} value={o.value} label={o.label} disabled={o.disabled} className="sp-menu__item sp-select__item">
-                  <span className={o.value === '' ? 'sp-muted' : undefined}>{o.label}</span>
-                  <SelectBase.ItemIndicator className="sp-select__check">
-                    <Icon name="check" size="sm" />
-                  </SelectBase.ItemIndicator>
-                </SelectBase.Item>
-              ))}
-            </SelectBase.List>
-          </SelectBase.Popup>
-        </SelectBase.Positioner>
-      </SelectBase.Portal>
-    </SelectBase.Root>
+      </ComboboxBase.Trigger>
+      <ComboboxBase.Portal>
+        {isPhone ? <ComboboxBase.Backdrop className="sp-ui sp-scrim" /> : null}
+        <ComboboxBase.Positioner anchor={triggerRef} sideOffset={4} align="start" style={positionerStyle(isPhone)}>
+          <ComboboxBase.Popup className="sp-ui sp-menu sp-select__list" data-presentation={isPhone ? 'sheet' : 'popover'} initialFocus={filterRef}>
+            {/* Speed search: the filter holds focus from the start but shows only once something is typed. */}
+            <div className="sp-select__search" data-empty={query ? undefined : ''}>
+              <Icon name="search" size="sm" />
+              <ComboboxBase.Input ref={filterRef} className="sp-select__filter" aria-label={p.label ? `Filter ${p.label}` : 'Filter'} />
+            </div>
+            <ComboboxBase.Empty className="sp-menu__empty">No matches</ComboboxBase.Empty>
+            <ComboboxBase.List className="sp-select__items">
+              {(v: string) => {
+                const o = find(v);
+                return (
+                  <ComboboxBase.Item key={v} value={v} disabled={o?.disabled} className="sp-menu__item sp-select__item">
+                    <span className={v === '' ? 'sp-muted' : undefined}>{o?.label ?? v}</span>
+                    <ComboboxBase.ItemIndicator className="sp-select__check">
+                      <Icon name="check" size="sm" />
+                    </ComboboxBase.ItemIndicator>
+                  </ComboboxBase.Item>
+                );
+              }}
+            </ComboboxBase.List>
+          </ComboboxBase.Popup>
+        </ComboboxBase.Positioner>
+      </ComboboxBase.Portal>
+    </ComboboxBase.Root>
   );
 });
 
@@ -823,6 +860,191 @@ export const DatePicker = def('sparrow.date-picker@1', (p) => {
   );
 });
 
+// ---------- colour ----------
+
+/** A colour as hue (0 to 360), saturation and value (0 to 1). */
+export interface Hsv {
+  h: number;
+  s: number;
+  v: number;
+}
+
+/** "#8f8ffa" or "8F8FFA" as a lowercase "#rrggbb"; undefined when it isn't one (three-digit forms are widened). */
+export function normalHex(raw: string): string | undefined {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw.trim());
+  if (!m) return undefined;
+  const h = m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join('') : m[1]!;
+  return `#${h.toLowerCase()}`;
+}
+
+export function hexToHsv(hex: string): Hsv {
+  const n = Number.parseInt((normalHex(hex) ?? '#0').slice(1), 16) || 0;
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => c / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s: max ? d / max : 0, v: max };
+}
+
+export function hsvToHex({ h, s, v }: Hsv): string {
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round((v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255);
+  };
+  return `#${[f(5), f(3), f(1)].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+/** The square of saturation (across) and brightness (up) for one hue: dragged, or moved with the arrow keys. */
+function ColorArea(p: { hsv: Hsv; onChange: (hsv: Hsv) => void }): ReactElement {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = ref.current!.getBoundingClientRect();
+    p.onChange({ h: p.hsv.h, s: clamp01((e.clientX - r.left) / r.width), v: clamp01(1 - (e.clientY - r.top) / r.height) });
+  };
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a two-way slider has no element of its own
+    <div
+      ref={ref}
+      className="sp-colorpick__area"
+      role="slider"
+      tabIndex={0}
+      aria-label="Saturation and brightness"
+      aria-valuenow={Math.round(p.hsv.s * 100)}
+      aria-valuetext={`Saturation ${Math.round(p.hsv.s * 100)}%, brightness ${Math.round(p.hsv.v * 100)}%`}
+      // The hue, fully saturated, under the white and black washes; it is a colour the person chose, not a token.
+      // lint-tokens-ignore-next-line
+      style={{ backgroundColor: `hsl(${p.hsv.h} 100% 50%)` }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.focus();
+        at(e);
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) at(e);
+      }}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 0.1 : 0.01;
+        const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        p.onChange({ h: p.hsv.h, s: clamp01(p.hsv.s + d[0]!), v: clamp01(p.hsv.v + d[1]!) });
+      }}
+    >
+      <span className="sp-colorpick__thumb" style={{ left: `${p.hsv.s * 100}%`, top: `${(1 - p.hsv.v) * 100}%` }} />
+    </div>
+  );
+}
+
+/** A colour: a swatch and its hex code that open a picker of hue, saturation and brightness, a hex field and presets. */
+export const ColorField = def('sparrow.color-field@1', (p) => {
+  const isPhone = usePhone();
+  const [open, setOpen] = useState(false);
+  const hex = normalHex(p.value) ?? '';
+  // The picker keeps its own hue, so a grey or black doesn't lose the hue it was dragged from.
+  const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(hex));
+  const [draft, setDraft] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (hex && hsvToHex(hsv) !== hex) setHsv(hexToHsv(hex));
+    // biome-ignore lint/correctness/useExhaustiveDependencies: follows the value from outside only
+  }, [hex]);
+  const set = (next: Hsv) => {
+    setHsv(next);
+    setDraft(undefined);
+    p.onChange(hsvToHex(next));
+  };
+  const picker = (
+    <div className="sp-colorpick">
+      <ColorArea hsv={hsv} onChange={set} />
+      <SliderBase.Root className="sp-colorpick__hue-slider" value={hsv.h} min={0} max={360} step={1} onValueChange={(h) => set({ ...hsv, h: h as number })}>
+        <SliderBase.Control className="sp-slider__control">
+          <SliderBase.Track className="sp-colorpick__hue">
+            <SliderBase.Thumb className="sp-colorpick__hue-thumb" aria-label="Hue" />
+          </SliderBase.Track>
+        </SliderBase.Control>
+      </SliderBase.Root>
+      <div className="sp-colorpick__row">
+        <span className="sp-colorpick__swatch" style={{ background: hsvToHex(hsv) }} />
+        <input
+          className="sp-input sp-mono sp-colorpick__hex"
+          aria-label="Hex code"
+          spellCheck={false}
+          value={draft ?? hsvToHex(hsv)}
+          onChange={(e) => {
+            setDraft(e.currentTarget.value);
+            const h = normalHex(e.currentTarget.value);
+            if (h) {
+              setHsv(hexToHsv(h));
+              p.onChange(h);
+            }
+          }}
+          onBlur={() => setDraft(undefined)}
+        />
+      </div>
+      {p.presets?.length ? (
+        <div className="sp-colorpick__presets" role="group" aria-label="Presets">
+          {p.presets.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className="sp-colorpick__preset"
+              aria-label={c}
+              aria-pressed={normalHex(c) === hex}
+              style={{ background: c }}
+              onClick={() => {
+                const h = normalHex(c);
+                if (h) set(hexToHsv(h));
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+  const trigger = (
+    <>
+      <span className="sp-color__swatch" style={hex ? { background: hex } : undefined} data-empty={hex ? undefined : ''} />
+      <span className="sp-color__hex">{hex ? hex.toUpperCase() : (p.placeholder ?? 'None')}</span>
+    </>
+  );
+  const triggerProps = {
+    id: p.id,
+    className: cx('sp-input sp-color', { 'sp-input--error': !!p.invalid }),
+    'data-part': 'color-field',
+    'aria-label': p.label,
+    disabled: p.disabled || p.readOnly,
+  };
+  if (isPhone) {
+    return (
+      <Drawer.Root open={open} onOpenChange={setOpen} swipeDirection="down">
+        <Drawer.Trigger {...triggerProps}>{trigger}</Drawer.Trigger>
+        <Drawer.Portal>
+          <Drawer.Backdrop className="sp-ui sp-scrim" />
+          <Drawer.Viewport>
+            <Drawer.Popup className="sp-ui sp-pop sp-colorpick-pop" data-presentation="sheet">
+              <Drawer.Content>{picker}</Drawer.Content>
+            </Drawer.Popup>
+          </Drawer.Viewport>
+        </Drawer.Portal>
+      </Drawer.Root>
+    );
+  }
+  return (
+    <PopoverBase.Root open={open} onOpenChange={setOpen}>
+      <PopoverBase.Trigger {...triggerProps}>{trigger}</PopoverBase.Trigger>
+      <PopoverBase.Portal>
+        <PopoverBase.Positioner side="bottom" align="end" sideOffset={4} collisionPadding={8}>
+          <PopoverBase.Popup className="sp-ui sp-pop sp-colorpick-pop">{picker}</PopoverBase.Popup>
+        </PopoverBase.Positioner>
+      </PopoverBase.Portal>
+    </PopoverBase.Root>
+  );
+});
+
 function parseTime(raw: string | null | undefined): [number | null, number | null, number | null] {
   if (!raw) return [null, null, null];
   const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(raw.trim());
@@ -970,6 +1192,7 @@ export const InlineField = def('sparrow.inline-field@1', (p) => {
     if (text !== undefined && text !== p.value) p.onCommit(text);
   };
   const shown = typed ?? p.value;
+  const cutTip = useMemo(() => tip(whenCut()), []);
   return (
     <input
       data-part="inline-field"
@@ -979,7 +1202,7 @@ export const InlineField = def('sparrow.inline-field@1', (p) => {
       placeholder={p.placeholder}
       readOnly={p.readOnly}
       value={shown}
-      title={shown || undefined}
+      ref={cutTip}
       spellCheck={p.variant === 'mono' ? false : undefined}
       onFocus={() => {
         editingRef.current = true;

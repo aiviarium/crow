@@ -12,7 +12,7 @@ types. Neither Sparrow nor Rookery knows about Crow.
 
 ```
 packages/kit/          @crow/kit: the UI kit (parts, nav model, tokens, icons), React 19 on Base UI
-packages/shell/        @crow/shell: the stock shells (console and immersive), sign-in, settings, the playground
+packages/shell/        @crow/shell: the stock shell (the workbench, and immersive for phones), sign-in, settings, the playground
 packages/ui/           @crow/ui: Crow's own parts (chat, composer, dictation, diffs, board, widgets)
 packages/web/          The page: runs Sparrow's hull, the shell and the integrations; built into dist/
 integrations/rookery/  @crow/rookery: the Rookery console, mounted for every rookery.console facet

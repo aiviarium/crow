@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { run, tick, type, until } from './react.js';
 import { forcePhone, mountShell, mountSwitcher, root } from '../src/hub-ui.js';
 import { FAKE_CONTEXT, machinesLayerDrawn, registerFakeHub } from '../src/playground/fake-hub.js';
-import { editors } from '../src/editor-area.js';
-import { emptyEditors } from '../src/editors.js';
+import { resetEditors } from '../src/editor-area.js';
 import { paneFor } from '../src/workbench.js';
 
 const cleanups: (() => void)[] = [];
@@ -14,7 +13,7 @@ afterEach(() => {
     root.nav.home();
     cleanups.splice(0).forEach((c) => c());
     forcePhone(null);
-    editors.set(emptyEditors());
+    resetEditors();
   });
   document.body.innerHTML = '';
   // What the workbench keeps on the device (the view shown, a hidden side bar) starts afresh in each test. Node 25's own
@@ -137,12 +136,13 @@ describe('workbench', () => {
     expect(head(el).textContent).toContain('Projects');
     expect(sideBar(el).querySelector('input[type="search"]')).toBeNull();
     expect(title(el)).toBe('Home');
-    // Ctrl+F in the pane opens its search in the head's line; Escape clears it and gives the line back.
+    // Ctrl+F in the pane opens its search on a row under the head, which keeps its name; Escape clears and closes it.
     run(() => row(sideBar(el), 'Website')!.focus());
     run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true })));
     await tick();
-    const find = () => head(el).querySelector<HTMLInputElement>('input[type="search"]');
+    const find = () => sideBar(el).querySelector<HTMLInputElement>('.sp-bench__vrow input[type="search"]');
     expect(find()).not.toBeNull();
+    expect(head(el).textContent).toContain('Projects');
     type(find()!, 'zzz');
     await tick();
     expect(row(sideBar(el), 'Website')).toBeUndefined();
@@ -263,7 +263,7 @@ describe('workbench', () => {
     expect(bar().querySelector('[aria-label="Back"]')).toBeNull();
     expect(bar().querySelector('[data-part="stepper"], [aria-label="Refresh"]')).toBeNull();
     expect(bar().textContent).not.toContain('Switch hub');
-    expect(appBar(el).querySelector('[aria-label="Immersive layout"]')).not.toBeNull();
+    expect(appBar(el).querySelector('[aria-label="Immersive layout"]')).toBeNull();
 
     // People, Groups and Grants are the Team view.
     run(() => act(el, 'Team').click());
@@ -326,7 +326,7 @@ describe('workbench', () => {
     run(() => named(rail(), 'Logs').click());
     await tick();
     expect(named(rail(), 'Logs').getAttribute('aria-pressed')).toBe('true');
-    expect(el.querySelector('.sp-bench__right')!.textContent).toContain('No logs yet');
+    expect(el.querySelector('.sp-bench__right')!.textContent).toContain('session opened for user root');
     await viewOption(el.querySelector('.sp-bench__right')!, 'Logs', 'Open Logs as a tab');
     expect(root.nav.current()?.page).toBe('host.logs');
     run(() => named(rail(), 'Remote desktop').click());
@@ -344,6 +344,21 @@ describe('workbench', () => {
     await tick();
     expect(row(sideBar(el), 'basement-nas')).toBeDefined();
     expect(left().map((b) => b.getAttribute('aria-label'))).toContain('Team');
+  });
+
+  it('opens what a list in a page opens as a tab after the list, never beside it in the page', async () => {
+    registerFakeHub();
+    const { el } = mounted();
+    await tick();
+    const tabs = () => Array.from(el.querySelectorAll('.sp-egroup[data-focused] .sp-etab')).map((t) => `${t.hasAttribute('data-preview') ? '~' : ''}${t.querySelector('.sp-etab__label')!.textContent}`);
+    run(() => root.nav.go('groups'));
+    await tick();
+    expect(tabs()).toEqual(['~Groups']);
+    const item = await until(() => Array.from(el.querySelectorAll<HTMLElement>('.sp-egroup__body :is(tr[data-key], [data-part="list-row"])')).find((r) => r.textContent!.includes('Developers'))!);
+    run(() => (item.querySelector<HTMLElement>('td, .sp-list__open, button') ?? item).click());
+    await tick();
+    expect(root.nav.side()).toBeUndefined();
+    expect(tabs()).toEqual(['Groups', '~Developers']);
   });
 
   it('opens Settings over a workspace: the workspace keeps its place, rails and tabs', async () => {
@@ -576,7 +591,7 @@ describe('workbench', () => {
     run(() => pill.click());
     await tick();
     expect(pill.hidden).toBe(true);
-    expect(document.querySelector('.sp-tabout .sp-imm')).not.toBeNull();
+    expect(document.querySelector('.sp-tabout .sp-bench')).not.toBeNull();
     run(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true })));
     await tick();
     expect(pill.hidden).toBe(false);
@@ -609,7 +624,7 @@ describe('workbench editor groups', () => {
     return el;
   }
 
-  it('searches and filters a collection from the tab bar and the row under it, with no query bar in the page', async () => {
+  it('searches and filters a collection from a row under the tab bar, with no query bar in the page', async () => {
     registerFakeHub();
     const { el } = mounted();
     await tick();
@@ -622,6 +637,7 @@ describe('workbench editor groups', () => {
     const search = group().querySelector<HTMLButtonElement>('.sp-egroup__bar [aria-label="Search Machines"]')!;
     run(() => search.click());
     await tick();
+    // The open search fills the row under the bar.
     const field = group().querySelector<HTMLInputElement>('.sp-head-row input[type="search"]')!;
     expect(field.getAttribute('placeholder')).toBe('Find a machine');
     type(field, 'gpu');

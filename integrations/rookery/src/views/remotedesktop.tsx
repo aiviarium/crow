@@ -1,8 +1,23 @@
 // A host's remote desktop: workstation/desktop's VNC through Network.connect in noVNC (vnc.ts), then the RDP login
 // for native clients and the ports the host's features declare.
 
-import type { FieldSpec, Ref } from "@crow/kit"
-import { Button, Callout, Control, CopyBlock, copyText, Empty, Flow, Props, RailButton, State, ViewRail } from "@crow/kit"
+import type { ActionItem, FieldSpec, Ref } from "@crow/kit"
+import {
+  Button,
+  Callout,
+  Control,
+  CopyBlock,
+  copyText,
+  Dialog,
+  Empty,
+  Flow,
+  PageHead,
+  Props,
+  RailButton,
+  State,
+  submenu,
+  ViewRail,
+} from "@crow/kit"
 import { useEffect, useRef, useState } from "react"
 import type { ForwardPort } from "../api"
 import { useLoad } from "../load"
@@ -27,16 +42,12 @@ export function parseCredential(text: string): { username: string; password: str
 }
 
 const FIT_KEY = "rookery.desktop.fit"
-const FIT: FieldSpec = {
-  key: "fit",
-  kind: "enum",
-  segmented: true,
-  options: [
-    { value: "fit", label: "Scale to fit" },
-    { value: "remote", label: "Resize desktop" },
-    { value: "actual", label: "1:1" },
-  ],
-}
+const FIT_OPTIONS: { value: FitMode; label: string }[] = [
+  { value: "fit", label: "Scale to fit" },
+  { value: "remote", label: "Resize desktop" },
+  { value: "actual", label: "1:1" },
+]
+const FIT: FieldSpec = { key: "fit", kind: "enum", segmented: true, options: FIT_OPTIONS }
 
 function savedFit(): FitMode {
   try {
@@ -86,8 +97,8 @@ const FIT_NEXT: Record<FitMode, FitMode> = { fit: "remote", remote: "actual", ac
 const FIT_TEXT: Record<FitMode, string> = { fit: "Scaled to fit", remote: "Desktop resized to the view", actual: "1:1" }
 
 /**
- * A host's shared desktop. `compact` is the immersive layout: the desktop fills what it is given, with its controls
- * as a column of icons on its right.
+ * A host's shared desktop, filling what it is given. Its controls are a column of icons on its right in the immersive
+ * layout (`compact`), else the page's head, with the page's `more` after them.
  */
 export function DesktopView(p: {
   ctx: Ctx
@@ -96,6 +107,7 @@ export function DesktopView(p: {
   port: number
   rfb?: () => Promise<RfbFactory>
   compact?: boolean
+  more?: ActionItem[]
 }) {
   const h = p.ctx.api.host(p.host)
   const [, setTick] = useState(0)
@@ -137,21 +149,20 @@ export function DesktopView(p: {
     return () => viewer.disconnect()
   }, [viewer])
 
-  const compactSlotRef = useRef<HTMLDivElement | null>(null)
-  const tabSlotRef = useRef<HTMLDivElement | null>(null)
+  const slotRef = useRef<HTMLDivElement | null>(null)
   const fullSlotRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    const slot = immersive ? fullSlotRef.current : p.compact ? compactSlotRef.current : tabSlotRef.current
+    const slot = immersive ? fullSlotRef.current : slotRef.current
     if (slot && stage.parentNode !== slot) slot.appendChild(stage)
     if (immersive) queueMicrotask(() => viewer.focus())
-  }, [immersive, p.compact, stage, viewer])
+  }, [immersive, stage, viewer])
 
   const state = viewer.state
   const live = state === "connected"
   const enter = () => setImmersive(true)
   const leave = () => {
-    const slot = p.compact ? compactSlotRef.current : tabSlotRef.current
+    const slot = slotRef.current
     if (slot && stage.parentNode !== slot) slot.appendChild(stage)
     setImmersive(false)
     queueMicrotask(() => viewer.focus())
@@ -277,34 +288,37 @@ export function DesktopView(p: {
       <RailButton icon="expand" label="Full window" onClick={enter} />
     </ViewRail>
   )
+  // In the workbench they are the page's head: connecting and the full window as icons, the rest in its menu.
+  const copyRemote = () => void copyText(remoteClipboard ?? "", "The desktop's clipboard is on yours")
+  const actions: ActionItem[] = [
+    state !== "idle" && state !== "failed"
+      ? { label: "Disconnect", icon: "power", group: "connection", run: () => viewer.disconnect() }
+      : { label: state === "failed" ? "Reconnect" : "Connect", icon: "refresh", primary: true, run: () => void viewer.connect() },
+    { label: "Full window", icon: "expand", primary: true, run: enter },
+    { label: "Send Ctrl+Alt+Del", icon: "keyboard", group: "input", disabled: !live, run: () => viewer.ctrlAltDel() },
+    { label: "Paste your clipboard", icon: "clipboard", group: "input", disabled: !live, run: () => void paste() },
+    { label: "Copy the desktop's clipboard", icon: "copy", group: "input", disabled: !remoteClipboard, run: copyRemote },
+    submenu(
+      "Scale",
+      FIT_OPTIONS.map((o) => ({ label: o.label, checked: viewer.mode === o.value, run: () => setFit(o.value) })),
+      { icon: "fit", group: "view" },
+    ),
+    ...(p.more ?? []),
+  ]
 
   return (
     <>
-      {p.compact ? (
-        <div className="rk-desk">
-          <div className="rk-desk__stage">
-            <div className="rk-desk__notice">{notice()}</div>
-            <div
-              ref={compactSlotRef}
-              role="application"
-              aria-label={`The desktop of ${p.name}`}
-              className="rk-full"
-              hidden={immersive}
-            />
-          </div>
-          {rail()}
+      {p.compact ? null : (
+        <PageHead actions={actions} label="Desktop actions">
+          {state !== "connected" ? <State tone={STATE[state].tone}>{STATE[state].text}</State> : null}
+        </PageHead>
+      )}
+      <div className={p.compact ? "rk-desk" : "rk-desk rk-desk--edge"}>
+        <div className="rk-desk__stage">
+          <div className="rk-desk__notice">{notice()}</div>
+          <div ref={slotRef} role="application" aria-label={`The desktop of ${p.name}`} className="rk-full" hidden={immersive} />
         </div>
-      ) : null}
-      <div className="rk-stack" hidden={p.compact}>
-        {controls()}
-        {notice()}
-        <div
-          ref={tabSlotRef}
-          role="application"
-          aria-label={`The desktop of ${p.name}`}
-          className="rk-desk__tab"
-          hidden={immersive}
-        />
+        {p.compact ? rail() : null}
       </div>
       <Flow open={immersive} onClose={leave} closeLabel="Leave full window" title={`${p.name}: desktop`} size={"full" as never}>
         <div className="rk-stack rk-fill">
@@ -355,20 +369,27 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
       })
 
     const cred = credential.value()
+    const [details, setDetails] = useState(false)
 
     return (
-      <Page label="Remote desktop" fill={inImmersive}>
+      <Page label="Remote desktop" fill>
         <Loading data={ports} what="the host's ports">
           {(list) => {
             const vnc = list.find((x) => x.protocol === "vnc")
             const rdp = list.find((x) => x.protocol === "rdp")
+            // RDP and the ports are the console's detail, behind the head's menu: the immersive renderer shows the
+            // desktop only.
+            const more: ActionItem[] =
+              (rdp || list.length > 0) && !inImmersive
+                ? [{ label: "Connection details", icon: "info", group: "details", run: () => setDetails(true) }]
+                : []
             return (
               <>
                 {vnc ? (
                   inImmersive ? (
                     <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} compact />
                   ) : (
-                    <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} />
+                    <DesktopView ctx={ctx} host={id} name={name} port={vnc.port} rfb={opts.rfb} more={more} />
                   )
                 ) : (
                   <Empty icon="overview" title="No shared desktop">
@@ -380,34 +401,37 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
                     </div>
                   </Empty>
                 )}
-                {/* RDP and the ports are the console's detail: the immersive renderer shows the desktop only. */}
-                {rdp && !inImmersive ? (
-                  <Section title="RDP">
-                    {cred ? (
-                      <Props
-                        items={[
-                          { label: "Username", value: cred.username, mono: true },
-                          { label: "Password", value: `in the agent's ~/${DESKTOP_CREDENTIAL}` },
-                        ]}
-                      />
+                {!vnc && more.length > 0 ? <PageHead actions={more} label="Desktop actions" /> : null}
+                <Dialog open={details} onClose={() => setDetails(false)} title="Connection details" size="md">
+                  <div className="rk-stack rk-stack--loose">
+                    {rdp ? (
+                      <Section title="RDP">
+                        {cred ? (
+                          <Props
+                            items={[
+                              { label: "Username", value: cred.username, mono: true },
+                              { label: "Password", value: `in the agent's ~/${DESKTOP_CREDENTIAL}` },
+                            ]}
+                          />
+                        ) : null}
+                        <CopyBlock text={`rookery desktop ${name}`} label="Command" />
+                      </Section>
                     ) : null}
-                    <CopyBlock text={`rookery desktop ${name}`} label="Command" />
-                  </Section>
-                ) : null}
-                {list.length > 0 && !inImmersive ? (
-                  <details>
-                    <summary className="sp-muted rk-summary">Ports</summary>
-                    <Props
-                      items={list.map((x) => ({
-                        label: String(x.port),
-                        value: `${x.label} (${x.protocol}${x.feature ? `, ${x.feature}` : ""})`,
-                      }))}
-                    />
-                    {list.slice(0, 1).map((x) => (
-                      <CopyBlock key={x.port} text={`rookery forward ${name} ${x.name}`} label="Command" />
-                    ))}
-                  </details>
-                ) : null}
+                    {list.length > 0 ? (
+                      <Section title="Ports">
+                        <Props
+                          items={list.map((x) => ({
+                            label: String(x.port),
+                            value: `${x.label} (${x.protocol}${x.feature ? `, ${x.feature}` : ""})`,
+                          }))}
+                        />
+                        {list.slice(0, 1).map((x) => (
+                          <CopyBlock key={x.port} text={`rookery forward ${name} ${x.name}`} label="Command" />
+                        ))}
+                      </Section>
+                    ) : null}
+                  </div>
+                </Dialog>
               </>
             )
           }}

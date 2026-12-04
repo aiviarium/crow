@@ -614,8 +614,9 @@ export function machinesPlace(ctx: Ctx) {
         id: r.id,
         label: r.name,
         icon: "server",
-        meta: [r.state, provName(r.provisioner), r.problem?.message].filter(Boolean).join(" · "),
-        ...(tone === "danger" || tone === "warn" ? { status: { tone, label: r.state } } : {}),
+        ...(r.problem?.message ? { description: r.problem.message } : {}),
+        facts: [{ label: "Provisioner", value: provName(r.provisioner) }].filter((f) => f.value),
+        status: { tone, label: r.state },
         // A machine opens as its host; one with no host yet has nothing to open.
         ...(r.host ? { ref: { kind: k.host, id: r.host, label: r.name } } : {}),
         menu: menu(r),

@@ -260,7 +260,7 @@ export function FeaturePicker(p: FeaturePickerProps) {
     const on = p.draft.has(feature)
     const by = neededBy(feature)
     return (
-      <span title={on && by.length ? `Needed by ${by.join(", ")}` : undefined}>
+      <span data-tip={on && by.length ? `Needed by ${by.join(", ")}` : undefined}>
         <Switch
           checked={on}
           disabled={on && by.length > 0}

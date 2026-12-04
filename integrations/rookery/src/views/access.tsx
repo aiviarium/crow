@@ -3,7 +3,7 @@
 
 import type { Cell, Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import { Badge, Button, CopyBlock, cell, Dialog, Empty, Form, Table, useCell, useVersion } from "@crow/kit"
-import { type ComponentType, useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import type { Account, AccountState, Grant, GrantList, Group, Level, Tone, User } from "../api"
 import { ago, parsePrincipal, principalLabel, when } from "../format"
 import { type Loaded, load, useLoad } from "../load"
@@ -515,7 +515,9 @@ function groupsPlace(ctx: Ctx, store: Store) {
       id: g.id,
       label: g.name,
       icon: "users",
-      meta: [g.description, `${g.members} ${g.members === 1 ? "member" : "members"}`].filter(Boolean).join(" · "),
+      marks: [{ icon: "users", value: g.members, label: `${g.members} ${g.members === 1 ? "member" : "members"}` }],
+      ...(g.description ? { description: g.description } : {}),
+      ...(g.builtin ? { badges: [{ label: "built in" }] } : {}),
       ref: { kind: k.group, id: g.id, label: g.name },
       menu: [{ label: "Delete", danger: true, disabled: g.builtin, run: () => void removeGroup(g) }],
       fields: { description: g.description ?? "", members: g.members, builtin: g.builtin },

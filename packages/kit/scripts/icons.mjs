@@ -3,15 +3,15 @@
 
 /** Lucide names, as modules pass them to sparrow.icon@1. */
 export const NAMES = [
-  'activity', 'archive', 'arrow-down', 'arrow-down-up', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-up-right',
+  'activity', 'archive', 'arrow-down', 'arrow-down-up', 'app-window', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-up-right',
   'at-sign', 'ban', 'bell', 'bird', 'bookmark', 'bot', 'box', 'boxes', 'cable', 'calendar', 'chart-column', 'check',
   'chevron-down', 'chevron-left', 'chevron-right', 'chevron-up', 'chevrons-up-down', 'circle', 'circle-alert',
-  'circle-check', 'circle-x', 'clipboard', 'clock', 'cloud', 'code', 'cog', 'columns-2', 'command', 'contact',
+  'circle-check', 'circle-x', 'clipboard', 'clock', 'cloud', 'code', 'cog', 'columns-2', 'command', 'compass', 'contact',
   'container', 'copy', 'cpu', 'database', 'download', 'ellipsis', 'ellipsis-vertical', 'external-link', 'eye',
   'eye-off', 'factory', 'file', 'file-cog', 'file-text', 'filter', 'flag', 'folder', 'folder-kanban', 'folder-open',
   'git-branch', 'git-pull-request', 'globe', 'grip-vertical', 'hard-drive', 'hash', 'history', 'house', 'image',
   'inbox', 'info', 'key-round', 'keyboard', 'layers', 'layout-dashboard', 'layout-grid', 'link', 'list',
-  'list-filter', 'loader', 'lock', 'lock-open', 'log-in', 'log-out', 'logs', 'mail', 'map-pin', 'maximize-2', 'menu',
+  'list-filter', 'loader', 'lock', 'lock-open', 'log-in', 'log-out', 'logs', 'mail', 'map-pin', 'maximize-2', 'maximize', 'menu',
   'message-square', 'mic', 'minimize-2', 'minus', 'monitor', 'monitor-smartphone', 'moon', 'network', 'package',
   'palette', 'panel-bottom', 'panel-left', 'panel-left-close', 'panel-right', 'panel-right-close',
   'panel-right-open', 'paperclip', 'pause', 'pencil', 'pin', 'play', 'plug', 'plus', 'power', 'puzzle', 'refresh-cw',

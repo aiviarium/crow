@@ -168,7 +168,7 @@ export const ComposerAttachments = part<ComposerAttachmentsProps>("crow.composer
     <div className="cr-composer__attachments" data-part="composer-attachments" role="list" aria-label="Attachments">
       {props.attachments.map((a) =>
         a.kind === "image" && a.preview ? (
-          <span key={a.id} className="cr-composer__thumb" role="listitem" data-kind="image" title={a.name}>
+          <span key={a.id} className="cr-composer__thumb" role="listitem" data-kind="image" data-tip={a.name}>
             <img className="cr-composer__thumb-img" src={a.preview} alt={a.name} draggable={false} />
             {props.onRemove ? (
               <span className="cr-composer__thumb-remove">
@@ -913,7 +913,8 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
                     className="cr-composer__send"
                     data-variant="stop"
                     aria-label="Stop"
-                    title="Stop (Esc)"
+                    data-tip="Stop"
+                    data-tip-keys="esc"
                     data-part="composer-stop"
                     onClick={() => props.onStop?.()}
                   >

@@ -30,10 +30,11 @@ import { escLayer } from '@crow/kit/layers.js';
 import { itemMenu } from '@crow/kit/menus.js';
 import { keyTaken, keyTarget, matchEntries, submenu, typingIn, type CollectionEntry, type Crumb, type Entry, type Level, type MenuItem, type PageEntry, type Ref, type Segment, type SetEntry } from '@crow/kit/nav.js';
 import { root, useContributions, useNav } from '@crow/kit/root.js';
+import { appearance } from '@crow/kit/appearance.js';
 import { AppBar } from '@crow/kit/shell.js';
 import { mountPerf } from './perf.js';
 import { useRecent } from './recent.js';
-import { EditorArea, appWide, heldScope, leaveWorkspace } from './editor-area.js';
+import { EditorArea, appWide, heldScope, leaveWorkspace, openInTab } from './editor-area.js';
 import { SETTINGS, SettingsWindow, openSettings, settingsAt, useSettingsWindow } from './settings-dialog.js';
 import { Grip, usePaneSize } from './grip.js';
 import { SlashTrail } from './slash-trail.js';
@@ -287,18 +288,18 @@ export function Workbench(props: LayoutProps): ReactElement {
     if (s.side && s.view !== owner) put({ ...s, view: owner });
   }, [owner]);
 
-  // Ctrl+K opens the palette outside text fields; in one it is the field's. Ctrl+Alt+B shows or hides the right side
-  // bar. Ctrl+Shift+P and Ctrl+B are the frame's.
+  // Ctrl+K opens the palette outside text fields; in one it is the field's. Ctrl+B shows or hides the side bar and
+  // Ctrl+Alt+B the right one, outside text fields and editables (bold there). Ctrl+Shift+P is the frame's.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || keyTaken(e) || typingIn(keyTarget(e))) return;
       if (!e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         props.openPalette();
-      } else if (e.altKey && e.code === 'KeyB') {
+      } else if (e.altKey ? e.code === 'KeyB' : e.key.toLowerCase() === 'b') {
         e.preventDefault();
         const s = stateRef.current;
-        put({ ...s, rightOpen: !s.rightOpen });
+        put(e.altKey ? { ...s, rightOpen: !s.rightOpen } : { ...s, side: !s.side });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -449,6 +450,41 @@ export function Workbench(props: LayoutProps): ReactElement {
   );
   const max = (axis: 'x' | 'y', share: number) => () => (axis === 'x' ? window.innerWidth : window.innerHeight) * share;
   const leftOn = state.side && !!leftView;
+  // What can be opened from here: the workspace's places, else each view's.
+  const newItems = (): MenuItem[] =>
+    parts ? [...parts.left, ...parts.right, ...parts.out].flatMap((e) => placeItems(e)) : views.flatMap((v) => (v.collection ? placeItems(v.collection) : [submenu(v.label, entriesMenu(v.entries), { icon: v.icon })]));
+  const appMenu = (): MenuItem[] => {
+    const open = newItems();
+    return [
+      ...(open.length ? [submenu('Open', open, { icon: 'plus', group: 'go' })] : []),
+      submenu(
+        'Go',
+        [
+          ...(home ? [{ label: 'Home', icon: 'home', run: goHome }] : []),
+          { label: 'Back', icon: 'arrow-left', shortcut: 'alt+left', disabled: !stops.behind.length, run: () => nav.back() },
+          { label: 'Forward', icon: 'arrow-right', shortcut: 'alt+right', disabled: !stops.ahead.length, run: () => nav.forward() },
+          ...(inWs ? [] : views.map((v) => ({ label: v.label, icon: v.icon, group: 'views', run: () => pick(v.id) }))),
+        ],
+        { icon: 'compass', group: 'go' },
+      ),
+      submenu(
+        'View',
+        [
+          { label: 'Side bar', icon: 'panel-left', shortcut: 'mod+b', checked: leftOn, run: () => put({ ...stateRef.current, side: !leftOn }) },
+          ...(rightTabs.length ? [{ label: 'Right side bar', icon: 'panel-right', shortcut: 'mod+alt+b', checked: rightOn, run: () => put({ ...stateRef.current, rightOpen: !rightOn }) }] : []),
+          ...(fullscreenable() ? [{ label: 'Full screen', icon: 'maximize', checked: !!document.fullscreenElement, run: toggleFullscreen }] : []),
+          { label: 'Switch theme', icon: 'sun', group: 'look', run: () => appearance().toggleTheme() },
+        ],
+        { icon: 'app-window', group: 'go' },
+      ),
+      { label: 'Search', icon: 'search', shortcut: 'mod+k', group: 'find', run: () => props.openPalette() },
+      { label: 'Commands', icon: 'command', shortcut: 'mod+shift+p', group: 'find', run: () => props.openPalette() },
+      ...(ctx.connections && nav.node('hub.hubs') ? [{ label: 'Hubs', icon: 'globe', group: 'app', run: () => nav.go('hub.hubs') }] : []),
+      ...(hasSettings ? [{ label: 'Settings', icon: 'settings', group: 'app', run: () => openSettings() }] : []),
+      { label: 'Refresh', icon: 'refresh', group: 'end', run: () => props.onRefresh() },
+      ...(props.app ? [{ label: `Back to ${props.app.name}`, icon: 'arrow-left', group: 'end', run: () => props.app!.back() }] : []),
+    ];
+  };
 
   // Every region keeps its place in the tree whether or not the ones beside it show, so opening a panel or a side
   // bar never draws the editors anew.
@@ -460,12 +496,8 @@ export function Workbench(props: LayoutProps): ReactElement {
         size="sm"
         {...(props.titleBar ? { window: true } : {})}
         label={ws ? ws.title : 'Crow'}
-        // The app's mark only names the app; Home is the activity bar's first item.
-        mark={
-          <span className="sp-appbar__mark">
-            <img src={BRAND.icon} alt="" />
-          </span>
-        }
+        // The app's mark opens the app's menu; Home is the activity bar's first item.
+        mark={<AppMenu items={appMenu} />}
         trail={
           <>
             {history}
@@ -480,13 +512,13 @@ export function Workbench(props: LayoutProps): ReactElement {
             <Kbd>Ctrl K</Kbd>
           </button>
         }
-        end={<BarEnd ctx={ctx} next={props.next} app={props.app} />}
+        end={<BarEnd ctx={ctx} app={props.app} />}
       />
       <div className={cx('sp-bench__body', { 'sp-bench__body--rail': rail })}>
         <nav className="sp-bench__activity" aria-label={inWs && ws ? ws.title : 'Views'}>
           {/* Home, the root's dashboard, leads at the root only: a workspace is left through the trail. It opens in the
               editors, so it is marked while it shows, never pressed. */}
-          {home && !inWs ? <Act icon="home" label="Home" mark={home.current} onClick={goHome} /> : null}
+          {home && !inWs ? <Act icon="home" label="Home" mark={home.current} onClick={goHome} open={goHome} /> : null}
           {/* A workspace's local navigation only changes the side bar: a list shows there, a page draws there. */}
           {inWs && parts
             ? parts.left.map((e) =>
@@ -498,6 +530,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     pressed={leftOn && leftShown?.id === e.id}
                     mark={e.kind !== 'set' && (e.within || e.current)}
                     onClick={() => pickList(e.id)}
+                    {...(e.kind === 'collection' ? { open: () => e.open() } : {})}
                     {...(e.kind === 'collection'
                       ? { menu: [...e.state.actions().map((x) => ({ label: x.label, ...(x.icon ? { icon: x.icon } : {}), run: x.run })), { label: `Open ${e.label} as a tab`, icon: 'external', run: () => e.open() }] }
                       : {})}
@@ -509,6 +542,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     label={e.label}
                     pressed={leftOn && leftShown?.id === e.id}
                     onClick={() => pickList(e.id)}
+                    open={() => (e as Place).open()}
                     menu={[...((e as Place).menu ?? []), { label: `Open ${e.label} as a tab`, icon: 'external', run: () => (e as Place).open() }]}
                   />
                 ),
@@ -540,7 +574,7 @@ export function Workbench(props: LayoutProps): ReactElement {
                     </>
                   ) : undefined
                 }
-                newMenu={() => (parts ? [...parts.left, ...parts.right, ...parts.out].flatMap((e) => placeItems(e)) : views.flatMap((v) => (v.collection ? placeItems(v.collection) : [submenu(v.label, entriesMenu(v.entries), { icon: v.icon })])))}
+                newMenu={newItems}
               />
             </div>
             {bottom ? <Grip axis="y" size={bottomH} min={120} max={max('y', 0.75)} onSize={setBottomH} label="Resize the panel" /> : null}
@@ -587,7 +621,8 @@ export function Workbench(props: LayoutProps): ReactElement {
                 icon={t.icon}
                 label={t.label}
                 pressed={rightOn && rightShown === t.id}
-                shortcut={t.id === rightShown ? 'Ctrl Alt B' : undefined}
+                end
+                shortcut={t.id === rightShown ? 'mod+alt+b' : undefined}
                 onClick={() => pickRight(t.id)}
                 menu={[
                   ...(t.id === PANEL || t.id === panelTool?.id ? [{ label: 'Close the panel', icon: 'x', run: () => nav.closePanel() }] : []),
@@ -597,7 +632,7 @@ export function Workbench(props: LayoutProps): ReactElement {
             ))}
             {/* At the foot, a workspace's local actions, which open in the editors. */}
             {parts && parts.out.length > 0 ? <span className="sp-bench__act-fill" /> : null}
-            {parts?.out.map((e) => <PlaceAct key={e.id} entry={e} />)}
+            {parts?.out.map((e) => <PlaceAct key={e.id} entry={e} end />)}
           </nav>
         ) : null}
       </div>
@@ -648,15 +683,16 @@ function firstPlace(entries: readonly Entry[]): Entry | undefined {
 
 /**
  * A view's places as one pane (Settings, the hub's places): its name or the way here, and a search behind an icon
- * (Ctrl+F while focus is in the pane) that keeps the places whose names, or the settings they hold, match. Enter opens
- * the first; Escape gives the head back.
+ * (Ctrl+F while focus is in the pane), on a row under the head, that keeps the places whose names, or the settings
+ * they hold, match. Enter opens the first; Escape closes it.
  */
 function LevelPane(p: { label: string; title?: ReactNode; level: Level; onPick?: () => void }): ReactElement {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const headRef = useRef<HTMLDivElement | null>(null);
+  const focusSearch = () => queueMicrotask(() => headRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
   useEffect(() => {
-    if (searching) queueMicrotask(() => headRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
+    if (searching) focusSearch();
   }, [searching]);
   const entries = matchEntries(p.level.entries, query);
   const close = () => {
@@ -665,39 +701,40 @@ function LevelPane(p: { label: string; title?: ReactNode; level: Level; onPick?:
   };
   return (
     <>
-      <div className="sp-bench__vhead" ref={headRef} data-searching={searching ? '' : undefined}>
-        {searching ? (
-          // biome-ignore lint/a11y/noStaticElementInteractions: Escape and Enter from the search inside
-          <div
-            className="sp-bench__vsearch"
-            onKeyDown={(ev) => {
-              if (ev.key === 'Escape') {
-                ev.preventDefault();
-                ev.stopPropagation();
-                close();
-              } else if (ev.key === 'Enter') {
-                const first = firstPlace(entries);
-                if (!first || first.kind === 'section' || first.kind === 'set') return;
-                ev.preventDefault();
-                first.open();
-                p.onPick?.();
-              }
-            }}
-          >
+      <div className="sp-bench__vhead">
+        {p.title ?? <h2 className="sp-bench__vtitle">{p.label}</h2>}
+        <span className="sp-bench__vfill" />
+        <span className="sp-head-acts">
+          <span className="sp-bench__vsearch-btn" data-pane-search="">
+            <IconButton icon="search" size="sm" label={`Search ${p.label}`} shortcut="mod+f" variant={query ? 'default' : 'ghost'} onClick={() => (searching ? focusSearch() : setSearching(true))} />
+          </span>
+        </span>
+      </div>
+      {searching || query ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: Escape and Enter from the search inside
+        <div
+          className="sp-head-row sp-bench__vrow"
+          ref={headRef}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Escape') {
+              ev.preventDefault();
+              ev.stopPropagation();
+              close();
+            } else if (ev.key === 'Enter') {
+              const first = firstPlace(entries);
+              if (!first || first.kind === 'section' || first.kind === 'set') return;
+              ev.preventDefault();
+              first.open();
+              p.onPick?.();
+            }
+          }}
+        >
+          <div className="sp-head-row__search">
             <SearchField value={query} onChange={setQuery} label={`Search ${p.label}`} placeholder={`Search ${p.label}`} />
             <IconButton icon="x" size="sm" label="Close the search" shortcut="escape" onClick={close} />
           </div>
-        ) : (
-          <>
-            {p.title ?? <h2 className="sp-bench__vtitle">{p.label}</h2>}
-            <span className="sp-head-acts">
-              <span className="sp-bench__vsearch-btn" data-pane-search="">
-                <IconButton icon="search" size="sm" label={`Search ${p.label}`} shortcut="mod+f" variant={query ? 'default' : 'ghost'} onClick={() => setSearching(true)} />
-              </span>
-            </span>
-          </>
-        )}
-      </div>
+        </div>
+      ) : null}
       <div className="sp-sidebar__body">
         {entries.length ? (
           <NavLevel level={{ ...p.level, entries }} form="sidebar" scope={false} label={p.label} {...(p.onPick ? { onPick: p.onPick } : {})} />
@@ -713,10 +750,10 @@ function LevelPane(p: { label: string; title?: ReactNode; level: Level; onPick?:
  * A single view of a workspace on a rail: it opens in the editors, so it is never pressed (that is for what shows a
  * side bar); it is marked where the place shown is.
  */
-function PlaceAct(p: { entry: Place }): ReactElement {
+function PlaceAct(p: { entry: Place; end?: boolean }): ReactElement {
   const e = p.entry;
   const label = typeof e.badge === 'number' ? `${e.label} (${e.badge})` : e.label;
-  return <Act icon={e.icon ?? 'file'} label={label} current={e.current} mark={e.within} onClick={() => e.open()} {...(e.menu?.length ? { menu: e.menu } : {})} />;
+  return <Act icon={e.icon ?? 'file'} label={label} end={p.end} current={e.current} mark={e.within} onClick={() => e.open()} open={() => e.open()} {...(e.menu?.length ? { menu: e.menu } : {})} />;
 }
 
 /** The pages of a thing gone into inside a workspace, as a strip over the editor: the side bars stay the workspace's. */
@@ -770,8 +807,8 @@ const SideBody = memo(function SideBody(p: { entry: SideEntry; target?: Ref }): 
 /**
  * A side view as one pane: a head of one line and what it shows under it. The head holds its name (or the page's own
  * title, from `PageHead`), its main actions as icons, its search behind an icon (Ctrl+F while focus is in the pane)
- * and a menu of view options: the sort, filters and grouping, the other actions, Open as a tab. While searching, the
- * search and its filters take the head's line; Escape gives it back.
+ * and a menu of view options: the sort, filters and grouping, the other actions, Open as a tab. The search and its
+ * filters open on a row under the head; Escape closes it.
  */
 function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactElement {
   const e = p.entry;
@@ -798,16 +835,15 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
   const filtered = !!(q?.text || Object.values(q?.facets ?? {}).some((v) => v.length) || pageSearch?.value);
   const searchable = !!node?.search || !!pageSearch;
   // The head's line keeps room for the name and its own buttons (the search and the menu); what else fits is placed
-  // on it, and what doesn't goes to the row under it. While searching, the search has the line and the tools the row.
+  // on it, and what doesn't goes to the row under it.
   const head = useHeadLayout({ line: headEl, reserve: TITLE_ROOM + ICON * (1 + (searchable ? 1 : 0)), actions: acts, tools: pageTools ?? [], row: 'fit' });
-  const lineTools = searching ? [] : head.line;
-  const rowTools = searching ? [...head.line, ...head.row] : head.row;
-  const setHead = useCallback((el: HTMLDivElement | null) => {
-    headRef.current = el;
-    setHeadEl(el);
-  }, []);
+  const lineTools = head.line;
+  const rowTools = head.row;
+  // The search opens on a row under the head, which keeps its name and buttons; it stays while it narrows the list.
+  const searchOpen = (searching || filtered) && (!!s || !!pageSearch);
+  const focusSearch = () => queueMicrotask(() => headRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
   useEffect(() => {
-    if (searching) queueMicrotask(() => headRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus());
+    if (searching) focusSearch();
   }, [searching]);
   const close = () => {
     s?.setQuery({ text: '', facets: {} });
@@ -816,18 +852,39 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
   };
   return (
     <>
-      <div className="sp-bench__vhead" ref={setHead} data-searching={searching ? '' : undefined}>
-        {searching && (s || pageSearch) ? (
-          // biome-ignore lint/a11y/noStaticElementInteractions: Escape from the search inside closes it
-          <div
-            className="sp-bench__vsearch"
-            onKeyDown={(ev) => {
-              if (ev.key !== 'Escape') return;
-              ev.preventDefault();
-              ev.stopPropagation();
-              close();
-            }}
-          >
+      <div className="sp-bench__vhead" ref={setHeadEl}>
+        <h2 className="sp-bench__vtitle">{label}</h2>
+        {/* A page's own title and tools (PageHead) are drawn here; its title takes the name's place. */}
+        <span className="sp-bench__vslot sp-bench__vslot--title" ref={setTitleEl} />
+        {anchored(lineTools, (t) => t.place, 'start').map((t) => (
+          <ToolHost key={t.id} tool={t} />
+        ))}
+        <span className="sp-bench__vfill" />
+        <span className="sp-bench__vslot sp-bench__vslot--tools" ref={setToolsEl} />
+        {anchored(lineTools, (t) => t.place, 'end').map((t) => (
+          <ToolHost key={t.id} tool={t} />
+        ))}
+        <HeadActions items={acts} icons={head.icons} menu={menu} label={`${label} view options`}>
+          {searchable ? (
+            <span className="sp-bench__vsearch-btn" data-pane-search="">
+              <IconButton icon="search" size="sm" label={`Search ${label}`} shortcut="mod+f" variant={filtered ? 'default' : 'ghost'} onClick={() => (searchOpen ? focusSearch() : setSearching(true))} />
+            </span>
+          ) : null}
+        </HeadActions>
+      </div>
+      {searchOpen ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: Escape from the search inside closes it
+        <div
+          className="sp-head-row sp-bench__vrow"
+          ref={headRef}
+          onKeyDown={(ev) => {
+            if (ev.key !== 'Escape') return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            close();
+          }}
+        >
+          <div className="sp-head-row__search">
             {s ? (
               <CollectionQuery state={s} form="compact" />
             ) : (
@@ -835,33 +892,11 @@ function SidePane(p: { entry: SideEntry; target?: Ref; label?: string }): ReactE
             )}
             <IconButton icon="x" size="sm" label="Close the search" shortcut="escape" onClick={close} />
           </div>
-        ) : (
-          <>
-            <h2 className="sp-bench__vtitle">{label}</h2>
-            {/* A page's own title and tools (PageHead) are drawn here; its title takes the name's place. */}
-            <span className="sp-bench__vslot sp-bench__vslot--title" ref={setTitleEl} />
-            {anchored(lineTools, (t) => t.place, 'start').map((t) => (
-              <ToolHost key={t.id} tool={t} />
-            ))}
-            <span className="sp-bench__vfill" />
-            <span className="sp-bench__vslot sp-bench__vslot--tools" ref={setToolsEl} />
-            {anchored(lineTools, (t) => t.place, 'end').map((t) => (
-              <ToolHost key={t.id} tool={t} />
-            ))}
-            <HeadActions items={acts} icons={head.icons} menu={menu} label={`${label} view options`}>
-              {searchable ? (
-                <span className="sp-bench__vsearch-btn" data-pane-search="">
-                  <IconButton icon="search" size="sm" label={`Search ${label}`} shortcut="mod+f" variant={filtered ? 'default' : 'ghost'} onClick={() => setSearching(true)} />
-                </span>
-              ) : null}
-            </HeadActions>
-          </>
-        )}
-      </div>
+        </div>
+      ) : null}
       {/* What didn't fit the line, on a row of its own under it, which stays put while the pane scrolls. */}
       <HeadRow className="sp-bench__vrow" tools={rowTools} actions={head.rowActions} label={`${label} tools`} />
-      {/* While searching, the search has the head's line: the page keeps its actions, search and tools, not its title. */}
-      <PageHeadSlots slots={{ title: searching ? null : titleEl, tools: searching ? null : toolsEl, actions: setPageActs, search: setPageSearch, place: setPageTools }}>
+      <PageHeadSlots slots={{ title: titleEl, tools: toolsEl, actions: setPageActs, search: setPageSearch, place: setPageTools }}>
         <SideBody entry={e} {...(p.target ? { target: p.target } : {})} />
       </PageHeadSlots>
     </>
@@ -914,7 +949,20 @@ const noSub = () => () => {};
 const noVersion = () => 0;
 
 /** A button on the activity bar: an icon, its name as a tooltip, pressed while its view shows, marked where the place shown belongs. */
-function Act(p: { icon: string; label: string; pressed?: boolean; mark?: boolean; current?: boolean; shortcut?: string; onClick: () => void; menu?: { label: string; icon?: string; run: () => void }[] }): ReactElement {
+function Act(p: {
+  icon: string;
+  label: string;
+  end?: boolean;
+  pressed?: boolean;
+  mark?: boolean;
+  current?: boolean;
+  shortcut?: string;
+  onClick: () => void;
+  /** Opens what it stands for in the editors: a middle-click does it as a tab of its own. */
+  open?: () => void;
+  menu?: { label: string; icon?: string; run: () => void }[];
+}): ReactElement {
+  const open = p.open;
   return (
     <button
       type="button"
@@ -923,8 +971,21 @@ function Act(p: { icon: string; label: string; pressed?: boolean; mark?: boolean
       aria-pressed={p.pressed === undefined ? undefined : p.pressed}
       aria-current={p.current ? 'page' : undefined}
       data-here={p.mark || p.current ? '' : undefined}
-      data-tip={p.shortcut ? `${p.label}  ${p.shortcut}` : p.label}
+      data-tip={p.label}
+      data-tip-keys={p.shortcut}
+      data-tip-side={p.end ? 'left' : 'right'}
       onClick={p.onClick}
+      // The middle button's autoscroll would start on press.
+      onMouseDown={open ? (e) => e.button === 1 && e.preventDefault() : undefined}
+      onAuxClick={
+        open
+          ? (e) => {
+              if (e.button !== 1) return;
+              e.preventDefault();
+              openInTab(open, e.currentTarget);
+            }
+          : undefined
+      }
       ref={p.menu?.length ? itemMenu(p.menu, { label: `${p.label} view` }) : undefined}
     >
       <Icon name={p.icon} />
@@ -986,11 +1047,26 @@ function SetTabs(p: { set: SetEntry }): ReactElement {
   );
 }
 
-/**
- * The end of the app bar: what modules add to it, the connection while it is not up, the next layout and the way
- * back to an app shown under the shell.
- */
-function BarEnd(p: { ctx: LayoutProps['ctx']; next?: LayoutProps['next']; app?: LayoutProps['app'] }): ReactElement {
+/** The app's menu, behind its mark at the start of the app bar. Its items are read when it opens. */
+function AppMenu(p: { items: () => MenuItem[] }): ReactElement {
+  const [items, setItems] = useState<MenuItem[]>([]);
+  return (
+    <span className="sp-appbar__mark" onPointerDownCapture={() => setItems(p.items())} onKeyDownCapture={() => setItems(p.items())}>
+      <Menu items={items} label="Crow menu" className="sp-appbar__menu" align="start">
+        <img src={BRAND.icon} alt="" />
+      </Menu>
+    </span>
+  );
+}
+
+const fullscreenable = (): boolean => typeof document !== 'undefined' && !!document.fullscreenEnabled;
+function toggleFullscreen(): void {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void document.documentElement.requestFullscreen().catch(() => {});
+}
+
+/** The end of the app bar: what modules add to it, the connection while it is not up, and the way back to an app shown under the shell. */
+function BarEnd(p: { ctx: LayoutProps['ctx']; app?: LayoutProps['app'] }): ReactElement {
   useContributions(c);
   const items = c.status.list();
   const ordered = [...items.filter((s) => (s.align ?? 'start') === 'start'), ...items.filter((s) => s.align === 'end')];
@@ -1005,12 +1081,11 @@ function BarEnd(p: { ctx: LayoutProps['ctx']; next?: LayoutProps['next']; app?: 
         );
       })}
       {p.ctx.status !== 'connected' ? (
-        <span className="sp-appbar__status" title={`${p.ctx.hub?.name ?? 'Crow'} · ${p.ctx.transport}`}>
+        <span className="sp-appbar__status" data-tip={`${p.ctx.hub?.name ?? 'Crow'} · ${p.ctx.transport}`}>
           <span className={cx('sp-dot', dotFor(p.ctx.status))} />
           {p.ctx.status}
         </span>
       ) : null}
-      {p.next ? <IconButton icon={p.next.icon} size="sm" label={`${p.next.label} layout`} shortcut="mod+b" onClick={() => p.next!.run()} /> : null}
       {p.app ? (
         <Button variant="primary" size="sm" onClick={() => p.app!.back()}>
           Back to {p.app.name} <Kbd>Esc</Kbd>

@@ -8,6 +8,7 @@ import {
   listSlots,
   moveIndex,
   nextSort,
+  fitWidths,
   resizeWidth,
   selectRows,
   tooNarrow,
@@ -138,6 +139,14 @@ describe('columns', () => {
     expect(resizeWidth(100, 30, { rtl: true })).toBe(70);
     expect(resizeWidth(100, 500, { max: 300 })).toBe(300);
     expect(resizeWidth(100, -40, { min: 80 })).toBe(80);
+  });
+
+  it('shrinks kept widths that leave the last column no room, in proportion', () => {
+    expect(fitWidths({ a: 200, b: 100 }, 800, 44)).toEqual({ a: 200, b: 100 });
+    // 535 px with a 44 px menu: 371 px for the kept columns, so the last keeps its 120.
+    expect(fitWidths({ a: 481 }, 535, 44)).toEqual({ a: 371 });
+    expect(fitWidths({ a: 300, b: 300 }, 400, 0)).toEqual({ a: 140, b: 140 });
+    expect(fitWidths({ a: 300 }, 0, 0)).toEqual({ a: 300 });
   });
 
   it('puts each column in a slot of the list layout', () => {

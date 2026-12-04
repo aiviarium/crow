@@ -288,7 +288,7 @@ function MediaFile(props: { item: ChatMediaItem; onOpen?: () => void }): ReactNo
             href={props.item.src}
             download={props.item.name ?? ""}
             aria-label={`Download ${name}`}
-            title={`Download ${name}`}
+            data-tip={`Download ${name}`}
           >
             <Icon name="download" />
           </a>

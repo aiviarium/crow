@@ -6,7 +6,7 @@ import { cbor } from '@aiviarium/sparrow';
 import { createElement } from 'react';
 import { ensureStyles, esc } from '@crow/kit/common.js';
 import type { LoadedModuleInfo } from '@aiviarium/sparrow-client';
-import { cell, type Cell } from '@crow/kit/cell.js';
+import { cell } from '@crow/kit/cell.js';
 import { appearance, ensureOutlet, mount, root as uiRoot } from '@crow/kit';
 import { keyTaken, keyTarget, typingIn } from '@crow/kit/nav.js';
 import { openLayers } from '@crow/kit/layers.js';
@@ -19,7 +19,7 @@ import { openConnect } from './connect-dialog.js';
 import { SwitcherPill } from './pill.js';
 import { phone } from '@crow/kit/phone.js';
 
-export { LAYOUTS, nextLayout, type LayoutId } from './layouts.js';
+export { LAYOUTS, type LayoutId } from './layouts.js';
 
 export { BRAND, STYLESHEET, ensureStyles, esc, icon } from '@crow/kit/common.js';
 export * from '@crow/kit';
@@ -385,7 +385,7 @@ const VIEWS: Record<ViewId, View> = {
     tab: 'Appearance',
     tabIcon: 'palette',
     group: APP_GROUP,
-    keywords: ['theme', 'dark', 'light', 'accent', 'colour', 'color', 'corners', 'radius', 'density', 'icon labels', 'layout', 'workbench', 'immersive', 'backdrop', 'wallpaper', 'transparency', 'blur', 'performance'],
+    keywords: ['theme', 'dark', 'light', 'accent', 'colour', 'color', 'corners', 'radius', 'density', 'icon labels', 'backdrop', 'wallpaper', 'background', 'layers', 'transparency', 'blur', 'darken', 'chrome', 'performance'],
     view: AppearanceScreen,
   },
   hubs: { title: 'Hubs', icon: 'globe', sub: 'Hubs this app connects to', under: 'settings', order: 1, group: APP_GROUP, keywords: ['hub', 'connect', 'switch', 'add a hub', 'address', 'sign out', 'forget'], view: HubsScreen, app: true },
@@ -420,10 +420,10 @@ export interface Workspace {
 }
 
 /**
- * The shell in an element on a layout cell: the hub's screens as nodes beside the ones modules register, and the frame
- * that draws them in the layout the cell holds. `app` puts it over an app that owns the window, with a way back.
+ * The shell in an element: the hub's screens as nodes beside the ones modules register, and the frame that draws them
+ * in the layout given. `app` puts it over an app that owns the window, with a way back.
  */
-function mountFrame(el: HTMLElement, ctx: HubContext, layout: Cell<LayoutId>, setLayout: (id: LayoutId) => void, app?: { name: string; back: () => void }): Workspace {
+function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { name: string; back: () => void }): Workspace {
   ensureStyles();
   ensureOutlet();
   el.classList.add('sp-ui', 'sp-shell-root');
@@ -446,7 +446,7 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: Cell<LayoutId>, se
     tick.set(tick.peek() + 1);
   }
   const unmount = mount(el, () =>
-    createElement(ShellView, { ctx, tick, layout, setLayout, onRefresh: () => void refresh({ data: true }), ...(app ? { app } : {}) }),
+    createElement(ShellView, { ctx, tick, layout, onRefresh: () => void refresh({ data: true }), ...(app ? { app } : {}) }),
   );
   void refresh({ data: true });
   return {
@@ -459,41 +459,30 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: Cell<LayoutId>, se
   };
 }
 
-const LAYOUT_KEY = 'sparrow.ui.mode';
-
-/** The saved layout, else immersive. */
-function savedLayout(): LayoutId {
-  try {
-    return layoutOf(localStorage.getItem(LAYOUT_KEY)) ?? 'immersive';
-  } catch {
-    return 'immersive';
-  }
-}
-
 export interface Shell extends Workspace {
-  /** The layout shown: the one chosen, or immersive on a phone. */
+  /** The layout shown: the one asked for, or immersive on a phone. */
   layout(): LayoutId;
-  /** Picks a layout and remembers it. The location and everything open stay. */
-  setLayout(id: LayoutId): void;
 }
 
 /**
- * The built-in UI in an element: the immersive layout by default, or the workbench. Ctrl+B goes to the next layout
- * without remounting, and the choice is remembered. A phone always shows the immersive layout, which is its shell.
- * `layout` overrides the saved choice ("console" is read as the workbench).
+ * Marks the page of Crow's desktop app, whose window has no frame (`data-frameless` on the root): what covers the app
+ * bar, such as a full-window flow, then drags the window in its place.
+ */
+export function markFrameless(): void {
+  if (typeof window !== 'undefined' && 'sparrowElectron' in window) document.documentElement.setAttribute('data-frameless', '');
+}
+
+/**
+ * The built-in UI in an element: the workbench, or the layout `layout` names ("console" is read as the workbench). A
+ * phone always shows the immersive layout, which is its shell.
  */
 export function mountShell(el: HTMLElement, ctx: HubContext, opts: { layout?: string } = {}): Shell {
   // The person's theme, accent, corners, density and backdrop, kept on the device.
   appearance();
-  const layout = cell<LayoutId>(layoutOf(opts.layout) ?? savedLayout());
-  const setLayout = (id: LayoutId) => {
-    layout.set(id);
-    try {
-      localStorage.setItem(LAYOUT_KEY, id);
-    } catch {}
-  };
-  const ws = mountFrame(el, ctx, layout, setLayout);
-  return { ...ws, layout: () => (phone() ? 'immersive' : layout.peek()), setLayout };
+  markFrameless();
+  const layout = layoutOf(opts.layout) ?? 'workbench';
+  const ws = mountFrame(el, ctx, layout);
+  return { ...ws, layout: () => (phone() ? 'immersive' : layout) };
 }
 
 export interface SwitcherOptions {
@@ -504,9 +493,8 @@ export interface SwitcherOptions {
 }
 
 /**
- * For when a shell module owns the window: a pill in the corner, and Ctrl+. to tab out of the app into the shell's
- * immersive layout over it (Esc, Ctrl+. or Back returns). Ctrl+B there shows the workbench. Needs ctx.connections for
- * switching hubs. Returns a function that removes it.
+ * For when a shell module owns the window: a pill in the corner, and Ctrl+. to tab out of the app into the shell over
+ * it (Esc, Ctrl+. or Back returns). Needs ctx.connections for switching hubs. Returns a function that removes it.
  */
 export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () => void {
   ensureStyles();
@@ -518,7 +506,7 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
   const hidden = cell(false);
   const unmountPill = mount(pill, () => createElement(SwitcherPill, { status, hidden, onOpen: () => open() }));
 
-  let over: { el: HTMLElement; ws: Workspace; timer: ReturnType<typeof setInterval>; layout: Cell<LayoutId> } | undefined;
+  let over: { el: HTMLElement; ws: Workspace; timer: ReturnType<typeof setInterval> } | undefined;
   const appEl = () => opts.app ?? document.getElementById('sparrow-root');
   // Windows fading out, disposed after the fade or at once when the switcher stops.
   const leaving = new Set<() => void>();
@@ -550,13 +538,12 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
     const inner = document.createElement('div');
     inner.className = 'sp-tabout__inner';
     el.appendChild(inner);
-    // Over an app the shell opens immersive each time; Ctrl+B there goes to the workbench for this visit only.
-    const layout = cell<LayoutId>('immersive');
-    const ws = mountFrame(inner, ctx, layout, (id) => layout.set(id), { name, back: close });
-    over = { el, ws, layout, timer: setInterval(() => void over?.ws.refresh(), 1000) };
+    const ws = mountFrame(inner, ctx, 'workbench', { name, back: close });
+    over = { el, ws, timer: setInterval(() => void over?.ws.refresh(), 1000) };
   };
   // Keys a field, an editor, a menu or a dialog took are theirs. Escape closes the app's window only from the
-  // workbench itself: not from a text field, and not while a panel or the side is open, which Escape closes first.
+  // workbench itself: not from a text field, and not while a panel or the side is open, which Escape closes first. On a
+  // phone the immersive layout takes Escape a step up, and back to the app from its top.
   const onKey = (e: KeyboardEvent) => {
     if (keyTaken(e)) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -565,7 +552,7 @@ export function mountSwitcher(ctx: HubContext, opts: SwitcherOptions = {}): () =
       e.preventDefault();
       if (over) close();
       else open();
-    } else if (over?.layout.peek() === 'workbench' && e.key === 'Escape' && !mod && !inText && openLayers() === 0) {
+    } else if (over && !phone() && e.key === 'Escape' && !mod && !inText && openLayers() === 0) {
       e.preventDefault();
       close();
     }

@@ -807,7 +807,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       <div className="rk-filepanel">
         <div className="rk-filepanel__head">
           <Icon name={iconFor({ kind: "file", path: t.params!.path! })} size="sm" />
-          <span className="rk-files__label" title={t.params!.path}>
+          <span className="rk-files__label" data-tip={t.params!.path}>
             {nameOf(t.params!.path!)}
           </span>
           <IconButton

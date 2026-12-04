@@ -198,7 +198,7 @@ function Place(p: { at: readonly Segment[]; shown: ReturnType<typeof nav.shownAt
         ) : null}
       </div>
       {ph.row}
-      <div className="sp-settings-win__body" ref={bodyRef} data-fill={fill ? '' : undefined}>
+      <div className="sp-settings-win__body sp-inspector" ref={bodyRef} data-fill={fill ? '' : undefined}>
         <PlaceLayers layers={layers} />
         {s.kind === 'empty' ? (
           <Empty title="Nothing here" />

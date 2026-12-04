@@ -26,7 +26,6 @@ html, body { height: 100%; margin: 0; background: var(--sp-bg); color-scheme: va
 .pg-knob .sp-slider__thumb { width: 14px; height: 14px; }
 .pg-bar .sp-segmented__item { height: 24px; padding: 0 10px; font-size: var(--sp-fs-label); }
 .pg-bar .sp-btn { height: 28px; font-size: var(--sp-fs-label); }
-.pg-knob input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-xs); background: none; }
 
 .pg-body { display: flex; flex: 1; min-height: 0; }
 .pg-stage { flex: 1; min-width: 0; overflow-y: auto; }

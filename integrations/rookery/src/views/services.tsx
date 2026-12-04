@@ -716,7 +716,8 @@ function serviceList(ctx: Ctx, store: ReturnType<typeof servicesStore>, deploy: 
       id: v.id,
       label: v.name,
       icon: "box",
-      meta: [hostName?.(v.host), v.state].filter(Boolean).join(" · "),
+      ...(hostName ? { description: hostName(v.host) } : {}),
+      status: { tone: serviceTone(v.state), label: v.state },
       ref: { kind: k.service, id: v.id, label: v.name },
       menu: serviceActions(ctx, v, { act, deploy: () => deploy.open(v), changed: () => void store.reload() }),
       fields: {

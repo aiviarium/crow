@@ -46,6 +46,7 @@ import {
   Controls,
   Dialog,
   Empty,
+  ColorField,
   Field,
   Flow,
   Form,
@@ -1751,6 +1752,26 @@ export const PAGES: Record<keyof KitParts, Page> = {
       },
     ],
   },
+  'sparrow.color-field@1': {
+    group: 'Fields',
+    about: 'A colour: its swatch and hex code open a picker of hue, saturation and brightness, with a hex field and presets.',
+    demos: [
+      {
+        title: 'Colour',
+        render: () => {
+          const [c, setC] = useState('#8f8ffa'); // lint-tokens-ignore
+          return <ColorField label="Accent" value={c} onChange={setC} />;
+        },
+      },
+      {
+        title: 'With presets, and empty',
+        render: () => {
+          const [c, setC] = useState('');
+          return <ColorField label="Tag colour" value={c} onChange={setC} placeholder="None" presets={['#e5484d', '#f5a524', '#3fcf8e', '#3e9bf0', '#8f8ffa', '#a1a1a1']} />; // lint-tokens-ignore
+        },
+      },
+    ],
+  },
   'sparrow.date-picker@1': {
     group: 'Controls',
     about: 'A day, typed in your language or picked from a calendar. The value is an ISO day such as "2026-10-16".',
@@ -1922,6 +1943,32 @@ export const PAGES: Record<keyof KitParts, Page> = {
               <SettingRow stack label="Locale" description="A language tag, such as en-GB." for="pg-set-4" menu={menu} meta={<span className="sp-mono">rookery.locale</span>}>
                 <TextField id="pg-set-4" value="" onChange={() => {}} />
               </SettingRow>
+            </div>
+          );
+        },
+      },
+      {
+        title: 'In an inspector (sp-inspector), as in Settings',
+        render: () => {
+          const [zone, setZone] = useState('Europe/Berlin');
+          const [day, setDay] = useState('monday');
+          const [on, setOn] = useState(false);
+          return (
+            <div className="sp-inspector">
+              <SettingRow stack label="Time zone" description="An IANA time zone, such as Europe/Berlin, for times shown and things scheduled. Empty: the device's." for="pg-set-5" meta={<span className="sp-mono">rookery.timezone</span>}>
+                <TextField id="pg-set-5" value={zone} onChange={setZone} />
+              </SettingRow>
+              <SettingRow stack label="First day of the week" for="pg-set-6" meta={<span className="sp-mono">rookery.weekStart</span>}>
+                <Select id="pg-set-6" labelledBy="pg-set-6-label" value={day} onChange={setDay} options={['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((d) => ({ value: d, label: d.charAt(0).toUpperCase() + d.slice(1) }))} />
+              </SettingRow>
+              <div className="sp-form sp-pad">
+                <Field label="Icon labels" for="pg-set-7">
+                  <Switch id="pg-set-7" checked={on} onChange={setOn} />
+                </Field>
+                <Field label="Callback port" for="pg-set-8">
+                  <TextField id="pg-set-8" value="" onChange={() => {}} placeholder="any" mono />
+                </Field>
+              </div>
             </div>
           );
         },
