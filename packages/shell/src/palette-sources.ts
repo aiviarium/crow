@@ -7,6 +7,7 @@ import type { NavNode, Ref } from '@crow/kit/nav.js';
 import { root } from '@crow/kit/root.js';
 import type { PaletteCommand, PaletteSection } from '@crow/kit/types.js';
 import type { HubContext } from './hub-ui.js';
+import { openCustomise } from './customise.js';
 
 const nav = root.nav;
 const c = root.contributions;
@@ -100,6 +101,7 @@ export function paletteActions(h: PaletteHooks): PaletteSection[] {
           ? [{ id: 's:hubs', label: 'Hubs', icon: 'globe', keywords: ['switch', 'add', 'connect', 'link'], run: () => nav.go('hub.hubs') }]
           : []),
         { id: 's:theme', label: 'Switch theme', icon: 'sun', keywords: ['dark', 'light'], run: () => appearance().toggleTheme() },
+        { id: 's:customise', label: 'Customise navigation', icon: 'sliders-horizontal', keywords: ['reorder', 'hide', 'pin', 'group', 'sidebar', 'rail'], run: () => openCustomise() },
         ...(h.onRefresh ? [{ id: 's:refresh', label: 'Refresh', icon: 'refresh', run: h.onRefresh }] : []),
       ],
     },

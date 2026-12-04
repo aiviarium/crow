@@ -140,6 +140,13 @@ to move between things.
   page it shows that page and the navigation stays put.
 - A **panel** opens through `nav.openPanel(id, ref)` from an action or menu, and from the palette. **Commands**,
   **status items** and **widgets** are the other contributions.
+- **A person's arrangement** (docs/ui.md 5.13): order, moves within a level, removed entries, groups of their own,
+  pins, and how each place opens and shows are data over the contributions (`nav.custom()`, `nav-custom.ts`), keyed by
+  ids; the model applies them, so never sort or filter a level yourself. Say what may go where as data: `fits` on a
+  node, `accepts` on a section or subject, `fixed` for what stays, `opensAs` and `shows` for the choices offered.
+  Customise mode (`nav.customising()`) is in place: `NavLevel` with `arrange` draws the level for arranging,
+  `bindArrange` makes what `slotData` marks draggable, and nothing drags outside it. Shells mark every entry and
+  group they draw with `slotData`; the frame keeps the arrangement with `keepCustom` (device, and `sparrow.hub.prefs`).
 - Modules move only through `nav`: `go(id)`, `open(ref, { from?, page?, as? })` (`from` is the collection or node it
   is opened from, default what is shown), `setPage(id)`, `up`, `back`, `forward`, `openPanel`. They never touch the
   page URL or history, and never choose how a move is shown.

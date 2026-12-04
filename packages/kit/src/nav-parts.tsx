@@ -13,6 +13,7 @@ import { FilterBar, Rows, SelectionBar, Table } from './data.js';
 import { def } from './def.js';
 import { Badge, Button, Callout, Empty, Icon, IconButton, Menu, State } from './kit.js';
 import { itemMenu } from './menus.js';
+import { ArrangeLevel, slotData } from './arrange.js';
 import { useCollection, type Badge as BadgeValue, type CollectionEntry, type CollectionState, type Entry, type MenuItem, type PageEntry, type SectionEntry, type SetEntry } from './nav.js';
 import { positionerStyle, usePhone } from './phone.js';
 import { Avatar, Count, Tooltip } from './primitives.js';
@@ -156,13 +157,14 @@ export function SwitchMenu(p: { state: CollectionState; noun: string; className?
 
 // ---------- sections, entries, items ----------
 
+
 export const NavSection = def('sparrow.nav-section@1', (p) => {
   // The section with the current page folds like any other, so headings look the same wherever the person is.
   const canFold = p.entry.fold !== 'never' && !!p.onFold;
   return (
     <section className="sp-side__section" data-section={p.entry.id} data-folded={p.folded ? '' : undefined}>
       {p.entry.label && (
-        <h3 className="sp-side__heading" data-current={p.entry.current ? '' : undefined}>
+        <h3 className="sp-side__heading" data-current={p.entry.current ? '' : undefined} {...slotData(p.entry.slot)}>
           {canFold ? (
             <button type="button" className="sp-side__fold" aria-expanded={p.folded ? 'false' : 'true'} data-tip={p.folded ? `Show ${p.entry.label}` : `Fold ${p.entry.label}`} onClick={() => p.onFold?.(!p.folded)}>
               <span>{p.entry.label}</span>
@@ -193,7 +195,7 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
   if (!narrow(p.form)) {
     const bt = badgeText(e.badge);
     return (
-      <button type="button" className="sp-imm-tile" data-nav="" aria-current={e.current ? 'page' : undefined} data-tip={entryTip(e)} data-tip-side="bottom" onClick={go} ref={attachMenu}>
+      <button type="button" className="sp-imm-tile" data-nav="" aria-current={e.current ? 'page' : undefined} data-tip={entryTip(e)} data-tip-side="bottom" onClick={go} ref={attachMenu} {...slotData(e.slot)}>
         <span className="sp-imm-mark">
           <Icon name={e.icon ?? 'grid'} />
           {e.badge !== undefined && (
@@ -226,7 +228,7 @@ export const NavEntry = def('sparrow.nav-entry@1', (p) => {
   }, [folds, holds, foldKey]);
   return (
     <li className="sp-side__item" data-open={folds ? (out ? 'true' : 'false') : undefined}>
-      <div className="sp-side__row" data-tip-box="" data-current={e.current ? '' : undefined} data-within={e.within ? '' : undefined} data-twist={leads ? '' : undefined} ref={attachMenu}>
+      <div className="sp-side__row" data-tip-box="" data-current={e.current ? '' : undefined} data-within={e.within ? '' : undefined} data-twist={leads ? '' : undefined} ref={attachMenu} {...slotData(e.slot)}>
         <button type="button" className="sp-side__open" aria-current={e.current ? 'page' : undefined} data-tip={entryTip(e)} data-tip-side="right" data-tip-keys={e.key ? `mod+${e.key}` : undefined} onClick={go}>
           {e.icon ? (
             <span className="sp-side__icon">
@@ -566,7 +568,7 @@ export const NavCollection = def('sparrow.nav-collection@1', (p) => {
   return (
     <section className={cx('sp-side__section', 'sp-nav-coll', { 'sp-nav-coll--bare': p.bare })} data-section={p.entry.id} data-part="nav-collection">
       {!p.bare && (
-      <h3 className="sp-side__heading sp-nav-coll__head" data-tip-box="" data-current={p.entry.current ? '' : undefined}>
+      <h3 className="sp-side__heading sp-nav-coll__head" data-tip-box="" data-current={p.entry.current ? '' : undefined} {...slotData(p.entry.slot)}>
         <button
           type="button"
           className="sp-side__heading-open"
@@ -844,6 +846,7 @@ function RailTile(t: { e: PageEntry | CollectionEntry; section?: string; tipSide
           data-nav=""
           aria-label={t.e.label}
           aria-current={t.e.current || t.e.within ? 'true' : undefined}
+          {...slotData(t.e.slot)}
           onClick={() => t.e.open()}
           onFocus={(ev) => ev.currentTarget.matches(':focus-visible') && !t.e.current && t.e.open()}
         >
@@ -1119,6 +1122,7 @@ function RailEntries(p: { entries: Entry[]; levelKey: string; label?: string }):
 
 export const NavLevel = def('sparrow.nav-level@1', (p) => {
   const lv = p.level;
+  if (p.arrange) return <ArrangeLevel nav={p.arrange} level={lv} form={p.form} {...(p.label ? { label: p.label } : {})} />;
   if (!narrow(p.form)) {
     if (p.form === 'home') {
       return (

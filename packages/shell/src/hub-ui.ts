@@ -9,6 +9,7 @@ import type { LoadedModuleInfo } from '@aiviarium/sparrow-client';
 import { cell } from '@crow/kit/cell.js';
 import { appearance, ensureOutlet, mount, root as uiRoot } from '@crow/kit';
 import { keyTaken, keyTarget, typingIn } from '@crow/kit/nav.js';
+import { keepCustom, type HubPrefs } from '@crow/kit/nav-custom.js';
 import { openLayers } from '@crow/kit/layers.js';
 import { Shell as ShellView } from './frame.js';
 import { layoutOf, type LayoutId } from './layouts.js';
@@ -95,6 +96,11 @@ export interface HubContext {
   readonly connections?: Connections;
   /** Opens the hub's own settings view, where a hub's web module shows this app's settings too. */
   readonly appSettingsView?: () => void;
+  /**
+   * Settings the hub keeps for the person (the capability `sparrow.hub.prefs` a hub's web module offers), where the
+   * shell keeps the navigation's arrangement. Without it the arrangement stays on the device.
+   */
+  readonly prefs?: HubPrefs;
 }
 
 export interface SavedHub {
@@ -423,6 +429,16 @@ export interface Workspace {
  * The shell in an element: the hub's screens as nodes beside the ones modules register, and the frame that draws them
  * in the layout given. `app` puts it over an app that owns the window, with a way back.
  */
+/** localStorage, where the page may use it. */
+function deviceStore(): { get(k: string): string | null; set(k: string, v: string): void } | undefined {
+  try {
+    const ls = typeof localStorage === 'undefined' ? undefined : localStorage;
+    return ls && typeof ls.getItem === 'function' ? { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v) } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { name: string; back: () => void }): Workspace {
   ensureStyles();
   ensureOutlet();
@@ -434,7 +450,11 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { 
   let drawnSession: HubSession | null | undefined;
   const screens = (): HubScreen[] => viewsFor(ctx, admin.peek()).map((id) => ({ id, ...VIEWS[id] }));
   const unhub = useHubNodes(ALL_SCREENS, { ctx, screens, version });
+  // The person's arrangement of the navigation: on the device for this hub, and on the hub when it keeps it.
+  const kept = keepCustom(uiRoot.nav, { key: `sparrow.ui.nav.custom:${ctx.hub?.url ?? 'local'}`, store: deviceStore() });
+  kept.use(ctx.prefs);
   async function refresh(o: RefreshOptions = {}): Promise<void> {
+    kept.use(ctx.prefs);
     const session = ctx.session;
     if (session !== drawnSession || o.data) {
       drawnSession = session;
@@ -454,6 +474,7 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { 
     dispose() {
       unmount();
       unhub();
+      kept.dispose();
       el.classList.remove('sp-shell-root');
     },
   };

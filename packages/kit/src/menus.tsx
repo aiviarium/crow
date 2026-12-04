@@ -12,12 +12,13 @@ import type { MenuItem } from './nav.js';
 import { holdEscape } from './overlays.js';
 import { root } from './root.js';
 import { liftOverModal } from './tips.js';
+import { positionerStyle, usePhone } from './phone.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // The page's one point menu
 // ---------------------------------------------------------------------------------------------------------------
 
-type Shown = { items: MenuItem[]; label: string; point: { x: number; y: number }; first: boolean; seq: number };
+type Shown = { items: MenuItem[]; label: string; point: { x: number; y: number }; first: boolean; seq: number; sheet?: boolean };
 
 const shown = cell<Shown>({ items: [], label: 'Actions', point: { x: 0, y: 0 }, first: false, seq: 0 });
 const opened = cell(false);
@@ -45,6 +46,7 @@ function MenuHost(): ReactElement {
   const actionsRef = useRef<MenuBase.Root.Actions | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const items = useMemo(() => ordered(s.items), [s.items]);
+  const sheet = usePhone() && !!s.sheet;
 
   const anchor = useMemo(
     () => ({
@@ -84,11 +86,11 @@ function MenuHost(): ReactElement {
       }}
     >
       <MenuBase.Portal container={hostEl}>
-        <MenuBase.Positioner anchor={anchor} side="bottom" align="start" collisionPadding={8}>
+        <MenuBase.Positioner anchor={anchor} side="bottom" align="start" collisionPadding={8} {...(sheet ? { style: positionerStyle(true) } : {})}>
           <MenuBase.Popup
             className="sp-ui sp-menu"
             data-part="context-menu"
-            data-presentation="popover"
+            data-presentation={sheet ? 'sheet' : 'popover'}
             aria-label={s.label}
             finalFocus={() => false}
             ref={(el) => {
@@ -128,6 +130,8 @@ export interface OpenMenuOptions {
   back?: HTMLElement | null;
   /** Focus the first item, as when the keyboard opened it. Default: focus the menu, as a pointer does. */
   first?: boolean;
+  /** On a phone, a bottom sheet rather than a menu by the finger: for a menu a tap opens, as a menu button's does. */
+  sheet?: boolean;
 }
 
 /**
@@ -144,7 +148,7 @@ export function openMenu(at: { x: number; y: number } | Element, items: readonly
     point = { x: r.left + Math.min(16, r.width / 2), y: r.bottom };
   } else point = at;
   back = opts.back !== undefined ? opts.back : (document.activeElement as HTMLElement | null);
-  shown.set({ items: [...items], label: opts.label ?? 'Actions', point, first: !!opts.first, seq: ++hostSeq });
+  shown.set({ items: [...items], label: opts.label ?? 'Actions', point, first: !!opts.first, seq: ++hostSeq, ...(opts.sheet ? { sheet: true } : {}) });
   opened.set(true);
 }
 

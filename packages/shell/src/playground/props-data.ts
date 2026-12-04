@@ -1067,6 +1067,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "type": "() => void",
         "optional": true,
         "doc": "Runs after an entry or item is picked: a drawer closes."
+      },
+      {
+        "name": "arrange",
+        "type": "Nav",
+        "optional": true,
+        "doc": "The navigation to arrange in place (customise mode): while set, the level is drawn for arranging, its entries and groups dragged and their menus of how they open and where they go, each group with an Add."
       }
     ]
   },

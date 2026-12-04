@@ -5,7 +5,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { Facet } from '@aiviarium/sparrow';
 import type { FieldSpec } from './fields.js';
 import type { Item } from './collection.js';
-import type { CollectionEntry, CollectionState, Crumb, Level, MenuItem, PageEntry, SectionEntry, SetEntry, Stop, Tone } from './nav.js';
+import type { CollectionEntry, CollectionState, Crumb, Level, MenuItem, Nav, PageEntry, SectionEntry, SetEntry, Stop, Tone } from './nav.js';
 
 export type Size = 'sm' | 'md';
 export type Variant = 'default' | 'primary' | 'danger' | 'ghost';
@@ -884,6 +884,11 @@ export interface NavLevelProps {
   scope?: boolean;
   /** Runs after an entry or item is picked: a drawer closes. */
   onPick?: () => void;
+  /**
+   * The navigation to arrange in place (customise mode): while set, the level is drawn for arranging, its entries and
+   * groups dragged and their menus of how they open and where they go, each group with an Add.
+   */
+  arrange?: Nav;
 }
 
 export interface NavSectionProps {

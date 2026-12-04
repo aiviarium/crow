@@ -15,6 +15,7 @@ import { LAYOUTS, type LayoutId } from './layouts.js';
 import { Immersive } from './immersive.js';
 import { Workbench } from './workbench.js';
 import type { HubContext } from './hub-ui.js';
+import { CustomiseBar, useCustomiseMenus } from './customise.js';
 
 const nav = root.nav;
 
@@ -68,6 +69,8 @@ export function Shell(p: ShellProps): ReactElement {
   // Right-click and long press open the kit's menus instead of the browser's; history and pages have their keys.
   useEffect(() => bindContextMenus(), []);
   useEffect(() => bindNavKeys(nav), []);
+  // Every entry the layouts draw can be pinned, hidden and moved from its context menu.
+  useCustomiseMenus();
 
   // Ctrl+Shift+P opens the palette everywhere, unless a field, editor or open menu took the key.
   useEffect(() => {
@@ -96,6 +99,7 @@ export function Shell(p: ShellProps): ReactElement {
         placeholder="Go to, search, or > for commands"
         label="Search"
       />
+      <CustomiseBar />
     </div>
   );
 }

@@ -90,10 +90,42 @@ export {
   type Tone,
   type Widget,
   type WidgetForm,
+  type ArrangedEntry,
+  type ArrangedItem,
+  type ArrangedSection,
+  type Arrangement,
+  type EntrySlot,
 } from './nav.js';
+export {
+  NAV_PREFS_KEY,
+  byOrder,
+  cleanCustom,
+  groupKey,
+  isDefaultCustom,
+  keepCustom,
+  mergeOrder,
+  placeKey,
+  shiftKey,
+  splitKey,
+  withOpens,
+  withShows,
+  withGroup,
+  withGroupLabel,
+  withHidden,
+  withMoved,
+  withOrder,
+  withPinned,
+  withoutGroup,
+  type OpenMode,
+  type CustomHolder,
+  type HubPrefs,
+  type NavCustom,
+} from './nav-custom.js';
 export { applyQuery, cleanQuery, facetOptions, flatten, folderCounts, folderOf, formFor, groupItems, narrowed, type CollectionForm, type CollectionPlace, type Filter, type Grouping, type Item, type ItemBadge, type ItemFact, type ItemMark, type ItemGroup, type Query, type QueryShape, type SortKey } from './collection.js';
 export { RAIL, foldToFit, railLength, runLength } from './rail-fold.js';
 export * from './nav-parts.js';
+export { OK, fitsIn, refuse, type Verdict } from './placement.js';
+export { ArrangeAdd, ArrangeBar, ArrangeLevel, DRAG_SLOP, addMenu, arrangeMenu, bindArrange, overAt, sectionMenu, slotData } from './arrange.js';
 export {
   MIN_COLUMN,
   allState,

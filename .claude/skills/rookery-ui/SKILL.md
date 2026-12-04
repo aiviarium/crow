@@ -115,6 +115,8 @@ The hub's settings are pages of Settings, under the Hub heading: `settingsPages`
 
 A page (`SettingsPage`, `fill`, the rows spanning its editor group as a list does) puts everything it controls in its `PageHead`: the level as its title (a `Select` of the levels of the place shown, every project and machine, and Server; kept across the pages), the search, and "Only changed here" in the menu. It opens at the place the person is in: `registerConsole` follows `nav.workspace()` and tells the pages with `settingsPlace`; the workbench shows Settings in a window over the workspace, which stays the location. A level lists only what can be set at it. A row is the kit's `SettingRow` with `stack`: the title, the description, the control at a field's width, the key and where the value comes from under it, a bar on its edge when it is set at the level shown, and Reset, Lock and Copy in its menu. A switch or a choice saves as it changes; text gets Save and Discard while it differs. The desktop app's own settings are This app's pages in the shell, not a level here.
 
+The person's choices the shell keeps on the hub (the navigation's arrangement) are Rookery's user-scoped settings `rookery.ui.<key>`: `views/prefs.ts` offers the keys Rookery declares as `sparrow.hub.prefs`, and `listedSetting` leaves them out of the Settings pages.
+
 ## Files
 
 `src/views/files.tsx` (`filesViews`, wired by `hostViews`) is a host's Files: the browser, a file as a segment of its own, and a panel for a quick look.

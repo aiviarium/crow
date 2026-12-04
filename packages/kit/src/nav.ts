@@ -18,6 +18,21 @@ import {
   type SortKey,
 } from './collection.js';
 import type { Column, Placement } from './types.js';
+import { OK, fitsIn, refuse, type Verdict } from './placement.js';
+import {
+  byOrder,
+  groupKey,
+  placeKey,
+  splitKey,
+  withHidden,
+  withMoved,
+  withOrder,
+  withOpens,
+  withPinned,
+  withShows,
+  type NavCustom,
+  type OpenMode,
+} from './nav-custom.js';
 
 export type { Filter, Grouping, Item, ItemGroup, Query, SortKey } from './collection.js';
 
@@ -107,10 +122,20 @@ interface NodeBase {
   when?: () => boolean;
   badge?: () => Badge | undefined;
   /**
-   * Where it opens in a shell with editor groups when picked from a side: a tab (the default), or `split`, a group of
-   * its own at that side's edge of the editors, which the next such place from that side reuses.
+   * Where it opens in a shell with editor groups when picked from a side: in the tab shown (`tab`, the default, a
+   * preview the next place replaces), in a tab of its own (`keep`), or `split`, a group of its own at that side's edge
+   * of the editors, which the next such place from that side reuses. A person may pick another (`opensAs`).
    */
-  opens?: 'tab' | 'split';
+  opens?: OpenMode;
+  /**
+   * What the places a person may put it in accept it by: tags matched against a section's or subject's `accepts`.
+   * Default: its kind.
+   */
+  fits?: readonly string[];
+  /** It stays where its module put it: a person can't move or remove it. */
+  fixed?: boolean;
+  /** The ways of opening (`opens`) a person may pick from. Default: all three for a place that opens, none otherwise. */
+  opensAs?: readonly OpenMode[];
 }
 
 export interface PageNode extends NodeBase {
@@ -130,10 +155,14 @@ export interface PageNode extends NodeBase {
 export interface SectionNode extends NodeBase {
   kind: 'section';
   fold?: 'never' | 'open' | 'closed';
+  /** What a person may put in it, by the tags nodes `fits`. Default: whatever is of its level. */
+  accepts?: readonly string[];
 }
 
 export interface SubjectNode extends NodeBase {
   kind: 'subject';
+  /** What a person may put among its children, by the tags nodes `fits`. Default: whatever is of its level. */
+  accepts?: readonly string[];
   actions?: (target?: Ref) => MenuItem[];
   layer?: ComponentType<{ target?: Ref }>;
 }
@@ -160,6 +189,8 @@ export interface CollectionNode extends NodeBase, QueryShape {
   /** What one item is called: "machine" reads "New machine", "Switch machine". */
   noun: string;
   show: 'inline' | 'own';
+  /** The forms (`show`) a person may switch it between. Default both, and none for a tool (`beside`). */
+  shows?: readonly ('inline' | 'own')[];
   /** Tracked. With `remote`, already filtered and sorted for `q`. */
   items: (q: Query, target?: Ref) => Item[];
   remote?: boolean;
@@ -321,6 +352,15 @@ export class Contributions {
 
 // ---------- what a shell draws ----------
 
+/**
+ * Where an entry sits in the person's arrangement: the container it is listed in (`root`, `pinned`, a slot, a node's
+ * id, `kind:<kind>`, or `<container>#<group>`) and its key there, which customising acts on.
+ */
+export interface EntrySlot {
+  in: string;
+  key: string;
+}
+
 interface EntryBase {
   id: string;
   label: string;
@@ -337,6 +377,7 @@ interface EntryBase {
   purpose?: Purpose;
   /** More words a search finds it by (the node's `keywords`). */
   keywords?: string[];
+  slot?: EntrySlot;
 }
 
 export interface PageEntry extends EntryBase {
@@ -358,6 +399,7 @@ export interface SectionEntry {
   /** It holds the entry shown, so it does not fold. */
   current: boolean;
   entries: Entry[];
+  slot?: EntrySlot;
 }
 
 export interface CollectionEntry extends EntryBase {
@@ -377,9 +419,54 @@ export interface SetEntry {
   close?: (item: Item) => void;
   reorder?: (ids: string[]) => void;
   purpose?: Purpose;
+  slot?: EntrySlot;
 }
 
 export type Entry = PageEntry | SectionEntry | CollectionEntry | SetEntry;
+
+/** One entry of a level as a person arranges it, removed ones too. */
+export interface ArrangedEntry {
+  kind: 'entry';
+  /** The node's id. */
+  key: string;
+  label: string;
+  icon?: string;
+  hidden: boolean;
+  pinned: boolean;
+  /** A node of the tree that can have a shortcut at the top. */
+  pinnable: boolean;
+  /** The app's own place (Home, Settings): it stays where it is. */
+  fixed: boolean;
+  /** The section it is in now, by key. */
+  in: string;
+}
+
+/** A section of a level as a person arranges it: a module's, or one of the person's (`mine`). */
+export interface ArrangedSection {
+  kind: 'section';
+  key: string;
+  label: string;
+  mine: boolean;
+  hidden: boolean;
+  /** A section the root always has (the hub's and the apps'), which can't be hidden. */
+  fixed: boolean;
+  items: ArrangedItem[];
+}
+
+export type ArrangedItem = ArrangedEntry | ArrangedSection;
+
+/** A level as a person arranges it: its items in order with their sections, where entries can go, and the pins. */
+export interface Arrangement {
+  /** `root`, a subject's id, or `kind:<kind>`. */
+  level: string;
+  /** The container its top items are ordered in. */
+  container: string;
+  items: ArrangedItem[];
+  /** The sections an entry can be moved to, by key, with their names. */
+  targets: { key: string; label: string }[];
+  /** The shortcuts at the top of the root, in order (the root's arrangement only). */
+  pinned: ArrangedEntry[];
+}
 
 /**
  * The entries a search keeps: those whose label or keywords hold every word typed, and the sections that hold any (all
@@ -415,6 +502,8 @@ export interface Level {
   up?: { label: string; go: () => void };
   switcher?: { noun: string; collection: CollectionState };
   entries: Entry[];
+  /** The container its entries are arranged in: `root`, a subject's id, or `kind:<kind>`. */
+  container?: string;
 }
 
 /**
@@ -533,6 +622,19 @@ function commonPrefix(a: readonly Segment[], b: readonly Segment[]): number {
 
 const samePath = (a: readonly Segment[], b: readonly Segment[]): boolean => a.length === b.length && commonPrefix(a, b) === a.length;
 const sameShow = (a: Segment, b: Segment) => a.page === b.page && JSON.stringify(a.q ?? {}) === JSON.stringify(b.q ?? {});
+/** A child of a container as laid out: a node, or a group of them. */
+type Laid = { kind: 'node'; key: string; node: NavNode } | LaidGroup;
+interface LaidGroup {
+  kind: 'group';
+  /** `<container>#<group>`. */
+  key: string;
+  /** `group:<label>` for a module's group, `mine:<n>` for the person's. */
+  id: string;
+  label: string;
+  mine: boolean;
+  nodes: NavNode[];
+}
+
 const isDestination = (n: NavNode): n is Destination => n.kind === 'page' || n.kind === 'subject' || n.kind === 'collection';
 
 /** Navigation state, shared by every module and the shell. */
@@ -544,6 +646,8 @@ export class Nav {
   private readonly panelRefs = cell<readonly Ref[]>([], this.hub.notify);
   private readonly lists = cell<Readonly<Record<string, ListPrefs>>>({}, this.hub.notify);
   private readonly queries = cell<Readonly<Record<string, Query>>>({}, this.hub.notify);
+  private readonly customCell = cell<NavCustom>({}, this.hub.notify);
+  private readonly editing = cell(false, this.hub.notify);
   private readonly states = new Map<string, CollectionState>();
   private ask?: NavAsk;
 
@@ -571,18 +675,171 @@ export class Nav {
     this.ask = ask;
   }
 
+  // ---------- the person's arrangement ----------
+
+  /** The person's arrangement of the navigation (see `NavCustom`), tracked. */
+  custom(): NavCustom {
+    return this.customCell.get();
+  }
+
+  /** Replaces the arrangement; the shell keeps it (`keepCustom`). */
+  setCustom(c: NavCustom): void {
+    this.customCell.set(c);
+  }
+
+  /** Changes the arrangement. */
+  updateCustom(fn: (c: NavCustom) => NavCustom): void {
+    this.customCell.set(fn(this.customCell.peek()));
+  }
+
+  /** Calls back when the arrangement changes; gives the disposer. */
+  onCustom(listener: () => void): () => void {
+    return this.customCell.subscribe(listener);
+  }
+
   // ---------- the tree ----------
 
+  /** A node as it is drawn: as its module contributed it, with how the person has it open and show. */
   node(id: string): NavNode | undefined {
-    return this.c.nodes.get(id);
+    return this.nodeAt(id);
+  }
+
+  private readonly effective = new WeakMap<NavNode, { c: NavCustom; n: NavNode }>();
+
+  /** A node with the person's choices of how it opens and shows over the module's, kept per arrangement. */
+  private personal(raw: NavNode): NavNode {
+    const c = this.customCell.get();
+    const opens = c.opens?.[raw.id];
+    const show = c.shows?.[raw.id];
+    if (!opens && !show) return raw;
+    const known = this.effective.get(raw);
+    if (known?.c === c) return known.n;
+    let n: NavNode = raw;
+    if (opens && this.modesOf(raw).includes(opens)) n = { ...n, opens };
+    if (show && n.kind === 'collection' && this.showsOf(n).includes(show)) n = { ...n, show };
+    this.effective.set(raw, { c, n });
+    return n;
+  }
+
+  private nodeAt(id: string): NavNode | undefined {
+    const n = this.c.nodes.get(id);
+    return n && this.personal(n);
+  }
+
+  private nodeList(): NavNode[] {
+    return this.c.nodes.list().map((n) => this.personal(n));
+  }
+
+  /** The ways a node may open: the ones it allows of a place's three; none for what doesn't open as a place. */
+  private modesOf(n: NavNode): readonly OpenMode[] {
+    const place = n.kind === 'page' || n.kind === 'subject' || (n.kind === 'collection' && !n.beside && (this.customCell.get().shows?.[n.id] ?? n.show) === 'own');
+    return place ? (n.opensAs ?? ['tab', 'keep', 'split']) : [];
+  }
+
+  /** The forms a collection may take in the navigation. */
+  private showsOf(n: CollectionNode): readonly ('inline' | 'own')[] {
+    return n.beside ? [] : (n.shows ?? ['inline', 'own']);
+  }
+
+  /** How a node opens now (see `OpenMode`), and the ways a person may pick from. */
+  opening(id: string): { mode: OpenMode; modes: readonly OpenMode[] } | undefined {
+    const raw = this.c.nodes.get(id);
+    const n = this.nodeAt(id);
+    if (!raw || !n) return undefined;
+    const modes = this.modesOf(raw);
+    return modes.length ? { mode: n.opens ?? 'tab', modes } : undefined;
+  }
+
+  /** Sets how a node opens; its module's way when it is the same. */
+  setOpening(id: string, mode: OpenMode): void {
+    const raw = this.c.nodes.get(id);
+    if (!raw || !this.modesOf(raw).includes(mode)) return;
+    this.updateCustom((c) => withOpens(c, id, mode === (raw.opens ?? 'tab') ? undefined : mode));
+  }
+
+  /** How a collection shows in the navigation now, and the forms a person may switch it between. */
+  showing(id: string): { show: 'inline' | 'own'; shows: readonly ('inline' | 'own')[] } | undefined {
+    const raw = this.c.nodes.get(id);
+    const n = this.nodeAt(id);
+    if (raw?.kind !== 'collection' || n?.kind !== 'collection') return undefined;
+    const shows = this.showsOf(raw);
+    return shows.length > 1 ? { show: n.show, shows } : undefined;
+  }
+
+  setShowing(id: string, show: 'inline' | 'own'): void {
+    const raw = this.c.nodes.get(id);
+    if (raw?.kind !== 'collection' || !this.showsOf(raw).includes(show)) return;
+    this.updateCustom((c) => withShows(c, id, show === raw.show ? undefined : show));
   }
 
   /** The slot a node is in: its `in`, else "apps"; "manage" when its parent is not there. */
   private parentId(n: NavNode): string | undefined {
     if (n.for) return undefined;
     const p = n.in ?? 'apps';
-    if (ROOT_SLOTS.has(p) || this.c.nodes.get(p)) return p;
+    if (ROOT_SLOTS.has(p) || this.nodeAt(p)) return p;
     return 'manage';
+  }
+
+  /** The container its module lists a node in: its parent, or `kind:<kind>` for a node of every thing of a kind. */
+  private homeOf(n: NavNode): string {
+    return n.for ? `kind:${n.for}` : this.parentId(n)!;
+  }
+
+  /**
+   * The level a container belongs to: `root` for the root's slots and the sections in them, a subject's id for it and
+   * its sections, `kind:<kind>` for the pages of a kind.
+   */
+  levelOfSlot(container: string): string {
+    let p = splitKey(container).container;
+    for (let guard = 0; guard < 32; guard++) {
+      if (ROOT_SLOTS.has(p) || p === 'root' || p === 'pinned') return 'root';
+      if (p.startsWith('kind:')) return p;
+      const n = this.nodeAt(p);
+      if (!n || n.kind !== 'section') return p;
+      if (n.for) return `kind:${n.for}`;
+      p = this.parentId(n)!;
+    }
+    return p;
+  }
+
+  /** Whether a node is one of the app's own places, which stay where they are (see `fixed`). */
+  isFixed(id: string): boolean {
+    const n = this.nodeAt(id);
+    return !!n && this.fixed(n);
+  }
+
+  /** The app's own places at the root (Home, Settings): every layout counts on where they are. */
+  private fixed(n: NavNode): boolean {
+    if (n.fixed) return true;
+    return !n.for && (n.purpose === 'home' || n.purpose === 'configure') && this.levelOfSlot(this.homeOf(n)) === 'root';
+  }
+
+  /** Whether a container (and group) can hold a node moved from `home`: one of the same level that is there. */
+  private canHold(container: string, group: string | undefined, home: string): boolean {
+    if (this.levelOfSlot(container) !== this.levelOfSlot(home)) return false;
+    if (!ROOT_SLOTS.has(container) && !container.startsWith('kind:')) {
+      const n = this.nodeAt(container);
+      if (!n || (n.kind !== 'section' && n.kind !== 'subject')) return false;
+    }
+    if (group?.startsWith('mine:')) return !!this.customCell.get().groups?.[groupKey(container, group)];
+    return group === undefined || group.startsWith('group:');
+  }
+
+  /** Whether a container's own rule (a section's or subject's `accepts`) takes a node. */
+  private takes(container: string, n: NavNode): boolean {
+    const holder = this.c.nodes.get(container);
+    const accepts = holder && (holder.kind === 'section' || holder.kind === 'subject') ? holder.accepts : undefined;
+    return fitsIn(n.fits ?? [n.kind], accepts);
+  }
+
+  /** Where a node is listed: where its module put it, or where the person moved it to within its level. */
+  private placeOf(n: NavNode): { container: string; group?: string } {
+    const home = this.homeOf(n);
+    const own = { container: home, ...(n.group ? { group: `group:${n.group}` } : {}) };
+    const to = n.kind === 'section' || this.fixed(n) ? undefined : this.customCell.get().moved?.[n.id];
+    if (to === undefined) return own;
+    const { container, group } = splitKey(to);
+    return this.canHold(container, group, home) && this.takes(container, n) ? { container, ...(group ? { group } : {}) } : own;
   }
 
   private visible(n: NavNode): boolean {
@@ -591,54 +848,109 @@ export class Nav {
 
   /** The nodes in a slot or node, in order. */
   childrenOf(slot: string): NavNode[] {
-    return this.c.nodes.list().filter((n) => this.parentId(n) === slot && this.visible(n));
+    return this.nodeList().filter((n) => !n.for && this.placeOf(n).container === slot && this.visible(n));
   }
 
   /** The nodes of every thing of a kind, in order. */
   kindChildren(kind: string): NavNode[] {
-    return this.c.nodes.list().filter((n) => n.for === kind && !n.in && this.visible(n));
+    return this.nodeList().filter((n) => n.for === kind && !n.in && this.visible(n));
   }
 
-  /** The destinations among some children, sections flattened, in the order they are listed. */
-  private destinations(children: readonly NavNode[]): Destination[] {
+  /** The children of a container: a slot's or node's, or a kind's. */
+  private childrenFor(container: string): NavNode[] {
+    return container.startsWith('kind:') ? this.kindChildren(container.slice(5)) : this.childrenOf(container);
+  }
+
+  /**
+   * Some children of a container laid out as the person arranged them: each in order, and the members of a group
+   * together in a group of their own where the first of them comes (the person's empty groups too).
+   */
+  private layout(container: string, children: readonly NavNode[]): Laid[] {
+    const custom = this.customCell.get();
+    const out: Laid[] = [];
+    const groups = new Map<string, LaidGroup>();
+    const groupOf = (g: string): LaidGroup => {
+      const key = groupKey(container, g);
+      let s = groups.get(key);
+      if (!s) {
+        const mine = g.startsWith('mine:');
+        s = { kind: 'group', key, id: g, label: mine ? (custom.groups?.[key]?.label ?? g) : g.slice('group:'.length), mine, nodes: [] };
+        groups.set(key, s);
+        out.push(s);
+      }
+      return s;
+    };
+    for (const n of children) {
+      const g = this.placeOf(n).group;
+      if (g) groupOf(g).nodes.push(n);
+      else out.push({ kind: 'node', key: n.id, node: n });
+    }
+    // The person's groups stay while they are empty, so something can be moved into them.
+    for (const key of Object.keys(custom.groups ?? {})) {
+      const { container: c, group } = splitKey(key);
+      if (c === container && group) groupOf(group);
+    }
+    for (const g of groups.values()) g.nodes = byOrder(g.nodes, (n) => n.id, custom.order?.[g.key]);
+    return byOrder(out, (x) => x.key, custom.order?.[container]);
+  }
+
+  /**
+   * The destinations of a container's children, sections flattened, in the order they are listed. With `shown`, only
+   * those the person has not hidden.
+   */
+  private destinations(container: string, children: readonly NavNode[], shown = false): Destination[] {
+    const hidden = shown ? new Set(this.customCell.get().hidden ?? []) : undefined;
     const out: Destination[] = [];
     const seen = new Set<string>();
-    const walk = (list: readonly NavNode[]) => {
-      for (const n of this.arrange(list)) {
-        if (seen.has(n.id)) continue;
-        seen.add(n.id);
-        if (n.kind === 'section') walk(this.childrenOf(n.id));
-        else if (isDestination(n)) out.push(n);
+    const visit = (n: NavNode) => {
+      if (seen.has(n.id) || hidden?.has(n.id)) return;
+      seen.add(n.id);
+      if (n.kind === 'section') walk(n.id, this.childrenOf(n.id));
+      else if (isDestination(n)) out.push(n);
+    };
+    const walk = (c: string, list: readonly NavNode[]) => {
+      for (const x of this.layout(c, list)) {
+        if (x.kind === 'node') visit(x.node);
+        else if (!hidden?.has(x.key)) x.nodes.forEach(visit);
       }
     };
-    walk(children);
+    walk(container, children);
     return out;
   }
 
-  /** Children in their listed order: each group together where its first member comes. */
-  private arrange(list: readonly NavNode[]): NavNode[] {
-    const groups: string[] = [];
-    for (const n of list) if (!groups.includes(n.group ?? '')) groups.push(n.group ?? '');
-    return groups.flatMap((g) => list.filter((n) => (n.group ?? '') === g));
+  /** The container a subject or thing segment's children are listed in. */
+  private segContainer(seg: Segment): string {
+    return seg.ref ? `kind:${seg.ref.kind}` : seg.node;
   }
 
   private segChildren(seg: Segment): NavNode[] {
     if (seg.ref) return this.kindChildren(seg.ref.kind);
-    const n = this.c.nodes.get(seg.node);
+    const n = this.nodeAt(seg.node);
     return n?.kind === 'subject' ? this.childrenOf(n.id) : [];
   }
 
-  /** The child a subject or thing segment shows: the one it names, else the first page, subject or own collection. */
+  private segDestinations(seg: Segment, shown = false): Destination[] {
+    return this.destinations(this.segContainer(seg), this.segChildren(seg), shown);
+  }
+
+  /**
+   * The child a subject or thing segment shows: the one it names, else the first page, subject or own collection the
+   * person has not hidden. A hidden one is still shown when named, so a link to it works.
+   */
   private selectedOf(seg: Segment): Destination | undefined {
-    const dest = this.destinations(this.segChildren(seg));
-    return dest.find((d) => d.id === seg.page) ?? dest.find((d) => d.kind !== 'collection' || d.show === 'own') ?? dest[0];
+    const all = this.segDestinations(seg);
+    const named = all.find((d) => d.id === seg.page);
+    if (named) return named;
+    const dest = this.segDestinations(seg, true);
+    const first = (list: Destination[]) => list.find((d) => d.kind !== 'collection' || d.show === 'own') ?? list[0];
+    return first(dest) ?? first(all);
   }
 
   /** Whether a segment is a level of its own: a subject or a thing with more than one child. */
   private isLevel(seg: Segment): boolean {
-    if (!seg.ref && this.c.nodes.get(seg.node)?.kind !== 'subject') return false;
+    if (!seg.ref && this.nodeAt(seg.node)?.kind !== 'subject') return false;
     const children = this.segChildren(seg);
-    return this.destinations(children).length + children.filter((n) => n.kind === 'set').length > 1;
+    return this.segDestinations(seg).length + children.filter((n) => n.kind === 'set').length > 1;
   }
 
   private levelIndex(stack: readonly Segment[]): number {
@@ -648,14 +960,14 @@ export class Nav {
 
   /** The segments that lead to a node of the tree: its subjects, then itself. Undefined for a node `for` a kind. */
   pathTo(id: string): Segment[] | undefined {
-    const n = this.c.nodes.get(id);
+    const n = this.nodeAt(id);
     if (!n || n.for) return undefined;
     const chain: NavNode[] = [n];
     let cur: NavNode | undefined = n;
     for (let guard = 0; cur && guard < 32; guard++) {
       const p = this.parentId(cur);
       if (!p || ROOT_SLOTS.has(p)) break;
-      cur = this.c.nodes.get(p);
+      cur = this.nodeAt(p);
       if (cur) chain.unshift(cur);
     }
     const path = chain.filter((x) => x.kind !== 'section');
@@ -705,7 +1017,7 @@ export class Nav {
 
   /** The collection or page a segment with no ref of its own shows, and its target. */
   private targetOf(stack: readonly Segment[], i: number): Ref | undefined {
-    const n = this.c.nodes.get(stack[i]!.node);
+    const n = this.nodeAt(stack[i]!.node);
     if (!n?.for) return undefined;
     for (let j = i - 1; j >= 0; j--) if (stack[j]!.ref?.kind === n.for) return stack[j]!.ref;
     return undefined;
@@ -724,7 +1036,7 @@ export class Nav {
       return as(this.selectedOf({ node: n.id }), target, depth + 1);
     };
     if (seg.ref) return as(this.selectedOf(seg), seg.ref);
-    const n = this.c.nodes.get(seg.node);
+    const n = this.nodeAt(seg.node);
     if (!n || !isDestination(n)) return { kind: 'empty', key: `empty:${seg.node}` };
     if (n.kind === 'subject') return as(this.selectedOf(seg), undefined);
     return as(n, this.targetOf(stack, i));
@@ -746,7 +1058,7 @@ export class Nav {
   layers(stack: readonly Segment[] = this.location().stack): { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] {
     const out: { id: string; layer: ComponentType<{ target?: Ref }>; target?: Ref }[] = [];
     stack.forEach((seg, i) => {
-      const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
+      const n = seg.ref ? undefined : this.nodeAt(seg.node);
       if (n && n.kind === 'subject' && n.layer) out.push({ id: n.id, layer: n.layer, target: this.targetOf(stack, i) });
     });
     const s = this.shownAt(stack, stack.length - 1);
@@ -815,7 +1127,7 @@ export class Nav {
     for (let j = stack.length - 1; j >= 0; j--) {
       if (this.isLevel(stack[j]!) && this.selectedOf(stack[j]!)?.id === from) return [...stack.slice(0, j), { ...stack[j]!, page: from }];
     }
-    const n = this.c.nodes.get(from);
+    const n = this.nodeAt(from);
     if (n?.for) {
       for (let j = stack.length - 1; j >= 0; j--) if (stack[j]!.ref?.kind === n.for) return [...stack.slice(0, j), { ...stack[j]!, page: from }];
     }
@@ -831,7 +1143,7 @@ export class Nav {
     const stack = this.peekLocation().stack;
     const e = this.levelIndex(stack);
     if (e < 0) return this.go(id);
-    const n = this.c.nodes.get(id);
+    const n = this.nodeAt(id);
     const at = [...stack.slice(0, e), { ...stack[e]!, page: id }];
     this.move({ stack: n?.kind === 'subject' && !n.for ? [...at, { node: id }] : at });
   }
@@ -873,7 +1185,7 @@ export class Nav {
   sidePages(): { id: string; label: string; icon?: string }[] {
     const seg = this.sideSeg.get();
     if (!seg) return [];
-    const dest = this.destinations(this.segChildren(seg));
+    const dest = this.segDestinations(seg, true);
     return dest.length > 1 ? dest.map((d) => ({ id: d.id, label: d.label, ...(d.icon ? { icon: d.icon } : {}) })) : [];
   }
 
@@ -1026,7 +1338,7 @@ export class Nav {
     const i = stack.length - 1;
     if (i < 0) return { title: '' };
     const seg = stack[i]!;
-    const n = seg.ref ? undefined : this.c.nodes.get(seg.node);
+    const n = seg.ref ? undefined : this.nodeAt(seg.node);
     if (seg.ref || n?.kind === 'subject') {
       const sel = this.selectedOf(seg);
       if (this.isLevel(seg) && sel) return { title: sel.label, sub: this.labelAt(stack, i), ...(sel.icon ? { icon: sel.icon } : {}) };
@@ -1038,7 +1350,7 @@ export class Nav {
   /** The collection a thing segment was opened from, when it was one. */
   private collectionOfSeg(stack: readonly Segment[], i: number): CollectionState | undefined {
     const seg = stack[i]!;
-    const n = this.c.nodes.get(seg.node);
+    const n = this.nodeAt(seg.node);
     if (n?.kind !== 'collection') return undefined;
     let target: Ref | undefined;
     if (n.for) for (let j = i - 1; j >= 0; j--) if (stack[j]!.ref?.kind === n.for) { target = stack[j]!.ref; break; }
@@ -1054,15 +1366,15 @@ export class Nav {
   labelAt(stack: readonly Segment[], i: number): string {
     const seg = stack[i];
     if (!seg) return '';
-    if (!seg.ref) return this.c.nodes.get(seg.node)?.label ?? seg.node;
+    if (!seg.ref) return this.nodeAt(seg.node)?.label ?? seg.node;
     return seg.ref.label ?? this.itemAt(stack, i)?.label ?? seg.ref.id;
   }
 
   iconAt(stack: readonly Segment[], i: number): string | undefined {
     const seg = stack[i];
     if (!seg) return undefined;
-    if (!seg.ref) return this.c.nodes.get(seg.node)?.icon;
-    return this.itemAt(stack, i)?.icon ?? this.c.nodes.get(seg.node)?.icon;
+    if (!seg.ref) return this.nodeAt(seg.node)?.icon;
+    return this.itemAt(stack, i)?.icon ?? this.nodeAt(seg.node)?.icon;
   }
 
   // ---------- levels ----------
@@ -1101,7 +1413,7 @@ export class Nav {
   /** The level of the subject or thing at segment `e`. */
   private levelAt(stack: readonly Segment[], e: number, apart = false): Level {
     const seg = stack[e]!;
-    const entries = this.entriesOf(this.segChildren(seg), stack, e, seg.ref, apart);
+    const entries = this.entriesOf(this.segContainer(seg), this.segChildren(seg), stack, e, seg.ref, apart);
     number(entries);
     const coll = seg.ref ? this.collectionOfSeg(stack, e) : undefined;
     const icon = this.iconAt(stack, e);
@@ -1116,15 +1428,19 @@ export class Nav {
       up: { label: e > 0 ? this.labelAt(stack, e - 1) : 'Home', go: () => this.upTo(e - 1) },
       ...(coll ? { switcher: { noun: coll.node().noun, collection: coll } } : {}),
       entries,
+      container: this.segContainer(seg),
     };
   }
 
-  /** The root level: the hub's screens, what it offers, and the groups of it. */
+  /**
+   * The root level: the person's shortcuts (Pinned), the hub's screens, what it offers, and the groups of it, the
+   * sections in the person's order.
+   */
   rootLevel(stack: readonly Segment[] = this.location().stack): Level {
-    const manage = this.entriesOf(this.childrenOf('manage'), stack, -1);
-    const apps = this.entriesOf(this.childrenOf('apps'), stack, -1);
+    const manage = this.entriesOf('manage', this.childrenOf('manage'), stack, -1);
+    const apps = this.entriesOf('apps', this.childrenOf('apps'), stack, -1);
     const loose = apps.filter((x) => x.kind !== 'section');
-    const sections = apps.filter((x) => x.kind === 'section');
+    const sections = apps.filter((x): x is SectionEntry => x.kind === 'section').map((x) => ({ ...x, slot: { in: 'root', key: x.slot?.key ?? x.id } }));
     const sec = (id: string, label: string | undefined, entries: Entry[]): SectionEntry => ({
       kind: 'section',
       id,
@@ -1132,40 +1448,75 @@ export class Nav {
       fold: 'never',
       current: entries.some(holds),
       entries,
+      slot: { in: 'root', key: id },
     });
-    const entries: Entry[] = [
-      ...(manage.length ? [sec('manage', undefined, manage)] : []),
-      ...(loose.length ? [sec('apps', 'Apps', loose)] : []),
-      ...sections,
-    ];
+    const ordered = byOrder(
+      [...(manage.length ? [sec('manage', undefined, manage)] : []), ...(loose.length ? [sec('apps', 'Apps', loose)] : []), ...sections],
+      (x) => x.slot?.key ?? x.id,
+      this.customCell.get().order?.root,
+    );
+    const pinned = this.pinnedEntries(stack);
+    // Pinned shows while it holds a pin, and while the navigation is arranged, to take one.
+    const entries: Entry[] = [...(pinned.length || this.editing.get() ? [{ ...sec('pinned', 'Pinned', pinned), slot: undefined }] : []), ...ordered];
     number(entries);
-    return { key: 'root', depth: -1, entries };
+    return { key: 'root', depth: -1, entries, container: 'root' };
   }
 
-  /** The entries of some children at a level: each section with its own, each group as a section where it starts. */
-  private entriesOf(children: readonly NavNode[], stack: readonly Segment[], depth: number, target?: Ref, apart = false): Entry[] {
+  /** The tree nodes the person pinned, as entries that go to them from anywhere. */
+  private pinnedEntries(stack: readonly Segment[]): Entry[] {
+    const shown = this.shownId(stack);
     const out: Entry[] = [];
-    const groups = new Map<string, SectionEntry>();
-    for (const n of children) {
+    for (const id of this.pins()) {
+      const n = this.nodeAt(id)!;
+      const e = this.entryOf(n, stack, -1);
+      if (!e || e.kind === 'section' || e.kind === 'set') continue;
+      const inside = stack.some((s) => s.node === id && !s.ref);
+      out.push({ ...e, current: shown === id, within: inside && shown !== id, open: () => this.go(id), slot: { in: 'pinned', key: id } } as Entry);
+    }
+    return out;
+  }
+
+  /** The pins that still lead somewhere, in order. */
+  private pins(): string[] {
+    return (this.customCell.get().pinned ?? []).filter((id) => this.canPin(id));
+  }
+
+  /** Whether a node can have a shortcut at the top: a destination of the tree, not the app's own, listed now. */
+  canPin(id: string): boolean {
+    const n = this.nodeAt(id);
+    return !!n && isDestination(n) && !n.for && !(n.kind === 'collection' && n.show === 'inline') && !this.fixed(n) && this.visible(n) && !!this.pathTo(id);
+  }
+
+  /**
+   * The entries of a container's children at a level, as the person arranged them: each section with its own, each
+   * group as a section where it starts, without what the person hid.
+   */
+  private entriesOf(container: string, children: readonly NavNode[], stack: readonly Segment[], depth: number, target?: Ref, apart = false): Entry[] {
+    const hidden = new Set(this.customCell.get().hidden ?? []);
+    const at = (c: string, n: NavNode): Entry | undefined => {
+      if (hidden.has(n.id)) return undefined;
       const e = this.entryOf(n, stack, depth, target, apart);
-      if (!e) continue;
-      if (n.group) {
-        let g = groups.get(n.group);
-        if (!g) {
-          g = { kind: 'section', id: `group:${n.group}`, label: n.group, fold: 'open', current: false, entries: [] };
-          groups.set(n.group, g);
-          out.push(g);
-        }
-        g.entries.push(e);
-        g.current ||= holds(e);
-      } else out.push(e);
+      return e && { ...e, slot: { in: c, key: n.id } };
+    };
+    const out: Entry[] = [];
+    for (const x of this.layout(container, children)) {
+      if (x.kind === 'node') {
+        const e = at(container, x.node);
+        if (e) out.push(e);
+        continue;
+      }
+      if (hidden.has(x.key)) continue;
+      const entries = x.nodes.flatMap((n) => at(x.key, n) ?? []);
+      // While the navigation is arranged, a group of the person's shows empty too, to take what is moved in.
+      if (entries.length || (x.mine && this.editing.get()))
+        out.push({ kind: 'section', id: x.id, label: x.label, fold: 'open', current: entries.some(holds), entries, slot: { in: container, key: x.key } });
     }
     return out;
   }
 
   private entryOf(n: NavNode, stack: readonly Segment[], depth: number, target?: Ref, apart = false): Entry | undefined {
     if (n.kind === 'section') {
-      const entries = this.entriesOf(this.childrenOf(n.id), stack, depth, target, apart);
+      const entries = this.entriesOf(n.id, this.childrenOf(n.id), stack, depth, target, apart);
       if (entries.length === 0) return undefined;
       return { kind: 'section', id: n.id, label: n.label, ...(n.icon ? { icon: n.icon } : {}), fold: n.fold ?? 'open', current: entries.some(holds), entries };
     }
@@ -1259,11 +1610,330 @@ export class Nav {
     return true;
   }
 
+  // ---------- customising ----------
+
+  /**
+   * The keys of a container in the order drawn, what the person hid included: `root` lists the root's sections,
+   * `pinned` the shortcuts, `<container>#<group>` a group's members.
+   */
+  slotKeys(container: string): string[] {
+    if (container === 'pinned') return this.pins();
+    if (container === 'root') {
+      const apps = this.layout('apps', this.childrenOf('apps'));
+      const keys = ['manage', 'apps', ...apps.filter((x) => x.kind === 'group' || x.node.kind === 'section').map((x) => x.key)];
+      return byOrder(keys, (k) => k, this.customCell.get().order?.root);
+    }
+    const { container: c, group } = splitKey(container);
+    const laid = this.layout(c, this.childrenFor(c));
+    if (group) {
+      const g = laid.find((x): x is LaidGroup => x.kind === 'group' && x.key === container);
+      return g ? g.nodes.map((n) => n.id) : [];
+    }
+    return laid.map((x) => x.key);
+  }
+
+  /** The keys of a container a person sees in it: not hidden, and at the root's apps only its loose entries. */
+  private shownKeys(container: string): string[] {
+    const hidden = new Set(this.customCell.get().hidden ?? []);
+    const sections = container === 'apps' ? new Set(this.slotKeys('root')) : undefined;
+    return this.slotKeys(container).filter((k) => !hidden.has(k) && !sections?.has(k));
+  }
+
+  /** Sets the order of a container's keys (see `slotKeys`). */
+  reorderSlots(container: string, keys: readonly string[]): void {
+    this.updateCustom((c) => withOrder(c, container, keys));
+  }
+
+  /**
+   * Moves an entry or section past `delta` of the ones shown beside it in its container. False when it can't go
+   * further, so a key can be left alone.
+   */
+  moveSlot(container: string, key: string, delta: number): boolean {
+    const shown = this.shownKeys(container);
+    const i = shown.indexOf(key);
+    const target = shown[i + delta];
+    if (i < 0 || delta === 0 || target === undefined) return false;
+    this.reorderSlots(container, placeKey(this.slotKeys(container), key, target, delta > 0));
+    return true;
+  }
+
+  /** Whether `moveSlot` would move it. */
+  canMoveSlot(container: string, key: string, delta: number): boolean {
+    const shown = this.shownKeys(container);
+    const i = shown.indexOf(key);
+    return i >= 0 && delta !== 0 && shown[i + delta] !== undefined;
+  }
+
+  /** Puts an entry before or after another of its container. */
+  placeSlot(container: string, key: string, target: string, after: boolean): void {
+    this.reorderSlots(container, placeKey(this.slotKeys(container), key, target, after));
+  }
+
+  /** Moves a node to a section of its level (see `Arrangement.targets`), last in it. False when it can't go there. */
+  moveNode(id: string, to: string): boolean {
+    const n = this.nodeAt(id);
+    if (!n || n.kind === 'section' || this.fixed(n)) return false;
+    const { container, group } = splitKey(to);
+    const home = this.homeOf(n);
+    if (!this.canHold(container, group, home)) return false;
+    const own = n.group ? groupKey(home, `group:${n.group}`) : home;
+    this.updateCustom((c) => withMoved(c, id, to === own ? undefined : to));
+    this.reorderSlots(to, [...this.slotKeys(to).filter((k) => k !== id), id]);
+    return true;
+  }
+
+  /** Hides or shows an entry or section by its key. The app's own places and the root's two slots stay. */
+  hide(key: string, hidden: boolean): void {
+    if (hidden && !this.canHide(key)) return;
+    this.updateCustom((c) => withHidden(c, key, hidden));
+  }
+
+  /** Whether an entry or section can be hidden. */
+  canHide(key: string): boolean {
+    if (ROOT_SLOTS.has(key)) return false;
+    const n = this.nodeAt(key);
+    return !n || !this.fixed(n);
+  }
+
+  /** Pins a node of the tree to the top of the root, or unpins it. */
+  pin(id: string, on: boolean): void {
+    if (on && !this.canPin(id)) return;
+    this.updateCustom((c) => withPinned(c, id, on));
+  }
+
+  /** Whether a node is pinned. */
+  pinned(id: string): boolean {
+    return this.pins().includes(id);
+  }
+
+  /** Whether the shell's navigation is being arranged in place (customise mode), tracked. */
+  customising(): boolean {
+    return this.editing.get();
+  }
+
+  setCustomising(on: boolean): void {
+    this.editing.set(on);
+  }
+
+  /** A container's name for people: a section's label, a group's, the hub's own, or a level's. */
+  slotLabel(container: string): string {
+    if (container === 'pinned') return 'Pinned';
+    if (container === 'manage') return 'Hub';
+    if (container === 'apps') return 'Apps';
+    const { container: c, group } = splitKey(container);
+    if (group) return group.startsWith('mine:') ? (this.customCell.get().groups?.[container]?.label ?? group) : group.slice('group:'.length);
+    if (c.startsWith('kind:') || c === 'root') return this.levelTitle(this.levelOfSlot(c));
+    return this.c.nodes.get(c)?.label ?? c;
+  }
+
+  /** The key of the container a node is listed in now. */
+  private slotOf(n: NavNode): string {
+    const p = this.placeOf(n);
+    return p.group ? groupKey(p.container, p.group) : p.container;
+  }
+
+  /** Whether a node may be put in a container (a section of its level that accepts it), and why not. */
+  canPlace(id: string, container: string): Verdict {
+    const n = this.c.nodes.get(id);
+    if (!n || n.kind === 'section') return refuse('Can’t be moved');
+    if (this.fixed(n)) return refuse(`${n.label} stays where it is`);
+    if (container === 'pinned') return this.canPin(id) ? OK : refuse(`${n.label} can’t be pinned`);
+    const { container: c, group } = splitKey(container);
+    const home = this.homeOf(n);
+    if (this.levelOfSlot(c) !== this.levelOfSlot(home)) return refuse(`${n.label} belongs in ${this.slotLabel(this.levelOfSlot(home))}`);
+    if (container === 'root' || !this.canHold(c, group, home)) return refuse(`Not in ${this.slotLabel(container)}`);
+    if (!this.takes(c, n)) return refuse(`${this.slotLabel(container)} doesn’t take ${n.label}`);
+    return OK;
+  }
+
+  /**
+   * Whether what is dragged (an entry or a section, by its container and key) may be dropped next to another (`key`)
+   * or into a container, and why not. Sections move among their siblings; an entry goes into any container that takes
+   * it; dropped on Pinned, it is pinned.
+   */
+  canDrop(drag: EntrySlot, target: { in: string; key?: string }): Verdict {
+    if (target.key === drag.key && target.in === drag.in) return OK;
+    const n = this.c.nodes.get(drag.key);
+    const section = !n || n.kind === 'section';
+    if (section) return target.in === drag.in && target.key ? OK : refuse('Groups move among groups');
+    if (drag.in === 'pinned') return target.in === 'pinned' ? OK : refuse('Pins stay in Pinned');
+    if (target.in === drag.in) return OK;
+    return this.canPlace(drag.key, target.in);
+  }
+
+  /** Drops what is dragged next to `target.key` (after it with `after`), or last in `target.in`. False when refused. */
+  drop(drag: EntrySlot, target: { in: string; key?: string; after?: boolean }): boolean {
+    if (!this.canDrop(drag, target).ok) return false;
+    if (target.key === drag.key) return true;
+    const to = target.in;
+    if (to === 'pinned' && drag.in !== 'pinned') this.pin(drag.key, true);
+    else if (to !== drag.in) this.moveNode(drag.key, to);
+    const keys = this.slotKeys(to);
+    if (target.key) this.reorderSlots(to, placeKey(keys, drag.key, target.key, !!target.after));
+    return true;
+  }
+
+  /**
+   * Moves an entry one place up or down as the navigation draws it (`delta` -1 or 1): past its neighbour, or over a
+   * group's edge into the next group that takes it. Sections move past their neighbours. False when it can't.
+   */
+  nudge(container: string, key: string, delta: number): boolean {
+    const n = this.c.nodes.get(key);
+    if (!n || n.kind === 'section' || container === 'pinned' || container === 'root') return this.moveSlot(container, key, delta);
+    // The places it could be, in the order drawn: each container's gaps, its shown entries between them.
+    const gaps: { in: string; before?: string; after?: string }[] = [];
+    let at = -1;
+    const slots = this.drawnSlots(this.levelOfSlot(container));
+    for (const c of slots) {
+      const shown = this.shownKeys(c).filter((k) => !slots.includes(k));
+      for (let i = 0; i <= shown.length; i++) {
+        if (shown[i] === key) at = gaps.length;
+        if (shown[i - 1] === key) continue;
+        gaps.push(i < shown.length ? { in: c, before: shown[i]! } : shown.length ? { in: c, after: shown[i - 1]! } : { in: c });
+      }
+    }
+    if (at < 0) return false;
+    for (let j = delta > 0 ? at + 1 : at - 1; j >= 0 && j < gaps.length; j += delta > 0 ? 1 : -1) {
+      const g = gaps[j]!;
+      if (g.before === key || g.after === key) continue;
+      const target = { in: g.in, ...(g.before ? { key: g.before } : g.after ? { key: g.after, after: true } : {}) };
+      if (this.drop({ in: container, key }, target)) return true;
+    }
+    return false;
+  }
+
+  /** The entry containers of a level in the order drawn: the root's sections, or a level and its sections. */
+  private drawnSlots(level: string): string[] {
+    if (level === 'root') return this.slotKeys('root');
+    const out: string[] = [level];
+    const hidden = new Set(this.customCell.get().hidden ?? []);
+    const walk = (c: string) => {
+      for (const x of this.layout(c, this.childrenFor(c))) {
+        if (hidden.has(x.key)) continue;
+        if (x.kind === 'group') out.push(x.key);
+        else if (x.node.kind === 'section') {
+          out.push(x.node.id);
+          walk(x.node.id);
+        }
+      }
+    };
+    walk(level);
+    return out;
+  }
+
+  /**
+   * What can be added to a container: the nodes of its level it takes that the person removed or that are listed
+   * elsewhere, or for Pinned, every place that can be pinned and isn't.
+   */
+  candidates(container: string): NavNode[] {
+    const hidden = new Set(this.customCell.get().hidden ?? []);
+    if (container === 'pinned') return this.nodeList().filter((n) => this.visible(n) && this.canPin(n.id) && !this.pinned(n.id));
+    return this.nodeList().filter(
+      (n) => n.kind !== 'section' && this.visible(n) && (hidden.has(n.id) || this.slotOf(n) !== container) && this.canPlace(n.id, container).ok,
+    );
+  }
+
+  /** Adds a node to a container, last: back from being removed, or moved there. */
+  addTo(id: string, container: string): void {
+    if (container === 'pinned') return this.pin(id, true);
+    if (!this.canPlace(id, container).ok) return;
+    this.updateCustom((c) => withHidden(c, id, false));
+    if (this.slotOf(this.c.nodes.get(id)!) === container) this.reorderSlots(container, [...this.slotKeys(container).filter((k) => k !== id), id]);
+    else this.moveNode(id, container);
+  }
+
+  /** Puts a container back as its module has it: its order, and what was moved into or out of it or removed from it. */
+  resetSlot(container: string): void {
+    if (container === 'pinned') return this.updateCustom((c) => ({ ...c, pinned: [] }));
+    this.updateCustom((c) => {
+      const homeKey = (n: NavNode) => (n.group ? groupKey(this.homeOf(n), `group:${n.group}`) : this.homeOf(n));
+      const mine = new Set(this.c.nodes.list().filter((n) => homeKey(n) === container || c.moved?.[n.id] === container).map((n) => n.id));
+      const { [container]: _, ...order } = c.order ?? {};
+      return {
+        ...c,
+        order,
+        moved: Object.fromEntries(Object.entries(c.moved ?? {}).filter(([id]) => !mine.has(id))),
+        hidden: (c.hidden ?? []).filter((k) => !mine.has(k) && !(container === 'root' && this.slotKeys('root').includes(k))),
+      };
+    });
+  }
+
+  /** The level a node or section can be arranged in, and what it is called there. */
+  arrangement(level: string): Arrangement {
+    const custom = this.customCell.get();
+    const hidden = new Set(custom.hidden ?? []);
+    const pins = this.pins();
+    const entry = (n: NavNode, inKey: string): ArrangedEntry => ({
+      kind: 'entry',
+      key: n.id,
+      label: n.label,
+      ...(n.icon ? { icon: n.icon } : {}),
+      hidden: hidden.has(n.id),
+      pinned: pins.includes(n.id),
+      pinnable: this.canPin(n.id),
+      fixed: this.fixed(n),
+      in: inKey,
+    });
+    const section = (key: string, label: string, items: ArrangedItem[], more: { mine?: boolean; fixed?: boolean } = {}): ArrangedSection => ({
+      kind: 'section',
+      key,
+      label,
+      mine: !!more.mine,
+      hidden: hidden.has(key),
+      fixed: !!more.fixed,
+      items,
+    });
+    const itemsOf = (container: string, children: readonly NavNode[], only?: (x: Laid) => boolean): ArrangedItem[] =>
+      this.layout(container, children)
+        .filter((x) => !only || only(x))
+        .flatMap((x): ArrangedItem[] => {
+          if (x.kind === 'group') return [section(x.key, x.label, x.nodes.map((n) => entry(n, x.key)), { mine: x.mine })];
+          if (x.node.kind === 'section') return [section(x.node.id, x.node.label, itemsOf(x.node.id, this.childrenOf(x.node.id)))];
+          return [entry(x.node, container)];
+        });
+    let items: ArrangedItem[];
+    let container: string;
+    if (level === 'root') {
+      container = 'root';
+      const apps = this.childrenOf('apps');
+      const byKey = new Map<string, ArrangedItem>();
+      byKey.set('manage', section('manage', 'Hub', itemsOf('manage', this.childrenOf('manage')), { fixed: true }));
+      byKey.set('apps', section('apps', 'Apps', itemsOf('apps', apps, (x) => x.kind === 'node' && x.node.kind !== 'section'), { fixed: true }));
+      for (const x of itemsOf('apps', apps, (x) => x.kind === 'group' || x.node.kind === 'section')) byKey.set(x.key, x);
+      items = this.slotKeys('root').flatMap((k) => byKey.get(k) ?? []);
+    } else {
+      container = level;
+      items = itemsOf(level, this.childrenFor(level));
+    }
+    const targets: { key: string; label: string }[] = level === 'root' ? [] : [{ key: level, label: this.levelTitle(level) }];
+    const walk = (list: ArrangedItem[]) => {
+      for (const x of list)
+        if (x.kind === 'section') {
+          targets.push({ key: x.key, label: x.label });
+          walk(x.items);
+        }
+    };
+    walk(items);
+    return { level, container, items, targets, pinned: level === 'root' ? pins.map((id) => entry(this.nodeAt(id)!, 'pinned')) : [] };
+  }
+
+  /** A level's name: the root's, a subject's label, or the label of the thing of a kind shown now. */
+  levelTitle(level: string): string {
+    if (level === 'root') return 'Navigation';
+    if (level.startsWith('kind:')) {
+      const kind = level.slice(5);
+      const stack = this.location().stack;
+      for (let i = stack.length - 1; i >= 0; i--) if (stack[i]!.ref?.kind === kind) return this.labelAt(stack, i);
+      return kind.split('.').pop() ?? kind;
+    }
+    return this.nodeAt(level)?.label ?? level;
+  }
+
   // ---------- collections ----------
 
   /** A collection's state, for a thing of its kind when it is `for` one. */
   collection(id: string, target?: Ref): CollectionState | undefined {
-    const n = this.c.nodes.get(id);
+    const n = this.nodeAt(id);
     if (!n || n.kind !== 'collection') return undefined;
     const key = `${id}|${refKey(target)}`;
     let s = this.states.get(key);
@@ -1287,7 +1957,7 @@ export class Nav {
     const hub = new StoreHub();
     // The last node seen under the id, so parts still drawing it while it is removed read what they drew.
     let last: CollectionNode | undefined;
-    const node = () => (last = (nav.c.nodes.get(id) as CollectionNode | undefined) ?? last) as CollectionNode;
+    const node = () => (last = (nav.nodeAt(id) as CollectionNode | undefined) ?? last) as CollectionNode;
     const selected = cell<readonly string[]>([], hub.notify);
     const renaming = cell<string | undefined>(undefined, hub.notify);
     // The query: the one in the location while this collection is shown, else the one kept for it.
@@ -1423,12 +2093,12 @@ export class Nav {
 
   /** Whether a thing has a page to show, so opening it goes somewhere. */
   opens(ref: Ref): boolean {
-    return this.destinations(this.kindChildren(ref.kind)).length > 0;
+    return this.segDestinations({ node: '', ref }).length > 0;
   }
 
   /** Whether a thing has several pages of its own, and so a level when it is open. */
   hasPages(ref: Ref): boolean {
-    return this.destinations(this.kindChildren(ref.kind)).length > 1;
+    return this.segDestinations({ node: '', ref }).length > 1;
   }
 
   private async removeItems(n: CollectionNode | undefined, items: Item[]): Promise<void> {
