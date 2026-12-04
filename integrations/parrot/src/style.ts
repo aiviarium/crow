@@ -23,6 +23,24 @@ const css = `
   .pa-user__files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .pa-user__file { display: inline-flex; align-items: center; gap: 4px; color: var(--sp-text-2); font-size: var(--sp-fs-label); }
 
+  .pa-user__state { display: inline-flex; align-items: center; gap: 2px; }
+
+  /* What the agent asks, at the end of the conversation while the turn waits. */
+  .pa-requests { display: flex; flex-direction: column; gap: 12px; }
+  .pa-request { display: flex; flex-direction: column; gap: 8px; }
+  .pa-request--box {
+    padding: 12px 14px; border: 1px solid var(--sp-warn); border-radius: var(--sp-radius-md); background: var(--sp-layer-2);
+  }
+  .pa-request__title { font-weight: 600; }
+  .pa-request__detail { margin: 0; color: var(--sp-text-2); font-size: var(--sp-fs-label); white-space: pre-wrap; }
+  .pa-request__options { display: flex; flex-direction: column; gap: 6px; }
+  .pa-request__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+  /* The start dialog. */
+  .pa-start { display: flex; flex-direction: column; gap: 14px; }
+  .pa-start__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .pa-start__actions { display: flex; justify-content: flex-end; gap: 8px; }
+
   .pa-note { display: flex; align-items: center; gap: 6px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
   .pa-note[data-level="warning"] { color: var(--sp-warn); }
 

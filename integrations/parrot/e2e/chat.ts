@@ -33,6 +33,11 @@ async function step(page: Page, name: string, f: () => Promise<void>) {
   }
 }
 
+/** With --shots, a screenshot of what a step shows halfway, such as a card before it is answered. */
+async function shot(page: Page, name: string) {
+  if (process.argv.includes("--shots")) await page.screenshot({ path: join(out, `at-${name}.png`) })
+}
+
 /** The Agents view's row for a session, by its title. */
 const sessionRow = (page: Page, title: string) =>
   page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: title }) }).first()
@@ -110,6 +115,77 @@ async function desktop(browser: Browser, hub: Hub) {
     await hub.parrot.call("Sessions.start", { provider: "fake", cwd: hub.cwd, title: "Ship it", prompt: { text: "[[approve:make release]]" } })
     await sessionRow(page, "Ship it").locator(".sp-side__status").waitFor()
     if (await sessionRow(page, "Tidy the notes").locator(".sp-side__status").count()) throw new Error("an idle session is marked")
+  })
+
+  await step(page, "an approval is answered from the chat", async () => {
+    await sessionRow(page, "Ship it").click()
+    await chat(page).locator("[data-part=approval-card]", { hasText: "make release" }).waitFor()
+    await shot(page, "approval")
+    await chat(page).getByRole("button", { name: "Allow", exact: true }).click()
+    await chat(page).getByText("Approved.").waitFor()
+    await chat(page).locator("[data-part=approval-card]").waitFor({ state: "detached" })
+    await page.locator('.pa-chat[data-state="idle"]').waitFor()
+  })
+
+  await step(page, "a question is answered from the chat", async () => {
+    await write(page, "[[ask:Which colour?|red|blue]]")
+    const form = chat(page).locator("[data-kind=question]")
+    await form.waitFor()
+    await shot(page, "question")
+    await form.getByText("blue", { exact: true }).click()
+    await form.getByRole("button", { name: "Answer" }).click()
+    await chat(page).getByText("You answered: blue").waitFor()
+  })
+
+  await step(page, "while a turn runs, a message steers it, or waits in the queue and is taken out", async () => {
+    await page.locator('.pa-chat[data-state="idle"]').waitFor()
+    await write(page, "[[hold]]")
+    await page.locator('.pa-chat[data-state="running"]').waitFor()
+    // The agent's ways show once its features are read.
+    await chat(page).locator('[data-part=composer-choice][aria-label="While it works: Steer"]').waitFor()
+    await write(page, "go on")
+    await chat(page).getByText("Steered: go on").waitFor()
+    await page.locator('.pa-chat[data-state="idle"]').waitFor()
+
+    await write(page, "[[hold]]")
+    await page.locator('.pa-chat[data-state="running"]').waitFor()
+    await chat(page).locator('[data-part=composer-choice][aria-label^="While it works"]').click()
+    await page.getByRole("menuitemradio", { name: /Queue/ }).click()
+    await write(page, "after that")
+    await chat(page).locator(".pa-user", { hasText: "after that" }).getByText("Queued").waitFor()
+    await chat(page).getByRole("button", { name: "Take out of the queue" }).click()
+    await chat(page).getByText("Taken out of the queue").waitFor()
+    await chat(page).getByRole("button", { name: "Stop" }).click()
+    await page.locator('.pa-chat[data-state="idle"]').waitFor()
+  })
+
+  await step(page, "New session starts one with the model picked, and opens its chat", async () => {
+    await agentsView(page)
+    await page.getByRole("button", { name: "New session" }).first().click()
+    const dialog = page.locator("[data-part=dialog]")
+    await dialog.waitFor()
+    // The folder sessions worked in on the machine is where the next starts.
+    const folder = dialog.locator('input[id$="-folder"]')
+    if ((await folder.inputValue()) !== hub.cwd) throw new Error(`the folder is ${await folder.inputValue()}`)
+    await dialog.locator('[id$="-model"]').click()
+    await page.getByRole("option", { name: "Fake large" }).click()
+    await dialog.locator("textarea").fill("Plan the garden")
+    await shot(page, "start")
+    await dialog.getByRole("button", { name: "Start" }).click()
+    await dialog.waitFor({ state: "detached" })
+    await chat(page).getByText("You said: Plan the garden").waitFor()
+    const all = await hub.parrot.call("Sessions.list", {})
+    const s = all.find((x) => x.title === "Plan the garden")
+    // The large model takes every effort: the agent's default comes back.
+    if (s?.model !== "fake-large" || s.effort !== "medium") throw new Error(`started with ${s?.model} ${s?.effort}`)
+  })
+
+  await step(page, "the composer changes the session's mode", async () => {
+    await chat(page).locator('[data-part=composer-choice][aria-label^="Mode:"]').click()
+    await page.getByRole("menuitemradio", { name: /Plan/ }).click()
+    await chat(page).locator('[data-part=composer-choice][aria-label="Mode: Plan"]').waitFor()
+    const all = await hub.parrot.call("Sessions.list", {})
+    if (all.find((x) => x.title === "Plan the garden")?.mode !== "plan") throw new Error("the mode did not change")
   })
 
   if (errors.length) throw new Error(`errors on the page:\n${errors.join("\n")}`)

@@ -1,6 +1,6 @@
 // Drawing the integration's views in happy-dom, through a UI handle whose confirm and prompt the test answers.
 
-import type { CollectionNode, NavNode, PageNode, Ui } from "@crow/kit"
+import type { CollectionNode, NavNode, PageNode, Ref, Ui } from "@crow/kit"
 import { uiFor } from "@crow/kit"
 import { act, type ComponentType, createElement } from "react"
 import { createRoot } from "react-dom/client"
@@ -18,6 +18,17 @@ export function testUi(answers: { confirm?: boolean; prompt?: unknown } = {}) {
   const ui = uiFor(host) as Ui
   const toasts: { title: string; description?: string; tone?: string }[] = []
   const asked: string[] = []
+  // What the integration opens, in place of moving the page's navigation.
+  const opened: { ref: Ref; from?: string }[] = []
+  const nav = ui.nav
+  const spied = new Proxy(nav, {
+    get(t, k) {
+      if (k === "open") return (ref: Ref, o?: { from?: string }) => opened.push({ ref, from: o?.from })
+      const v = Reflect.get(t, k, t)
+      return typeof v === "function" ? v.bind(t) : v
+    },
+  })
+  Object.defineProperty(ui, "nav", { value: spied, configurable: true })
   Object.assign(ui, {
     confirm: async (o: { title: string }) => {
       asked.push(o.title)
@@ -37,6 +48,7 @@ export function testUi(answers: { confirm?: boolean; prompt?: unknown } = {}) {
     toasts,
     asked,
     answers,
+    opened,
     dispose: () => {
       for (const f of disposers.splice(0)) f()
     },
@@ -108,5 +120,33 @@ export async function send(el: ParentNode, message: string): Promise<void> {
   })
   await flush()
   act(() => button(el, "Send").click())
+  await flush()
+}
+
+/** Sets a text field or text area as typing would. */
+export function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  act(() => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value)
+    el.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+/** Picks an option of a composer choice ("Model: Small"), as a person does with its menu. */
+export async function choose(el: ParentNode, label: string, option: string): Promise<void> {
+  const find = () =>
+    [...el.querySelectorAll<HTMLButtonElement>("[data-part=composer-choice]")].find((b) =>
+      b.getAttribute("aria-label")?.startsWith(`${label}:`),
+    )
+  // A choice shows once the agent's settings are read.
+  await until(() => !!find(), `the ${label} choice`)
+  const trigger = find()!
+  act(() => trigger.click())
+  await until(() => !!document.querySelector(`.cr-choice[aria-label="${label}"]`), `the ${label} menu`)
+  const item = [...document.querySelectorAll<HTMLElement>(`.cr-choice[aria-label="${label}"] [role=menuitemradio]`)].find((x) =>
+    (x.textContent ?? "").includes(option),
+  )
+  if (!item) throw new Error(`no option "${option}" in ${label}`)
+  act(() => item.click())
   await flush()
 }

@@ -4,23 +4,25 @@
 import type { CollectionNode, Item, Ref, Ui } from "@crow/kit"
 import type { Hub } from "./hub"
 import { kinds, nodeIds, PROJECT_KIND, sessionItemId } from "./names"
+import { Providers } from "./providers"
 import { Directory, type Listed } from "./sessions"
 import { ChatView } from "./views/chat"
 import {
   inProject,
   renameSession,
-  type SessionsCtx,
   sessionColumns,
   sessionFilters,
   sessionGroups,
   sessionItem,
   sessionSort,
 } from "./views/sessions"
+import { type AgentsCtx, Drawn, StartDialog, startCell } from "./views/start"
 
 /** Registers the integration on a UI handle. Everything goes when the handle is disposed; the result stops the watches. */
 export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
   const directory = new Directory(hub)
-  const ctx: SessionsCtx = { ui, ns, hub, directory }
+  const providers = new Providers(hub)
+  const ctx: AgentsCtx = { ui, ns, hub, directory, providers, starting: startCell(), drawn: new Drawn() }
   const ids = nodeIds(ns)
   const k = kinds(ns)
 
@@ -47,7 +49,7 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
   }
   const shared: Pick<
     CollectionNode,
-    "noun" | "columns" | "filters" | "sort" | "groupBy" | "search" | "loading" | "error" | "empty" | "ops"
+    "noun" | "columns" | "filters" | "sort" | "groupBy" | "search" | "loading" | "error" | "empty"
   > = {
     noun: "session",
     columns: sessionColumns,
@@ -58,13 +60,23 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
     loading: () => directory.loading(),
     error,
     empty: () => ({ title: "No agent sessions", icon: "bot" }),
-    ops: {
-      rename: async (it, label) => {
-        const l = byItem(it)
-        if (l) await renameSession(ctx, l.machine.facet, l.session.id, label)
-      },
-    },
   }
+  // New session asks the list's layer for the start dialog; inside a project it starts there.
+  const ops = (from: string): CollectionNode["ops"] => ({
+    create: (target) => {
+      if (directory.machines().length) ctx.starting.set({ from, project: target })
+      else
+        ui.toast({
+          title: "No machine runs Parrot",
+          description: "Sessions start on a machine with parrot serve on it.",
+          tone: "warn",
+        })
+    },
+    rename: async (it, label) => {
+      const l = byItem(it)
+      if (l) await renameSession(ctx, l.machine.facet, l.session.id, label)
+    },
+  })
 
   const offs = [
     ui.node({
@@ -76,6 +88,8 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
       limit: 50,
       items: () => items(),
       badge: () => directory.all().filter((l) => l.session.state === "waiting").length || undefined,
+      ops: ops(ids.sessions),
+      layer: () => <StartDialog ctx={ctx} from={ids.sessions} />,
       ...shared,
     }),
     ui.node({
@@ -93,6 +107,8 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
         projects.set(target.id, target)
         return items(inProject(target))
       },
+      ops: ops(ids.projectSessions),
+      layer: (p: { target?: Ref }) => <StartDialog ctx={ctx} from={ids.projectSessions} project={p.target} />,
       ...shared,
     }),
     ui.node({
@@ -109,6 +125,7 @@ export function registerAgents(ui: Ui, hub: Hub, ns: string): () => void {
   return () => {
     stopRefresh()
     directory.stop()
+    providers.stop()
     for (const off of offs) off()
   }
 }
