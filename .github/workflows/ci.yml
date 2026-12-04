@@ -62,7 +62,8 @@ jobs:
     name: rookery (the console against Rookery's dev hub)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Documents live on Postgres, edited through the extension host webdev runs with the Bun the web action installs.
+    # Documents and issues live on Postgres; documents (an issue's description too) are edited through the extension
+    # host webdev runs with the Bun the web action installs.
     services:
       postgres:
         image: postgres:17-alpine
@@ -100,6 +101,11 @@ jobs:
         env:
           ROOKERY_TEST_POSTGRES: postgres://rookery:rookery-test@127.0.0.1:5432/postgres?sslmode=disable
         run: timeout 300 bun run e2e:documents
+      - name: Issues
+        working-directory: integrations/rookery
+        env:
+          ROOKERY_TEST_POSTGRES: postgres://rookery:rookery-test@127.0.0.1:5432/postgres?sslmode=disable
+        run: timeout 300 bun run e2e:issues
 
   # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
   parrot:

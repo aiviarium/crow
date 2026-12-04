@@ -11,6 +11,8 @@ import { documentsPlace, documentsStore } from "./views/documents"
 import { hostViews } from "./views/host"
 import { hostsPlace, hostsStore } from "./views/hosts"
 import { hubName } from "./views/hubname"
+import { issuesPlace } from "./views/issues"
+import { issuesStore } from "./views/issues-store"
 import { auditPlace, jobsPlace, jobView } from "./views/jobs"
 import { machinesPlace, provisionersPlace } from "./views/machines"
 import { MeView, meActions } from "./views/me"
@@ -334,6 +336,48 @@ export function registerConsole(
     ui.nav.collection(docIds.own)?.refresh()
     for (const t of dp.targets()) ui.nav.collection(docIds.space, t)?.refresh()
     // A page given its title: the trail and its tabs take it.
+    ui.nav.refresh()
+  })
+  // Issues: each project's (with a key) as a list or a board, the person's own as a place of their own, and each
+  // issue's page.
+  const issues = issuesStore(ctx)
+  const ip = issuesPlace(ctx, issues)
+  const issueIds = { mine: `${ns}.issues`, space: `${ns}.space.issues` }
+  ui.node({
+    kind: "collection",
+    id: issueIds.mine,
+    label: "My issues",
+    icon: "ticket",
+    order: -0.4,
+    noun: "issue",
+    show: "own",
+    forms: ["list", "board"],
+    keywords: ["issues", "tasks", "tickets", "assigned", "board"],
+    search: { placeholder: "Find an issue" },
+    when: ip.has,
+    items: ip.mineCollection.items,
+    loading: ip.mineCollection.loading,
+    error: ip.mineCollection.error,
+    empty: ip.mineCollection.empty,
+    groupBy: ip.mineCollection.groupBy,
+    filters: ip.mineCollection.filters,
+    sort: ip.mineCollection.sort,
+    ops: ip.mineCollection.ops,
+    layer: ip.Layer,
+  })
+  ui.node({
+    kind: "page",
+    id: `${ns}.issue.page`,
+    for: k.issue,
+    label: "Issue",
+    icon: "ticket",
+    render: ip.page.render,
+    actions: ip.page.actions,
+    layer: ip.Layer,
+  })
+  const unwatchIssues = issues.onChange(() => {
+    ui.nav.collection(issueIds.mine)?.refresh()
+    for (const t of ip.targets()) ui.nav.collection(issueIds.space, t)?.refresh()
     ui.nav.refresh()
   })
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
@@ -779,6 +823,31 @@ export function registerConsole(
   })
   ui.node({
     kind: "collection",
+    id: issueIds.space,
+    for: k.space,
+    label: "Issues",
+    icon: "ticket",
+    purpose: "browse",
+    order: 0.6,
+    noun: "issue",
+    show: "own",
+    forms: ["list", "board"],
+    search: { placeholder: "Find an issue" },
+    when: ip.has,
+    items: ip.spaceCollection.items,
+    loading: ip.spaceCollection.loading,
+    error: ip.spaceCollection.error,
+    empty: ip.spaceCollection.empty,
+    groupBy: ip.spaceCollection.groupBy,
+    filters: ip.spaceCollection.filters,
+    sort: ip.spaceCollection.sort,
+    actions: ip.spaceCollection.actions,
+    groupActions: ip.spaceCollection.groupActions,
+    ops: ip.spaceCollection.ops,
+    layer: ip.Layer,
+  })
+  ui.node({
+    kind: "collection",
     id: `${ns}.space.members`,
     for: k.space,
     label: "Members",
@@ -805,6 +874,8 @@ export function registerConsole(
   return () => {
     stopFollowing()
     unwatchDocs()
+    unwatchIssues()
+    issues.stop()
     docs.stop()
     dp.stop()
     stopNotes()

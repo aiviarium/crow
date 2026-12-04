@@ -10,6 +10,7 @@ import type {
   host,
   hosts,
   Interfaces,
+  issues,
   jobs,
   Level,
   machines,
@@ -56,6 +57,17 @@ export type SettingLayer = settings.SettingLayer
 export type SettingScope = settings.Scope
 export type SettingNamespace = settings.SettingNamespace
 export type Space = spaces.SpaceInfo
+export type Issue = issues.Issue
+export type IssueComment = issues.Comment
+export type IssueActivity = issues.Activity
+export type IssueEvent = issues.IssueEvent
+export type IssueFilter = issues.IssueFilter
+export type IssueLabel = issues.Label
+export type IssueCycle = issues.Cycle
+export type IssuePriority = issues.Priority
+export type IssueRelationKind = issues.RelationKind
+export type StateCategory = issues.StateCategory
+export type WorkflowState = issues.WorkflowState
 export type SpaceKind = spaces.SpaceKind
 /** Where settings are read: in a space, on a machine. */
 export interface SettingPlace {
@@ -191,6 +203,18 @@ function asAccount(account?: string): account is string {
 }
 
 const none = undefined
+
+/** A filter with every list it leaves out empty, as the wire needs them. */
+const issueFilter = (f: Partial<issues.IssueFilter>): issues.IssueFilter => ({
+  spaces: [],
+  states: [],
+  categories: [],
+  priorities: [],
+  assignees: [],
+  labels: [],
+  cycles: [],
+  ...f,
+})
 
 /** Rookery's facets, typed by their interfaces. Each group checks nothing itself: errors come back as RpcError. */
 export class Api {
@@ -709,6 +733,42 @@ export class Api {
     setPreference: (p: notify.Preference) => this.call("rookery.notify", "Notify.setPreference", p),
     preferences: () => this.call("rookery.notify", "Notify.preferences", null),
     watch: (): Call => this.open("rookery.notify", "rookery.notify", "Notify.watch", null),
+  }
+
+  /** Issues of the spaces with a key, their comments, labels and cycles, and a live watch of those that match. */
+  readonly issues = {
+    create: (r: Omit<issues.CreateIssue, "assignees" | "labels"> & { assignees?: string[]; labels?: string[] }) =>
+      this.call("rookery.issues", "Issues.create", { ...r, assignees: r.assignees ?? [], labels: r.labels ?? [] }),
+    get: (id: string) => this.call("rookery.issues", "Issues.get", { variant: "id", value: id }),
+    byKey: (key: string) => this.call("rookery.issues", "Issues.get", { variant: "key", value: key }),
+    update: (r: Omit<issues.UpdateIssue, "clear"> & { clear?: string[] }) =>
+      this.call("rookery.issues", "Issues.update", { ...r, clear: r.clear ?? [] }),
+    move: (r: issues.MoveIssue) => this.call("rookery.issues", "Issues.move", r),
+    remove: (id: string) => this.call("rookery.issues", "Issues.delete", id),
+    /** Those that match, then each change to them, as IssueEvent. */
+    watch: (f: Partial<issues.IssueFilter>): Call =>
+      this.open("rookery.issues", "rookery.issues", "Issues.watch", issueFilter(f)),
+    relate: (r: issues.Relate) => this.call("rookery.issues", "Issues.relate", r),
+    unrelate: (r: issues.Relate) => this.call("rookery.issues", "Issues.unrelate", r),
+    subscribe: (id: string, on: boolean) => this.call("rookery.issues", on ? "Issues.subscribe" : "Issues.unsubscribe", id),
+    history: async (issue: string) => {
+      const out: issues.Activity[] = []
+      let after: Uint8Array | undefined
+      for (;;) {
+        const page = await this.call("rookery.issues", "Issues.history", { issue, limit: 200, after })
+        out.push(...page.activity)
+        if (!page.next || page.activity.length === 0) return out
+        after = page.next
+      }
+    },
+    states: (space: string) => this.call("rookery.issues", "Issues.states", space),
+    comments: (issue: string) => this.call("rookery.issues", "Comments.comments", issue),
+    comment: (r: issues.AddComment) => this.call("rookery.issues", "Comments.comment", r),
+    editComment: (id: string, body: string) => this.call("rookery.issues", "Comments.editComment", { id, body }),
+    deleteComment: (id: string) => this.call("rookery.issues", "Comments.deleteComment", id),
+    labels: (space: string) => this.call("rookery.issues", "Labels.labels", space),
+    createLabel: (r: issues.CreateLabel) => this.call("rookery.issues", "Labels.createLabel", r),
+    cycles: (space: string) => this.call("rookery.issues", "Cycles.cycles", space),
   }
 
   readonly spaces = {
