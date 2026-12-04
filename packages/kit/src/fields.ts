@@ -10,6 +10,8 @@ export type FieldKind = (typeof FIELD_KINDS)[number];
 export interface FieldOption {
   value: string;
   label?: string;
+  /** A line under the label where the options are listed. */
+  help?: string;
   tone?: Tone;
 }
 

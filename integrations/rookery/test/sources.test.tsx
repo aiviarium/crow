@@ -413,7 +413,12 @@ group("registering a repository", () => {
   test("offers the providers the hub lists, named as it names them, and takes what they say a locator is", async () => {
     const fake = new SourcesRpc()
     fake.providerList = [
-      { id: "host.0190a1b2c3d47e5f8a6b0000000000b1.vcs", label: "studio", locator: "Folder" },
+      {
+        id: "host.0190a1b2c3d47e5f8a6b0000000000b1.vcs",
+        label: "studio",
+        locator: "Folder",
+        help: "Working copies in the files of studio.",
+      },
       { id: "host.0190a1b2c3d47e5f8a6b0000000000b2.vcs", label: "depot", locator: "Folder" },
     ]
     const { place } = setup(fake)
@@ -435,7 +440,7 @@ group("registering a repository", () => {
     act(() => document.body.querySelector<HTMLElement>('[role=combobox][id$="provider"], [id$="provider"]')!.click())
     await until(() => document.body.querySelectorAll("[role=option]").length === 2, "the providers")
     expect([...document.body.querySelectorAll("[role=option]")].map((o) => (o.textContent ?? "").trim())).toEqual([
-      "studio",
+      "studioWorking copies in the files of studio.",
       "depot",
     ])
   })
@@ -453,6 +458,7 @@ group("registering a repository", () => {
         .run?.(),
     )
     await until(() => document.body.textContent?.includes("Nowhere to keep a repository") ?? false, "the message")
+    expect(document.body.textContent).toContain("needs use on that host")
   })
 })
 

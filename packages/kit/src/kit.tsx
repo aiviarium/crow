@@ -482,7 +482,7 @@ export function parseVector(raw: string): number[] | undefined {
   return out.some((n) => !Number.isFinite(n)) ? undefined : out;
 }
 
-const choicesOf = (spec: FieldSpec): Choice[] => (spec.options ?? []).map((o) => ({ value: o.value, label: o.label }));
+const choicesOf = (spec: FieldSpec): Choice[] => (spec.options ?? []).map((o) => ({ value: o.value, label: o.label, help: o.help }));
 
 function BytesControl(p: ControlProps<number | undefined>): ReactElement {
   // The number is typed in the unit shown; switching the unit keeps the number and changes the size.

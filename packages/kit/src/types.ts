@@ -574,7 +574,7 @@ export interface Choice {
   /** Shown in place of the value. */
   label?: string;
   icon?: string;
-  /** A line under the label, in a radio group. */
+  /** A line under the label, in a radio group or a select's list. */
   help?: string;
   disabled?: boolean;
 }
