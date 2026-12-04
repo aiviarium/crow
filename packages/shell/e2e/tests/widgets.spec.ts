@@ -23,6 +23,9 @@ async function edit(page: Page, demo: string) {
   await page.locator(`[data-demo=${demo}]`).getByRole('button', { name: 'Edit widgets' }).click();
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
 /** A drag with the mouse from the middle of one element to a point, in steps. */
 async function drag(page: Page, from: Locator, to: { x: number; y: number }) {
   await from.scrollIntoViewIfNeeded();
@@ -81,6 +84,17 @@ test('a dashboard is edited in place: its Add offers what fits, settings are the
   const demo = page.locator('[data-demo=dashboard]');
   await edit(page, 'dashboard');
   await expect(page.locator('[data-part=widget-edit-bar]')).toBeVisible();
+  // One edit bar: the head offers Edit widgets only outside editing.
+  await expect(page.getByRole('button', { name: 'Done', exact: true }).filter({ visible: true })).toHaveCount(1);
+  // A widget's tools sit under it, and the bar is in the flow above the grid: none of them covers a widget or a control.
+  const boxes = async (sel: string) => Promise.all((await demo.locator(sel).all()).map(async (l) => (await l.boundingBox())!));
+  const bar = (await page.locator('[data-part=widget-edit-bar]').boundingBox())!;
+  const cards = await boxes('[data-part=widget-grid-item] .sp-widget');
+  const controls = await boxes('[data-part=widget-grid-tools] button');
+  expect(cards.length).toBe(3);
+  expect(controls.length).toBeGreaterThanOrEqual(3);
+  for (const c of controls) for (const w of [...cards, bar]) expect(overlaps(c, w)).toBe(false);
+  for (const w of cards) expect(overlaps(bar, w)).toBe(false);
   // The grid is a well of cells; its Add offers only what a dashboard takes and isn't there: Uptime, not the chat's.
   await demo.getByRole('button', { name: 'Add to Dashboard' }).click();
   await expect(page.getByRole('menuitem')).toHaveText(['Uptime']);
@@ -93,6 +107,41 @@ test('a dashboard is edited in place: its Add offers what fits, settings are the
   await expect(demo.locator('[data-widget-id=uptime]')).toHaveCount(0);
   await page.locator('[data-part=widget-edit-bar]').getByRole('button', { name: 'Done' }).click();
   await expect(demo.locator('[data-part=widget-grid-item]')).toHaveCount(3);
+});
+
+test('while editing, a right click on a grid widget opens the menu its button does', async ({ page }, info) => {
+  test.skip(isPhone(info.project.name), 'a mouse');
+  await open(page, 'sparrow.widget-dashboard@1');
+  const demo = page.locator('[data-demo=dashboard]');
+  await edit(page, 'dashboard');
+  const item = demo.locator('[data-part=widget-grid-item][data-widget-id=cost]');
+  await item.click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Cost actions' });
+  await expect(menu).toBeVisible();
+  const context = await menu.getByRole('menuitem').allTextContents();
+  expect(context).toEqual(['Settings', 'Move earlier', 'Move later', 'Remove']);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await item.getByRole('button', { name: 'Cost actions' }).click();
+  await expect(page.getByRole('menu', { name: 'Cost actions' }).getByRole('menuitem')).toHaveText(context);
+});
+
+test('a phone: while editing, a long press on a grid widget opens the menu its button does', async ({ page }, info) => {
+  test.skip(!isPhone(info.project.name), 'a phone');
+  test.skip(info.project.name === 'mobile-webkit', 'touch input goes through Chromium’s DevTools protocol');
+  await open(page, 'sparrow.widget-dashboard@1');
+  const demo = page.locator('[data-demo=dashboard]');
+  await edit(page, 'dashboard');
+  const card = demo.locator('[data-part=widget-grid-item][data-widget-id=cost] .sp-widget');
+  await card.scrollIntoViewIfNeeded();
+  const c = (await card.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const at = [{ x: Math.round(c.x + c.width / 2), y: Math.round(c.y + c.height / 2) }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at });
+  const menu = page.getByRole('menu', { name: 'Cost actions' });
+  await expect(menu).toBeVisible();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Move earlier', 'Move later', 'Remove']);
 });
 
 test('a widget drags from the column to the bar, and a zone that can’t take one says why', async ({ page }, info) => {

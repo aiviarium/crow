@@ -1,9 +1,9 @@
 @layer components {
   /* The grid's own variables, set per item from its cell; these are their defaults. */
-  :where(.sp-ui) :where(.sp-wgrid) { --sp-wg-cols: 12; --sp-wg-row: 80px; --sp-wg-height: auto; }
+  :where(.sp-ui) :where(.sp-wgrid) { --sp-wg-cols: 12; --sp-wg-row: 80px; --sp-wg-height: auto; --sp-wg-tools: 0px; }
   :where(.sp-ui) :where(.sp-wgrid__item) { --sp-wg-x: 0; --sp-wg-y: 0; --sp-wg-w: 1; --sp-wg-h: 1; --sp-wg-top: 0; --sp-wg-fx: 0; --sp-wg-fw: 12; --sp-wg-fit-h: auto; }
   /* sparrow.widget-grid@1: 12 columns, rows of --sp-wg-row, items placed by cell. The gap is WIDGET_GRID_GAP. */
-  :where(.sp-ui) :where(.sp-wgrid) { --sp-wg-gap: 12px; position: relative; display: grid; grid-template-columns: repeat(var(--sp-wg-cols, 12), minmax(0, 1fr)); grid-auto-rows: var(--sp-wg-row, 80px); gap: var(--sp-wg-gap); }
+  :where(.sp-ui) :where(.sp-wgrid) { --sp-wg-gap: 12px; position: relative; display: grid; grid-template-columns: repeat(var(--sp-wg-cols, 12), minmax(0, 1fr)); grid-auto-rows: calc(var(--sp-wg-row, 80px) + var(--sp-wg-tools, 0px) / 2); gap: var(--sp-wg-gap); }
   :where(.sp-ui) :where(.sp-wgrid__item) { position: relative; min-width: 0; min-height: 0; grid-column: calc(var(--sp-wg-x) + 1) / span var(--sp-wg-w); grid-row: calc(var(--sp-wg-y) + 1) / span var(--sp-wg-h); border-radius: var(--sp-radius-2xl); }
   :where(.sp-ui) :where(.sp-wgrid__item > :first-child:not(.sp-wgrid__veil)) { height: 100%; }
   /* Outside editing (and stacked) the layout is drawn compacted (grid.ts, fitGrid): each item absolutely placed at
@@ -30,11 +30,16 @@
     background: linear-gradient(135deg, transparent 0 55%, currentColor 55% 62%, transparent 62% 72%, currentColor 72% 79%, transparent 79%);
   }
   :where(.sp-ui) :where(.sp-wgrid__resize:hover, .sp-wgrid__item[data-state="resizing"] > .sp-wgrid__resize) { color: var(--sp-text); }
-  /* Stacked while editing: each item's Move buttons, in a row under it, so they cover nothing. Measured with it. */
-  :where(.sp-ui) :where(.sp-wgrid[data-stacked][data-editing] > .sp-wgrid__item) { display: flex; flex-direction: column; }
-  :where(.sp-ui) :where(.sp-wgrid[data-stacked][data-editing] > .sp-wgrid__item > :first-child) { flex: 1 1 auto; height: auto; min-height: 0; }
-  :where(.sp-ui) :where(.sp-wgrid__order) { position: relative; z-index: 2; display: flex; flex: none; justify-content: flex-end; gap: 4px; padding-top: 4px; }
-  :where(:root[data-phone]) :where(.sp-ui) :where(.sp-wgrid__order .sp-icon-btn) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
+  /* While editing: an item's tools (its Move buttons when stacked, its menu) in a row under it, so they cover nothing.
+     Stacked it is measured with them; on the grid the resize corner sits at the row's end, off the widget. */
+  :where(.sp-ui) :where(.sp-wgrid[data-editing] > .sp-wgrid__item[data-tools]) { display: flex; flex-direction: column; }
+  :where(.sp-ui) :where(.sp-wgrid[data-editing] > .sp-wgrid__item[data-tools] > :first-child) { flex: 1 1 auto; height: auto; min-height: 0; }
+  :where(.sp-ui) :where(.sp-wgrid__item[data-tools]) { background: var(--sp-layer-1); box-shadow: inset 0 0 0 1px var(--sp-line); }
+  /* On the grid each row grows by half a row of tools, so a widget two rows tall keeps its height while editing. */
+  :where(.sp-ui) :where(.sp-wgrid[data-tools]) { --sp-wg-tools: calc(var(--sp-control-sm) + 4px); }
+  :where(.sp-ui) :where(.sp-wgrid__tools) { position: relative; z-index: 2; display: flex; flex: none; justify-content: flex-end; gap: 4px; padding-top: 4px; }
+  :where(.sp-ui) :where(.sp-wgrid:not([data-stacked]) .sp-wgrid__tools) { padding: 2px 22px 2px 4px; }
+  :where(:root[data-phone]) :where(.sp-ui) :where(.sp-wgrid__tools :is(.sp-icon-btn, [data-part="menu"])) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
 
   /* sparrow.widget-board@1 and its zones. */
   :where(.sp-ui) :where(.sp-wboard) { display: contents; }
@@ -79,10 +84,13 @@
   :where(.sp-ui) :where(.sp-wboard[data-editing] .sp-wzone .sp-witem) { cursor: grab; }
   :where(.sp-ui) :where(.sp-wboard[data-editing] .sp-witem[data-selected]) { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
   :where(.sp-ui) :where(.sp-wboard[data-editing] .sp-witem__body) { pointer-events: none; }
-  :where(.sp-ui) :where(.sp-witem__more) { position: absolute; top: -10px; right: -10px; z-index: 2; border-radius: var(--sp-radius-full); background: var(--sp-layer-2); box-shadow: inset 0 0 0 1px var(--sp-line), var(--sp-shadow-soft); }
-  :where(.sp-ui) :where(.sp-witem:is([data-form="chip"], [data-form="row"], [data-form="line"]) > .sp-witem__more) { position: static; flex: none; align-self: center; margin-left: 2px; background: none; box-shadow: none; }
-  :where(.sp-ui) :where(.sp-wgrid__item .sp-witem__more) { z-index: 2; }
+  /* A widget's grip and menu sit beside it (a chip, a line), or for a card in a row under it: never over it. */
+  :where(.sp-ui) :where(.sp-witem__more) { display: flex; flex: none; align-self: center; margin-left: 2px; }
   :where(:root[data-phone]) :where(.sp-ui) :where(.sp-witem__more .sp-icon-btn) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); }
+  :where(.sp-ui) :where(.sp-witem[data-tools]) { flex-direction: column; }
+  :where(.sp-ui) :where(.sp-witem[data-tools] > .sp-witem__body) { min-height: 0; }
+  :where(.sp-ui) :where(.sp-witem__tools) { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px; padding-top: 4px; }
+  :where(.sp-ui) :where(.sp-witem__tools > .sp-witem__more) { margin-left: 0; }
 
   :where(.sp-ui) :where(.sp-wzone__gap) { flex: none; box-sizing: border-box; height: 72px; border-radius: var(--sp-radius-2xl); background: var(--sp-hover); box-shadow: inset 0 0 0 1px var(--sp-line); animation: sp-wgap-in 140ms ease-out; }
   :where(.sp-ui) :where(.sp-wzone__gap[data-form="line"], .sp-wzone__gap[data-form="row"]) { height: 36px; }
@@ -110,6 +118,10 @@
   :where(.sp-ui) :where(.sp-witem[data-sized] > .sp-witem__body > *) { flex: 1 1 auto; min-height: 0; }
   :where(.sp-ui) :where(.sp-witem__resize) { position: absolute; right: 2px; bottom: 2px; z-index: 2; width: 14px; height: 14px; border-radius: var(--sp-radius-xs); color: var(--sp-text-3); cursor: ns-resize; background: linear-gradient(135deg, transparent 0 55%, currentColor 55% 62%, transparent 62% 72%, currentColor 72% 79%, transparent 79%); }
   :where(.sp-ui) :where(.sp-witem__resize:hover, .sp-witem[data-resizing] > .sp-witem__resize) { color: var(--sp-text); }
+  /* In a card's row of tools: a bar to pull its foot up or down by. */
+  :where(.sp-ui) :where(.sp-witem__tools > .sp-witem__resize) { position: static; box-sizing: content-box; width: 32px; height: 4px; padding: 10px 12px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); background-clip: content-box; }
+  :where(.sp-ui) :where(.sp-witem__tools > .sp-witem__resize:hover, .sp-witem[data-resizing] .sp-witem__tools > .sp-witem__resize) { background-color: var(--sp-text-3); }
+  :where(:root[data-phone]) :where(.sp-ui) :where(.sp-witem__tools > .sp-witem__resize) { padding: 20px 16px; }
   :where(.sp-ui) :where(.sp-wzone[data-layout="row"] .sp-witem__resize) { top: 50%; right: -3px; bottom: auto; width: 4px; height: 14px; border-radius: var(--sp-radius-full); background: var(--sp-line-strong); cursor: ew-resize; transform: translateY(-50%); }
 
   :where(.sp-ui) :where(.sp-wrows) { display: flex; flex-direction: column; gap: 8px; }
@@ -122,8 +134,8 @@
     -webkit-mask-image: linear-gradient(to right, currentColor calc(100% - var(--sp-wg-gap)), transparent 0), linear-gradient(to bottom, currentColor calc(100% - var(--sp-wg-gap)), transparent 0);
     mask-image: linear-gradient(to right, currentColor calc(100% - var(--sp-wg-gap)), transparent 0), linear-gradient(to bottom, currentColor calc(100% - var(--sp-wg-gap)), transparent 0);
     -webkit-mask-composite: source-in; mask-composite: intersect;
-    -webkit-mask-size: calc((100% + var(--sp-wg-gap)) / var(--sp-wg-cols, 12)) calc(var(--sp-wg-row, 80px) + var(--sp-wg-gap));
-    mask-size: calc((100% + var(--sp-wg-gap)) / var(--sp-wg-cols, 12)) calc(var(--sp-wg-row, 80px) + var(--sp-wg-gap));
+    -webkit-mask-size: calc((100% + var(--sp-wg-gap)) / var(--sp-wg-cols, 12)) calc(var(--sp-wg-row, 80px) + var(--sp-wg-tools, 0px) / 2 + var(--sp-wg-gap));
+    mask-size: calc((100% + var(--sp-wg-gap)) / var(--sp-wg-cols, 12)) calc(var(--sp-wg-row, 80px) + var(--sp-wg-tools, 0px) / 2 + var(--sp-wg-gap));
   }
   :where(.sp-ui) :where(.sp-wzone--grid) { display: flex; flex-direction: column; gap: 8px; }
   :where(.sp-ui) :where(.sp-wboard[data-editing] .sp-wzone--grid) { padding: 4px; outline: 1px dashed var(--sp-line-strong); outline-offset: 2px; }
@@ -132,15 +144,13 @@
   :where(.sp-ui) :where(.sp-wzone__add > [data-part="menu"]) { display: inline-flex; align-items: center; gap: 6px; width: auto; }
   :where(.sp-ui) :where(.sp-wboard[data-editing] .sp-wzone[data-empty]:has(.sp-wzone__add)) { display: flex; place-items: initial; }
   :where(.sp-ui) :where(.sp-wboard[data-editing] .sp-wzone[data-empty]:has(.sp-wzone__add))::after { content: none; }
-  :where(.sp-ui) :where(.sp-witem__grip) { position: absolute; top: -10px; left: -10px; z-index: 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--sp-radius-full); background: var(--sp-layer-2); box-shadow: inset 0 0 0 1px var(--sp-line); color: var(--sp-text-3); cursor: grab; touch-action: none; }
-  :where(.sp-ui) :where(.sp-witem:is([data-form="chip"], [data-form="row"], [data-form="line"]) > .sp-witem__grip) { position: static; order: -1; flex: none; align-self: center; margin-right: 2px; background: none; box-shadow: none; }
-  :where(.sp-ui) :where(.sp-wgrid__item .sp-witem__grip) { display: none; }
+  :where(.sp-ui) :where(.sp-witem__grip) { display: grid; flex: none; place-items: center; align-self: center; width: 24px; height: 24px; border-radius: var(--sp-radius-full); color: var(--sp-text-3); cursor: grab; touch-action: none; }
+  :where(.sp-ui) :where(.sp-witem > .sp-witem__grip) { order: -1; margin-right: 2px; }
   :where(:root[data-phone]) :where(.sp-ui) :where(.sp-witem__grip) { width: var(--sp-phone-hit); height: var(--sp-phone-hit); touch-action: none; }
   /* While a widget is dragged: the zones that take it stand out, the ones that don't fade, and the ghost says why. */
   :where(.sp-ui) :where(.sp-wzone[data-takes="yes"]) { outline-color: var(--sp-accent-text); }
   :where(.sp-ui) :where(.sp-wzone[data-takes="no"]) { opacity: 0.45; cursor: not-allowed; }
   :where(.sp-ui) :where(.sp-wboard__refused) { position: absolute; top: 100%; left: 0; margin-top: 6px; padding: 4px 10px; border-radius: var(--sp-radius-full); background: var(--sp-layer-3); box-shadow: 0 0 0 1px var(--sp-line-strong); color: var(--sp-danger); font-size: var(--sp-fs-small); white-space: nowrap; }
-  /* A dashboard: its zones down the page; room at the foot for the edit bar over it. */
+  /* A dashboard: its zones down the page. */
   :where(.sp-ui) :where(.sp-wdash) { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  :where(.sp-ui) :where(.sp-wdash[data-editing]) { padding-bottom: 72px; }
 }

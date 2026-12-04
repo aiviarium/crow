@@ -751,6 +751,12 @@ export const PART_PROPS: Record<string, PartDoc> = {
         "doc": "Stacks the items at any width, as a phone does. Default: below 640px of the grid's own width."
       },
       {
+        "name": "menu",
+        "type": "(item: GridItem) => MenuItem[]",
+        "optional": true,
+        "doc": "An item's actions while editing: a menu button in the row under it, where it covers nothing, and its context menu (right-click, long press, Shift+F10)."
+      },
+      {
         "name": "onChange",
         "type": "(items: GridItem[]) => void",
         "optional": true,

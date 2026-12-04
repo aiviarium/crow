@@ -25,6 +25,7 @@ import {
   widgetLayoutJson,
   widgetVerdict,
 } from '../src/index.js';
+import { closeMenu } from '../src/menus.js';
 import { mount, press, tick, until } from './widget-util.js';
 
 let cleanup: Array<() => void> = [];
@@ -280,6 +281,52 @@ describe('sparrow.widget-board@1', () => {
     });
     const ctx = b.layout().find((p) => p.id === 'context')!;
     expect([ctx.w, ctx.h]).toEqual([7, 2]);
+  });
+  test('while editing, a right click on a widget opens what its menu button does, in a column and on the grid', async () => {
+    const b: WidgetBoardState<string> = createWidgetBoard<string>({
+      area: { ...AREA, zones: [...ZONES, { id: 'grid', label: 'Dashboard', forms: ['card'], layout: 'grid' }] },
+      widgets: () => TYPES,
+      initial: [
+        { id: 'context', zone: 'side' },
+        { id: 'screen', zone: 'grid', x: 0, y: 0, w: 6, h: 2 },
+      ],
+      context: () => 'c-1',
+    });
+    const m = mount(() => (
+      <WidgetBoard board={b}>
+        <WidgetZone board={b} zone="side" />
+        <WidgetZone board={b} zone="grid" />
+      </WidgetBoard>
+    ));
+    cleanup.push(m.dispose);
+    act(() => b.setEditing(true));
+    await tick();
+    const labels = () => all('[role=menuitem]').map((x) => x.textContent?.trim());
+    // A card's menu sits in the row of tools under it, a grid widget's in the grid's: neither over the widget.
+    expect(one('[data-zone=side] [data-widget-id=context] [data-part=widget-item-tools] [data-part=menu]')).toBeTruthy();
+    expect(one('[data-part=widget-grid-item][data-widget-id=screen] > [data-part=widget-grid-tools] [data-part=menu]')).toBeTruthy();
+    for (const [at, id] of [
+      ['[data-zone=side] [data-widget-id=context] .sp-witem__body', 'context'],
+      // The grid's veil takes the pointer while editing, so the click lands on it, not on the widget.
+      ['[data-widget-id=screen] > .sp-wgrid__veil', 'screen'],
+    ] as const) {
+      act(() => {
+        one(at).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+      });
+      await tick();
+      const context = labels();
+      expect(context[0]).toBe('Settings');
+      expect(context.at(-1)).toBe('Remove');
+      act(() => closeMenu());
+      await tick();
+      press(one(`[data-widget-id=${id}] [data-part=menu]`));
+      await tick();
+      expect(labels()).toEqual(context);
+      act(() => {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      await until(() => all('[role=menuitem]').length === 0);
+    }
   });
 });
 

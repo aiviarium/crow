@@ -3,7 +3,8 @@
 
 import { cx } from './common.js';
 import { def } from './def.js';
-import { IconButton } from './kit.js';
+import { IconButton, Menu } from './kit.js';
+import { itemMenu } from './menus.js';
 import type { WidgetGridProps, WidgetGridState } from './types.js';
 import {
   type ComponentType,
@@ -33,6 +34,8 @@ interface Drag<T extends GridItem> {
   start: T[];
   from: T;
   cell: number;
+  /** A row's drawn height, which grows by half an item's tools while they show. */
+  row: number;
 }
 
 /** What a press on never drags: controls, and the menus and popovers an item opens. */
@@ -46,7 +49,7 @@ const ARROWS: Record<string, [number, number]> = {
 };
 
 function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
-  const { items, editing, rowHeight, empty, fit, stacked: stackedProp, label, itemLabel, onChange, children, className, ...rest } = props;
+  const { items, editing, rowHeight, empty, fit, stacked: stackedProp, label, itemLabel, menu, onChange, children, className, ...rest } = props;
 
   const [draft, setDraft] = useState<GridItem[] | null>(null);
   const [drag, setDrag] = useState<{ id: string; mode: 'move' | 'resize' } | null>(null);
@@ -55,6 +58,9 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
   const activeRef = useRef<Drag<GridItem> | null>(null);
   const draftRef = useRef<GridItem[] | null>(null);
   draftRef.current = draft;
+  // The context menu reads these when it opens, after the render that registered it.
+  const live = useRef({ items, editing, menu });
+  live.current = { items, editing, menu };
 
   const gap = WIDGET_GRID_GAP;
   const shown = draft ?? items;
@@ -168,6 +174,7 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
       start: items,
       from,
       cell: (root.clientWidth - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
+      row: Number.parseFloat(getComputedStyle(root).gridAutoRows) || row,
     };
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     setDrag({ id, mode });
@@ -179,7 +186,7 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
     const d = activeRef.current;
     if (!d) return;
     const dx = gridCellDelta(e.clientX - d.px, d.cell, gap);
-    const dy = gridCellDelta(e.clientY - d.py, row, gap);
+    const dy = gridCellDelta(e.clientY - d.py, d.row, gap);
     const next = d.mode === 'move' ? moveGridItem(d.start, d.id, d.from.x + dx, d.from.y + dy) : resizeGridItem(d.start, d.id, d.from.w + dx, d.from.h + dy);
     const prev = draftRef.current ?? d.start;
     if (next.some((n, i) => n.x !== prev[i]!.x || n.y !== prev[i]!.y || n.w !== prev[i]!.w || n.h !== prev[i]!.h)) setDraft(next);
@@ -224,6 +231,7 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
       data-part="widget-grid"
       data-editing={editing ? '' : undefined}
       data-stacked={stacked ? '' : undefined}
+      data-tools={editable && menu ? '' : undefined}
       data-fit={layout ? '' : undefined}
       role="list"
       aria-label={label}
@@ -244,6 +252,7 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
         const box = layout?.boxes.get(id);
         const name = itemLabel?.(item) ?? id;
         const at = order.get(id) ?? 0;
+        const tools = reordering || (!!editing && !!menu);
         return (
           <div
             key={id}
@@ -253,6 +262,15 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
             data-grid={`${item.x},${item.y},${item.w},${item.h}`}
             data-state={state}
             data-hidden={layout && !box ? '' : undefined}
+            data-tools={tools ? '' : undefined}
+            ref={itemMenu(
+              () => {
+                const l = live.current;
+                const it = l.editing && l.menu ? l.items.find((i) => i.id === id) : undefined;
+                return it ? l.menu!(it) : [];
+              },
+              { label: () => `${itemLabel?.(live.current.items.find((i) => i.id === id) ?? item) ?? id} actions` },
+            )}
             tabIndex={editing ? 0 : undefined}
             aria-label={editing ? name : undefined}
             className="sp-wgrid__item"
@@ -279,10 +297,15 @@ function WidgetGridImpl(props: WidgetGridProps<GridItem>): ReactNode {
             {editable ? (
               <div className="sp-wgrid__resize" data-part="widget-grid-resize" aria-hidden="true" onPointerDown={(e) => begin(e, id, 'resize')} />
             ) : null}
-            {reordering ? (
-              <div className="sp-wgrid__order" data-no-drag="">
-                <IconButton icon="arrow-up" label={`Move ${name} earlier`} size="sm" disabled={at === 0} onClick={() => step(id, -1)} />
-                <IconButton icon="arrow-down" label={`Move ${name} later`} size="sm" disabled={at === items.length - 1} onClick={() => step(id, 1)} />
+            {tools ? (
+              <div className="sp-wgrid__tools" data-part="widget-grid-tools" data-no-drag="">
+                {reordering ? (
+                  <>
+                    <IconButton icon="arrow-up" label={`Move ${name} earlier`} size="sm" disabled={at === 0} onClick={() => step(id, -1)} />
+                    <IconButton icon="arrow-down" label={`Move ${name} later`} size="sm" disabled={at === items.length - 1} onClick={() => step(id, 1)} />
+                  </>
+                ) : null}
+                {menu ? <Menu label={`${name} actions`} items={menu(item)} /> : null}
               </div>
             ) : null}
           </div>

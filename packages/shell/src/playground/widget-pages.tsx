@@ -18,6 +18,7 @@ import {
   WidgetRows,
   WidgetZone,
   createWidgetBoard,
+  useVersion,
   type GridItem,
   type Widget,
   type WidgetArea,
@@ -217,6 +218,8 @@ function DashboardDemo(p: { start?: GridItem[] }) {
       context: () => SESSION,
     }),
   );
+  // The head offers Edit widgets only outside editing: while editing the dashboard's own bar has Reset and Done.
+  useVersion(board);
   return (
     <div className="pg-wdemo" data-demo={p.start?.length === 0 ? 'empty-dashboard' : 'dashboard'}>
       <div className="pg-wdemo__head">

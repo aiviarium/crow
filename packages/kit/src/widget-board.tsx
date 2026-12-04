@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The widget board behind every area that shows widgets the person arranges: Home's dashboard, a project's, the side
 // of a chat. The board holds a person's layout of an area and every change to it; the parts draw its zones where the
-// view puts them. Editing is in place: while it is on, a widget drags (a finger by its grip), resizes from its corner,
+// view puts them. Editing is in place: while it is on, a widget drags (a finger by its grip), resizes from its foot,
 // opens its settings on a press and has a menu; each zone is marked as a place to drop, and says it doesn't take a
 // widget dragged over it that it can't hold; its Add offers only the widgets that fit it.
 
@@ -12,12 +12,11 @@ import { createPortal } from 'react-dom';
 import { StoreHub, cell, useVersion } from './cell.js';
 import { cx } from './common.js';
 import { def } from './def.js';
-import { longPress } from './gestures.js';
 import { Button, Form, Icon, IconButton, Menu } from './kit.js';
 import { Select } from './controls.js';
+import { itemMenu } from './menus.js';
 import type { MenuItem } from './nav.js';
 import { refuse, type Verdict } from './placement.js';
-import { PointMenu } from './overlays.js';
 import { usePhone } from './phone.js';
 import type { WidgetBoardActionsProps, WidgetBoardProps, WidgetDashboardProps, WidgetRowsProps, WidgetZoneProps } from './types.js';
 import { type GridItem, normalizeGrid, placeInGrid } from './widget-grid.js';
@@ -649,6 +648,7 @@ function GridZone(props: ZoneProps) {
       rowHeight={props.rowHeight}
       empty={empty}
       itemLabel={(p) => b.typeOf(p)?.label ?? p.id}
+      menu={(p) => editItems(b, p)}
       onChange={(next) =>
         b.setLayout(
           b.layout().map((p) => {
@@ -690,6 +690,31 @@ const sideFor = (zone: WidgetZoneDef) => (zone.layout === 'row' ? 'top' : 'right
 
 type Size = { form: WidgetForm; height?: number };
 
+/**
+ * A widget's entries while editing: its settings, its order, moving it to another zone and removing it. Its menu button
+ * and its context menu both show them.
+ */
+function editItems(b: AnyBoard, placed: WidgetPlacement): MenuItem[] {
+  const type = widgetPlacementType(placed);
+  return [
+    {
+      label: 'Settings',
+      icon: 'settings',
+      run: () => {
+        b.setEditing(true);
+        // After the menu that chose it has closed and given focus back, or its closing would close the settings too.
+        setTimeout(() => b.openSettings(placed.id), 0);
+      },
+    },
+    { label: 'Move earlier', icon: 'arrow-up', run: () => b.step(placed.id, -1) },
+    { label: 'Move later', icon: 'arrow-down', run: () => b.step(placed.id, 1) },
+    ...b.options.area.zones
+      .filter((z) => z.id !== placed.zone && b.visible(z) && b.takes(type, z.id).ok)
+      .map((z) => ({ label: `Move to ${z.label}`, icon: 'arrow-right', run: () => b.moveTo(placed.id, z.id) })),
+    { label: 'Remove', icon: 'trash-2', danger: true, run: () => b.remove(placed.id) },
+  ];
+}
+
 function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: WidgetZoneDef; side?: 'top' | 'right' | 'bottom' | 'left' }) {
   const isPhone = usePhone();
   const b = props.board;
@@ -699,7 +724,6 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
   const grid = props.zone.layout === 'grid';
   const [pop, setPop] = useState(false);
   const [itemEl, setItemEl] = useState<HTMLDivElement | null>(null);
-  const itemRef = useRef<HTMLDivElement | null>(null);
   // While resizing, the form and height the handle shows, committed when it lets go.
   const [sizing, setSizing] = useState<Size | null>(null);
   const sizingRef = useRef<Size | null>(null);
@@ -773,49 +797,21 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
   const setting = b.settingsOf() === props.placed.id;
   const title = type.label;
 
-  const openSettings = () => {
-    b.setEditing(true);
-    // After the menu that chose it has closed and given focus back, or its closing would close the settings too.
-    setTimeout(() => b.openSettings(props.placed.id), 0);
-  };
-  /** The board's entries for the widget: its order, settings and removal, and moving it to another zone. */
-  const boardItems = (): MenuItem[] => [
-    { label: 'Settings', icon: 'settings', run: openSettings },
-    { label: 'Move earlier', icon: 'arrow-up', run: () => b.step(props.placed.id, -1) },
-    { label: 'Move later', icon: 'arrow-down', run: () => b.step(props.placed.id, 1) },
-    ...b.options.area.zones
-      .filter((z) => z.id !== props.placed.zone && b.visible(z) && b.takes(type.id, z.id).ok)
-      .map((z) => ({ label: `Move to ${z.label}`, icon: 'arrow-right', run: () => b.moveTo(props.placed.id, z.id) })),
-    { label: 'Remove', icon: 'trash-2', danger: true, run: () => b.remove(props.placed.id) },
-  ];
-  // The context menu, editing or not: the widget's own actions, then the board's, and Edit widgets (or Done).
-  const contextItems = (): MenuItem[] => [
-    ...(type.menu?.(x, cfg) ?? []),
-    ...boardItems(),
+  // The context menu (right-click, long press, Shift+F10): while editing the same as the widget's menu button;
+  // otherwise its own actions, then the board's, and Edit widgets.
+  const contextItems = (): MenuItem[] =>
     b.editing()
-      ? { label: 'Done editing', icon: 'check', run: () => b.setEditing(false) }
-      : { label: 'Edit widgets', icon: 'layout-dashboard', run: () => b.setEditing(true) },
-  ];
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number; items: MenuItem[]; back?: HTMLElement | null } | null>(null);
-  const openMenu = (at: { x: number; y: number }) => setMenuAt({ ...at, items: contextItems(), back: itemRef.current });
+      ? editItems(b, props.placed)
+      : [...(type.menu?.(x, cfg) ?? []), ...editItems(b, props.placed), { label: 'Edit widgets', icon: 'layout-dashboard', run: () => b.setEditing(true) }];
+  const contextRef = useRef(contextItems);
+  contextRef.current = contextItems;
+  useEffect(() => (itemEl ? itemMenu(() => contextRef.current(), { label: () => `${type.label} widget` })(itemEl) : undefined), [itemEl, type.label]);
   const mark = type.mark?.(x, cfg);
   /** Events from the item's portaled menus and popovers may bubble here; only its own element counts. */
   const own = (e: { target: EventTarget | null; currentTarget: EventTarget | null }) => {
     const t = e.target as HTMLElement | null;
     return !!t && (e.currentTarget as Node).contains(t) && !t.closest('[role="menu"], [role="listbox"], [role="dialog"], .sp-witem__more');
   };
-
-  const openMenuRef = useRef(openMenu);
-  openMenuRef.current = openMenu;
-
-  useEffect(() => {
-    const el = itemEl;
-    if (!el) return;
-    // A long press is a touch screen's right click.
-    return longPress(el, (at, target) => {
-      if (target instanceof Node && el.contains(target) && !(target as Element).closest?.('.sp-witem__more')) openMenuRef.current(at);
-    });
-  }, [itemEl]);
 
   const body = drawWidget(b, props.placed, form);
   const triggerBtn = (t: Record<string, unknown>) => (
@@ -825,18 +821,31 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
     </button>
   );
 
+  // While editing a card's grip, resize handle and menu go in a row under it, so they cover none of it; a chip or a
+  // line has them beside it. In a grid the grid draws its items' tools.
+  const tools = b.editing() && !grid && form === 'card';
+  const grip = (
+    <span className="sp-witem__grip" data-widget-grip="" aria-hidden="true">
+      <Icon name="grip-vertical" size="sm" />
+    </span>
+  );
+  const more = (
+    <span className="sp-witem__more">
+      <Menu label={`${title} widget`} items={editItems(b, props.placed)} />
+    </span>
+  );
+  const resize = <span className="sp-witem__resize" data-part="widget-item-resize" aria-hidden="true" onPointerDown={startResize} onClick={(e) => e.stopPropagation()} />;
+
   return (
     <div
       data-part="widget-item"
       role="group"
       aria-label={title}
       className="sp-witem"
-      ref={(el) => {
-        itemRef.current = el;
-        setItemEl(el);
-      }}
+      ref={setItemEl}
       data-widget-id={props.placed.id}
       data-form={form}
+      data-tools={tools ? '' : undefined}
       data-sized={height ? '' : undefined}
       data-resizing={sizing ? '' : undefined}
       style={height ? { height: `${height}px` } : undefined}
@@ -852,19 +861,7 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
         e.preventDefault();
         b.openSettings(setting ? null : props.placed.id);
       }}
-      onContextMenu={(e) => {
-        if (!own(e)) return;
-        e.preventDefault();
-        openMenu({ x: e.clientX, y: e.clientY });
-      }}
-      onKeyDown={(e) => {
-        if (!own(e) || !(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
-        e.preventDefault();
-        const r = (e.target as Element).getBoundingClientRect();
-        openMenu({ x: r.left + 8, y: r.bottom });
-      }}
     >
-      <PointMenu at={menuAt ?? undefined} label={`${title} widget`} onClose={() => setMenuAt(null)} />
       {opens || collapsed ? (
         opens ? (
           isPhone ? (
@@ -912,9 +909,7 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
       ) : (
         <div className="sp-witem__body">{body}</div>
       )}
-      {b.editing() && resizable ? (
-        <span className="sp-witem__resize" data-part="widget-item-resize" aria-hidden="true" onPointerDown={startResize} onClick={(e) => e.stopPropagation()} />
-      ) : null}
+      {b.editing() && resizable && !tools ? resize : null}
       {!b.editing() && b.options.collapsible && !grid && props.placed.open && form === 'card' ? (
         <span className="sp-witem__fold">
           <IconButton size="sm" icon="chevron-up" label={`Collapse ${title}`} onClick={() => b.toggleOpen(props.placed.id)} />
@@ -922,12 +917,18 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
       ) : null}
       {b.editing() ? (
         <>
-          <span className="sp-witem__grip" data-widget-grip="" aria-hidden="true">
-            <Icon name="grip-vertical" size="sm" />
-          </span>
-          <span className="sp-witem__more">
-            <Menu label={`${title} widget`} items={boardItems()} />
-          </span>
+          {tools ? (
+            <div className="sp-witem__tools" data-part="widget-item-tools">
+              {grip}
+              {resizable ? resize : null}
+              {more}
+            </div>
+          ) : grid ? null : (
+            <>
+              {grip}
+              {more}
+            </>
+          )}
           {isPhone ? (
             <Drawer.Root
               open={setting}
@@ -1032,7 +1033,8 @@ function SettingRow(props: { label: string; htmlFor?: string; children: ReactNod
 
 /**
  * A whole area as one view, for a dashboard (Home, a project's overview): the board around its zones in order, and
- * while editing a bar with the board's actions (Reset, Share, Done), as the navigation's customise bar has.
+ * while editing the one bar with the board's actions (Reset, Share, Done), at the top of the area and kept in view as
+ * it scrolls. A view with a head of its own offers Edit widgets there only while the board isn't edited.
  */
 export const WidgetDashboard = def('sparrow.widget-dashboard@1', (props) => {
   const b = props.board as AnyBoard;
@@ -1042,13 +1044,8 @@ export const WidgetDashboard = def('sparrow.widget-dashboard@1', (props) => {
   const acts = b.actions().filter((a) => a.id !== 'widgets-edit');
   return (
     <WidgetBoard board={b}>
-      <div className="sp-wdash" data-part="widget-dashboard" data-editing={b.editing() ? '' : undefined} ref={b.measure}>
-        {!placed && !b.editing() && props.empty
-          ? props.empty
-          : zones.map((z) => <WidgetZone key={z.id} board={b} zone={z.id} {...(props.rowHeight ? { rowHeight: props.rowHeight } : {})} />)}
-      </div>
       {b.editing() ? (
-        <div className="sp-arrange-bar" data-part="widget-edit-bar" role="toolbar" aria-label={`Edit ${b.options.area.label}`}>
+        <div className="sp-arrange-bar sp-wdash__bar" data-part="widget-edit-bar" role="toolbar" aria-label={`Edit ${b.options.area.label}`}>
           <span className="sp-arrange-bar__title">Edit widgets</span>
           {acts.map((a) => (
             <Button key={a.id} size="sm" icon={a.icon} variant={a.primary ? 'primary' : 'ghost'} onClick={() => a.run()}>
@@ -1057,6 +1054,11 @@ export const WidgetDashboard = def('sparrow.widget-dashboard@1', (props) => {
           ))}
         </div>
       ) : null}
+      <div className="sp-wdash" data-part="widget-dashboard" data-editing={b.editing() ? '' : undefined} ref={b.measure}>
+        {!placed && !b.editing() && props.empty
+          ? props.empty
+          : zones.map((z) => <WidgetZone key={z.id} board={b} zone={z.id} {...(props.rowHeight ? { rowHeight: props.rowHeight } : {})} />)}
+      </div>
     </WidgetBoard>
   );
 }) as unknown as <X>(props: WidgetDashboardProps<X>) => ReactNode;

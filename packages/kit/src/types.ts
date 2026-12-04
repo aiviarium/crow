@@ -1432,6 +1432,11 @@ export interface WidgetGridProps<T extends GridItem = GridItem> extends Omit<HTM
   fit?: boolean;
   /** Stacks the items at any width, as a phone does. Default: below 640px of the grid's own width. */
   stacked?: boolean;
+  /**
+   * An item's actions while editing: a menu button in the row under it, where it covers nothing, and its context menu
+   * (right-click, long press, Shift+F10).
+   */
+  menu?: (item: T) => MenuItem[];
   /** The layout after a move or a resize ended. Dragging shows the result without calling this. */
   onChange?: (items: T[]) => void;
   /** An item's content. */
