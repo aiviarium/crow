@@ -872,6 +872,8 @@ export class Api {
     actions: (target: SourceTarget) => this.call("rookery.sources", "Actions.actions", target),
     invoke: (namespace: string, action: string, target: SourceTarget, input: Record<string, unknown>) =>
       this.call("rookery.sources", "Actions.invoke", { namespace, action, target, input: toValueMap(input) }),
+    /** One run of an action by its id: where it stands and what its plugin said. */
+    run: (id: string) => this.call("rookery.sources", "Actions.get", id),
     events: (q: sources.EventQuery) => this.call("rookery.sources", "Timeline.events", q),
     /** A space's sources in its order: repositories, folders on hosts and documents. */
     spaceSources: (space: string) => this.call("rookery.sources", "Spaces.sources", space),

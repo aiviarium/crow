@@ -261,6 +261,24 @@ export function sourcesStore(ctx: Ctx, o: { retryMs?: number; settleMs?: number 
 
   // ---------- the timeline ----------
 
+  /** Marks a run of this console's as answered, with what its plugin said, which the run itself holds. */
+  const settleRun = async (mine: Run, ok: boolean, at: Date) => {
+    const said = await ctx.api.sources.run(mine.id).catch(() => undefined)
+    const message = said?.message
+    runs.set(mine.id, {
+      ...mine,
+      state: said?.state ?? (ok ? "succeeded" : "failed"),
+      ...(message ? { message } : {}),
+      resolvedAt: said?.resolvedAt ?? at,
+    })
+    ctx.ui.toast({
+      title: `${mine.label} ${ok ? "done" : "failed"}`,
+      ...(message ? { description: message } : {}),
+      tone: ok ? "ok" : "danger",
+    })
+    changed()
+  }
+
   const apply = (id: string, ev: SourceEvent) => {
     const r = state(id)
     if (r.events.some((e) => e.seq === ev.seq)) return
@@ -279,18 +297,7 @@ export function sourcesStore(ctx: Ctx, o: { retryMs?: number; settleMs?: number 
     } else if (ev.kind === "rookery.action.resolved") {
       const run = runOf(ev)
       const mine = run && runs.get(run.id)
-      if (mine && mine.state === "pending") {
-        const ok = run.state === "succeeded"
-        const colon = ev.summary.indexOf(": ")
-        const message = colon >= 0 ? ev.summary.slice(colon + 2) : undefined
-        const done: Run = { ...mine, state: ok ? "succeeded" : "failed", ...(message ? { message } : {}), resolvedAt: ev.at }
-        runs.set(mine.id, done)
-        ctx.ui.toast({
-          title: `${mine.label} ${ok ? "done" : "failed"}`,
-          ...(message ? { description: message } : {}),
-          tone: ok ? "ok" : "danger",
-        })
-      }
+      if (mine && mine.state === "pending") void settleRun(mine, run.state === "succeeded", ev.at)
     }
     changed()
   }
