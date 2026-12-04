@@ -1,15 +1,14 @@
 // Machines with a real Parrot service on the fake provider, each reached over Sparrow's in-memory binding as a hub
 // reaches a node that dialled in, and a Hub over them that the integration takes as the page's.
 
-import { afterEach } from "bun:test"
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { AgentsClient, type Caller } from "@aiviarium/parrot-api"
 import { FakeProvider, MemoryStore, Runtime, serveConn } from "@aiviarium/parrot-service"
 import { MetaKeys, memPair, Session } from "@aiviarium/sparrow"
 import type { HostAccess } from "../src/host"
 import { type Hub, machinesOf, sessionCaller } from "../src/hub"
+import { afterTest, tempRoot } from "./cleanup"
 
 export interface TestMachine {
   facet: string
@@ -21,15 +20,10 @@ export interface TestMachine {
   client: AgentsClient
 }
 
-const cleanups: (() => Promise<void> | void)[] = []
-afterEach(async () => {
-  for (const f of cleanups.splice(0).reverse()) await f()
-})
-
 /** A new empty folder, removed after the test. */
 export function folder(): string {
-  const f = realpathSync(mkdtempSync(join(tmpdir(), "crow-parrot-")))
-  cleanups.push(() => rmSync(f, { recursive: true, force: true }))
+  const f = realpathSync(mkdtempSync(join(tempRoot(), "f-")))
+  afterTest(() => rmSync(f, { recursive: true, force: true }))
   return f
 }
 
@@ -45,7 +39,7 @@ export async function machine(name: string): Promise<TestMachine> {
   const accepted = Session.accept(hubEnd, { authenticate: () => `node:host.${name}` })
   const node = await serveConn(nodeEnd, runtime, facet, { scheme: "link", credentials: "test-link" })
   const session = await accepted
-  cleanups.push(async () => {
+  afterTest(async () => {
     await node.close()
     await runtime.close()
   })

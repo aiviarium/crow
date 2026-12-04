@@ -1,7 +1,12 @@
 // Test preload: happy-dom, and React told it runs under act.
 
+import { afterAll, afterEach } from "bun:test"
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { act } from "react"
+import { removeTempRoot, runCleanups } from "./cleanup"
+
+afterEach(runCleanups)
+afterAll(removeTempRoot)
 
 // The terminal links its emulator's stylesheet, which a test has no use for: loading it counts as done.
 GlobalRegistrator.register({
