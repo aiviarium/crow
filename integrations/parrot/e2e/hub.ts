@@ -1,4 +1,4 @@
-// A Sparrow hub (the reference hub, built from deps/sparrow) serving Crow's web build, with `parrot serve --fake` as a
+// A Sparrow hub (the reference hub, built from deps/sparrow) serving Crow's web build, with `parrot serve --provider fake` as a
 // node on it, and a stand-in window.sparrowHost so a page connects as a person. Everything lives in a temporary
 // folder that goes when it stops.
 //
@@ -129,7 +129,7 @@ export async function start(bin: string): Promise<Hub> {
     )
     await run([...admin, "commit", join(dir, "doc.json")])
     keep(
-      spawn(process.execPath, [parrotCli, "serve", "--fake", "--memory", "--hub", ws, "--node", NODE], {
+      spawn(process.execPath, [parrotCli, "serve", "--provider", "fake", "--memory", "--hub", ws, "--node", NODE], {
         cwd: repo,
         env: { ...process.env, PARROT_HUB_CREDENTIAL: LINK },
         stdio: ["ignore", "ignore", "pipe"],

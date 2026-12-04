@@ -2,7 +2,9 @@
 
 import { describe, expect, it } from "bun:test"
 import { Conversation } from "../src/conversation"
+import { Providers } from "../src/providers"
 import { Directory } from "../src/sessions"
+import { startDefaults } from "../src/views/start"
 import { machine, TestHub, until } from "./machines"
 
 const texts = (c: Conversation) => c.list().flatMap((it) => (it.body.variant === "assistant" ? [it.body.value.text] : []))
@@ -18,6 +20,8 @@ describe("the directory", () => {
     expect(dir.all()).toEqual([])
 
     const first = await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd, title: "First" })
+    // Newest first goes by the millisecond: the second starts in a later one.
+    await until(() => Date.now() > +first.updatedAt, "a later millisecond")
     const second = await b.client.call("Sessions.start", { provider: "fake", cwd: b.cwd, title: "Second" })
     await until(() => dir.all().length === 2, "both sessions")
     expect(dir.all().map((l) => [l.session.title, l.machine.label])).toEqual([
@@ -126,5 +130,101 @@ describe("the conversation", () => {
     await until(() => c.error !== undefined, "the error")
     expect(c.synced).toBe(false)
     c.stop()
+  })
+})
+
+describe("the agents", () => {
+  it("reads a machine's agents when first asked, and again when the hub changes", async () => {
+    const a = await machine("alpha")
+    const hub = new TestHub([a])
+    const p = new Providers(hub)
+    expect(p.of(a.facet).loading).toBe(true)
+    await until(() => !!p.of(a.facet).list, "the agents")
+    const fake = p.find(a.facet, "fake")!
+    expect(fake.status).toBe("ready")
+    expect(fake.models.map((m) => m.id)).toContain("fake-small")
+    // A machine that went away keeps what it listed, and says why it could not be read again.
+    hub.set([])
+    await until(() => p.of(a.facet).error !== undefined, "the error")
+    expect(p.find(a.facet, "fake")).toBeDefined()
+    hub.set([a])
+    await until(() => p.of(a.facet).error === undefined && !p.of(a.facet).loading, "the agents again")
+    p.stop()
+  })
+})
+
+describe("talking to the agent", () => {
+  async function watched(prompt?: string) {
+    const a = await machine("alpha")
+    const s = await a.client.call("Sessions.start", {
+      provider: "fake",
+      cwd: a.cwd,
+      prompt: prompt ? { text: prompt } : undefined,
+    })
+    const c = new Conversation(a.client, s.id, 50)
+    c.start()
+    await until(() => c.synced, "synced")
+    return { a, c }
+  }
+
+  it("changes the session's model, effort and mode", async () => {
+    const { c } = await watched()
+    await c.configure({ model: "fake-large", effort: "high", mode: "plan" })
+    expect(c.session).toMatchObject({ model: "fake-large", effort: "high", mode: "plan" })
+    c.stop()
+  })
+
+  it("steers a running turn, and queues a prompt that can be taken out again", async () => {
+    const { c } = await watched("[[hold]]")
+    await until(() => c.session?.state === "running", "the running turn")
+    const queued = await c.prompt("later", "queue")
+    expect(queued.delivered).toBe("queued")
+    await until(() => c.session?.queued === 1, "the queue")
+    await c.unqueue(queued.item)
+    await until(() => {
+      const it = c.items.get(queued.item)
+      return it?.body.variant === "user" && it.body.value.state === "cancelled"
+    }, "the prompt out of the queue")
+    const steered = await c.prompt("go on", "steer")
+    expect(steered.delivered).toBe("steered")
+    await until(() => texts(c).includes("Steered: go on") && c.session?.state === "idle", "the steered turn")
+    // Taken out of the queue, it never ran.
+    expect(texts(c).some((t) => t.includes("later"))).toBe(false)
+    c.stop()
+  })
+
+  it("answers an approval and a question", async () => {
+    const { c } = await watched("[[approve:make release]] [[ask:Which one?|red|blue]]")
+    await until(() => c.openRequests().length === 1, "the approval")
+    const approval = c.openRequests()[0]!
+    expect(approval.body.variant).toBe("approval")
+    await c.answer({ request: approval.id, choice: "allowSession" })
+    expect(c.requests.get(approval.id)?.status).toBe("answered")
+    await until(() => c.openRequests()[0]?.body.variant === "question", "the question")
+    await c.answer({ request: c.openRequests()[0]!.id, answers: [{ question: "q1", values: ["blue"] }] })
+    await until(() => texts(c).includes("You answered: blue") && c.session?.state === "idle", "the answer")
+    expect(texts(c)).toContain("Approved.")
+    c.stop()
+  })
+})
+
+describe("where a new session starts", () => {
+  it("in the folder last used on the machine or in the project, else where its sessions worked", async () => {
+    const a = await machine("alpha")
+    const b = await machine("beta")
+    const directory = new Directory(new TestHub([a, b]), 50)
+    directory.start()
+    await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd, labels: { project: "p1" } })
+    await until(() => directory.all().length === 1, "the session")
+    const ctx = { directory } as never
+    const p1 = { kind: "rookery.console.space", id: "p1" }
+    expect(startDefaults(ctx, { from: "x" }, {})).toEqual({ machine: a.facet, folder: a.cwd })
+    expect(startDefaults(ctx, { from: "x" }, { machine: b.facet })).toEqual({ machine: b.facet, folder: "" })
+    const last = { machine: a.facet, folders: { [a.facet]: "/srv/one", [`${a.facet}#p1`]: "/srv/garden" } }
+    expect(startDefaults(ctx, { from: "x" }, last).folder).toBe("/srv/one")
+    expect(startDefaults(ctx, { from: "x", project: p1 }, last).folder).toBe("/srv/garden")
+    // A machine that is gone gives way to the first there is.
+    expect(startDefaults(ctx, { from: "x" }, { machine: "host.gone.parrot" }).machine).toBe(a.facet)
+    directory.stop()
   })
 })

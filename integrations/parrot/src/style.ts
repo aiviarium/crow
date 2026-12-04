@@ -23,6 +23,24 @@ const css = `
   .pa-user__files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .pa-user__file { display: inline-flex; align-items: center; gap: 4px; color: var(--sp-text-2); font-size: var(--sp-fs-label); }
 
+  .pa-user__state { display: inline-flex; align-items: center; gap: 2px; }
+
+  /* What the agent asks, at the end of the conversation while the turn waits. */
+  .pa-requests { display: flex; flex-direction: column; gap: 12px; }
+  .pa-request { display: flex; flex-direction: column; gap: 8px; }
+  .pa-request--box {
+    padding: 12px 14px; border: 1px solid var(--sp-warn); border-radius: var(--sp-radius-md); background: var(--sp-layer-2);
+  }
+  .pa-request__title { font-weight: 600; }
+  .pa-request__detail { margin: 0; color: var(--sp-text-2); font-size: var(--sp-fs-label); white-space: pre-wrap; }
+  .pa-request__options { display: flex; flex-direction: column; gap: 6px; }
+  .pa-request__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+  /* The start dialog. */
+  .pa-start { display: flex; flex-direction: column; gap: 14px; }
+  .pa-start__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .pa-start__actions { display: flex; justify-content: flex-end; gap: 8px; }
+
   .pa-note { display: flex; align-items: center; gap: 6px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
   .pa-note[data-level="warning"] { color: var(--sp-warn); }
 
@@ -43,14 +61,6 @@ const css = `
   .pa-md th, .pa-md td { padding: 4px 10px; border: 1px solid var(--sp-line); text-align: left; }
   .pa-md th[data-align="center"], .pa-md td[data-align="center"] { text-align: center; }
   .pa-md th[data-align="right"], .pa-md td[data-align="right"] { text-align: right; }
-
-  /* Immersive gives a fill page the stage's height only beside a rail; a chat opened on its own takes it too, so its
-     composer stays at the foot of the screen. */
-  .sp-imm__stage:has(.pa-chat) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
-  .sp-imm__stage:has(.pa-chat) > .sp-imm__in,
-  .sp-imm__in > .sp-imm-col--fill:has(.pa-chat),
-  .sp-imm-col--fill > .sp-imm-sheet:has(.pa-chat),
-  .sp-imm-sheet > .sp-imm-surface:has(.pa-chat) { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; }
 
   :root[data-phone] .pa-chat__column { padding-left: 12px; padding-right: 12px; }
   :root[data-phone] .pa-where__part:last-child { display: none; }

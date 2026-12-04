@@ -1,0 +1,321 @@
+// Starting a session: the machine, the folder, the agent with its model, effort and mode, and a first message. Opened
+// from a sessions list (a project's starts it in that project) and drawn in the list's layer.
+
+import type { Provider, Session } from "@aiviarium/parrot-api"
+import {
+  Button,
+  Callout,
+  type Cell,
+  Combobox,
+  cell,
+  Dialog,
+  Field,
+  type Ref,
+  Select,
+  StoreHub,
+  TextArea,
+  useCell,
+  useVersion,
+} from "@crow/kit"
+import { type ReactNode, useEffect, useId, useState } from "react"
+import { describe } from "../hub"
+import { folderName, PROJECT_LABEL, sessionRef } from "../names"
+import { effortsFor, type Providers, pick } from "../providers"
+import type { SessionsCtx } from "./sessions"
+
+/** What the dialog starts: from which list, and in which project. */
+export interface StartAsk {
+  from: string
+  project?: Ref
+}
+
+/** What the views share: the sessions, each machine's agents, and the start asked for. */
+export interface AgentsCtx extends SessionsCtx {
+  providers: Providers
+  starting: Cell<StartAsk | undefined>
+  drawn: Drawn
+}
+
+export const startCell = () => cell<StartAsk | undefined>(undefined)
+
+/** What the person picked last, so the next start begins there. Kept per device; a browser may refuse storage. */
+interface Last {
+  machine?: string
+  provider?: string
+  model?: string
+  effort?: string
+  mode?: string
+  /** The folder last started in, by machine and project (folderKey). */
+  folders?: Record<string, string>
+}
+
+const LAST_KEY = "parrot.agents.start"
+
+function readLast(): Last {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY) ?? "{}") as Last
+  } catch {
+    return {}
+  }
+}
+
+function writeLast(l: Last) {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify(l))
+  } catch {
+    // Only a convenience.
+  }
+}
+
+/** The folders sessions worked in on a machine, the most recent first; a project's own first when there is one. */
+export function knownFolders(ctx: SessionsCtx, facet: string, project?: Ref): string[] {
+  const listed = ctx.directory.all().filter((l) => l.machine.facet === facet)
+  const inProject = project ? listed.filter((l) => l.session.labels[PROJECT_LABEL] === project.id) : []
+  const out: string[] = []
+  for (const l of [...inProject, ...listed]) {
+    const f = l.session.workspace.root ?? l.session.workspace.path
+    if (!out.includes(f)) out.push(f)
+  }
+  return out
+}
+
+/** Where the last folder is kept: a machine's, or a project's on a machine. */
+export const folderKey = (machine: string, project?: Ref) => (project ? `${machine}#${project.id}` : machine)
+
+/** The values the dialog starts with: what was picked last where it still fits. */
+export function startDefaults(ctx: SessionsCtx, ask: StartAsk, last: Last = readLast()) {
+  const machines = ctx.directory.machines()
+  const machine = machines.find((m) => m.facet === last.machine)?.facet ?? machines[0]?.facet ?? ""
+  const folders = machine ? knownFolders(ctx, machine, ask.project) : []
+  const folder = last.folders?.[folderKey(machine, ask.project)] ?? folders[0] ?? ""
+  return { machine, folder }
+}
+
+interface Settings {
+  provider?: string
+  model?: string
+  effort?: string
+  mode?: string
+}
+
+/** The agent's settings, kept where the agent offers them and its defaults elsewhere. */
+export function settingsFor(p: Provider, want: Settings): Settings {
+  const model = pick(p.models, want.model, p.defaultModel)
+  return {
+    provider: p.id,
+    model,
+    effort: pick(effortsFor(p, model), want.effort, p.defaultEffort),
+    mode: pick(p.modes, want.mode, p.defaultMode),
+  }
+}
+
+const choicesOf = (list: readonly { id: string; label: string }[]) => list.map((c) => ({ value: c.id, label: c.label }))
+
+const askKey = (from: string, project?: Ref) => `${from}\u0000${project?.id ?? ""}`
+
+/**
+ * The layers that could draw the dialog. A list may be drawn twice at once (the side bar and an editor), each with its
+ * layer: the first drawn for the ask draws the dialog, so it opens once.
+ */
+export class Drawn {
+  private readonly hub = new StoreHub()
+  private list: { token: symbol; key: string }[] = []
+  readonly subscribe = this.hub.subscribe
+  readonly version = this.hub.version
+
+  add(token: symbol, key: string): () => void {
+    this.list = [...this.list, { token, key }]
+    this.hub.notify()
+    return () => {
+      this.list = this.list.filter((x) => x.token !== token)
+      this.hub.notify()
+    }
+  }
+
+  first(key: string): symbol | undefined {
+    return this.list.find((x) => x.key === key)?.token
+  }
+}
+
+/** The dialog, drawn in a sessions list's layer: open while that list asked for it. */
+export function StartDialog(p: { ctx: AgentsCtx; from: string; project?: Ref }): ReactNode {
+  const { ctx } = p
+  const ask = useCell(ctx.starting)
+  const key = askKey(p.from, p.project)
+  const [token] = useState(() => Symbol("start"))
+  useEffect(() => ctx.drawn.add(token, key), [ctx.drawn, token, key])
+  useVersion(ctx.drawn)
+  const open = !!ask && askKey(ask.from, ask.project) === key && ctx.drawn.first(key) === token
+  return (
+    <Dialog
+      open={open}
+      onClose={() => ctx.starting.set(undefined)}
+      title={ask?.project?.label ? `New session in ${ask.project.label}` : "New session"}
+    >
+      {open ? <StartForm ctx={ctx} ask={ask} /> : null}
+    </Dialog>
+  )
+}
+
+function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
+  const { ctx, ask } = p
+  useVersion(ctx.directory)
+  useVersion(ctx.providers)
+  const id = useId()
+  const [last] = useState(readLast)
+  const [start] = useState(() => startDefaults(ctx, ask, last))
+  const [machine, setMachine] = useState(start.machine)
+  const [folder, setFolder] = useState(start.folder)
+  const [want, setWant] = useState<Settings>({ provider: last.provider, model: last.model, effort: last.effort, mode: last.mode })
+  const [message, setMessage] = useState("")
+  const [problem, setProblem] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  const machines = ctx.directory.machines()
+  const entry = machine ? ctx.providers.of(machine) : undefined
+  const ready = (entry?.list ?? []).filter((x) => x.status === "ready")
+  const provider = ready.find((x) => x.id === want.provider) ?? ready[0]
+  const settings = provider ? settingsFor(provider, want) : {}
+  const folders = machine ? knownFolders(ctx, machine, ask.project) : []
+  const folderBad = folder.trim() !== "" && !folder.trim().startsWith("/")
+
+  const submit = async () => {
+    if (busy || !provider || !machine) return
+    const cwd = folder.trim()
+    if (!cwd.startsWith("/")) {
+      setProblem("The folder must be an absolute path.")
+      return
+    }
+    setBusy(true)
+    setProblem(undefined)
+    try {
+      const s: Session = await ctx.hub.client(machine).call("Sessions.start", {
+        provider: provider.id,
+        cwd,
+        model: settings.model,
+        effort: settings.effort,
+        mode: settings.mode,
+        labels: ask.project ? { [PROJECT_LABEL]: ask.project.id } : undefined,
+        prompt: message.trim() ? { text: message.trim() } : undefined,
+      })
+      writeLast({ ...settings, machine, folders: { ...last.folders, [folderKey(machine, ask.project)]: cwd } })
+      ctx.starting.set(undefined)
+      ctx.ui.nav.open(sessionRef(ctx.ns, machine, s), { from: ask.from })
+    } catch (e) {
+      setProblem(describe(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="pa-start"
+      onSubmit={(ev) => {
+        ev.preventDefault()
+        void submit()
+      }}
+    >
+      {machines.length > 1 ? (
+        <Field label="Machine" for={`${id}-machine`}>
+          <Select
+            id={`${id}-machine`}
+            value={machine}
+            onChange={(m) => {
+              // Another machine has folders of its own: start in the one used there.
+              setMachine(m)
+              setFolder(startDefaults(ctx, ask, { ...last, machine: m }).folder)
+            }}
+            options={machines.map((m) => ({ value: m.facet, label: m.label }))}
+          />
+        </Field>
+      ) : null}
+      <Field label="Folder" for={`${id}-folder`} required error={folderBad ? "An absolute path." : undefined}>
+        <Combobox
+          id={`${id}-folder`}
+          value={folder}
+          onChange={setFolder}
+          allowCustom
+          placeholder="/home/you/project"
+          options={folders.map((f) => ({ value: f, label: f }))}
+          invalid={folderBad}
+        />
+      </Field>
+      {entry?.error && !entry.list ? (
+        <Callout tone="danger" title="The agents could not be listed">
+          {entry.error}
+        </Callout>
+      ) : entry?.list && !ready.length ? (
+        <Callout tone="warn" title="No agent can start here">
+          {(entry.list ?? []).map((x) => `${x.label}: ${x.detail ?? x.status}`).join("\n") || "None is installed."}
+        </Callout>
+      ) : null}
+      {ready.length > 1 ? (
+        <Field label="Agent" for={`${id}-agent`}>
+          <Select
+            id={`${id}-agent`}
+            value={provider?.id ?? ""}
+            onChange={(v) => setWant({ ...want, provider: v })}
+            options={ready.map((x) => ({ value: x.id, label: x.label }))}
+          />
+        </Field>
+      ) : null}
+      {provider ? (
+        <div className="pa-start__row">
+          {provider.models.length ? (
+            <Field label="Model" for={`${id}-model`}>
+              <Select
+                id={`${id}-model`}
+                value={settings.model ?? ""}
+                onChange={(v) => setWant({ ...want, model: v })}
+                options={choicesOf(provider.models)}
+              />
+            </Field>
+          ) : null}
+          {effortsFor(provider, settings.model).length ? (
+            <Field label="Effort" for={`${id}-effort`}>
+              <Select
+                id={`${id}-effort`}
+                value={settings.effort ?? ""}
+                onChange={(v) => setWant({ ...want, effort: v })}
+                options={choicesOf(effortsFor(provider, settings.model))}
+              />
+            </Field>
+          ) : null}
+          {provider.modes.length ? (
+            <Field label="Mode" for={`${id}-mode`}>
+              <Select
+                id={`${id}-mode`}
+                value={settings.mode ?? ""}
+                onChange={(v) => setWant({ ...want, mode: v })}
+                options={choicesOf(provider.modes)}
+              />
+            </Field>
+          ) : null}
+        </div>
+      ) : null}
+      <Field label="First message" for={`${id}-message`}>
+        <TextArea
+          id={`${id}-message`}
+          value={message}
+          onChange={setMessage}
+          rows={3}
+          autoResize
+          placeholder={folder ? `What to do in ${folderName(folder)}` : undefined}
+          onSubmit={() => void submit()}
+        />
+      </Field>
+      {problem ? (
+        <Callout tone="danger" title="The session did not start">
+          {problem}
+        </Callout>
+      ) : null}
+      <div className="pa-start__actions">
+        <Button onClick={() => ctx.starting.set(undefined)}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={busy || !provider || !folder.trim()}>
+          {busy ? "Starting…" : "Start"}
+        </Button>
+      </div>
+    </form>
+  )
+}

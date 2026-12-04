@@ -2,10 +2,11 @@
 
 import { afterEach, describe, expect, it } from "bun:test"
 import type { Ref } from "@crow/kit"
+import { act } from "react"
 import { registerAgents } from "../src/app"
 import { nodeIds, PROJECT_KIND, sessionRef } from "../src/names"
 import { machine, TestHub } from "./machines"
-import { button, collectionOf, draw, flush, NS, pageOf, send, testUi, text, until } from "./render"
+import { button, choose, collectionOf, draw, flush, NS, pageOf, send, testUi, text, type, until } from "./render"
 
 const ids = nodeIds(NS)
 const cleanup: (() => void)[] = []
@@ -14,6 +15,7 @@ afterEach(() => {
 })
 
 async function setup(answers: { confirm?: boolean; prompt?: unknown } = {}) {
+  localStorage.clear()
   const a = await machine("alpha")
   const b = await machine("beta")
   const hub = new TestHub([a, b])
@@ -135,5 +137,165 @@ describe("the chat", () => {
     const view = draw(Render, { target: { kind: `${NS}.session`, id: "ses_gone", params: { facet: a.facet } } })
     cleanup.push(view.dispose)
     await until(() => text(view.el).includes("Session not found"), "the empty state")
+  })
+})
+
+/** Draws a session's chat. */
+function chatOf(ui: ReturnType<typeof testUi>["ui"], facet: string, s: { id: string }) {
+  const Render = pageOf(ui, ids.chat).render as (p: { target: Ref }) => React.ReactNode
+  const view = draw(Render, { target: sessionRef(NS, facet, s as never) })
+  cleanup.push(view.dispose)
+  return view
+}
+
+const dialog = () => document.querySelector<HTMLElement>("[data-part=dialog]")
+
+describe("starting a session", () => {
+  it("starts one in a project from New session, with the agent's defaults, and opens its chat", async () => {
+    const { a, ui, opened } = await setup()
+    // A session the project had: its folder is where the next one starts.
+    await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd, title: "Earlier", labels: { project: "p1" } })
+    const project = collectionOf(ui, ids.projectSessions)
+    const p1: Ref = { kind: PROJECT_KIND, id: "p1", label: "Garden" }
+    await until(() => project.items({}, p1).length === 1, "the earlier session")
+    const layer = draw(project.layer!, { target: p1 })
+    cleanup.push(layer.dispose)
+    expect(dialog()).toBeNull()
+
+    project.ops!.create!(p1)
+    await until(() => !!dialog()?.querySelector("textarea"), "the start dialog")
+    expect(text(dialog()!)).toContain("New session in Garden")
+    await until(() => text(dialog()!).includes("Effort"), "the agent's settings")
+    expect(dialog()!.querySelector<HTMLInputElement>('input[id$="-folder"]')!.value).toBe(a.cwd)
+    type(dialog()!.querySelector("textarea")!, "Water the plants")
+    act(() => button(dialog()!, "Start").click())
+
+    await until(() => opened.length === 1, "the chat opened")
+    expect(opened[0]!.from).toBe(ids.projectSessions)
+    expect(opened[0]!.ref.params).toEqual({ facet: a.facet })
+    await until(() => !dialog(), "the dialog closed")
+    const s = await a.client.call("Sessions.get", opened[0]!.ref.id)
+    // The small model takes low and high only: the default medium gives way to its first.
+    expect(s).toMatchObject({ labels: { project: "p1" }, model: "fake-small", effort: "low", mode: "default" })
+    expect(s.workspace.path).toBe(a.cwd)
+    // What it was started with was kept for the next start.
+    expect(JSON.parse(localStorage.getItem("parrot.agents.start")!)).toMatchObject({
+      machine: a.facet,
+      provider: "fake",
+      folders: { [`${a.facet}#p1`]: a.cwd },
+    })
+  })
+
+  it("says why a session did not start, and keeps the dialog open", async () => {
+    const { ui, opened } = await setup()
+    const all = collectionOf(ui, ids.sessions)
+    const layer = draw(all.layer!, {})
+    cleanup.push(layer.dispose)
+    all.ops!.create!()
+    await until(() => !!dialog()?.querySelector("textarea"), "the start dialog")
+    const folder = dialog()!.querySelector<HTMLInputElement>('input[id$="-folder"]')!
+    type(folder, "/no/such/folder")
+    await until(() => !button(dialog()!, "Start").disabled, "Start enabled")
+    act(() => button(dialog()!, "Start").click())
+    await until(() => text(dialog()!).includes("The session did not start"), "the problem")
+    expect(opened).toEqual([])
+    act(() => button(dialog()!, "Cancel").click())
+    await until(() => !dialog(), "the dialog closed")
+  })
+})
+
+describe("the composer", () => {
+  it("changes the session's model and mode", async () => {
+    const { a, ui } = await setup()
+    const s = await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd })
+    const view = chatOf(ui, a.facet, s)
+    await until(() => !!view.el.querySelector("[data-part=composer-choice]"), "the settings")
+    await choose(view.el, "Model", "Fake large")
+    await until(() => a.runtime && view.el.querySelector('[aria-label^="Model: Fake large"]') !== null, "the new model")
+    await choose(view.el, "Mode", "Plan")
+    const got = await a.client.call("Sessions.get", s.id)
+    expect(got).toMatchObject({ model: "fake-large", mode: "plan" })
+  })
+
+  it("steers a running turn, and takes a queued message out of the queue", async () => {
+    const { a, ui } = await setup()
+    const s = await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd, prompt: { text: "[[hold]]" } })
+    const view = chatOf(ui, a.facet, s)
+    await until(() => view.el.querySelector("[data-state=running]") !== null, "the running turn")
+    await until(() => view.el.querySelector('[aria-label="While it works: Steer"]') !== null, "the steer choice")
+
+    // A message queued meanwhile can be taken out again.
+    await a.client.call("Sessions.prompt", { session: s.id, prompt: { text: "after that" }, delivery: "queue" })
+    await until(() => text(view.el).includes("Queued"), "the queued message")
+    act(() => button(view.el, "Take out of the queue").click())
+    await until(() => text(view.el).includes("Taken out of the queue"), "the message out of the queue")
+
+    await send(view.el, "go on")
+    await until(() => text(view.el).includes("Steered: go on"), "the steered reply")
+    await until(() => view.el.querySelector("[data-state=idle]") !== null, "the turn ended")
+    expect(text(view.el)).not.toContain("You said: after that")
+  })
+
+  it("queues what is written while a turn runs, when asked to", async () => {
+    const { a, ui } = await setup()
+    const s = await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd, prompt: { text: "[[hold]]" } })
+    const view = chatOf(ui, a.facet, s)
+    await until(() => view.el.querySelector("[data-state=running]") !== null, "the running turn")
+    await choose(view.el, "While it works", "Queue")
+    await send(view.el, "next one")
+    await until(() => text(view.el).includes("Queued"), "the queued message")
+    await a.client.call("Sessions.interrupt", s.id)
+    // The interrupt pauses the queue; the composer says so.
+    await until(() => text(view.el).includes("The queue waits"), "the paused queue")
+  })
+})
+
+describe("what the agent asks", () => {
+  it("allows for the session, denies, and answers a question from the chat", async () => {
+    const { a, ui } = await setup()
+    const s = await a.client.call("Sessions.start", {
+      provider: "fake",
+      cwd: a.cwd,
+      prompt: { text: "[[approve:make release]]" },
+    })
+    const view = chatOf(ui, a.facet, s)
+    await until(() => !!view.el.querySelector("[data-part=approval-card]"), "the approval")
+    expect(text(view.el)).toContain("make release")
+    act(() => button(view.el, "Allow for this session").click())
+    await until(() => text(view.el).includes("Approved."), "the approved command")
+    await until(() => !view.el.querySelector("[data-part=approval-card]"), "the card gone")
+
+    await until(() => view.el.querySelector("[data-state=idle]") !== null, "idle")
+    await send(view.el, "[[approve:rm -rf build]]")
+    await until(() => !!view.el.querySelector("[data-part=approval-card]"), "the second approval")
+    act(() => button(view.el, "Deny").click())
+    await until(() => text(view.el).includes("Denied."), "the denied command")
+
+    await until(() => view.el.querySelector("[data-state=idle]") !== null, "idle again")
+    await send(view.el, "[[ask:Which colour?|red|blue]]")
+    await until(() => !!view.el.querySelector("[data-kind=question]"), "the question")
+    const form = view.el.querySelector<HTMLElement>("[data-kind=question]")!
+    expect(button(form, "Answer").disabled).toBe(true)
+    const blue = [...form.querySelectorAll("label")].find((l) => text(l).trim() === "blue")!
+    act(() => blue.querySelector<HTMLElement>("[role=radio], button, span")!.click())
+    await until(() => !button(form, "Answer").disabled, "an answer picked")
+    act(() => button(form, "Answer").click())
+    await until(() => text(view.el).includes("You answered: blue"), "the answer")
+  })
+
+  it("takes an answer of one's own", async () => {
+    const { a, ui } = await setup()
+    const s = await a.client.call("Sessions.start", {
+      provider: "fake",
+      cwd: a.cwd,
+      prompt: { text: "[[ask:Which colour?|red|blue]]" },
+    })
+    const view = chatOf(ui, a.facet, s)
+    await until(() => !!view.el.querySelector("[data-kind=question]"), "the question")
+    const form = view.el.querySelector<HTMLElement>("[data-kind=question]")!
+    type(form.querySelector("input[type=text], input:not([type])")!, "teal")
+    await until(() => !button(form, "Answer").disabled, "an answer written")
+    act(() => button(form, "Answer").click())
+    await until(() => text(view.el).includes("You answered: teal"), "the answer")
   })
 })
