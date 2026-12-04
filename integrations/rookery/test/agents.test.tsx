@@ -277,7 +277,11 @@ describe("signing an agent in", () => {
     await until(() => text(d.el).includes("Signed out"), "the page")
     button(d.el, "Sign in").click()
     await until(() => fake.called("Providers.signIn").length === 1, "the sign-in started")
-    expect(fake.called("Providers.signIn")[0]).toMatchObject({ facet: SERVICE, input: { provider: "claude" } })
+    expect(fake.called("Providers.signIn")[0]).toEqual({
+      facet: SERVICE,
+      method: "Providers.signIn",
+      input: { provider: "claude" },
+    })
     s.push(step({ expectsCode: true }))
     await until(() => text(document.body).includes("FAKE-1234"), "the step")
     const link = document.body.querySelector("a[href='https://example.com/fake-agent/sign-in']")
@@ -294,6 +298,32 @@ describe("signing an agent in", () => {
     await until(() => text(document.body).includes("Signed in to Claude Code"), "the end")
     await until(() => fake.called("Providers.list").length >= 2, "the statuses read again")
     expect(JSON.stringify(fake.calls.filter((c) => c.method !== "Providers.answerSignIn"))).not.toContain("fake-code")
+  })
+  test("an agent with several ways to sign in asks which before the first step", async () => {
+    const fake = withSignIn()
+    fake.handlers.set("host Providers.list", () => [
+      {
+        ...provider("claude", "signedOut"),
+        signInMethods: [
+          { id: "anthropic", label: "Anthropic", help: "A Claude account." },
+          { id: "openrouter", label: "OpenRouter" },
+        ],
+      },
+    ])
+    const s = scripted()
+    fake.serverStreams.set("host Providers.signIn", () => s.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Signed out"), "the page")
+    button(d.el, "Sign in").click()
+    await until(() => text(document.body).includes("OpenRouter"), "the methods")
+    expect(text(document.body)).toContain("A Claude account.")
+    await flush()
+    expect(fake.called("Providers.signIn")).toHaveLength(0)
+    button(document.body, "OpenRouter").click()
+    await until(() => fake.called("Providers.signIn").length === 1, "the sign-in started")
+    expect(fake.called("Providers.signIn")[0]?.input).toEqual({ provider: "claude", method: "openrouter" })
+    s.push(step({ expectsCode: false }))
+    await until(() => text(document.body).includes("FAKE-1234"), "the step")
   })
   test("a step that expects no code shows no field; closing cancels the sign-in", async () => {
     const fake = withSignIn()

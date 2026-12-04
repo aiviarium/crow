@@ -68,6 +68,8 @@ export interface AgentStatus {
   status: string
   version?: string
   detail?: string
+  /** The ways to sign in, when the agent has more than one to pick from. */
+  signInMethods?: { id: string; label: string; help?: string }[]
 }
 
 const STATUS: Record<string, { text: string; tone: Tone }> = {
@@ -116,6 +118,7 @@ async function statuses(ctx: Ctx, host: string): Promise<Found | undefined> {
       status: unknown
       version?: string
       detail?: string
+      signInMethods?: { id: string; label: string; help?: string }[]
     }[]
     return {
       facet,
@@ -126,6 +129,7 @@ async function statuses(ctx: Ctx, host: string): Promise<Found | undefined> {
         status: typeof p.status === "string" ? p.status : "error",
         version: p.version,
         detail: p.detail,
+        signInMethods: p.signInMethods?.length ? p.signInMethods : undefined,
       })),
     }
   } catch (e) {
@@ -322,6 +326,7 @@ function AgentsList(p: {
           facet={p.found.facet}
           provider={signingIn.id}
           label={signingIn.title}
+          methods={signingIn.status?.signInMethods}
           onDone={p.reloadFound}
           onClose={() => setSigningIn(undefined)}
         />
