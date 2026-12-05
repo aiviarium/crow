@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, setSystemTime, test } from "bun:test"
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 import { Code, hostRpc, RpcError, SPACE_KEY } from "../src/rpc"
 
@@ -113,6 +113,36 @@ describe("calls while the link comes up", () => {
     h.come(echo(log))
     expect(await p).toBe("done")
     expect(log).toHaveLength(1)
+  })
+
+  test("the wait spends the call's deadline: the call gets what is left, and none left means it is not sent", async () => {
+    const h = lateHost()
+    const rpc = hostRpc(h.host)
+    const log: unknown[][] = []
+    setSystemTime(new Date(1_000_000))
+    try {
+      const p = rpc.call("rookery.hosts", "Hosts.list", null, { timeoutMs: 1000 })
+      await Promise.resolve()
+      setSystemTime(new Date(1_000_400)) // 400 ms pass waiting for the session
+      h.come(echo(log))
+      await p
+      expect((log[0]![3] as { timeoutMs: number }).timeoutMs).toBe(600)
+
+      const h2 = lateHost()
+      const late: unknown[][] = []
+      const q = hostRpc(h2.host)
+        .call("rookery.hosts", "Hosts.list", null, { timeoutMs: 1000 })
+        .catch((e: unknown) => e)
+      await Promise.resolve()
+      setSystemTime(new Date(1_001_400)) // the whole deadline passes, and the session comes at that moment
+      h2.come(echo(late))
+      const e = (await q) as RpcError
+      expect(e.code).toBe(Code.deadlineExceeded)
+      expect(e.message).toContain("waiting for the session")
+      expect(late).toEqual([]) // nothing was sent
+    } finally {
+      setSystemTime()
+    }
   })
 
   test("a call that waits too long fails as unavailable with what it waited for", async () => {

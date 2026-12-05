@@ -1,6 +1,6 @@
 // The integration's reach into the hub: calls that wait for the connection, and when it tells stores to look again.
 
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, setSystemTime } from "bun:test"
 import type { Caller } from "@aiviarium/parrot-api"
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 import { hostHub, ParrotError, sessionCaller } from "../src/hub"
@@ -46,6 +46,36 @@ describe("sessionCaller", () => {
     come!(caller)
     expect(await answer).toBe("answer")
     expect(calls).toHaveLength(1)
+  })
+
+  it("the wait spends the call's deadline: the call gets what is left, and none left means it is not sent", async () => {
+    const { caller, calls } = recording("answer")
+    let come: ((c: Caller) => void) | undefined
+    const c = sessionCaller(
+      () => undefined,
+      () => new Promise<Caller>((ok) => (come = ok)),
+    )
+    setSystemTime(new Date(2_000_000))
+    try {
+      const p = c.call("f", "m", null, { timeoutMs: 1000 })
+      await settled()
+      setSystemTime(new Date(2_000_300))
+      come!(caller)
+      await p
+      expect((calls[0]![3] as { timeoutMs: number }).timeoutMs).toBe(700)
+
+      calls.length = 0
+      const q = c.call("f", "m", null, { timeoutMs: 1000 }).catch((e: unknown) => e)
+      await settled()
+      setSystemTime(new Date(2_001_500))
+      come!(caller)
+      const e = (await q) as ParrotError
+      expect(e.code).toBe("deadline_exceeded")
+      expect(e.message).toContain("waiting for the session")
+      expect(calls).toEqual([])
+    } finally {
+      setSystemTime()
+    }
   })
 
   it("asks the wait for the call's deadline and signal, and says why it gave up", async () => {

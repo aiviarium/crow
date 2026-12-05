@@ -192,8 +192,16 @@ export function hostRpc(host: ModuleHost): Rpc {
     async call(facet, method, input, opts) {
       try {
         const o = withDefaults(facet, opts)
+        // The deadline is the caller's total: the wait for the session spends from it, and the call gets the rest.
+        const began = Date.now()
         const session = await ready({ signal: o.signal, timeoutMs: o.timeoutMs })
-        return await session.call(prefix + facet, method, input, o)
+        const left = o.timeoutMs - (Date.now() - began)
+        if (left <= 0)
+          throw new RpcError(
+            Code.deadlineExceeded,
+            `the ${o.timeoutMs} ms of the call went on waiting for the session; it was not sent`,
+          )
+        return await session.call(prefix + facet, method, input, { ...o, timeoutMs: left })
       } catch (e) {
         throw asRpcError(e)
       }

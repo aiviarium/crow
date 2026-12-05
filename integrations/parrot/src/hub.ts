@@ -70,9 +70,17 @@ export function sessionCaller(session: () => Caller | undefined, ready?: (opts: 
   return {
     call: async (facet, method, input, opts) => {
       const timeoutMs = opts?.timeoutMs ?? CALL_TIMEOUT_MS
+      // The deadline is the caller's total: the wait for the session spends from it, and the call gets the rest.
+      const began = Date.now()
       const s = await current({ signal: opts?.signal, timeoutMs })
+      const left = timeoutMs - (Date.now() - began)
+      if (left <= 0)
+        throw new ParrotError(
+          "deadline_exceeded",
+          `The ${timeoutMs} ms of the call went on waiting for the session; it was not sent`,
+        )
       try {
-        return await s.call(facet, method, input, { timeoutMs, signal: opts?.signal })
+        return await s.call(facet, method, input, { timeoutMs: left, signal: opts?.signal })
       } catch (e) {
         throw asParrotError(e)
       }
