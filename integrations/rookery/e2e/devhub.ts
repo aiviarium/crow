@@ -10,6 +10,9 @@ import type { BrowserContext } from "playwright-core"
 import { buildIsStale } from "../../../packages/web/lib.mjs"
 import { rookeryDir, webDir } from "../tools/shared"
 
+/** The owner of the dev hub, as the hub names people: user:<name>@<issuer ID>. */
+export const OWNER = "user:ada@login.invalid"
+
 export const repo = join(webDir, "..", "..")
 export const webDist = join(repo, "packages", "web", "dist")
 

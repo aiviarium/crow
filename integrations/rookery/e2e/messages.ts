@@ -12,7 +12,7 @@ import { join } from "node:path"
 import type { Session } from "@aiviarium/sparrow"
 import { type Browser, chromium, type Locator, type Page } from "playwright-core"
 import { webDir } from "../tools/shared"
-import { build, connect, hostFor, type Info, start } from "./devhub"
+import { OWNER, build, connect, hostFor, type Info, start } from "./devhub"
 
 const pg = process.env.ROOKERY_TEST_POSTGRES
 if (!pg) {
@@ -154,7 +154,7 @@ async function run(browser: Browser, info: Info, ada: Session) {
     await page.keyboard.press("Escape")
     await page.locator('.sp-bench__activity [aria-label="Inbox"]').click()
     await ada.call("rookery.notify", "Notify.send", {
-      to: "user:ada",
+      to: OWNER,
       kind: "rookery.messages.mention",
       title: "Grace mentioned you in a direct conversation",
       body: "Shipped, the notes are live",
@@ -181,17 +181,17 @@ async function run(browser: Browser, info: Info, ada: Session) {
       const list = (await mo.call("rookery.users", "Users.list", { includeDisabled: true, limit: 50 })) as unknown as {
         users: { principal: string; email?: string | null; login?: string | null; lastSeenAt?: unknown; groups: string[] }[]
       }
-      const owner = list.users.find((u) => u.principal === "user:ada")
+      const owner = list.users.find((u) => u.principal === OWNER)
       if (!owner) throw new Error("the member can't find the owner among the people")
       if (owner.email || owner.login || owner.lastSeenAt || owner.groups.length) throw new Error(`the member sees more than the public fields: ${JSON.stringify(owner)}`)
     })
 
     await step(page, "a member's message that mentions the owner is unread, with the hub's notification for it", async () => {
       const list = (await mo.call("rookery.users", "Users.list", { includeDisabled: false, limit: 50 })) as unknown as { users: { id: string; principal: string }[] }
-      const owner = list.users.find((u) => u.principal === "user:ada")
+      const owner = list.users.find((u) => u.principal === OWNER)
       if (!owner) throw new Error("the member can't find the owner among the people")
       ownerHex = hex(owner.id)
-      withMo = ((await messages(mo, "Conversations.open", { members: ["user:ada"] })) as { id: string }).id
+      withMo = ((await messages(mo, "Conversations.open", { members: [OWNER] })) as { id: string }).id
       await post(mo, withMo, `Hello [Ada](user://${hex(owner.id)}), the studio opens at nine`)
       await unreadBadge(page).getByText("1", { exact: true }).waitFor()
       const toast = page.locator('[data-part="toast"]', { hasText: "mentioned you" }).last()

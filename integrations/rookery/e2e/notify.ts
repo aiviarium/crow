@@ -10,7 +10,7 @@ import { join } from "node:path"
 import { connectWebSocket, Session } from "@aiviarium/sparrow"
 import { type Browser, chromium, type Page } from "playwright-core"
 import { webDir } from "../tools/shared"
-import { build, hostFor, type Info, start } from "./devhub"
+import { OWNER, build, hostFor, type Info, start } from "./devhub"
 
 const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })
@@ -38,7 +38,7 @@ async function step(page: Page, name: string, f: () => Promise<void>) {
 
 /** Sends the owner (user:ada) a notification, as a plugin or another person would. */
 async function send(s: Session, n: { kind: string; title: string; body?: string; link?: string; actions?: { id: string; label: string }[] }) {
-  await s.call("rookery.notify", "Notify.send", { to: "user:ada", data: {}, actions: [], ...n })
+  await s.call("rookery.notify", "Notify.send", { to: OWNER, data: {}, actions: [], ...n })
 }
 
 const inbox = (page: Page) => page.locator('.sp-bench__activity [aria-label="Inbox"]')
