@@ -48,7 +48,8 @@ type Request struct {
 	Listen string
 	// OpenURL is opened once the forward listens, OpenFile written to a
 	// private folder as OpenFileName and opened, with {address}, {host}
-	// and {port} replaced in either.
+	// and {port} replaced in either. Only http, https and mailto URLs are
+	// opened, and only files of the types in fileTypes (open.go).
 	OpenURL, OpenFile, OpenFileName string
 }
 
@@ -167,6 +168,9 @@ func Serve(ctx context.Context, n *nd.Node, in *session.ServerCall, req Request,
 	if err != nil {
 		return &session.Error{Code: status.InvalidArgument, Message: err.Error()}
 	}
+	if err := checkOpen(req); err != nil {
+		return &session.Error{Code: status.InvalidArgument, Message: err.Error()}
+	}
 	addr := req.Listen
 	if addr == "" {
 		addr = "127.0.0.1:0"
@@ -231,9 +235,9 @@ func launch(req Request, addr string, open Opener) error {
 	r := strings.NewReplacer("{address}", addr, "{host}", host, "{port}", port)
 	switch {
 	case req.OpenFile != "":
-		name := filepath.Base(req.OpenFileName)
-		if name == "." || name == string(filepath.Separator) || name == "" {
-			name = "forward"
+		name, err := safeFileName(req.OpenFileName)
+		if err != nil {
+			return err
 		}
 		dir, err := os.MkdirTemp("", "sparrow-forward-")
 		if err != nil {
@@ -247,7 +251,11 @@ func launch(req Request, addr string, open Opener) error {
 		// when the system clears its temporary files.
 		return open(p)
 	case req.OpenURL != "":
-		return open(r.Replace(req.OpenURL))
+		target := r.Replace(req.OpenURL)
+		if err := checkURL(target); err != nil {
+			return err
+		}
+		return open(target)
 	}
 	return nil
 }

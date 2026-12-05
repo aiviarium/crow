@@ -213,6 +213,27 @@ func TestForwardThroughTheHub(t *testing.T) {
 	if session.Code(err) != status.InvalidArgument {
 		t.Fatalf("listening on every address: %v", err)
 	}
+	// What the caller asks to open is refused before anything listens, and nothing is opened.
+	o.mu.Lock()
+	before := len(o.targets)
+	o.mu.Unlock()
+	for name, in := range map[string]value.Struct{
+		"a file: URL":         {0: "svc", 1: "Net.connect", 2: map[string]any{"port": "7"}, 4: "file:///etc/passwd"},
+		"a program as a file": {0: "svc", 1: "Net.connect", 2: map[string]any{"port": "7"}, 5: "#!/bin/sh\n", 6: "x.sh"},
+	} {
+		bad, err := cli.Open(ctx, "desktop", "Desktop.forward", in, nil)
+		if err == nil {
+			_, err = bad.Recv(ctx)
+		}
+		if session.Code(err) != status.InvalidArgument {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.targets) != before {
+		t.Fatalf("opened %v", o.targets[before:])
+	}
 }
 
 func TestInput(t *testing.T) {
