@@ -227,7 +227,7 @@ describe('immersive keys', () => {
     const tiles = () => Array.from(rail().querySelectorAll<HTMLElement>('.sp-imm-tab'));
     const tile = (label: string) => tiles().find((t) => t.getAttribute('aria-label') === label)!;
     // The hub's access rules are a page of Settings, for an admin.
-    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'About']);
+    expect(tiles().map((t) => t.getAttribute('aria-label'))).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'Health', 'About', 'Developer']);
     expect(tile('Appearance').getAttribute('aria-current')).toBe('true');
     expect(el.querySelector('.sp-imm [role="tablist"]')).toBeNull();
     run(() => tile('Storage').click());

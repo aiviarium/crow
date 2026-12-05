@@ -6,6 +6,7 @@ import { Api } from "./api"
 import { registerConsole } from "./app"
 import { type CodeModule, codeKey, codeModuleId } from "./code/api"
 import { type CollabModule, collabKey, collabModuleId, type EditorModule, editorKey, editorModuleId } from "./editor/api"
+import { rookeryHealth } from "./health"
 import { hostRpc } from "./rpc"
 import { installStyle } from "./style"
 
@@ -48,16 +49,10 @@ export default function register(host: ModuleHost): void {
   // The collab module uses the editor module's ProseMirror, so the editor's loads first.
   const loadCollab = lazy<CollabModule>(collabModuleId(host.module.id), collabKey(host.module.facet), loadEditor)
   const loadCode = lazy<CodeModule>(codeModuleId(host.module.id), codeKey(host.module.facet))
-  const stop = registerConsole(
-    uiFor(host),
-    new Api(hostRpc(host)),
-    namespaceOf(host.module.facet),
-    nameHub,
-    caps,
-    loadEditor,
-    loadCollab,
-    loadCode,
-  )
+  const api = new Api(hostRpc(host))
+  // What the shell's health page shows of this hub's Rookery.
+  host.onDispose(host.provide(`crow.health:${host.module.facet}`, rookeryHealth(api)))
+  const stop = registerConsole(uiFor(host), api, namespaceOf(host.module.facet), nameHub, caps, loadEditor, loadCollab, loadCode)
   host.onDispose(() => {
     named?.()
     stop()

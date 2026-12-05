@@ -13,6 +13,8 @@ export interface Machine {
   facet: string
   /** What people call it. */
   label: string
+  /** The service's version, from the facet's parrot.version annotation, where the service names it. */
+  version?: string
 }
 
 /** What the integration needs of the page. Tests give it one on an in-memory session. */
@@ -57,8 +59,13 @@ export function machineLabel(facet: string): string {
 }
 
 /** The machines of a schema, in name order. */
-export function machinesOf(facets: { name: string }[]): Machine[] {
-  return facets.map((f) => ({ facet: f.name, label: machineLabel(f.name) })).sort((a, b) => a.label.localeCompare(b.label))
+export function machinesOf(facets: { name: string; annotations?: Record<string, unknown> }[]): Machine[] {
+  return facets
+    .map((f) => {
+      const v = f.annotations?.["parrot.version"]
+      return { facet: f.name, label: machineLabel(f.name), ...(typeof v === "string" ? { version: v } : {}) }
+    })
+    .sort((a, b) => a.label.localeCompare(b.label))
 }
 
 /** What `sessionCaller` waits under for a session that is not there yet. */
