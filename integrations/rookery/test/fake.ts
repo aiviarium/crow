@@ -31,7 +31,7 @@ import type {
 import { hashOf, implementsIface } from "../src/api"
 import type { Call, CallOptions, Rpc } from "../src/rpc"
 import { Code, RpcError } from "../src/rpc"
-import { dockerEngine, type Facet, facetBytes, facetOf as facetDoc, incusServer, incusTypes } from "./facets"
+import { dockerEngine, type Facet, facetBytes, facetOf as facetDoc, incusServer } from "./facets"
 
 export const HOST_ID = "0f7c2a9e-1b3d-4c5e-8f60-123456789abc"
 export const HOST_HEX = HOST_ID.replace(/-/g, "")
@@ -239,15 +239,7 @@ export function world(): World {
               facet: facetBytes(incusServer),
             },
           ],
-          collections: [],
-          webhooks: [],
           migrates: false,
-          types: facetBytes(incusTypes),
-          settings: "Settings",
-          connections: [],
-          schedules: [],
-          spaceKinds: [],
-          migratesData: false,
         },
         facets: ["incus"],
         installedAt: t0,
@@ -830,16 +822,10 @@ export class FakeRpc implements Rpc {
         label: id,
         version: "1.0.0",
         permissions: ["machines:apply"],
-        requires: { rookery: "^1.0.0" },
+        requires: { rookery: "^2.0.0" },
         definition: {
           features: [],
-          collections: [],
-          webhooks: [],
           migrates: false,
-          connections: [],
-          schedules: [],
-          spaceKinds: [],
-          migratesData: false,
         },
         digest: new Uint8Array(32),
       })),

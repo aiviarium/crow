@@ -44,8 +44,8 @@ async function writeDocs(): Promise<string[]> {
   const rookery = rookeryDir()
   if (!rookery) throw new Error("no Rookery checkout")
   const files: string[] = []
-  for (const name of ["rookery.console", "rookery.server", "rookery.web", "rookery.plugins"]) {
-    const v = (await Bun.file(join(rookery, "interfaces", "vectors", `${name}@1.json`)).json()) as {
+  for (const [name, major] of [["rookery.console", 1], ["rookery.server", 1], ["rookery.web", 1], ["rookery.plugins", 2]] as const) {
+    const v = (await Bun.file(join(rookery, "interfaces", "vectors", `${name}@${major}.json`)).json()) as {
       vectors: { type: string; canonical_cbor: string }[]
     }
     const hex = v.vectors.find((x) => x.type === "interface")?.canonical_cbor

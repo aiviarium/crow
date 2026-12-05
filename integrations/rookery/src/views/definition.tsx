@@ -39,16 +39,6 @@ export function featureParts(f: FeatureDefinition): { config: string[]; actions:
 
 const list = (l: readonly string[], none = "none") => (l.length ? l.join(", ") : none)
 
-/** The settings a definition declares, by their labels. */
-function settingsOf(d: PluginDefinition): string[] {
-  if (!d.settings || !d.types?.length) return []
-  try {
-    return formOf(decodeFacet(d.types), d.settings).fields.map((x) => x.title ?? x.key)
-  } catch {
-    return []
-  }
-}
-
 export function Permissions(p: { permissions: readonly string[] }) {
   if (!p.permissions.length) return <div className="sp-muted">None</div>
   return (
@@ -94,24 +84,7 @@ export function Definition(p: { plugin: string; definition: PluginDefinition }) 
       <Props
         items={[
           { label: "Features", value: d.features.length ? String(d.features.length) : "none" },
-          { label: "Settings", value: list(settingsOf(d)) },
-          {
-            label: "Collections",
-            value: list(
-              d.collections.map(
-                (c) =>
-                  `${c.name} (${c.scope}${c.history ? ", history" : ""}${c.trash ? ", trash" : ""}${c.entity ? `, entities ${c.entity.scheme}` : ""})`,
-              ),
-            ),
-          },
-          { label: "Space kinds", value: list(d.spaceKinds.map((s) => s.label)) },
-          {
-            label: "Upgrades",
-            value:
-              [d.migrates ? "carries feature config over" : "", d.migratesData ? "migrates its collections" : ""]
-                .filter(Boolean)
-                .join("; ") || "no migrations",
-          },
+          { label: "Upgrades", value: d.migrates ? "carries feature config over" : "no migrations" },
         ]}
       />
     </div>

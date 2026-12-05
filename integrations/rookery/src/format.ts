@@ -2,15 +2,12 @@
 
 import type { ConsoleHostState, HostInfo, HostState, Invite, JobState, Level, SystemUnit, Tone } from "./api"
 
-/** What each permission a plugin's manifest asks for lets it do, as platform/api/plugindef.Permissions says. */
+/** What each permission a plugin's manifest asks for lets it do, as rookery/plugindef.Permissions says. */
 export const PERMISSIONS: Record<string, string> = {
   "machines:apply": "run its features as root on the hosts whose profiles list them",
-  data: "keep rows in its own collections",
-  storage: "keep values in its own storage",
   jobs: "run jobs of its own kinds",
   "secrets:read": "read the secrets it is given",
   "hosts:view": "see the hosts and their state",
-  "people:view": "see the installation's people and groups",
 }
 
 /** A permission in plain words. */
