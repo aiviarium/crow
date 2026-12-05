@@ -2,6 +2,7 @@
 // The shell's built-in hub UI: the hub views, the connect dialog, and the workspace and switcher that hold them.
 // Every function reads a HubContext; build it from getters so a view always sees the current connection.
 
+import { bindDesktopSpelling, useSpellingPrefs } from './desktop-spelling.js';
 import { cbor } from '@aiviarium/sparrow';
 import { createElement } from 'react';
 import { ensureStyles, esc } from '@crow/kit/common.js';
@@ -455,6 +456,7 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { 
   // The person's arrangement of the navigation: on the device for this hub, and on the hub when it keeps it.
   const kept = keepCustom(uiRoot.nav, { key: `sparrow.ui.nav.custom:${ctx.hub?.url ?? 'local'}`, store: deviceStore() });
   kept.use(ctx.prefs);
+  useSpellingPrefs(ctx.prefs);
   // Home's layout, the same way.
   const homeKept = keepWidgetLayout({ key: `sparrow.ui.home:${ctx.hub?.url ?? 'local'}`, prefsKey: 'home', device: deviceStore() });
   homeKept.use(ctx.prefs);
@@ -468,6 +470,7 @@ function mountFrame(el: HTMLElement, ctx: HubContext, layout: LayoutId, app?: { 
   });
   async function refresh(o: RefreshOptions = {}): Promise<void> {
     kept.use(ctx.prefs);
+    useSpellingPrefs(ctx.prefs);
     homeKept.use(ctx.prefs);
     const session = ctx.session;
     if (session !== drawnSession || o.data) {
@@ -519,6 +522,7 @@ export function mountShell(el: HTMLElement, ctx: HubContext, opts: { layout?: st
   // The person's theme, accent, corners, density and backdrop, kept on the device.
   appearance();
   markFrameless();
+  bindDesktopSpelling();
   const layout = layoutOf(opts.layout) ?? 'workbench';
   const ws = mountFrame(el, ctx, layout);
   return { ...ws, layout: () => (phone() ? 'immersive' : layout) };

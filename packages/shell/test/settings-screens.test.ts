@@ -117,4 +117,33 @@ describe('settings screens', () => {
     run(() => unmountScreen(el));
     el.remove();
   });
+
+  it('offers spelling settings in the desktop app only', async () => {
+    const el = mounted();
+    await settled(() => renderAppSettings(el, ctx(null, { updateSettings: vi.fn(async () => {}), oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: [], profiles: [] as never })));
+    expect(el.textContent).not.toContain('Spelling');
+    run(() => unmountScreen(el));
+    el.remove();
+
+    let state = { enabled: true, languages: ['en-US'], custom: false, system: ['en-US'], available: ['en-US', 'de', 'fr'] };
+    const set = vi.fn(async (patch: { enabled?: boolean; languages?: string[] }) => {
+      state = { ...state, ...patch, custom: patch.languages ? patch.languages.length > 0 : state.custom };
+      return state;
+    });
+    (window as { sparrowElectron?: object }).sparrowElectron = { spelling: { misspelled: () => false, suggest: () => [], add: async () => true, state: async () => state, set } };
+    try {
+      const desk = mounted();
+      await settled(() => renderAppSettings(desk, ctx(null, { updateSettings: vi.fn(async () => {}), oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: [], profiles: [] as never })));
+      await until(() => expect(desk.textContent).toContain('Spelling'));
+      expect(desk.textContent).toContain('Following the system');
+      const toggle = desk.querySelector<HTMLElement>('#sp-spell-toggle')!;
+      run(() => toggle.click());
+      await until(() => expect(set).toHaveBeenCalledWith({ enabled: false }));
+      await until(() => expect(desk.querySelector<HTMLInputElement>('#sp-spell-languages')?.disabled || desk.querySelector('#sp-spell-languages')?.closest('[data-disabled]')).toBeTruthy());
+      run(() => unmountScreen(desk));
+      desk.remove();
+    } finally {
+      delete (window as { sparrowElectron?: object }).sparrowElectron;
+    }
+  });
 });

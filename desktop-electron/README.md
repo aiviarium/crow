@@ -84,9 +84,11 @@ page ── window.sparrowHost (/host.js served by src/web.ts)
 - **Ctrl+Alt+Shift+R** is caught in `before-input-event` on both windows and calls `EscapeHotkey`.
 - **sparrow:// links.** A second launch with a link hands it to the running window (`second-instance`), emitting `sparrow:link`.
 
+**Spelling** (`src/spelling.ts`): Chromium checks words in the window. The page's text menu draws the corrections (the browser's own menu never opens over it), asking the preload's `spelling.misspelled` and `spelling.suggest` (`webFrame`). `spelling:state`, `spelling:set` and `spelling:add` (IPC, from the app's own frame only) read and change whether checking is on and its languages, which are kept in `electron-settings.json` as `"spelling": {"enabled": true, "languages": null}`. No languages means the system's. The page also keeps the choice on the hub (`client.crow.spelling`) and sends it here when it differs. Only the languages the session lists as available are taken, five at most; macOS checks through the system and offers no choice.
+
 ## Security
 
-- The window: `contextIsolation`, `sandbox`, no `nodeIntegration`, `webSecurity`; the preload exposes only `sparrowElectron` (binding names, `call`, `on`). No `<webview>`, no new windows (links go to the system browser), and navigation away from the app origin is refused.
+- The window: `contextIsolation`, `sandbox`, no `nodeIntegration`, `webSecurity`; the preload exposes only `sparrowElectron` (binding names, `call`, `on`, and the spelling helpers). No `<webview>`, no new windows (links go to the system browser), and navigation away from the app origin is refused.
 - CSP on every page `src/web.ts` serves: `default-src 'none'`; scripts from the origin, the hashes of the page's inline scripts, `blob:` (the hull imports hash-verified web modules from `blob:` URLs) and `'wasm-unsafe-eval'`; connections to loopback and to `https:`/`wss:` hubs; `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
 - Permissions: the app origin gets clipboard, notifications, fullscreen and pointer or keyboard lock; everything else is refused.
 - Production: a packaged build (`crowProduction` in its `package.json`) or `CROW_ELECTRON_PRODUCTION=1` turns devtools off.

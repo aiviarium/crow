@@ -22,12 +22,14 @@ import {
   State,
   Switch,
   Table,
+  TagInput,
   TextField,
   Badge,
   root,
   type Column,
   AppearanceSettings,
 } from '@crow/kit';
+import { canCheckSpelling, setSpelling, spellingState, type SpellingState } from './desktop-spelling.js';
 import { perfOn, setPerfOn } from './perf.js';
 import { Section, useLoad, type ScreenProps } from './hub-screens.js';
 import { ConfigProblems, adminReadable, commitConfig, readGrants, withGrants, type AdminConfig, type AdminLink, type AdminNode, type AdminSnapshot, type Grant } from './settings.js';
@@ -584,7 +586,42 @@ export function AppearanceScreen(props: ScreenProps): ReactNode {
           </SettingRow>
         </Section>
       ) : null}
+      {canCheckSpelling() ? <SpellingSection /> : null}
     </div>
+  );
+}
+
+/** Whether words are checked as they are typed, and in which languages: the desktop app's. */
+function SpellingSection(): ReactNode {
+  const [state, setState] = useState<SpellingState>();
+  useEffect(() => {
+    let live = true;
+    void spellingState().then((s) => live && setState(s));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!state) return null;
+  const change = (patch: { enabled?: boolean; languages?: string[] }) => void setSpelling(patch).then((s) => s && setState(s));
+  return (
+    <Section title="Spelling">
+      <SettingRow label="Check spelling" for="sp-spell-toggle">
+        <Switch id="sp-spell-toggle" checked={state.enabled} onChange={(enabled) => change({ enabled })} />
+      </SettingRow>
+      {state.available.length ? (
+        <SettingRow label="Languages" description={state.custom ? undefined : 'Following the system'} for="sp-spell-languages" stack>
+          <TagInput
+            id="sp-spell-languages"
+            value={state.custom ? state.languages : []}
+            suggestions={state.available}
+            create={false}
+            disabled={!state.enabled}
+            placeholder={state.custom ? undefined : state.languages.join(', ')}
+            onChange={(languages) => change({ languages })}
+          />
+        </SettingRow>
+      ) : null}
+    </Section>
   );
 }
 
