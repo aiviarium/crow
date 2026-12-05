@@ -110,20 +110,28 @@ async function desktop(browser: Browser, hub: Hub) {
     await page.getByRole("menuitem", { name: "Edit widgets" }).click()
     await page.getByRole("button", { name: "Done", exact: true }).first().waitFor()
     await shot(page, "widgets-editing")
-    // Take one out: Add then offers it back, and nothing but a chat's widgets.
+    // The queue has its panel over the composer, so a new layout has no widget for it: Add offers it, and nothing but a
+    // chat's widgets. Take it out again from its own menu, and Add offers it back.
+    const addQueue = async () => {
+      // A click that lands while a menu is still dismissing can be taken as that dismissal: press Add again.
+      for (let attempt = 1; ; attempt++) {
+        await chat(page).getByRole("button", { name: /^Add/ }).first().click()
+        if (await page.getByRole("menuitem").first().waitFor({ timeout: 2000 }).then(() => true, () => false)) break
+        if (attempt === 3) throw new Error("Add opened no menu")
+      }
+      const offered = (await page.getByRole("menuitem").allTextContents()).map((t) => t.trim())
+      if (offered.length !== 1 || !offered[0]!.startsWith("Queue")) throw new Error(`Add offers ${JSON.stringify(offered)}`)
+      await page.getByRole("menuitem", { name: /^Queue/ }).click()
+      await chat(page).getByRole("button", { name: "Queue widget" }).waitFor()
+    }
+    if (await chat(page).getByRole("button", { name: "Queue widget" }).count()) throw new Error("a new layout has the queue widget")
+    await addQueue()
     await chat(page).getByRole("button", { name: "Queue widget" }).click()
     await page.getByRole("menuitem", { name: "Remove" }).click()
     // The widget's menu is gone before Add opens its own: reading the items of a menu that hasn't drawn yet finds none.
     await page.getByRole("menuitem").first().waitFor({ state: "detached" })
-    // A click that lands while the first menu is still dismissing can be taken as that dismissal: press Add again.
-    for (let attempt = 1; ; attempt++) {
-      await chat(page).getByRole("button", { name: /^Add/ }).first().click()
-      if (await page.getByRole("menuitem").first().waitFor({ timeout: 2000 }).then(() => true, () => false)) break
-      if (attempt === 3) throw new Error("Add opened no menu")
-    }
-    const offered = (await page.getByRole("menuitem").allTextContents()).map((t) => t.trim())
-    if (offered.length !== 1 || !offered[0]!.startsWith("Queue")) throw new Error(`Add offers ${JSON.stringify(offered)}`)
-    await page.getByRole("menuitem", { name: /^Queue/ }).click()
+    await chat(page).getByRole("button", { name: "Queue widget" }).waitFor({ state: "detached" })
+    await addQueue()
     await page.getByRole("button", { name: "Done", exact: true }).first().click()
     await page.getByRole("button", { name: "Done", exact: true }).first().waitFor({ state: "detached" })
     // The arrangement is the person's, kept on the device.
@@ -250,6 +258,37 @@ async function phone(browser: Browser, hub: Hub) {
     if (!box || box.y + box.height > 812) throw new Error(`the composer is off the screen: ${JSON.stringify(box)}`)
     const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
     if (wide) throw new Error("the page scrolls sideways")
+  })
+  await step(page, "while a turn runs, the composer's bar fits a phone in light and dark, its controls apart", async () => {
+    await write(page, "[[hold]]")
+    await chat(page).locator('.pa-chat[data-state="running"]').or(page.locator('.pa-chat[data-state="running"]')).first().waitFor()
+    for (const scheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme)
+      // The page slides in when it opens: look once it has settled.
+      await page.waitForTimeout(800)
+      await shot(page, `phone-running-${scheme}`)
+      // What sits in the bar: each control keeps its own place, inside the bar.
+      const boxes = await page.evaluate(() => {
+        const bar = document.querySelector(".cr-composer__bar")!
+        const own = bar.getBoundingClientRect()
+        const kids = [...bar.querySelectorAll<HTMLElement>("button")]
+          .map((e) => {
+            const r = e.getBoundingClientRect()
+            return { name: e.getAttribute("aria-label") ?? e.getAttribute("data-part") ?? "", x: r.x, right: r.right, w: r.width }
+          })
+          .filter((b) => b.w > 0)
+        return { bar: { x: own.x, right: own.right }, kids }
+      })
+      for (const b of boxes.kids)
+        if (b.x < boxes.bar.x - 1 || b.right > boxes.bar.right + 1) throw new Error(`${scheme}: ${b.name} leaves the bar: ${JSON.stringify(boxes)}`)
+      for (let i = 0; i < boxes.kids.length; i++)
+        for (let j = i + 1; j < boxes.kids.length; j++) {
+          const a = boxes.kids[i]!
+          const c = boxes.kids[j]!
+          if (a.x < c.right - 1 && c.x < a.right - 1) throw new Error(`${scheme}: ${a.name} and ${c.name} overlap: ${JSON.stringify(boxes)}`)
+        }
+    }
   })
   await ctx.close()
 }

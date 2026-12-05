@@ -21,7 +21,7 @@ import {
   type WidgetBoardState,
   WidgetZone,
 } from "@crow/kit"
-import { Composer, ComposerChoice, type ComposerItem, type ComposerOption, type ComposerSubmit } from "@crow/ui"
+import { Composer, ComposerChoice, type ComposerItem, type ComposerOption, ComposerOptions, type ComposerSubmit } from "@crow/ui"
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import {
   type Attached,
@@ -159,32 +159,40 @@ function Settings(p: { ctx: AgentsCtx; session: Session; provider: Provider; con
         p.ctx.ui.toast({ title: `The new ${what} applies when the agent starts again`, tone: "info" })
     })
   return (
-    <>
-      {provider.models.length > 1 ? (
-        <ComposerChoice
-          label="Model"
-          options={options(provider.models)}
-          value={session.model ?? provider.defaultModel}
-          onChange={(model) => change("model", "liveModel", { model })}
-        />
-      ) : null}
-      {efforts.length > 1 ? (
-        <ComposerChoice
-          label="Effort"
-          options={options(efforts)}
-          value={session.effort ?? provider.defaultEffort}
-          onChange={(effort) => change("effort", "liveEffort", { effort })}
-        />
-      ) : null}
-      {provider.modes.length > 1 ? (
-        <ComposerChoice
-          label="Mode"
-          options={options(provider.modes)}
-          value={session.mode ?? provider.defaultMode}
-          onChange={(mode) => change("mode", "liveMode", { mode })}
-        />
-      ) : null}
-    </>
+    <ComposerOptions
+      settings={[
+        ...(provider.models.length > 1
+          ? [
+              {
+                label: "Model",
+                options: options(provider.models),
+                value: session.model ?? provider.defaultModel,
+                onChange: (model: string) => change("model", "liveModel", { model }),
+              },
+            ]
+          : []),
+        ...(efforts.length > 1
+          ? [
+              {
+                label: "Effort",
+                options: options(efforts),
+                value: session.effort ?? provider.defaultEffort,
+                onChange: (effort: string) => change("effort", "liveEffort", { effort }),
+              },
+            ]
+          : []),
+        ...(provider.modes.length > 1
+          ? [
+              {
+                label: "Mode",
+                options: options(provider.modes),
+                value: session.mode ?? provider.defaultMode,
+                onChange: (mode: string) => change("mode", "liveMode", { mode }),
+              },
+            ]
+          : []),
+      ]}
+    />
   )
 }
 
@@ -216,7 +224,10 @@ const deviceStore = {
 
 export const TERMINAL_KEY = "parrot.agents.terminal"
 
-/** The layout a chat starts from until the person arranges it: the numbers beside it, what waits over the composer. */
+/**
+ * The layout a chat starts from until the person arranges it: the numbers beside it. The queue is in the panel over the
+ * composer, so its widget isn't here; it is offered by Add, and a layout that has it keeps it.
+ */
 export function initialLayout(ns: string) {
   const id = widgetIds(ns)
   return [
@@ -224,7 +235,6 @@ export function initialLayout(ns: string) {
     { id: id.checkout, zone: "side" },
     { id: id.usage, zone: "side" },
     { id: id.rate, zone: "side" },
-    { id: id.queue, zone: "bar" },
   ]
 }
 

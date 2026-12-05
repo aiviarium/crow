@@ -29,6 +29,7 @@ export {
   sameSegments,
   segmentsToText as composerText,
 } from "./editor"
+export { ComposerOptions, type ComposerOptionsProps, type ComposerSetting } from "./options"
 export {
   type ActiveTrigger,
   filterItems,

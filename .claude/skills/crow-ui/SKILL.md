@@ -34,7 +34,7 @@ it first; this skill only adds what is Crow's.
 |---|---|---|
 | Widgets | the kit | Widget boards and areas are the kit's (`WidgetDashboard`, `WidgetZone`, docs/ui.md 5.14); a chat view hosts its widget area there |
 | Chat | `src/chat` | chat-message, tool-step, tool-steps, approval-card, token, chat-media, media-viewer, context-widget, rate-widget, effort-menu, composer-choice |
-| Composer | `src/composer` | composer, composer-attachments (editor with atomic chips in `editor.ts`, trigger menus on a Base UI popover) |
+| Composer | `src/composer` | composer, composer-attachments, composer-options (the settings as pickers, or on a phone one button and a sheet; editor with atomic chips in `editor.ts`, trigger menus on a Base UI popover) |
 | Dictation | `src/dictation` | dictation, plus `Transcriber`, `TranscriberProvider`, `useDictation` |
 | Code | `src/code` | diff-view, diff-files, code-editor (`diff.ts`: parsePatch, diffStrings, diffWords) |
 | Board | `src/board` | board, board-lane, board-card (`move.ts`) |

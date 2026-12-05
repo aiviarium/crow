@@ -25,7 +25,7 @@ The types and the client come from `@aiviarium/parrot-api` (`deps/parrot/package
 | `src/follow.ts` | `Follow`: a watch started again a while after it ends, and at once when the hub changes |
 | `src/host.ts` | `HostAccess`: what a machine's Rookery host offers beside the service, found from the schema (`host.<id>` and `host.<id>.vcs`): terminals (`Sessions.list`, `Terminals.run`, `Sessions.attach`) and version control (`rookery.vcs@1`). Absent where the machine has no host |
 | `src/checkout.ts` | `Checkouts`: a checkout's branch and changed paths through the provider, read when first asked for and after a turn ends |
-| `src/widgets.tsx`, `src/rate.ts` | The chat's widget area and its widgets (context, output rate, usage, checkout, queue); `Rate` turns usage totals into tokens per second |
+| `src/widgets.tsx`, `src/rate.ts` | The chat's widget area and its widgets (context, output rate, usage, checkout, queue). A new chat's layout has no queue widget, since the `Queue` panel is over the composer; Add offers it, and a saved layout that has it keeps it; `Rate` turns usage totals into tokens per second |
 | `src/composer.ts` | What a prompt carries beyond text: `@` mentions read through the provider, attached files, `promptOf` |
 | `src/views/terminal.tsx` | The terminal pane: the host terminal labelled with the session, joined live |
 | `src/names.ts` | Ids and ref kinds; a session's ref carries its machine's facet in `params.facet` |
@@ -52,7 +52,7 @@ Both collections have `ops.create`, so the kit gives them New session. It sets t
 
 ## The chat's composer
 
-- The session's model, effort and mode are `ComposerChoice`s in `tools`; a change is `Sessions.configure`. Without the agent's `liveModel`, `liveEffort` or `liveMode` feature the change applies when the CLI starts again, and a toast says so.
+- The session's model, effort and mode are one `ComposerOptions` in `tools`: a picker each where there is room, and on a phone one button (the model's name) that opens a sheet with all three, so the bar never outgrows 375px. The delivery choice in `toolsEnd` stays a compact menu button; a change is `Sessions.configure`. Without the agent's `liveModel`, `liveEffort` or `liveMode` feature the change applies when the CLI starts again, and a toast says so.
 - While a turn runs, a choice in `toolsEnd` says what a message does: Steer (where the agent can), Queue, or Interrupt (where it can). Until the agent's features are read there is no choice and the service picks (`auto`).
 - Queued messages are not in the conversation: they are the `Queue` over the composer, in the order of `Session.queue`. A row has a handle (drag, or the arrow keys; Move up and Move down on a phone), Edit (`Sessions.edit`, in place, Ctrl+Enter saves, Esc leaves; the prompt keeps its context, and one with files isn't edited, since a file can't be sent again), Send now (`Sessions.promote`, only where the agent has `steer`) and Take out of the queue (`Sessions.unqueue`). A queue that an interrupt, a stop, a restart or a failed start paused says Paused and has Resume (`Sessions.resume`). A session's `error` shows under the conversation.
 - The agent's commands and skills fill the `/` menu: a prompt that starts with `/name` runs one.

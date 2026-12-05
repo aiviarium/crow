@@ -6,6 +6,7 @@ import { ago, stateMark } from "../src/format"
 import { asParrotError, describe as describeError, machineLabel, machinesOf } from "../src/hub"
 import { safeHref } from "../src/markdown"
 import { kinds, sessionOf } from "../src/names"
+import { initialLayout } from "../src/views/chat"
 import { beforeIn, dropped } from "../src/views/queue"
 import { blocksOf, childrenOf, diffCounts, patchOf, stepOf } from "../src/views/transcript"
 
@@ -251,5 +252,18 @@ describe("the queue", () => {
     // Dropped where it already is: nothing to send.
     expect(dropped(order, "b", "a", true)).toBeUndefined()
     expect(dropped(order, "a", "a", false)).toBeUndefined()
+  })
+})
+
+describe("the chat's starting layout", () => {
+  it("has the numbers beside the conversation, and no widget for the queue that has its panel", () => {
+    const layout = initialLayout("parrot.agents")
+    expect(layout.map((w) => w.id)).toEqual([
+      "parrot.agents.chat.context",
+      "parrot.agents.chat.checkout",
+      "parrot.agents.chat.usage",
+      "parrot.agents.chat.rate",
+    ])
+    expect(layout.every((w) => w.zone === "side")).toBe(true)
   })
 })

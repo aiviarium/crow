@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { cell, forcePhone, root, useCell } from "@crow/kit"
 import { act } from "react"
-import { Composer, ComposerAttachments, type ComposerProps, type ComposerSubmit, type ComposerValue } from "../src"
+import {
+  Composer,
+  ComposerAttachments,
+  ComposerOptions,
+  type ComposerProps,
+  type ComposerSubmit,
+  type ComposerValue,
+} from "../src"
 import { flatOffset, flatText, selectFlat, selectionFlat } from "../src/composer/editor"
 import { mount, tick } from "./util"
 
@@ -681,6 +688,66 @@ describe("crow.composer@1 on a phone", () => {
     } finally {
       forcePhone(null)
     }
+  })
+})
+
+describe("crow.composer-options@1", () => {
+  const settings = (picked: string[]) => [
+    {
+      label: "Model",
+      options: [
+        { id: "deep", label: "Deep" },
+        { id: "fast", label: "Fast" },
+      ],
+      value: "deep",
+      onChange: (id: string) => picked.push(`model:${id}`),
+    },
+    {
+      label: "Mode",
+      options: [
+        { id: "ask", label: "Ask first" },
+        { id: "plan", label: "Plan" },
+      ],
+      value: "ask",
+      onChange: (id: string) => picked.push(`mode:${id}`),
+    },
+    { label: "Empty", options: [] },
+  ]
+
+  test("is a picker for each setting where there is room, and nothing for a setting with no choices", () => {
+    const { el } = track(mount(() => <ComposerOptions settings={settings([])} />))
+    expect(all("[data-part=composer-choice]").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Model: Deep",
+      "Mode: Ask first",
+    ])
+    expect(el.querySelector("[data-part=composer-options]")).toBeNull()
+  })
+
+  test("is one button on a phone that names the first choice and opens a sheet with all of them", async () => {
+    forcePhone(true)
+    try {
+      const picked: string[] = []
+      track(mount(() => <ComposerOptions settings={settings(picked)} />))
+      expect(document.querySelector("[data-part=composer-choice]")).toBeNull()
+      const options = one("[data-part=composer-options]")
+      expect(options.textContent).toBe("Deep")
+      expect(options.getAttribute("aria-label")).toBe("Options: Model Deep, Mode Ask first")
+      click(options)
+      await settle()
+      const plan = all("[role=radio]")
+        .map((r) => r.closest("label"))
+        .find((l) => l?.textContent?.includes("Plan"))
+      click(plan as HTMLElement)
+      await settle()
+      expect(picked).toEqual(["mode:plan"])
+    } finally {
+      forcePhone(null)
+    }
+  })
+
+  test("draws nothing without a setting", () => {
+    const { el } = track(mount(() => <ComposerOptions settings={[]} />))
+    expect(el.innerHTML).toBe("")
   })
 })
 

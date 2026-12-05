@@ -1,7 +1,7 @@
 // crow.composer@1: the AI input. It does no network or microphone work.
 
 import { Popover } from "@base-ui/react/popover"
-import { Avatar, Chip, Icon, IconButton, Kbd, RadioGroup, Sheet, StatusDot, usePhone } from "@crow/kit"
+import { Avatar, Chip, Icon, IconButton, Kbd, Sheet, StatusDot, usePhone } from "@crow/kit"
 import {
   type FormEvent,
   type ClipboardEvent as ReactClipboardEvent,
@@ -45,6 +45,7 @@ import {
   segmentsToText,
   selectFlat,
 } from "./editor"
+import { OptionGroup } from "./options"
 import { type ActiveTrigger, filterItems, findTrigger, type TriggerChar, tabsOf } from "./triggers"
 import { useControllable } from "./util"
 
@@ -200,29 +201,6 @@ function Mark(props: { char: TriggerChar; item: ComposerItem }): ReactNode {
         <Icon name={props.item.icon} size="sm" />
       ) : null}
     </span>
-  )
-}
-
-/** One choice of the phone's options sheet: a heading and the kit's radio group. */
-function OptionGroup(props: {
-  title: string
-  value: string | undefined
-  options: ComposerOption[]
-  onChange: (id: string) => void
-}): ReactNode {
-  const id = useId()
-  return (
-    <section className="cr-composer__sheet-group">
-      <h3 className="cr-composer__sheet-title" id={id}>
-        {props.title}
-      </h3>
-      <RadioGroup
-        labelledBy={id}
-        value={props.value}
-        options={props.options.map((o) => ({ value: o.id, label: o.label, help: o.description }))}
-        onChange={(v) => props.onChange(v)}
-      />
-    </section>
   )
 }
 
