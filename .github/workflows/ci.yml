@@ -62,7 +62,6 @@ jobs:
           filters: |
             common: &common
               - 'packages/**'
-              - 'deps/**'
               - 'package.json'
               - 'bun.lock'
               - 'bunfig.toml'
@@ -100,8 +99,6 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
       - uses: ./.github/actions/web
       - run: bun run lint
       - run: bun run typecheck
@@ -121,8 +118,6 @@ jobs:
         project: [desktop, mobile]
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
       - uses: ./.github/actions/web
       # @playwright/test 1.63 drives the playground's tests, playwright-core 1.65 @crow/ui's: each has its Chromium.
       - name: Chromium
@@ -139,7 +134,7 @@ jobs:
         working-directory: packages/ui
         run: bun run e2e
 
-  # The Rookery integration against Rookery's dev hub, built from the deps/rookery submodule.
+  # The Rookery integration against Rookery's dev hub, built from the Rookery release Crow pins.
   rookery:
     name: rookery (the console against Rookery's dev hub)
     needs: changes
@@ -148,14 +143,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - name: Rookery at the pinned release
+        run: |
+          git clone -q --depth 1 --branch "v$(.github/scripts/pinned rookery)" https://github.com/aiviarium/rookery "$RUNNER_TEMP/rookery"
+          echo "ROOKERY_DIR=$RUNNER_TEMP/rookery" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
-          go-version-file: deps/rookery/rookery/go.mod
-          cache-dependency-path: |
-            deps/rookery/go.work.sum
-            deps/sparrow/go/go.sum
+          go-version-file: ${{ runner.temp }}/rookery/rookery/go.mod
+          cache-dependency-path: ${{ runner.temp }}/rookery/go.work.sum
       - uses: ./.github/actions/web
       - name: Chromium
         timeout-minutes: 6
@@ -177,7 +172,7 @@ jobs:
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:server
 
-  # The Magpie integration against Magpie's dev host (cmd/devhub from the deps/magpie submodule: Sparrow and Magpie, no
+  # The Magpie integration against Magpie's dev host (cmd/devhub of the Magpie release Crow pins: Sparrow and Magpie, no
   # Rookery) on Postgres; the live documents' replica runs on the Bun the web action installs.
   magpie:
     name: magpie (Magpie's views against Magpie's dev host)
@@ -198,12 +193,14 @@ jobs:
       MAGPIE_TEST_POSTGRES: postgres://magpie:magpie-test@127.0.0.1:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - name: Magpie at the pinned release
+        run: |
+          git clone -q --depth 1 --branch "v$(.github/scripts/pinned magpie)" https://github.com/aiviarium/magpie "$RUNNER_TEMP/magpie"
+          echo "MAGPIE_DIR=$RUNNER_TEMP/magpie" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
-          go-version-file: deps/magpie/go.mod
-          cache-dependency-path: deps/magpie/go.sum
+          go-version-file: ${{ runner.temp }}/magpie/go.mod
+          cache-dependency-path: ${{ runner.temp }}/magpie/go.sum
       - uses: ./.github/actions/web
       - name: Chromium
         timeout-minutes: 6
@@ -212,7 +209,7 @@ jobs:
           .github/scripts/chromium-deps bunx playwright-core
       # One devhub build for every suite.
       - name: The dev host
-        working-directory: deps/magpie
+        working-directory: ${{ runner.temp }}/magpie
         run: go build -o "$RUNNER_TEMP/devhub" ./cmd/devhub && echo "DEVHUB=$RUNNER_TEMP/devhub" >> "$GITHUB_ENV"
       - name: Magpie's places on a hub without Rookery
         working-directory: integrations/magpie
@@ -233,7 +230,8 @@ jobs:
         working-directory: integrations/magpie
         run: timeout 300 bun run e2e:messages
 
-  # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
+  # The Parrot integration against `parrot serve --fake` (the pinned @aiviarium/parrot-service) on the reference hub of
+  # the pinned Sparrow release.
   parrot:
     name: parrot (the agents against a hub with Parrot's fake agent)
     needs: changes
@@ -242,12 +240,10 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
       - uses: actions/setup-go@v5
         with:
-          go-version-file: deps/sparrow/go/go.mod
-          cache-dependency-path: deps/sparrow/go/go.sum
+          go-version-file: desktop-electron/sidecar/go.mod
+          cache-dependency-path: desktop-electron/sidecar/go.sum
       - uses: ./.github/actions/web
       - name: Chromium
         timeout-minutes: 6
@@ -281,8 +277,6 @@ jobs:
       PACKAGES: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'platforms') }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
       - uses: ./.github/actions/web
       - uses: actions/setup-go@v5
         with:

@@ -13,7 +13,7 @@ Many facets implement the interface, one per machine, each under its node's name
 
 A second module, the agents' setup (`src/setup/`, `dist/setup.js`), is mounted once for every `rookery.console` facet, beside the Rookery console and under its namespace: a host's Agents page is one of the console's host pages (`rookery.console.host.agents`). It builds the page from `@crow/rookery/console`. The two modules reach each other through the capabilities in `src/caps.ts`: the agents offer `START_SESSION`, the setup offers `OPEN_AGENTS` (opens a host's Agents page) and `MANAGES_HOST` (whether the person manages a host, read from its access level when asked). The console offers `PERSON_NAME` (`@crow/rookery/caps`).
 
-The types and the client come from `@aiviarium/parrot-api` (`deps/parrot/packages/parrot-api`). Inside version 1 the interface only grows: read unknown enum values as "unknown" and draw an unknown item kind as a generic step.
+The types and the client come from `@aiviarium/parrot-api` (the pinned Parrot release tarball). Inside version 1 the interface only grows: read unknown enum values as "unknown" and draw an unknown item kind as a generic step.
 
 ## Where things are
 
@@ -90,7 +90,7 @@ Open requests sit at the end of the conversation, oldest first. An approval is a
 
 Every test drives `parrot serve`'s runtime with the fake provider: its directives (`[[text:…]]`, `[[command:ls]]`, `[[edit:a.ts]]`, `[[approve:make]]`, `[[ask:Which?|a|b]]`, `[[hold]]`) script what the agent does, with no model and no timers. A held turn ends when it is steered or interrupted. Every wait has a deadline.
 
-The e2e builds Sparrow's reference hub from `deps/sparrow` (or takes `SPARROW`), serves Crow's page from `packages/web/dist` (run `bun run build` at the root first), registers `parrot serve --provider fake` as a node (only the fake agent, so the CLIs installed on the machine don't matter) and opens the page as a person. A failure leaves a screenshot in `e2e/out/`; `--shots` keeps one per step, and of the approval, the question and the start dialog before they are answered.
+The e2e installs the reference hub of the pinned Sparrow release (or takes `SPARROW`), serves Crow's page from `packages/web/dist` (run `bun run build` at the root first), registers `parrot serve --provider fake` as a node (only the fake agent, so the CLIs installed on the machine don't matter) and opens the page as a person. A failure leaves a screenshot in `e2e/out/`; `--shots` keeps one per step, and of the approval, the question and the start dialog before they are answered.
 
 ```sh
 cd integrations/parrot && bun run typecheck && bun run test && bun run lint:tokens && bun run build && bun run e2e

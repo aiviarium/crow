@@ -1,6 +1,6 @@
 // Rookery's dev hub (cmd/webdev) serving Crow's web build, with a stand-in window.sparrowHost so the page connects as owner.
 //
-// ROOKERY_DIR picks the checkout (else the deps/rookery submodule), WEBDEV a built webdev instead of building one.
+// ROOKERY_DIR picks the checkout (else the one beside Crow in mono), WEBDEV a built webdev instead of building one.
 
 import { join } from "node:path"
 import { buildWeb, type HubInfo, since, startHub } from "@crow/console/test/devhost"
@@ -22,7 +22,7 @@ export async function build(out: string, log: (s: string) => void): Promise<stri
   await buildWeb(log)
   if (process.env.WEBDEV) return process.env.WEBDEV
   const rookery = rookeryDir()
-  if (!rookery) throw new Error("no Rookery checkout: run git submodule update --init, or set ROOKERY_DIR")
+  if (!rookery) throw new Error("no Rookery checkout: set ROOKERY_DIR, or work in mono")
   const bin = join(out, "webdev")
   const t = Date.now()
   const p = Bun.spawn(["go", "build", "-o", bin, "./rookery/cmd/webdev"], { cwd: rookery, stderr: "inherit", stdout: "inherit" })

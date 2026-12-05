@@ -1,5 +1,5 @@
 // The Server page end to end: Crow's page in headless Chromium against Sparrow's reference hub (built from
-// deps/sparrow) with a stand-in for Rookery's rookery.server and rookery.web as a node on it (e2e/server-service.ts):
+// the Sparrow release Crow pins) with a stand-in for Rookery's rookery.server and rookery.web as a node on it (e2e/server-service.ts):
 // a release that would break an installed plugin, upgrading anyway, the web build, and the source dialog that follows
 // releases. At desktop width and on a phone, in dark and light, with screenshots in e2e/out. The dev hub would not do:
 // its own rookery.server has no release to offer.
@@ -169,8 +169,9 @@ const PERSON = "e2e-ada-token"
 const LINK = "e2e-standin-link"
 const NODE = "rookery"
 
-async function run(cmd: string[], opts: { cwd?: string; stdin?: string } = {}) {
-  const p = Bun.spawn(cmd, { cwd: opts.cwd, stdin: opts.stdin === undefined ? "ignore" : new Blob([opts.stdin]), stdout: "pipe", stderr: "pipe" })
+async function run(cmd: string[], opts: { cwd?: string; stdin?: string; env?: Record<string, string | undefined> } = {}) {
+  const p = Bun.spawn(cmd, {
+    env: opts.env, cwd: opts.cwd, stdin: opts.stdin === undefined ? "ignore" : new Blob([opts.stdin]), stdout: "pipe", stderr: "pipe" })
   const [o, err, c] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
   if (c !== 0) throw new Error(`${cmd.slice(0, 3).join(" ")} failed: ${err || o}`)
   return o
@@ -181,7 +182,7 @@ async function buildHub(): Promise<string> {
   if (!existsSync(join(webDist, "index.html")) || (!process.env.CI && buildIsStale())) await run(["bun", "run", "build"], { cwd: repo })
   if (process.env.SPARROW) return process.env.SPARROW
   const bin = join(out, "sparrow")
-  await run(["go", "build", "-o", bin, "./cmd/sparrow"], { cwd: join(repo, "deps", "sparrow", "go") })
+  await run(["go", "install", `github.com/aiviarium/sparrow/go/cmd/sparrow@v${sparrowVersion()}`], { cwd: repo, env: { ...process.env, GOBIN: out } })
   return bin
 }
 
@@ -296,3 +297,11 @@ try {
   if (!process.argv.includes("--keep")) await server.stop()
 }
 process.exit(code)
+
+/** The Sparrow release Crow pins: the version in the kit's @aiviarium/sparrow tarball URL. */
+function sparrowVersion(): string {
+  const pkg = JSON.parse(readFileSync(join(repo, "packages", "kit", "package.json"), "utf8")) as { dependencies: Record<string, string> }
+  const m = /\/download\/v([^/]+)\//.exec(pkg.dependencies["@aiviarium/sparrow"] ?? "")
+  if (!m) throw new Error("packages/kit/package.json names no Sparrow release")
+  return m[1]
+}

@@ -28,12 +28,12 @@
     "lint:tokens": "node ../kit/scripts/lint-tokens.mjs src"
   },
   "dependencies": {
-    "@aiviarium/magpie-api": "workspace:*",
-    "@aiviarium/sparrow": "workspace:*",
-    "@aiviarium/sparrow-client": "workspace:*",
+    "@aiviarium/magpie-api": "https://github.com/aiviarium/magpie/releases/download/v0.1.1/magpie-api-0.1.1.tgz",
+    "@aiviarium/sparrow": "https://github.com/aiviarium/sparrow/releases/download/v0.5.0/sparrow-0.5.0.tgz",
+    "@aiviarium/sparrow-client": "https://github.com/aiviarium/sparrow/releases/download/v0.5.0/sparrow-client-0.5.0.tgz",
     "@crow/kit": "workspace:*",
     "@crow/ui": "workspace:*",
-    "@rookery/api": "workspace:*",
+    "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

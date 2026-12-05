@@ -1,0 +1,8 @@
+#!/bin/sh
+# Prints the release of a sibling repository Crow pins: the version in the URL of its package's release tarball in
+# packages/ or integrations/, such as `pinned rookery` -> 0.2.0. CI checks out or downloads that release.
+set -eu
+cd "$(dirname "$0")/../.."
+v=$(grep -ho "aiviarium/$1/releases/download/v[^/]*/" packages/*/package.json integrations/*/package.json | head -n 1 | sed 's#.*/download/v##; s#/$##')
+[ -n "$v" ] || { echo "no $1 release tarball in packages/ or integrations/" >&2; exit 1; }
+echo "$v"

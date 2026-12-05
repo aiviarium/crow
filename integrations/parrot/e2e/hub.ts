@@ -1,4 +1,4 @@
-// A Sparrow hub (the reference hub, built from deps/sparrow) serving Crow's web build, with `parrot serve --provider fake` as a
+// A Sparrow hub (the reference hub of the Sparrow release Crow pins) serving Crow's web build, with `parrot serve --provider fake` as a
 // node on it, and a stand-in window.sparrowHost so a page connects as a person. Everything lives in a temporary
 // folder that goes when it stops.
 //
@@ -17,7 +17,8 @@ import { buildIsStale } from "../../../packages/web/lib.mjs"
 export const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 export const repo = join(pkgDir, "..", "..")
 export const webDist = join(repo, "packages", "web", "dist")
-const parrotCli = join(repo, "deps", "parrot", "packages", "parrot-service", "src", "cli.ts")
+// The Parrot service of the release Crow pins, from its package.
+const parrotCli = join(repo, "node_modules", "@aiviarium", "parrot-service", "src", "cli.ts")
 
 /** The node and the facet of the Parrot service. */
 export const NODE = "host.studio.parrot"
@@ -28,8 +29,9 @@ const LINK = "e2e-parrot-link"
 
 const since = (t: number) => `${((Date.now() - t) / 1000).toFixed(1)} s`
 
-async function run(cmd: string[], opts: { cwd?: string; stdin?: string } = {}) {
+async function run(cmd: string[], opts: { cwd?: string; stdin?: string; env?: Record<string, string | undefined> } = {}) {
   const p = Bun.spawn(cmd, {
+    env: opts.env,
     cwd: opts.cwd,
     stdin: opts.stdin === undefined ? "ignore" : new Blob([opts.stdin]),
     stdout: "pipe",
@@ -62,7 +64,7 @@ export async function build(out: string, log: (s: string) => void): Promise<stri
   mkdirSync(out, { recursive: true })
   const bin = join(out, "sparrow")
   const t = Date.now()
-  await run(["go", "build", "-o", bin, "./cmd/sparrow"], { cwd: join(repo, "deps", "sparrow", "go") })
+  await run(["go", "install", `github.com/aiviarium/sparrow/go/cmd/sparrow@v${sparrowVersion()}`], { cwd: repo, env: { ...process.env, GOBIN: out } })
   log(`built the hub in ${since(t)}`)
   return bin
 }
@@ -216,4 +218,12 @@ export async function hostFor(ctx: BrowserContext, config: Record<string, unknow
       UserLinkState: async () => ({}),
     }
   }, config)
+}
+
+/** The Sparrow release Crow pins: the version in the kit's @aiviarium/sparrow tarball URL. */
+function sparrowVersion(): string {
+  const pkg = JSON.parse(readFileSync(join(repo, "packages", "kit", "package.json"), "utf8")) as { dependencies: Record<string, string> }
+  const m = /\/download\/v([^/]+)\//.exec(pkg.dependencies["@aiviarium/sparrow"] ?? "")
+  if (!m) throw new Error("packages/kit/package.json names no Sparrow release")
+  return m[1]
 }
