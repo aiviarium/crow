@@ -13,7 +13,7 @@ import {
   Runtime,
   serveConn,
 } from "@aiviarium/parrot-service"
-import { MetaKeys, memPair, Session } from "@aiviarium/sparrow"
+import { type compat, MetaKeys, memPair, Session } from "@aiviarium/sparrow"
 import type { HostAccess } from "../src/host"
 import { type Hub, machinesOf, sessionCaller } from "../src/hub"
 import { afterTest, tempRoot } from "./cleanup"
@@ -91,7 +91,13 @@ export class TestHub implements Hub {
   private readonly listeners = new Set<() => void>()
   /** What each machine's Rookery host offers, by facet; a machine not named has no host. */
   access = new Map<string, HostAccess>()
+  /** What is wrong with the hub's Parrot services, as findAgents says it. */
+  wrong: compat.Problem[] = []
   constructor(public list: TestMachine[]) {}
+
+  problems() {
+    return this.wrong
+  }
 
   host(facet: string): HostAccess {
     return this.access.get(facet) ?? {}

@@ -2,6 +2,7 @@
 // it ends, and at once when the hub's facets or connection change.
 
 import type { Session } from "@aiviarium/parrot-api"
+import type { compat } from "@aiviarium/sparrow"
 import { StoreHub } from "@crow/kit"
 import { type Ended, Follow, isTerminal, RETRY_MS } from "./follow"
 import { asParrotError, describe, type Hub, type Machine } from "./hub"
@@ -21,6 +22,7 @@ export class Directory {
   /** The machines that left the list, with the timer that forgets them if they don't come back. */
   private readonly gone = new Map<string, ReturnType<typeof setTimeout>>()
   private machinesNow: Machine[] = []
+  private problemsNow: compat.Problem[] = []
   private stopChange: (() => void) | undefined
 
   constructor(
@@ -50,6 +52,7 @@ export class Directory {
   /** Follows the machines the hub has now; with `kick`, watches that wait to start again start now. */
   private sync(kick: boolean) {
     this.machinesNow = this.source.machines()
+    this.problemsNow = this.source.problems()
     const want = new Set(this.machinesNow.map((m) => m.facet))
     // A machine that leaves the list keeps its watch and its sessions for a while: the list is briefly empty while a
     // hub restarts, and what a person was looking at should not go with it. Its watch rests until it comes back.
@@ -86,6 +89,11 @@ export class Directory {
 
   machines(): Machine[] {
     return this.machinesNow
+  }
+
+  /** What is wrong with the hub's Parrot services, as the hub had them when the machines were last read. */
+  problems(): compat.Problem[] {
+    return this.problemsNow
   }
 
   /** Every session, the most recently changed first. */

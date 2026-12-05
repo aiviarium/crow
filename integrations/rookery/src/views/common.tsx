@@ -1,8 +1,10 @@
 // What the console's screens share: the context, sections, and loaded data with its states.
 
-import { type Cell, cell, cx, Empty, type Ref, type Ui, useCell, useRenderer } from "@crow/kit"
+import { compat } from "@aiviarium/sparrow"
+import { Callout, type Cell, cell, cx, Empty, type Ref, type Ui, useCell, useRenderer } from "@crow/kit"
+import { descriptors } from "@rookery/api"
 import { type ComponentType, createElement, type ReactNode, useEffect, useRef, useState } from "react"
-import type { Api, JobRef, PluginInfo } from "../api"
+import type { Api, Iface, JobRef, PluginInfo } from "../api"
 import type { CodeModule } from "../code/api"
 import type { CollabModule, EditorModule } from "../editor/api"
 import { principalLabel } from "../format"
@@ -115,8 +117,34 @@ export function Page(p: { children?: ReactNode; label?: string; fill?: boolean }
   )
 }
 
-/** What to draw when the server has no such facet: what is missing, and that it is not the person's fault. */
-export function Missing(p: { facet: string; what: string }) {
+/** Crow, as a compatibility message names it: the build stamps its version into the bundle (tools/bundle.ts). */
+export const crow: compat.Self = { name: "crow", version: process.env.CROW_VERSION || "0.0.0-dev" }
+
+/**
+ * What is wrong with the hub's interfaces, in Sparrow's own words (compat.message): a callout for each problem, danger
+ * for an error and quiet for a warning. Without `ifaces`, every interface the console uses.
+ */
+export function CompatNotes(p: { api: Api; ifaces?: readonly Iface[] }) {
+  const problems = p.api.problems(p.ifaces)
+  if (!problems.length) return null
+  return (
+    <>
+      {problems.map((x) => (
+        <Callout key={`${x.contract} ${x.have}`} tone={x.severity === "error" ? "danger" : "neutral"}>
+          {compat.message(crow, x)}
+        </Callout>
+      ))}
+    </>
+  )
+}
+
+/**
+ * What to draw when the server has no such facet: what is missing, and that it is not the person's fault. When the
+ * hub has the interface in another major version, that is what the person reads instead.
+ */
+export function Missing(p: { api: Api; facet: string; what: string }) {
+  const iface = Object.hasOwn(descriptors, p.facet) ? (p.facet as Iface) : undefined
+  if (iface && p.api.problems([iface]).some((x) => x.severity === "error")) return <CompatNotes api={p.api} ifaces={[iface]} />
   return <Empty icon="info" title={`${p.what} are not available`} />
 }
 

@@ -76,7 +76,7 @@ export function meActions(ctx: Ctx): MenuItem[] {
 }
 
 export function MeView(p: { ctx: Ctx }) {
-  if (!p.ctx.api.has("rookery.users")) return <Missing facet="rookery.users" what="Your profile" />
+  if (!p.ctx.api.has("rookery.users")) return <Missing api={p.ctx.api} facet="rookery.users" what="Your profile" />
   return <MeInner ctx={p.ctx} />
 }
 

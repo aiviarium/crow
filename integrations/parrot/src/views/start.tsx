@@ -25,7 +25,7 @@ import { type ReactNode, useEffect, useId, useState } from "react"
 import { accountOf, automationFor, automationTerms, ownerOf } from "../accounts"
 import { type Checkouts, hasAbility } from "../checkout"
 import { busy as working } from "../format"
-import { asParrotError, describe } from "../hub"
+import { asParrotError, compatNote, describe } from "../hub"
 import { folderName, PROJECT_LABEL, sessionRef } from "../names"
 import { effortsFor, type Providers, pick } from "../providers"
 import type { SessionsCtx } from "./sessions"
@@ -371,6 +371,14 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
         void submit()
       }}
     >
+      {ctx.directory.problems().map((p) => {
+        const note = compatNote(p)
+        return (
+          <Callout key={`${p.contract} ${p.have}`} tone={note.tone}>
+            {note.text}
+          </Callout>
+        )
+      })}
       {machines.length > 1 ? (
         <Field label="Machine" for={`${id}-machine`}>
           <Select

@@ -1,7 +1,10 @@
 // The machines with a Parrot service, and a client for each. A Parrot service is a facet that implements
 // parrot.agents@1, one per machine, under whatever name its node gave it, here or under a linked hub's peer prefix.
+// They are found by the interface's name and range (findAgents, on Sparrow's compat), so a service one minor version
+// older or newer is a machine too, and one of another major version is a problem to show, never silently left out.
 
-import { AgentsClient, agentsHash, type Caller } from "@aiviarium/parrot-api"
+import { AgentsClient, type Caller, findAgents } from "@aiviarium/parrot-api"
+import { compat } from "@aiviarium/sparrow"
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 import { type HostAccess, hostAccess, sessionWire } from "./host"
 
@@ -15,11 +18,24 @@ export interface Machine {
 /** What the integration needs of the page. Tests give it one on an in-memory session. */
 export interface Hub {
   machines(): Machine[]
+  /**
+   * What is wrong with the Parrot services the hub has: one of another major version (an error), or only older minor
+   * versions (a warning, as some actions fail). No service at all is no problem: it means no machines.
+   */
+  problems(): compat.Problem[]
   client(facet: string): AgentsClient
   /** What the Rookery host of a machine offers beside the service: terminals and version control. */
   host(facet: string): HostAccess
   /** Calls cb when the facets change or the connection comes back. */
   onChange(cb: () => void): () => void
+}
+
+/** Crow, as a compatibility message names it: the build stamps its version into the bundle (tools/bundle.ts). */
+export const crow: compat.Self = { name: "crow", version: process.env.CROW_VERSION || "0.0.0-dev" }
+
+/** A problem in Sparrow's own words, and how a callout shows it: danger for an error, quiet for a warning. */
+export function compatNote(p: compat.Problem): { tone: "danger" | "neutral"; text: string } {
+  return { tone: p.severity === "error" ? "danger" : "neutral", text: compat.message(crow, p) }
 }
 
 /** The deadline every unary call gets, so a view doesn't wait forever. */
@@ -119,7 +135,8 @@ export function hostHub(host: ModuleHost): Hub {
   const access = new Map<string, HostAccess>()
   host.onDispose(host.onSchemaChange(() => access.clear()))
   return {
-    machines: () => machinesOf(host.implementationsOf(agentsHash)),
+    machines: () => machinesOf(findAgents(host.schema).facets),
+    problems: () => findAgents(host.schema).problems.filter((p) => p.kind !== "missing"),
     client: (facet) => new AgentsClient(caller, facet),
     host(facet) {
       let a = access.get(facet)

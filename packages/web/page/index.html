@@ -45,6 +45,8 @@
       import { cbor } from '@aiviarium/sparrow';
       import { IndexedDBSnapshotStore, MemorySnapshotStore, createHull } from '@aiviarium/sparrow-client';
       import * as ui from '@crow/shell';
+      import crow from '/crow.gen.js';
+      import { versionMessage } from '/compat.js';
       import integrations from '/integrations.gen.js';
       import { followIntegrations } from '/integrations.js';
       import * as react from 'react';
@@ -301,9 +303,13 @@
           },
           onModulesRejected: () => trustNotice?.refresh(),
           onConnectionChange: (st) => {
+            // A hub and a Crow whose versions do not go together: say which to update, also while it retries.
+            const mismatch = versionMessage(st.error, crow, crow.hostApi);
+            if (mismatch) lastError = mismatch;
             if (st.status === 'connected') {
               handedRenewed = false;
               signInShown = false;
+              lastError = '';
             } else if (isAuthError(st.error)) {
               if (!handedRenewed) tokenRefused = true;
               else if (!signInShown && isRemote()) {
@@ -337,7 +343,7 @@
           await hull.start();
         } catch (e) {
           startError = e;
-          lastError = String(e?.message || e);
+          lastError = versionMessage(e, crow, crow.hostApi) ?? String(e?.message || e);
         }
         transport = transportLabel(hull.state?.binding, bridged);
         // Crow's integrations for the facets this hub offers (integrations.js); none in recovery.

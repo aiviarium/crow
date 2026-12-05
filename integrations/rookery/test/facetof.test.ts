@@ -1,7 +1,9 @@
 // Platform facets are found by the interface they implement, whatever they are named.
 
 import { expect, describe as group, test } from "bun:test"
+import { compat } from "@aiviarium/sparrow"
 import { Api, hashOf } from "../src/api"
+import { crow } from "../src/views/common"
 import { facetOf as facetDoc } from "./facets"
 import { FakeRpc, world } from "./fake"
 
@@ -63,5 +65,64 @@ group("facets found by interface", () => {
     expect(api.facetOf("rookery.users")).toBe("b.users")
     fake.changed()
     expect(api.facetOf("rookery.users")).toBe("a.users")
+  })
+})
+
+group("facets found by the interface's name and range", () => {
+  // rookery.hosts as Crow is built with it: 1.4.0. The facet's hash is one Crow does not ship, so only what the hub
+  // verified of it says which interface and version it is.
+  function hosts(version?: string) {
+    const fake = new FakeRpc(world(), ["aaa.hosts"])
+    fake.w.schemas["aaa.hosts"] = { ...facetDoc("aaa.hosts", {}), implements: Uint8Array.of(0x0c, 0x0c) }
+    if (version) fake.verified = { "0c0c": ["rookery.hosts", version] }
+    return new Api(fake)
+  }
+  const said = (api: Api) => api.problems(["rookery.hosts"]).map((p) => [p.severity, compat.message(crow, p)])
+
+  test("the version Crow ships, by its hash: found, nothing to say", () => {
+    const fake = new FakeRpc(world(), ["aaa.hosts"])
+    fake.w.schemas["aaa.hosts"] = { ...facetDoc("aaa.hosts", {}), implements: hashOf("rookery.hosts") }
+    const api = new Api(fake)
+    expect(api.facetOf("rookery.hosts")).toBe("aaa.hosts")
+    expect(api.problems()).toEqual([])
+  })
+
+  test("a newer minor version the hub verified: found, nothing to say", () => {
+    const api = hosts("1.5.0")
+    expect(api.facetOf("rookery.hosts")).toBe("aaa.hosts")
+    expect(said(api)).toEqual([])
+  })
+
+  test("an older minor version: found, with a warning", () => {
+    const api = hosts("1.3.0")
+    expect(api.facetOf("rookery.hosts")).toBe("aaa.hosts")
+    expect(said(api)).toEqual([
+      [
+        "warning",
+        `Rookery serves rookery.hosts 1.3.0, older than the 1.4.0 Crow ${crow.version} is built for, so some actions are unavailable. Upgrade Rookery.`,
+      ],
+    ])
+  })
+
+  test("a newer major version: not used, and Crow is to be updated", () => {
+    const api = hosts("2.0.0")
+    expect(api.has("rookery.hosts")).toBe(false)
+    expect(said(api)).toEqual([
+      ["error", `Rookery serves rookery.hosts 2.0.0, and Crow ${crow.version} needs ^1.4.0. Update Crow.`],
+    ])
+  })
+
+  test("an older major version: not used, and Rookery is to be upgraded", () => {
+    const api = hosts("0.9.0")
+    expect(api.has("rookery.hosts")).toBe(false)
+    expect(said(api)).toEqual([
+      ["error", `Rookery serves rookery.hosts 0.9.0, and Crow ${crow.version} needs ^1.4.0. Upgrade Rookery.`],
+    ])
+  })
+
+  test("a hash nobody vouches for, or no facet at all: missing, which is no problem here", () => {
+    expect(hosts().has("rookery.hosts")).toBe(false)
+    expect(hosts().problems()).toEqual([])
+    expect(new Api(new FakeRpc(world(), ["other"])).problems()).toEqual([])
   })
 })

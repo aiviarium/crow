@@ -409,7 +409,7 @@ export function agentsView(ctx: Ctx) {
     )
   }
   return function HostAgents(p: { target: { id: string } }) {
-    if (!ctx.api.has("rookery.profiles")) return <Missing facet="rookery.profiles" what="Profiles" />
+    if (!ctx.api.has("rookery.profiles")) return <Missing api={ctx.api} facet="rookery.profiles" what="Profiles" />
     return <HostAgentsInner target={p.target} />
   }
 }

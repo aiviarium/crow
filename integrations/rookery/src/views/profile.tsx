@@ -207,7 +207,7 @@ export function profileView(ctx: Ctx) {
     )
   }
   return function HostProfile(p: { target: { id: string } }) {
-    if (!ctx.api.has("rookery.profiles")) return <Missing facet="rookery.profiles" what="Profiles" />
+    if (!ctx.api.has("rookery.profiles")) return <Missing api={ctx.api} facet="rookery.profiles" what="Profiles" />
     return <HostProfileInner target={p.target} />
   }
 }

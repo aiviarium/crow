@@ -1,9 +1,9 @@
 // The integration's reach into the hub: calls that wait for the connection, and when it tells stores to look again.
 
 import { describe, expect, it, setSystemTime } from "bun:test"
-import type { Caller } from "@aiviarium/parrot-api"
+import { agentsInterface, agentsKnown, type Caller } from "@aiviarium/parrot-api"
 import type { ModuleHost } from "@aiviarium/sparrow-client"
-import { hostHub, ParrotError, sessionCaller } from "../src/hub"
+import { compatNote, crow, hostHub, ParrotError, sessionCaller } from "../src/hub"
 
 const settled = () => new Promise((ok) => setTimeout(ok, 0))
 
@@ -181,5 +181,77 @@ describe("hostHub's onChange", () => {
     off()
     f.status("connected")
     expect(n).toBe(2)
+  })
+})
+
+describe("hostHub's machines and problems", () => {
+  const shipped = agentsKnown.find((k) => k.version === agentsInterface.version)!
+  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("")
+  /**
+   * A module host on an in-memory schema: facets with the hash of the parrot.agents Crow ships, or with a hash it
+   * does not know that the hub verified as `version` (sparrow.interfaces).
+   */
+  function hostOf(facets: { name: string; version?: string }[]) {
+    const verified = new Map<Uint8Array, [string, string]>()
+    const schema = {
+      facets: facets.map((f, i) => {
+        if (!f.version) return { id: i + 1, name: f.name, implements: shipped.hash }
+        const h = Uint8Array.of(0xf0, i)
+        verified.set(h, ["parrot.agents", f.version])
+        return { id: i + 1, name: f.name, implements: h }
+      }),
+      annotations: { "sparrow.interfaces": verified },
+    }
+    return hostHub({
+      schema,
+      onSchemaChange: () => () => {},
+      onDispose: () => () => {},
+    } as unknown as ModuleHost)
+  }
+  const said = (hub: ReturnType<typeof hostOf>) => hub.problems().map((p) => [compatNote(p).tone, compatNote(p).text])
+  const v = agentsInterface.version
+  const [major, minor] = v.split(".").map(Number) as [number, number]
+
+  it("finds the version Crow ships by its hash, and has nothing to say", () => {
+    const hub = hostOf([{ name: "host.a.parrot" }])
+    expect(hub.machines().map((m) => m.label)).toEqual(["a"])
+    expect(hub.problems()).toEqual([])
+    expect(hex(shipped.hash)).toBe(agentsInterface.hash)
+  })
+
+  it("finds a newer minor version by what the hub verified, and has nothing to say", () => {
+    const hub = hostOf([{ name: "host.a.parrot", version: `${major}.${minor + 1}.0` }])
+    expect(hub.machines().map((m) => m.label)).toEqual(["a"])
+    expect(said(hub)).toEqual([])
+  })
+
+  it("finds an older minor version, and warns quietly that some actions are unavailable", () => {
+    const hub = hostOf([{ name: "host.a.parrot", version: `${major}.0.0` }])
+    expect(hub.machines().map((m) => m.label)).toEqual(["a"])
+    if (minor === 0) return // no older minor version to have
+    expect(said(hub)).toEqual([
+      [
+        "neutral",
+        `Parrot serves parrot.agents ${major}.0.0, older than the ${v} Crow ${crow.version} is built for, so some actions are unavailable. Upgrade Parrot.`,
+      ],
+    ])
+  })
+
+  it("leaves out another major version, and says in danger which side to change", () => {
+    const hub = hostOf([
+      { name: "host.a.parrot", version: `${major + 1}.0.0` },
+      { name: "host.b.parrot", version: `${major - 1}.9.0` },
+    ])
+    expect(hub.machines()).toEqual([])
+    expect(said(hub)).toEqual([
+      ["danger", `Parrot serves parrot.agents ${major + 1}.0.0, and Crow ${crow.version} needs ^${v}. Update Crow.`],
+      ["danger", `Parrot serves parrot.agents ${major - 1}.9.0, and Crow ${crow.version} needs ^${v}. Upgrade Parrot.`],
+    ])
+  })
+
+  it("has no problem with no Parrot at all: that is no machines", () => {
+    const hub = hostOf([])
+    expect(hub.machines()).toEqual([])
+    expect(hub.problems()).toEqual([])
   })
 })
