@@ -111,7 +111,7 @@ export function issuesStore(ctx: Ctx, o: { retryMs?: number } = {}) {
   /** Every issue seen, by id: what an issue's page, its relations and sub-issues read. */
   const known = new Map<string, Issue>()
   const moves = new Map<string, IssueMove>()
-  const has = () => ctx.api.has("rookery.issues")
+  const has = () => ctx.api.has("magpie.issues")
   let stopped = false
   const changed = () => {
     hub.notify()

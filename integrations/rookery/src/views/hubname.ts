@@ -1,11 +1,11 @@
-// The hub's name, kept in the setting rookery.name; the shell shows it in place of "Sparrow".
+// The hub's name, kept in the setting magpie.name; the shell shows it in place of "Sparrow".
 
 import { cell } from "@crow/kit"
 import type { Value } from "../api"
 import type { Ctx } from "./common"
 
-const NS = "rookery"
-const KEY = "rookery.name"
+const NS = "magpie"
+const KEY = "magpie.name"
 
 /** The text of a setting's value, or "". */
 function text(v: Value | undefined): string {
@@ -24,7 +24,7 @@ export function hubName(ctx: Ctx, nameHub?: (name: string) => void) {
   }
   // The facets may not be known yet when the console registers; the overview reads the name again when shown.
   const refresh = () => {
-    if (!ctx.api.has("rookery.settings")) return
+    if (!ctx.api.has("magpie.settings")) return
     ctx.api.settings.get(NS, KEY).then(
       (s) => set(text(s.value)),
       () => {},

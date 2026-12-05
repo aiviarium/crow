@@ -1,39 +1,44 @@
 // Typed calls on Rookery's facets, using the types generated from its interfaces, so a changed interface fails here.
 
-import { compat } from "@aiviarium/sparrow"
 import type {
   access,
   audit,
   blobs,
-  console,
   documents,
   entities,
-  host,
-  hosts,
-  Interfaces,
   issues,
   jobs,
-  Level,
-  machines,
-  mesh,
+  Interfaces as MagpieInterfaces,
   messages,
   notify,
-  plugins,
-  profiles,
-  provisioners,
-  release,
   secrets,
-  server,
-  services,
   settings,
   sources,
   spaces,
   users,
+} from "@aiviarium/magpie-api"
+import { descriptors as magpieDescriptors } from "@aiviarium/magpie-api"
+import { compat } from "@aiviarium/sparrow"
+import type {
+  accounts,
+  console,
+  host,
+  hosts,
+  Level,
+  machines,
+  mesh,
+  plugins,
+  profiles,
+  provisioners,
+  Interfaces as RookeryInterfaces,
+  release,
+  server,
+  services,
   Value,
   vcs,
   web,
 } from "@rookery/api"
-import { descriptors } from "@rookery/api"
+import { descriptors as rookeryDescriptors } from "@rookery/api"
 import type { Call, Rpc } from "./rpc"
 import { toValueMap } from "./value"
 
@@ -89,8 +94,15 @@ export type ChangeCategory = sources.ChangeCategory
 export type ChangeComment = sources.Comment
 export type Reviewer = sources.Reviewer
 export type Verdict = sources.Verdict
-/** A version control provider a repository can be registered with. */
-export type RepoProvider = sources.Provider
+/** A version control provider a repository can be registered with: a host's, found among the hub's rookery.vcs facets. */
+export interface RepoProvider {
+  /** Its rookery.vcs facet, which a repository is registered with. */
+  id: string
+  label: string
+  help: string
+  /** What its locators are, as a label for the field that takes one. */
+  locator: string
+}
 export type SourceTarget = sources.Target
 export type SourceStatus = sources.Status
 export type StatusState = sources.StatusState
@@ -111,16 +123,14 @@ export type VcsTreeEntry = vcs.TreeEntry
 export type VcsFile = vcs.FileContent
 export type WorkingState = vcs.WorkingState
 export type VcsLock = vcs.Lock
-/** Where settings are read: in a space, on a machine. */
+/** Where settings are read: in a space. */
 export interface SettingPlace {
   space?: string
-  host?: string
 }
 /** One layer to write at. */
 export interface SettingLayerRef {
   scope: SettingScope
   space?: string
-  host?: string
 }
 
 export type Tone = "neutral" | "info" | "ok" | "warn" | "danger"
@@ -171,10 +181,9 @@ export type RevokeTarget = mesh.RevokeTarget
 export type User = users.User
 export type Me = users.Me
 export type Group = users.Group
-export type Account = users.Account
-export type AccountState = users.AccountState
-export type Directory = users.Directory
-export type Invited = users.Invited
+export type Account = accounts.Account
+export type AccountState = accounts.AccountState
+export type Invited = accounts.Invited
 export type GrantList = access.GrantList
 
 export type JobState = jobs.JobState
@@ -247,6 +256,9 @@ export type NewHost = machines.NewHost
 export type Created = machines.Created
 export type ExecResult = machines.ExecResult
 
+type Interfaces = RookeryInterfaces & MagpieInterfaces
+export const descriptors = { ...rookeryDescriptors, ...magpieDescriptors }
+
 /** An interface's name, as generated.ts has it. */
 export type Iface = keyof Interfaces
 /** A method of an interface, as Service.method. */
@@ -291,6 +303,8 @@ const isIface = (name: string): name is Iface => Object.hasOwn(descriptors, name
 const featureOf = (rest: string) => rest.slice(rest.indexOf(".") + 1).replace(".", "/")
 
 export const hostFacet = (id: string) => `host.${id.replace(/-/g, "")}`
+/** The id of the host a host.<hex> facet belongs to, as a hub's own or a linked hub's; none for another facet. */
+export const hostOfFacet = (facet: string): string | undefined => /(?:^|\/)host\.([0-9a-f]{32})$/.exec(facet)?.[1]
 
 /** Whether a file call names an account other than the agent, which the methods ending in As take. */
 function asAccount(account?: string): account is string {
@@ -311,9 +325,17 @@ const issueFilter = (f: Partial<issues.IssueFilter>): issues.IssueFilter => ({
   ...f,
 })
 
-/** Rookery's facets, typed by their interfaces. Each group checks nothing itself: errors come back as RpcError. */
+type JobFacet = "rookery.jobs" | "magpie.jobs"
+const JOB_FACETS: readonly JobFacet[] = ["rookery.jobs", "magpie.jobs"]
+const AUDIT_FACETS = ["rookery.audit", "magpie.audit"] as const
+
+/** The access facet of a resource: Rookery's for its machines and services, Magpie's for the rest (spaces, documents, rows). */
+export const accessFacet = (resource: string): "rookery.access" | "magpie.access" =>
+  /^(host|service):\/\//.test(resource) ? "rookery.access" : "magpie.access"
+
+/** The facets of Rookery and Magpie, typed by their interfaces. Each group checks nothing itself: errors come back as RpcError. */
 export class Api {
-  private readonly resolved = new Map<string, { name: string; problems: compat.Problem[] }>()
+  private readonly resolved = new Map<string, { name: string; all: string[]; problems: compat.Problem[] }>()
 
   constructor(readonly rpc: Rpc) {
     // The facets a name resolves to change with the hub's facets.
@@ -325,7 +347,7 @@ export class Api {
    * ships by its hash, and a newer minor version by what the hub verified of it (the sparrow.interfaces annotation).
    * A facet of another major version is not taken, and is a problem.
    */
-  private resolve(iface: Iface): { name: string; problems: compat.Problem[] } {
+  private resolve(iface: Iface): { name: string; all: string[]; problems: compat.Problem[] } {
     const done = this.resolved.get(iface)
     if (done) return done
     const names = this.rpc.facets()
@@ -338,16 +360,15 @@ export class Api {
       rangeOf(iface),
       known,
     )
-    const name =
-      found.matches
-        .map((m) => names[m.id]!)
-        .sort(
-          (a, b) =>
-            Number(a !== iface) - Number(b !== iface) ||
-            Number(a.includes("/")) - Number(b.includes("/")) ||
-            (a < b ? -1 : a > b ? 1 : 0),
-        )[0] ?? iface
-    const r = { name, problems: found.problems }
+    const all = found.matches
+      .map((m) => names[m.id]!)
+      .sort(
+        (a, b) =>
+          Number(a !== iface) - Number(b !== iface) ||
+          Number(a.includes("/")) - Number(b.includes("/")) ||
+          (a < b ? -1 : a > b ? 1 : 0),
+      )
+    const r = { name: all[0] ?? iface, all, problems: found.problems }
     this.resolved.set(iface, r)
     return r
   }
@@ -359,6 +380,11 @@ export class Api {
    */
   facetOf(iface: Iface): string {
     return this.resolve(iface).name
+  }
+
+  /** Every facet that implements an interface, in the order facetOf picks from: such as each host's version control. */
+  facetsOf(iface: Iface): string[] {
+    return this.resolve(iface).all
   }
 
   /**
@@ -637,90 +663,126 @@ export class Api {
   readonly blobs = {
     /** Keeps bytes as a blob the caller put. */
     put: async (name: string, contentType: string, data: Uint8Array): Promise<blobs.BlobInfo> => {
-      const call = this.open("rookery.blobs", "rookery.blobs", "Blobs.put", { name, contentType, size: data.length, data: 1 })
+      const call = this.open("magpie.blobs", "magpie.blobs", "Blobs.put", { name, contentType, size: data.length, data: 1 })
       await call.sendBytes(1, data, true)
       return (await call.result()) as blobs.BlobInfo
     },
-    get: (id: string) => this.call("rookery.blobs", "Blobs.get", id),
+    get: (id: string) => this.call("magpie.blobs", "Blobs.get", id),
     read: async (id: string): Promise<Uint8Array> => {
       // The data comes on token 1. It is read alongside the result, which waits for the call's end: a blob larger
       // than the credit window would otherwise hold the call open.
-      const call = this.open("rookery.blobs", "rookery.blobs", "Blobs.read", { id })
+      const call = this.open("magpie.blobs", "magpie.blobs", "Blobs.read", { id })
       const [data] = await Promise.all([call.bytes(1), call.result()])
       return data
     },
   }
 
   readonly users = {
-    me: () => this.call("rookery.users", "Users.me", null),
+    me: () => this.call("magpie.users", "Users.me", null),
     updateMe: (r: { handle?: string; pronouns?: string; avatar?: string; removeAvatar?: boolean }) =>
-      this.call("rookery.users", "Users.updateMe", r),
-    search: (text: string, limit = 10) => this.call("rookery.users", "Users.search", { text, limit }),
+      this.call("magpie.users", "Users.updateMe", r),
+    search: (text: string, limit = 10) => this.call("magpie.users", "Users.search", { text, limit }),
     list: async (includeDisabled = true) =>
-      (await this.call("rookery.users", "Users.list", { includeDisabled, limit: 500 })).users,
-    setDisabled: (id: string, disabled: boolean) => this.call("rookery.users", "Users.setDisabled", { id, disabled }),
-    groups: () => this.call("rookery.users", "Groups.groups", null),
+      (await this.call("magpie.users", "Users.list", { includeDisabled, limit: 500 })).users,
+    setDisabled: (id: string, disabled: boolean) => this.call("magpie.users", "Users.setDisabled", { id, disabled }),
+    groups: () => this.call("magpie.users", "Groups.groups", null),
     createGroup: (name: string, description?: string) =>
-      this.call("rookery.users", "Groups.createGroup", { name, description: description || none }),
-    deleteGroup: (id: string) => this.call("rookery.users", "Groups.deleteGroup", id),
-    members: (id: string) => this.call("rookery.users", "Groups.members", id),
-    addMember: (group: string, user: string) => this.call("rookery.users", "Groups.addMember", { group, user }),
-    removeMember: (group: string, user: string) => this.call("rookery.users", "Groups.removeMember", { group, user }),
-    /** Whether the identity provider's accounts are managed here. */
-    directory: () => this.call("rookery.users", "Directory.directory", null),
-    /** Every account at the identity provider, page by page. */
-    accounts: async () => {
-      const out: users.Account[] = []
+      this.call("magpie.users", "Groups.createGroup", { name, description: description || none }),
+    deleteGroup: (id: string) => this.call("magpie.users", "Groups.deleteGroup", id),
+    members: (id: string) => this.call("magpie.users", "Groups.members", id),
+    addMember: (group: string, user: string) => this.call("magpie.users", "Groups.addMember", { group, user }),
+    removeMember: (group: string, user: string) => this.call("magpie.users", "Groups.removeMember", { group, user }),
+  }
+
+  /**
+   * The identity provider's accounts, for administrators, on the hub's accounts facet; the one place that picks it.
+   * Present only while the hub has one: the views hide account administration otherwise.
+   */
+  readonly accounts = {
+    available: () => this.has("rookery.accounts"),
+    list: async () => {
+      const out: accounts.Account[] = []
       let after: Uint8Array | undefined
       for (;;) {
-        const page = await this.call("rookery.users", "Directory.accounts", { limit: 500, after })
+        const page = await this.call("rookery.accounts", "Accounts.list", { limit: 500, after })
         out.push(...page.accounts)
         if (!page.next) return out
         after = page.next
       }
     },
-    invite: (email: string, name: string, groups: string[], mail: boolean) =>
-      this.call("rookery.users", "Directory.invite", { email, name, groups, mail }),
-    setActive: (subject: string, active: boolean) => this.call("rookery.users", "Directory.setActive", { subject, active }),
-    remove: (subject: string) => this.call("rookery.users", "Directory.remove", subject),
-    resetPassword: (subject: string, mail: boolean) => this.call("rookery.users", "Directory.resetPassword", { subject, mail }),
+    invite: (email: string, name: string, mail: boolean) =>
+      this.call("rookery.accounts", "Accounts.invite", { email, name, mail }),
+    deactivate: (subject: string) => this.call("rookery.accounts", "Accounts.deactivate", subject),
+    reactivate: (subject: string) => this.call("rookery.accounts", "Accounts.reactivate", subject),
+    remove: (subject: string) => this.call("rookery.accounts", "Accounts.remove", subject),
+    reset: (subject: string, mail: boolean) => this.call("rookery.accounts", "Accounts.reset", { subject, mail }),
+  }
+
+  /** Whether the hub has the access facet that serves a resource. */
+  hasAccess(resource: string): boolean {
+    return this.has(accessFacet(resource))
   }
 
   readonly access = {
-    grants: (resource: string) => this.call("rookery.access", "Access.grants", resource),
+    grants: (resource: string) => this.call(accessFacet(resource), "Access.grants", resource),
     grant: (resource: string, principal: string, level: Level) =>
-      this.call("rookery.access", "Access.grant", { resource, principal, level }),
-    revoke: (resource: string, principal: string) => this.call("rookery.access", "Access.revoke", { resource, principal }),
+      this.call(accessFacet(resource), "Access.grant", { resource, principal, level }),
+    revoke: (resource: string, principal: string) => this.call(accessFacet(resource), "Access.revoke", { resource, principal }),
   }
 
+  /** Which facet each job listed came from; a job not listed is Rookery's, which starts the jobs a flow follows. */
+  private readonly jobFacets = new Map<string, JobFacet>()
+  private jobFacet = (id: string): JobFacet => this.jobFacets.get(id) ?? "rookery.jobs"
+
+  /** Rookery's jobs and Magpie's, those of the facets the hub has, newest first. */
   readonly jobs = {
-    list: async (q: { states?: JobState[]; subject?: string; kinds?: string[]; limit?: number } = {}) =>
-      (
-        await this.call("rookery.jobs", "Jobs.list", {
-          kinds: q.kinds ?? [],
-          subject: q.subject || none,
-          states: q.states ?? [],
-          limit: q.limit ?? 100,
-        })
-      ).jobs,
-    get: (id: string) => this.call("rookery.jobs", "Jobs.get", id),
-    log: async (id: string, after?: number) => (await this.call("rookery.jobs", "Jobs.log", { id, after, limit: 1000 })).items,
-    watch: (id: string): Call => this.open("rookery.jobs", "rookery.jobs", "Jobs.watch", { id, log: true }),
-    cancel: (id: string) => this.call("rookery.jobs", "Jobs.cancel", id),
-    retry: (id: string) => this.call("rookery.jobs", "Jobs.retry", id),
+    list: async (q: { states?: JobState[]; subject?: string; kinds?: string[]; limit?: number } = {}) => {
+      const limit = q.limit ?? 100
+      const lists = await Promise.all(
+        JOB_FACETS.filter((f) => this.has(f)).map(async (f) => {
+          const { jobs } = await this.call(f, "Jobs.list", {
+            kinds: q.kinds ?? [],
+            subject: q.subject || none,
+            states: q.states ?? [],
+            limit,
+          })
+          for (const j of jobs) this.jobFacets.set(j.id, f)
+          return jobs
+        }),
+      )
+      return lists
+        .flat()
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, limit)
+    },
+    get: (id: string) => this.call(this.jobFacet(id), "Jobs.get", id),
+    log: async (id: string, after?: number) => (await this.call(this.jobFacet(id), "Jobs.log", { id, after, limit: 1000 })).items,
+    watch: (id: string): Call => this.open(this.jobFacet(id), this.jobFacet(id), "Jobs.watch", { id, log: true }),
+    cancel: (id: string) => this.call(this.jobFacet(id), "Jobs.cancel", id),
+    retry: (id: string) => this.call(this.jobFacet(id), "Jobs.retry", id),
   }
 
+  /** The audit logs of Rookery and of Magpie, those of the facets the hub has, newest first. */
   readonly audit = {
-    list: async (q: AuditQuery = {}) =>
-      (
-        await this.call("rookery.audit", "Audit.list", {
-          actor: q.actor || none,
-          actions: q.actions ?? [],
-          subject: q.subject || none,
-          failedOnly: !!q.failedOnly,
-          limit: q.limit ?? 200,
-        })
-      ).entries,
+    list: async (q: AuditQuery = {}) => {
+      const limit = q.limit ?? 200
+      const lists = await Promise.all(
+        AUDIT_FACETS.filter((f) => this.has(f)).map(async (f) => {
+          const { entries } = await this.call(f, "Audit.list", {
+            actor: q.actor || none,
+            actions: q.actions ?? [],
+            subject: q.subject || none,
+            failedOnly: !!q.failedOnly,
+            limit,
+          })
+          return entries
+        }),
+      )
+      return lists
+        .flat()
+        .sort((a, b) => b.at.getTime() - a.at.getTime())
+        .slice(0, limit)
+    },
   }
 
   readonly plugins = {
@@ -843,166 +905,172 @@ export class Api {
       }),
   }
 
-  /** Settings, read at a place (a space, a machine) and written at one of its layers; global without one. */
+  /** Settings, read at a place (a space) and written at one of its layers; global without one. */
   readonly settings = {
     get: (namespace: string, key: string, at: SettingPlace = {}) =>
-      this.call("rookery.settings", "Settings.get", { namespace, key, space: at.space, host: at.host }),
+      this.call("magpie.settings", "Settings.get", { namespace, key, space: at.space }),
     list: (namespace: string, at: SettingPlace = {}) =>
-      this.call("rookery.settings", "Settings.list", { namespace, space: at.space, host: at.host }),
-    namespaces: () => this.call("rookery.settings", "Settings.namespaces", null),
+      this.call("magpie.settings", "Settings.list", { namespace, space: at.space }),
+    namespaces: () => this.call("magpie.settings", "Settings.namespaces", null),
     set: (namespace: string, key: string, value: Value, layer: SettingLayerRef = { scope: "global" }, locked?: boolean) =>
-      this.call("rookery.settings", "Settings.set", {
+      this.call("magpie.settings", "Settings.set", {
         namespace,
         key,
         scope: layer.scope,
         space: layer.space,
-        host: layer.host,
         value,
         locked,
       }),
     reset: (namespace: string, key: string, layer: SettingLayerRef = { scope: "global" }) =>
-      this.call("rookery.settings", "Settings.reset", {
+      this.call("magpie.settings", "Settings.reset", {
         namespace,
         key,
         scope: layer.scope,
         space: layer.space,
-        host: layer.host,
       }),
   }
 
   readonly documents = {
     create: (r: { parent: string; space?: string; title: string; content?: documents.Content }) =>
-      this.call("rookery.documents", "Documents.create", r),
-    get: (id: string) => this.call("rookery.documents", "Documents.get", id),
+      this.call("magpie.documents", "Documents.create", r),
+    get: (id: string) => this.call("magpie.documents", "Documents.get", id),
     /** The documents attached to an entity: a space's top pages (space://<hex>), or a page's own (document://<hex>). */
-    list: (parent: string) => this.call("rookery.documents", "Documents.list", parent),
-    rename: (id: string, title: string) => this.call("rookery.documents", "Documents.update", { id, title }),
+    list: (parent: string) => this.call("magpie.documents", "Documents.list", parent),
+    rename: (id: string, title: string) => this.call("magpie.documents", "Documents.update", { id, title }),
     /** Moves a page next to a sibling (`after`, `before`), or under another space or page (`parent`). */
     move: (id: string, to: { parent?: string; after?: string; before?: string }) =>
-      this.call("rookery.documents", "Documents.update", { id, ...to }),
-    remove: (id: string) => this.call("rookery.documents", "Documents.delete", id),
+      this.call("magpie.documents", "Documents.update", { id, ...to }),
+    remove: (id: string) => this.call("magpie.documents", "Documents.delete", id),
     read: (id: string, format: documents.Format, version?: string) =>
-      this.call("rookery.documents", "Documents.read", { id, format, ...(version ? { version } : {}) }),
-    edit: (id: string, ops: documents.EditOp[]) => this.call("rookery.documents", "Documents.edit", { id, ops }),
-    versions: (id: string) => this.call("rookery.documents", "Documents.versions", id),
-    saveVersion: (id: string, name: string) => this.call("rookery.documents", "Documents.saveVersion", { id, name }),
-    restore: (id: string, version: string) => this.call("rookery.documents", "Documents.restore", { id, version }),
+      this.call("magpie.documents", "Documents.read", { id, format, ...(version ? { version } : {}) }),
+    edit: (id: string, ops: documents.EditOp[]) => this.call("magpie.documents", "Documents.edit", { id, ops }),
+    versions: (id: string) => this.call("magpie.documents", "Documents.versions", id),
+    saveVersion: (id: string, name: string) => this.call("magpie.documents", "Documents.saveVersion", { id, name }),
+    restore: (id: string, version: string) => this.call("magpie.documents", "Documents.restore", { id, version }),
     convert: (content: documents.Content, to: documents.Format) =>
-      this.call("rookery.documents", "Documents.convert", { content, to }),
+      this.call("magpie.documents", "Documents.convert", { content, to }),
     /** Opens a document for live editing: the call, whose input data is byte token 1. */
-    sync: (id: string) => this.open("rookery.documents", "rookery.documents", "Documents.sync", { id, data: 1 }),
+    sync: (id: string) => this.open("magpie.documents", "magpie.documents", "Documents.sync", { id, data: 1 }),
   }
 
   readonly entities = {
     search: (text: string, opts: { schemes?: string[]; spaces?: string[]; limit?: number } = {}) =>
-      this.call("rookery.entities", "Entities.search", {
+      this.call("magpie.entities", "Entities.search", {
         text,
         schemes: opts.schemes ?? [],
         spaces: opts.spaces ?? [],
         limit: opts.limit ?? 20,
       }),
-    resolve: (uris: string[]) => this.call("rookery.entities", "Entities.resolve", uris),
+    resolve: (uris: string[]) => this.call("magpie.entities", "Entities.resolve", uris),
     references: (uri: string, direction: entities.Direction) =>
-      this.call("rookery.entities", "Entities.references", { uri, direction }),
+      this.call("magpie.entities", "Entities.references", { uri, direction }),
   }
 
   /** The caller's notifications: their inbox, answers, the kinds they muted, and new ones as they come. */
   readonly notify = {
     list: (q: { unreadOnly?: boolean; limit?: number; after?: Uint8Array } = {}) =>
-      this.call("rookery.notify", "Notify.list", {
+      this.call("magpie.notify", "Notify.list", {
         unreadOnly: q.unreadOnly ?? false,
         ...(q.limit ? { limit: q.limit } : {}),
         ...(q.after ? { after: q.after } : {}),
       }),
     /** No ids: all of them. */
-    markRead: (ids: string[]) => this.call("rookery.notify", "Notify.markRead", { ids }),
-    answer: (id: string, action: string) => this.call("rookery.notify", "Notify.answer", { id, action }),
-    setPreference: (p: notify.Preference) => this.call("rookery.notify", "Notify.setPreference", p),
-    preferences: () => this.call("rookery.notify", "Notify.preferences", null),
-    watch: (): Call => this.open("rookery.notify", "rookery.notify", "Notify.watch", null),
+    markRead: (ids: string[]) => this.call("magpie.notify", "Notify.markRead", { ids }),
+    answer: (id: string, action: string) => this.call("magpie.notify", "Notify.answer", { id, action }),
+    setPreference: (p: notify.Preference) => this.call("magpie.notify", "Notify.setPreference", p),
+    preferences: () => this.call("magpie.notify", "Notify.preferences", null),
+    watch: (): Call => this.open("magpie.notify", "magpie.notify", "Notify.watch", null),
   }
 
   /** Issues of the spaces with a key, their comments, labels and cycles, and a live watch of those that match. */
   readonly issues = {
     create: (r: Omit<issues.CreateIssue, "assignees" | "labels"> & { assignees?: string[]; labels?: string[] }) =>
-      this.call("rookery.issues", "Issues.create", { ...r, assignees: r.assignees ?? [], labels: r.labels ?? [] }),
-    get: (id: string) => this.call("rookery.issues", "Issues.get", { variant: "id", value: id }),
-    byKey: (key: string) => this.call("rookery.issues", "Issues.get", { variant: "key", value: key }),
+      this.call("magpie.issues", "Issues.create", { ...r, assignees: r.assignees ?? [], labels: r.labels ?? [] }),
+    get: (id: string) => this.call("magpie.issues", "Issues.get", { variant: "id", value: id }),
+    byKey: (key: string) => this.call("magpie.issues", "Issues.get", { variant: "key", value: key }),
     update: (r: Omit<issues.UpdateIssue, "clear"> & { clear?: string[] }) =>
-      this.call("rookery.issues", "Issues.update", { ...r, clear: r.clear ?? [] }),
-    move: (r: issues.MoveIssue) => this.call("rookery.issues", "Issues.move", r),
-    remove: (id: string) => this.call("rookery.issues", "Issues.delete", id),
+      this.call("magpie.issues", "Issues.update", { ...r, clear: r.clear ?? [] }),
+    move: (r: issues.MoveIssue) => this.call("magpie.issues", "Issues.move", r),
+    remove: (id: string) => this.call("magpie.issues", "Issues.delete", id),
     /** Those that match, then each change to them, as IssueEvent. */
-    watch: (f: Partial<issues.IssueFilter>): Call =>
-      this.open("rookery.issues", "rookery.issues", "Issues.watch", issueFilter(f)),
-    relate: (r: issues.Relate) => this.call("rookery.issues", "Issues.relate", r),
-    unrelate: (r: issues.Relate) => this.call("rookery.issues", "Issues.unrelate", r),
-    subscribe: (id: string, on: boolean) => this.call("rookery.issues", on ? "Issues.subscribe" : "Issues.unsubscribe", id),
+    watch: (f: Partial<issues.IssueFilter>): Call => this.open("magpie.issues", "magpie.issues", "Issues.watch", issueFilter(f)),
+    relate: (r: issues.Relate) => this.call("magpie.issues", "Issues.relate", r),
+    unrelate: (r: issues.Relate) => this.call("magpie.issues", "Issues.unrelate", r),
+    subscribe: (id: string, on: boolean) => this.call("magpie.issues", on ? "Issues.subscribe" : "Issues.unsubscribe", id),
     history: async (issue: string) => {
       const out: issues.Activity[] = []
       let after: Uint8Array | undefined
       for (;;) {
-        const page = await this.call("rookery.issues", "Issues.history", { issue, limit: 200, after })
+        const page = await this.call("magpie.issues", "Issues.history", { issue, limit: 200, after })
         out.push(...page.activity)
         if (!page.next || page.activity.length === 0) return out
         after = page.next
       }
     },
-    states: (space: string) => this.call("rookery.issues", "Issues.states", space),
-    comments: (issue: string) => this.call("rookery.issues", "Comments.comments", issue),
-    comment: (r: issues.AddComment) => this.call("rookery.issues", "Comments.comment", r),
-    editComment: (id: string, body: string) => this.call("rookery.issues", "Comments.editComment", { id, body }),
-    deleteComment: (id: string) => this.call("rookery.issues", "Comments.deleteComment", id),
-    labels: (space: string) => this.call("rookery.issues", "Labels.labels", space),
-    createLabel: (r: issues.CreateLabel) => this.call("rookery.issues", "Labels.createLabel", r),
-    cycles: (space: string) => this.call("rookery.issues", "Cycles.cycles", space),
+    states: (space: string) => this.call("magpie.issues", "Issues.states", space),
+    comments: (issue: string) => this.call("magpie.issues", "Comments.comments", issue),
+    comment: (r: issues.AddComment) => this.call("magpie.issues", "Comments.comment", r),
+    editComment: (id: string, body: string) => this.call("magpie.issues", "Comments.editComment", { id, body }),
+    deleteComment: (id: string) => this.call("magpie.issues", "Comments.deleteComment", id),
+    labels: (space: string) => this.call("magpie.issues", "Labels.labels", space),
+    createLabel: (r: issues.CreateLabel) => this.call("magpie.issues", "Labels.createLabel", r),
+    cycles: (space: string) => this.call("magpie.issues", "Cycles.cycles", space),
   }
 
   /** Channels of spaces, direct and group conversations, their messages and read state, and a live watch of them. */
   readonly messages = {
     conversations: (q: Partial<messages.ConversationQuery> = {}) =>
-      this.call("rookery.messages", "Conversations.conversations", { kinds: [], spaces: [], archived: false, ...q }),
-    conversation: (id: string) => this.call("rookery.messages", "Conversations.conversation", id),
+      this.call("magpie.messages", "Conversations.conversations", { kinds: [], spaces: [], archived: false, ...q }),
+    conversation: (id: string) => this.call("magpie.messages", "Conversations.conversation", id),
     /** The direct conversation with these people, or the unnamed group of them; a name always makes a new group. */
     open: (members: string[], name?: string) =>
-      this.call("rookery.messages", "Conversations.open", { members, ...(name ? { name } : {}) }),
-    createChannel: (r: messages.CreateChannel) => this.call("rookery.messages", "Conversations.createChannel", r),
-    update: (r: messages.UpdateConversation) => this.call("rookery.messages", "Conversations.updateConversation", r),
+      this.call("magpie.messages", "Conversations.open", { members, ...(name ? { name } : {}) }),
+    createChannel: (r: messages.CreateChannel) => this.call("magpie.messages", "Conversations.createChannel", r),
+    update: (r: messages.UpdateConversation) => this.call("magpie.messages", "Conversations.updateConversation", r),
     addMembers: (conversation: string, members: string[]) =>
-      this.call("rookery.messages", "Conversations.addMembers", { conversation, members }),
+      this.call("magpie.messages", "Conversations.addMembers", { conversation, members }),
     removeMembers: (conversation: string, members: string[]) =>
-      this.call("rookery.messages", "Conversations.removeMembers", { conversation, members }),
+      this.call("magpie.messages", "Conversations.removeMembers", { conversation, members }),
     markRead: (conversation: string, seq: number) =>
-      this.call("rookery.messages", "Conversations.markRead", { conversation, seq }),
-    remove: (id: string) => this.call("rookery.messages", "Conversations.deleteConversation", id),
+      this.call("magpie.messages", "Conversations.markRead", { conversation, seq }),
+    remove: (id: string) => this.call("magpie.messages", "Conversations.deleteConversation", id),
     post: (r: Omit<messages.PostMessage, "attachments"> & { attachments?: string[] }) =>
-      this.call("rookery.messages", "Messages.post", { ...r, attachments: r.attachments ?? [] }),
-    edit: (id: string, body: string) => this.call("rookery.messages", "Messages.editMessage", { id, body }),
-    delete: (id: string) => this.call("rookery.messages", "Messages.deleteMessage", id),
-    react: (message: string, emoji: string) => this.call("rookery.messages", "Messages.react", { message, emoji }),
-    unreact: (message: string, emoji: string) => this.call("rookery.messages", "Messages.unreact", { message, emoji }),
-    page: (q: messages.MessageQuery) => this.call("rookery.messages", "Messages.messages", q),
-    message: (id: string) => this.call("rookery.messages", "Messages.message", id),
+      this.call("magpie.messages", "Messages.post", { ...r, attachments: r.attachments ?? [] }),
+    edit: (id: string, body: string) => this.call("magpie.messages", "Messages.editMessage", { id, body }),
+    delete: (id: string) => this.call("magpie.messages", "Messages.deleteMessage", id),
+    react: (message: string, emoji: string) => this.call("magpie.messages", "Messages.react", { message, emoji }),
+    unreact: (message: string, emoji: string) => this.call("magpie.messages", "Messages.unreact", { message, emoji }),
+    page: (q: messages.MessageQuery) => this.call("magpie.messages", "Messages.messages", q),
+    message: (id: string) => this.call("magpie.messages", "Messages.message", id),
     /** Each change in these conversations after the version given (from now when none), as ConversationEvent. */
     watch: (from: { conversation: string; version?: number }[]): Call =>
-      this.open("rookery.messages", "rookery.messages", "Messages.watch", from),
+      this.open("magpie.messages", "magpie.messages", "Messages.watch", from),
   }
 
   /** Repositories registered as providers' locators, their change requests, statuses, actions and timelines. */
   readonly sources = {
-    repositories: (spaceIds: string[] = []) => this.call("rookery.sources", "Repositories.repositories", { spaces: spaceIds }),
-    repository: (id: string) => this.call("rookery.sources", "Repositories.repository", id),
+    repositories: (spaceIds: string[] = []) => this.call("magpie.sources", "Repositories.repositories", { spaces: spaceIds }),
+    repository: (id: string) => this.call("magpie.sources", "Repositories.repository", id),
     /** What a repository can be registered with, as far as the caller may use it. */
-    providers: () => this.call("rookery.sources", "Repositories.providers", null),
-    register: (r: sources.RegisterRepository) => this.call("rookery.sources", "Repositories.register", r),
-    updateRepository: (r: sources.UpdateRepository) => this.call("rookery.sources", "Repositories.updateRepository", r),
-    removeRepository: (id: string) => this.call("rookery.sources", "Repositories.removeRepository", id),
+    providers: async (): Promise<RepoProvider[]> => {
+      const facets = this.facetsOf("rookery.vcs")
+      if (!facets.length) return []
+      const hosts = this.has("rookery.hosts") ? await this.hosts.list() : []
+      return facets.map((id) => {
+        const hex = /(?:^|\/)host\.([0-9a-f]{32})\.vcs$/.exec(id)?.[1]
+        const name = hosts.find((h) => h.id.replace(/-/g, "") === hex)?.name ?? id
+        return { id, label: name, help: `Working copies in the files of ${name}.`, locator: "Folder" }
+      })
+    },
+    register: (r: sources.RegisterRepository) => this.call("magpie.sources", "Repositories.register", r),
+    updateRepository: (r: sources.UpdateRepository) => this.call("magpie.sources", "Repositories.updateRepository", r),
+    removeRepository: (id: string) => this.call("magpie.sources", "Repositories.removeRepository", id),
     /** A repository's change requests, the most recently changed first, up to `limit`. */
     changes: async (repository: string, categories: ChangeCategory[] = [], limit = 200) => {
       const out: ChangeRequest[] = []
       let after: Uint8Array | undefined
       for (;;) {
-        const page = await this.call("rookery.sources", "Changes.changes", {
+        const page = await this.call("magpie.sources", "Changes.changes", {
           repository,
           categories,
           limit: Math.min(100, limit - out.length),
@@ -1013,28 +1081,28 @@ export class Api {
         after = page.next
       }
     },
-    change: (id: string) => this.call("rookery.sources", "Changes.change", id),
+    change: (id: string) => this.call("magpie.sources", "Changes.change", id),
     createChange: (r: Omit<sources.CreateChange, "reviewers" | "draft"> & { reviewers?: string[]; draft?: boolean }) =>
-      this.call("rookery.sources", "Changes.createChange", { reviewers: [], draft: false, ...r }),
-    updateChange: (r: sources.UpdateChange) => this.call("rookery.sources", "Changes.updateChange", r),
+      this.call("magpie.sources", "Changes.createChange", { reviewers: [], draft: false, ...r }),
+    updateChange: (r: sources.UpdateChange) => this.call("magpie.sources", "Changes.updateChange", r),
     review: (change: string, verdict: Verdict, body?: string) =>
-      this.call("rookery.sources", "Changes.review", { change, verdict, ...(body ? { body } : {}) }),
-    comment: (r: sources.PostComment) => this.call("rookery.sources", "Changes.comment", r),
-    comments: (change: string) => this.call("rookery.sources", "Changes.comments", change),
-    statuses: (target: SourceTarget) => this.call("rookery.sources", "Statuses.statuses", target),
-    actions: (target: SourceTarget) => this.call("rookery.sources", "Actions.actions", target),
+      this.call("magpie.sources", "Changes.review", { change, verdict, ...(body ? { body } : {}) }),
+    comment: (r: sources.PostComment) => this.call("magpie.sources", "Changes.comment", r),
+    comments: (change: string) => this.call("magpie.sources", "Changes.comments", change),
+    statuses: (target: SourceTarget) => this.call("magpie.sources", "Statuses.statuses", target),
+    actions: (target: SourceTarget) => this.call("magpie.sources", "Actions.actions", target),
     invoke: (namespace: string, action: string, target: SourceTarget, input: Record<string, unknown>) =>
-      this.call("rookery.sources", "Actions.invoke", { namespace, action, target, input: toValueMap(input) }),
+      this.call("magpie.sources", "Actions.invoke", { namespace, action, target, input: toValueMap(input) }),
     /** One run of an action by its id: where it stands and what its plugin said. */
-    run: (id: string) => this.call("rookery.sources", "Actions.get", id),
-    events: (q: sources.EventQuery) => this.call("rookery.sources", "Timeline.events", q),
+    run: (id: string) => this.call("magpie.sources", "Actions.get", id),
+    events: (q: sources.EventQuery) => this.call("magpie.sources", "Timeline.events", q),
     /** A space's sources in its order: repositories, folders on hosts and documents. */
-    spaceSources: (space: string) => this.call("rookery.sources", "Spaces.sources", space),
-    addSource: (r: sources.AddSource) => this.call("rookery.sources", "Spaces.addSource", r),
-    updateSource: (r: sources.UpdateSource) => this.call("rookery.sources", "Spaces.updateSource", r),
-    removeSource: (id: string) => this.call("rookery.sources", "Spaces.removeSource", id),
+    spaceSources: (space: string) => this.call("magpie.sources", "Spaces.sources", space),
+    addSource: (r: sources.AddSource) => this.call("magpie.sources", "Spaces.addSource", r),
+    updateSource: (r: sources.UpdateSource) => this.call("magpie.sources", "Spaces.updateSource", r),
+    removeSource: (id: string) => this.call("magpie.sources", "Spaces.removeSource", id),
     /** The timeline after a seq, then each new event, as SourceEvent. */
-    watchEvents: (q: sources.EventQuery): Call => this.open("rookery.sources", "rookery.sources", "Timeline.watchEvents", q),
+    watchEvents: (q: sources.EventQuery): Call => this.open("magpie.sources", "magpie.sources", "Timeline.watchEvents", q),
   }
 
   /** A repository at its provider: any facet that implements rookery.vcs, told apart by the repository's locator. */
@@ -1074,12 +1142,12 @@ export class Api {
   }
 
   readonly spaces = {
-    personal: () => this.call("rookery.spaces", "Spaces.get", { variant: "personal", value: null }),
-    list: () => this.call("rookery.spaces", "Spaces.list", null),
-    get: (id: string) => this.call("rookery.spaces", "Spaces.get", { variant: "id", value: id }),
-    kinds: () => this.call("rookery.spaces", "Spaces.kinds", null),
+    personal: () => this.call("magpie.spaces", "Spaces.get", { variant: "personal", value: null }),
+    list: () => this.call("magpie.spaces", "Spaces.list", null),
+    get: (id: string) => this.call("magpie.spaces", "Spaces.get", { variant: "id", value: id }),
+    kinds: () => this.call("magpie.spaces", "Spaces.kinds", null),
     create: (r: { name: string; kind: string; parent?: string; description?: string; slug?: string; key?: string }) =>
-      this.call("rookery.spaces", "Spaces.create", r),
-    update: (r: spaces.UpdateSpace) => this.call("rookery.spaces", "Spaces.update", r),
+      this.call("magpie.spaces", "Spaces.create", r),
+    update: (r: spaces.UpdateSpace) => this.call("magpie.spaces", "Spaces.update", r),
   }
 }

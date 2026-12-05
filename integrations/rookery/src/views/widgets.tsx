@@ -191,7 +191,7 @@ export function dashboardWidgets(ctx: Ctx, hosts: Loaded<HostInfo[]>): Widget[] 
           { value: "failed", label: "Failed only" },
         ]),
       ],
-      when: () => ctx.api.has("rookery.jobs"),
+      when: () => ctx.api.has("rookery.jobs") || ctx.api.has("magpie.jobs"),
       render: JobsWidget,
     },
   ]
@@ -260,7 +260,7 @@ export function projectWidgets(ctx: Ctx): Widget<ProjectContext>[] {
       fits: [PROJECT],
       needs: [SPACE],
       size: { w: 6, h: 3, minW: 3 },
-      when: () => ctx.api.has("rookery.access"),
+      when: () => ctx.api.has("magpie.access"),
       render: PeopleWidget,
     },
     {

@@ -1,4 +1,4 @@
-// Issues: the store against a fake rookery.issues, an issue as an item, moves on a board, a space's issues as a board,
+// Issues: the store against a fake magpie.issues, an issue as an item, moves on a board, a space's issues as a board,
 // and an issue's page with a relation to an issue the person can't view.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
@@ -86,32 +86,30 @@ class Feed implements Call {
   }
 }
 
-/** The fake hub with rookery.issues on one space with a key: its issues, workflow, and each watch opened. */
+/** The fake hub with magpie.issues on one space with a key: its issues, workflow, and each watch opened. */
 class IssuesRpc extends FakeRpc {
   issues: Issue[] = []
   feeds: Feed[] = []
   space: Space = { id: SPACE, name: "Acme", kind: "project", key: "ACME", level: "manage" } as Space
   constructor() {
     super()
-    this.facetNames.push("rookery.issues", "rookery.spaces")
-    this.on("rookery.spaces", "Spaces.get", async () => this.space)
-    this.on("rookery.issues", "Issues.states", async () => STATES)
-    this.on("rookery.issues", "Labels.labels", async () => [{ id: "l-bug", space: SPACE, name: "Bug" }])
-    this.on("rookery.issues", "Cycles.cycles", async () => [])
-    this.on("rookery.issues", "Issues.get", async (r) => {
+    this.facetNames.push("magpie.issues", "magpie.spaces")
+    this.on("magpie.spaces", "Spaces.get", async () => this.space)
+    this.on("magpie.issues", "Issues.states", async () => STATES)
+    this.on("magpie.issues", "Labels.labels", async () => [{ id: "l-bug", space: SPACE, name: "Bug" }])
+    this.on("magpie.issues", "Cycles.cycles", async () => [])
+    this.on("magpie.issues", "Issues.get", async (r) => {
       const i = this.issues.find((x) => (r.variant === "id" ? x.id === r.value : x.key === r.value))
       if (!i) throw new RpcError(Code.notFound, "no such issue")
       return i
     })
-    this.on("rookery.issues", "Issues.move", async (r) =>
-      this.change(r.id, { ...(r.state ? { state: r.state } : {}), rank: "z" }),
-    )
-    this.on("rookery.issues", "Issues.update", async (r) => {
+    this.on("magpie.issues", "Issues.move", async (r) => this.change(r.id, { ...(r.state ? { state: r.state } : {}), rank: "z" }))
+    this.on("magpie.issues", "Issues.update", async (r) => {
       const { id, clear: _c, ...rest } = r
       return this.change(id, rest as Partial<Issue>)
     })
-    this.on("rookery.issues", "Comments.comments", async () => [])
-    this.on("rookery.issues", "Issues.history", async () => ({ activity: [] }))
+    this.on("magpie.issues", "Comments.comments", async () => [])
+    this.on("magpie.issues", "Issues.history", async () => ({ activity: [] }))
   }
   change(id: string, to: Partial<Issue>): Issue {
     const i = this.issues.find((x) => x.id === id)
@@ -269,7 +267,7 @@ group("the store", () => {
     expect(fake.called("Issues.move").at(-1)!.input).toEqual({ id: c.id, after: a.id, before: b.id, state: "doing" })
     expect(store.get(c.id)!.state).toBe("doing")
 
-    fake.on("rookery.issues", "Issues.move", async () => {
+    fake.on("magpie.issues", "Issues.move", async () => {
       throw new RpcError(Code.permissionDenied, "not yours")
     })
     await store.move(store.get(a.id)!, { state: "done" })

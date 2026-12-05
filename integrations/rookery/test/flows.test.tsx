@@ -224,7 +224,7 @@ group("invites", () => {
     expect(text(flow())).not.toContain("MESH-TOKEN-FOR-TEST")
   })
 
-  test("a person: who, their groups, then the link and their machine's invite", async () => {
+  test("a person: who, then the link and their machine's invite", async () => {
     const fake = new FakeRpc()
     const d = keep(draw((c) => collected(c, accessPlace(c).people), {}, fake))
     await until(() => text(d.el).includes("eve@example.com"), "the accounts")
@@ -232,21 +232,15 @@ group("invites", () => {
     await until(() => !!flow() && text(flow()).includes("Who are they?"), "the flow")
     fill(flow(), "Name", "Mo Example")
     fill(flow(), "Email", "not an address")
-    button(flow(), "Next").click()
+    button(flow(), "Add them").click()
     await until(() => text(flow()).includes("An email address."), "the email refused")
     await new Promise((r) => setTimeout(r, 0))
     fill(flow(), "Email", "mo@example.com")
-    button(flow(), "Next").click()
-    await until(() => text(flow()).includes("What may they do?"), "the access step")
-    ;(flow().querySelector("[role=switch]") as HTMLElement).click()
-    await flush()
     button(flow(), "Add them").click()
     await until(() => text(flow()).includes("INVITE-LINK"), "the set-up link")
-    const groups = fake.w.groups.map((g) => g.id)
-    expect(fake.called("Directory.invite")[0]?.input).toMatchObject({
+    expect(fake.called("Accounts.invite")[0]?.input).toMatchObject({
       email: "mo@example.com",
       name: "Mo Example",
-      groups: [groups[0]],
       mail: false,
     })
     button(flow(), "Invite their machine").click()

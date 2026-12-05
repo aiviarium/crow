@@ -9,7 +9,7 @@ import type { SettingScope } from "../api"
 import { fromValue, toValue } from "../value"
 import type { Ctx } from "./common"
 
-const NS = "rookery"
+const NS = "magpie"
 /** Rookery's prefix for the values clients keep, which its Settings pages don't list. */
 export const CLIENT_PREFIX = "client."
 /** Crow's keys under it. */
@@ -53,7 +53,7 @@ export function provideHubPrefs(ctx: Ctx, provide: (prefs: HubPrefs) => () => vo
   let withdraw: (() => void) | undefined
   let asked = 0
   const refresh = () => {
-    if (!ctx.api.has("rookery.settings")) return
+    if (!ctx.api.has("magpie.settings")) return
     const n = ++asked
     ctx.api.settings.get(NS, CROW_PREFIX + NAV_PREFS_KEY, {}).then(
       () => {

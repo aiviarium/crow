@@ -1,10 +1,9 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
 import { root } from "@crow/kit"
 import { act } from "react"
-import { Api, type HostInfo } from "../src/api"
+import { Api } from "../src/api"
 import { registerConsole } from "../src/app"
 import { principalLabel } from "../src/format"
-import { load } from "../src/load"
 import { Code, RpcError } from "../src/rpc"
 import { accessPlace, GrantsEditor } from "../src/views/access"
 import { Definition, Permissions } from "../src/views/definition"
@@ -1052,7 +1051,7 @@ group("settings", () => {
     ]
     return [
       {
-        namespace: "rookery",
+        namespace: "magpie",
         key: "tz",
         value: text_("Europe/Berlin"),
         from: "user",
@@ -1061,14 +1060,14 @@ group("settings", () => {
         editable: tz,
       },
       {
-        namespace: "rookery",
+        namespace: "magpie",
         key: "locale",
         declaration: decl("Language", "Region"),
         layers: [{ scope: "global", set: false }],
         editable: [{ scope: "global", set: false }],
       },
       {
-        namespace: "rookery",
+        namespace: "magpie",
         key: "name",
         declaration: decl("Name", "Server"),
         layers: [{ scope: "global", set: false }],
@@ -1078,17 +1077,17 @@ group("settings", () => {
   }
   const withSettings = () => {
     const fake = new FakeRpc()
-    fake.on("rookery.settings", "Settings.namespaces", () => [{ namespace: "rookery" }] as never)
-    fake.on("rookery.settings", "Settings.list", ((r: { host?: string }) => settingsAt(r.host)) as never)
+    fake.on("magpie.settings", "Settings.namespaces", () => [{ namespace: "magpie" }] as never)
+    fake.on("magpie.settings", "Settings.list", ((r: { host?: string }) => settingsAt(r.host)) as never)
     return fake
   }
   const region = (fake = withSettings()) =>
-    keep(draw((c) => (p) => <SettingsPage ctx={c} namespace="rookery" category="Region" {...p} />, {}, fake))
+    keep(draw((c) => (p) => <SettingsPage ctx={c} namespace="magpie" category="Region" {...p} />, {}, fake))
   afterEach(() => settingsPlace({}))
 
   test("a page for each category, found by its settings' names", () => {
     const cats = settingsCategories(NS, [
-      { namespace: "rookery", settings: settingsAt() as never },
+      { namespace: "magpie", settings: settingsAt() as never },
       { namespace: "incus", settings: [{ namespace: "incus", key: "incus.pool" }] as never },
     ])
     expect(cats.map((c) => c.label)).toEqual(["Region", "Server", "incus"])
@@ -1100,26 +1099,21 @@ group("settings", () => {
   test("a namespace that fails to list keeps its page, which says why; the others are not hidden", async () => {
     const fake = new FakeRpc()
     fake.on(
-      "rookery.settings",
+      "magpie.settings",
       "Settings.namespaces",
-      () => [{ namespace: "rookery" }, { namespace: "backup" }, { namespace: "incus" }] as never,
+      () => [{ namespace: "magpie" }, { namespace: "backup" }, { namespace: "incus" }] as never,
     )
-    fake.on("rookery.settings", "Settings.list", ((r: { namespace: string }) => {
+    fake.on("magpie.settings", "Settings.list", ((r: { namespace: string }) => {
       if (r.namespace === "backup") throw new RpcError(Code.unavailable, "the plugin is restarting")
       if (r.namespace === "incus") throw new RpcError(Code.notFound, "incus declares no settings")
       return settingsAt()
     }) as never)
     const { ui, toasts, dispose } = testUi()
     const ctx = { api: new Api(fake), ui, ns: NS }
-    const pages = settingsPages(
-      ctx,
-      load(async () => [] as HostInfo[]),
-      "hub",
-      10,
-    )
+    const pages = settingsPages(ctx, "hub", 10)
     await pages.sync()
     const ids = root.contributions.nodes.list().map((n) => n.id)
-    expect(ids).toEqual(expect.arrayContaining([`${NS}.settings.rookery.region`, `${NS}.settings.backup.general`]))
+    expect(ids).toEqual(expect.arrayContaining([`${NS}.settings.magpie.region`, `${NS}.settings.backup.general`]))
     // A namespace that declares nothing has nothing to show a page for.
     expect(ids.some((i) => i.includes(".settings.incus."))).toBe(false)
     expect(toasts).toEqual([])
@@ -1130,19 +1124,14 @@ group("settings", () => {
   test("a list of namespaces that can't be read is said once, and the next read tries again", async () => {
     const fake = new FakeRpc()
     let failing = true
-    fake.on("rookery.settings", "Settings.namespaces", (() => {
+    fake.on("magpie.settings", "Settings.namespaces", (() => {
       if (failing) throw new RpcError(Code.unavailable, "the hub is restarting")
-      return [{ namespace: "rookery" }]
+      return [{ namespace: "magpie" }]
     }) as never)
-    fake.on("rookery.settings", "Settings.list", (() => settingsAt()) as never)
+    fake.on("magpie.settings", "Settings.list", (() => settingsAt()) as never)
     const { ui, toasts, dispose } = testUi()
     const ctx = { api: new Api(fake), ui, ns: NS }
-    const pages = settingsPages(
-      ctx,
-      load(async () => [] as HostInfo[]),
-      "hub",
-      10,
-    )
+    const pages = settingsPages(ctx, "hub", 10)
     await pages.sync()
     await pages.sync()
     expect(toasts.map((t) => t.title)).toEqual(["Settings could not be read"])
@@ -1162,16 +1151,5 @@ group("settings", () => {
     expect(text(d.el)).not.toContain("Name")
     expect(d.el.querySelector(".sp-setting-row[data-modified]")?.textContent).toContain("Time zone")
     expect(d.el.querySelector(".rk-set__scope, .rk-set__toc")).toBeNull()
-  })
-
-  test("opens at the machine the person came from, and follows them", async () => {
-    settingsPlace({ host: { id: HOST_HEX, label: "web-1" } })
-    const fake = withSettings()
-    const d = region(fake)
-    await until(() => text(d.el).includes("Time zone"), "what a machine sets")
-    expect(fake.called("Settings.list").at(-1)?.input).toMatchObject({ host: HOST_HEX })
-    expect(fake.called("Settings.list").length).toBeGreaterThan(0)
-    act(() => settingsPlace({}))
-    await until(() => (fake.called("Settings.list").at(-1)?.input as { host?: string }).host === undefined, "the person's level")
   })
 })

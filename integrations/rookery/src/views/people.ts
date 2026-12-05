@@ -23,8 +23,8 @@ export function mentionable(u: User, picture?: (blob: string) => Promise<string 
  * out. `picture` turns a person's avatar blob into a URL to draw; by default their picture is read from the hub's blobs.
  */
 export function peopleSource(ctx: Ctx, picture?: (blob: string) => Promise<string | undefined>): MentionSource | undefined {
-  if (!ctx.api.has("rookery.users")) return undefined
-  picture ??= ctx.api.has("rookery.blobs") ? (blob) => avatarUrl(ctx.api, blob) : undefined
+  if (!ctx.api.has("magpie.users")) return undefined
+  picture ??= ctx.api.has("magpie.blobs") ? (blob) => avatarUrl(ctx.api, blob) : undefined
   return {
     name: "People",
     async search(query) {

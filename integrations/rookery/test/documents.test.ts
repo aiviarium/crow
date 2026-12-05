@@ -672,18 +672,18 @@ group("pages", () => {
   function setup(answers: { prompt?: unknown } = {}) {
     localStorage.clear()
     const fake = new FakeRpc()
-    fake.facetNames.push("rookery.documents", "rookery.spaces", "rookery.entities")
+    fake.facetNames.push("magpie.documents", "magpie.spaces", "magpie.entities")
     const docs: DocumentInfo[] = [page("Launch notes"), page("")]
     docs.push(page("Checklist", docs[0]!.uri))
-    fake.on("rookery.documents", "Documents.list", async (p: string) => docs.filter((d) => d.parent === p))
-    fake.on("rookery.documents", "Documents.create", async (r: { parent: string; title: string }) => {
+    fake.on("magpie.documents", "Documents.list", async (p: string) => docs.filter((d) => d.parent === p))
+    fake.on("magpie.documents", "Documents.create", async (r: { parent: string; title: string }) => {
       const d = page(r.title, r.parent)
       docs.push(d)
       return d
     })
     // The fake keeps the hub's order in the array: a move takes a page out and puts it by its new neighbours.
     fake.on(
-      "rookery.documents",
+      "magpie.documents",
       "Documents.update",
       async (r: { id: string; title?: string; parent?: string; after?: string; before?: string }) => {
         const d = docs.find((x) => x.id === r.id)!
@@ -698,16 +698,16 @@ group("pages", () => {
         return { ...d }
       },
     )
-    fake.on("rookery.documents", "Documents.delete", async (id: string) => {
+    fake.on("magpie.documents", "Documents.delete", async (id: string) => {
       docs.splice(
         docs.findIndex((d) => d.id === id),
         1,
       )
       return null
     })
-    fake.on("rookery.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Ada" }) as never)
+    fake.on("magpie.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Ada" }) as never)
     fake.on(
-      "rookery.spaces",
+      "magpie.spaces",
       "Spaces.list",
       async () =>
         [
@@ -800,7 +800,7 @@ group("pages", () => {
   test("a refused move goes back to where the hub has it", async () => {
     const { store, fake } = setup()
     await until(() => (store.children(parent)?.length ?? 0) === 2, "the top pages")
-    fake.on("rookery.documents", "Documents.update", async () => {
+    fake.on("magpie.documents", "Documents.update", async () => {
       throw new RpcError(Code.permissionDenied, "no use on the parent")
     })
     const [launch, untitled] = store.children(parent)!
@@ -865,7 +865,7 @@ group("pages", () => {
     const target = { kind: `${NS}.space`, id: SPACE, label: "Ada" }
     await until(() => (store.children(parent)?.length ?? 0) === 2, "the top pages")
     const hit = store.children(parent)![0]!
-    fake.on("rookery.entities", "Entities.search", async () => ({
+    fake.on("magpie.entities", "Entities.search", async () => ({
       hits: [
         {
           entity: { uri: hit.uri, scheme: "document", title: hit.title, private: false, updatedAt: at },

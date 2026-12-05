@@ -66,7 +66,7 @@ const kindIcon = (kind: string) => (kind === "team" ? "users" : kind === "projec
 
 /** The spaces store the place, its records and the space views share. */
 function spacesStore(ctx: Ctx) {
-  const has = () => ctx.api.has("rookery.spaces")
+  const has = () => ctx.api.has("magpie.spaces")
   const spaces = load(() => (has() ? ctx.api.spaces.list() : Promise.resolve([] as Space[])))
   const kindsList = load(() => (has() ? ctx.api.spaces.kinds() : Promise.resolve([] as SpaceKind[])))
   const reload = () => {

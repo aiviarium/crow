@@ -76,7 +76,7 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
             </>
           )}
         </Loading>
-        {hub && ctx.api.has("rookery.settings") ? <HubNameSection hub={hub} /> : null}
+        {hub && ctx.api.has("magpie.settings") ? <HubNameSection hub={hub} /> : null}
       </Page>
     )
   }

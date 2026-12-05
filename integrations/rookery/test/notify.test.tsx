@@ -1,4 +1,4 @@
-// Notifications: the store against a fake rookery.notify, the inbox as a collection, a notification's page, its
+// Notifications: the store against a fake magpie.notify, the inbox as a collection, a notification's page, its
 // settings, and the toasts for new ones.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
@@ -59,19 +59,19 @@ class Feed implements Call {
   }
 }
 
-/** The fake hub with rookery.notify: an inbox, the person's preferences, and each watch opened. */
+/** The fake hub with magpie.notify: an inbox, the person's preferences, and each watch opened. */
 class NotifyRpc extends FakeRpc {
   inbox: Notification[] = []
   prefs: { kind: string; muted: boolean; native: boolean }[] = []
   feeds: Feed[] = []
   constructor() {
     super()
-    this.facetNames.push("rookery.notify")
-    this.on("rookery.notify", "Notify.list", async (q) => {
+    this.facetNames.push("magpie.notify")
+    this.on("magpie.notify", "Notify.list", async (q) => {
       const all = q.unreadOnly ? this.inbox.filter((n) => !n.readAt) : this.inbox
       return { notifications: all.slice(0, q.limit ?? 50), unread: this.inbox.filter((n) => !n.readAt).length }
     })
-    this.on("rookery.notify", "Notify.markRead", async ({ ids }) => {
+    this.on("magpie.notify", "Notify.markRead", async ({ ids }) => {
       let n = 0
       for (const x of this.inbox)
         if (!x.readAt && (!ids.length || ids.includes(x.id))) {
@@ -80,15 +80,15 @@ class NotifyRpc extends FakeRpc {
         }
       return n
     })
-    this.on("rookery.notify", "Notify.answer", async ({ id, action }) => {
+    this.on("magpie.notify", "Notify.answer", async ({ id, action }) => {
       const x = this.inbox.find((n) => n.id === id)
       if (!x) throw new RpcError(Code.notFound, "no such notification")
       if (x.answer) throw new RpcError(Code.failedPrecondition, "already answered")
       x.answer = action
       return x
     })
-    this.on("rookery.notify", "Notify.preferences", async () => this.prefs)
-    this.on("rookery.notify", "Notify.setPreference", async (p) => {
+    this.on("magpie.notify", "Notify.preferences", async () => this.prefs)
+    this.on("magpie.notify", "Notify.setPreference", async (p) => {
       this.prefs = [...this.prefs.filter((x) => x.kind !== p.kind), p]
       return null
     })
@@ -169,7 +169,7 @@ group("the store", () => {
     fake.inbox = [note("One")]
     const { store } = setup(fake)
     await until(() => store.unread() === 1, "the inbox")
-    fake.on("rookery.notify", "Notify.markRead", async () => {
+    fake.on("magpie.notify", "Notify.markRead", async () => {
       throw new RpcError(Code.unavailable, "down")
     })
     await expect(store.markRead([store.list()[0]!.id])).rejects.toThrow("down")
@@ -215,7 +215,7 @@ group("the store", () => {
     expect(store.preference("jobs.failed").native).toBe(true)
     await store.setPreference("notes.mention", { muted: true })
     expect(fake.prefs.find((p) => p.kind === "notes.mention")).toEqual({ kind: "notes.mention", muted: true, native: false })
-    fake.on("rookery.notify", "Notify.setPreference", async () => {
+    fake.on("magpie.notify", "Notify.setPreference", async () => {
       throw new RpcError(Code.unavailable, "down")
     })
     await expect(store.setPreference("notes.mention", { muted: false })).rejects.toThrow()

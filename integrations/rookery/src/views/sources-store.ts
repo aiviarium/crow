@@ -74,7 +74,7 @@ export function sourcesStore(ctx: Ctx, o: { retryMs?: number; settleMs?: number 
   const known = new Map<string, ChangeRequest>()
   const runs = new Map<string, Run>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const has = () => ctx.api.has("rookery.sources")
+  const has = () => ctx.api.has("magpie.sources")
   let stopped = false
   const changed = () => {
     hub.notify()

@@ -23,7 +23,7 @@ import {
   webUrl,
 } from "@crow/kit"
 import { type ReactNode, useEffect, useState } from "react"
-import type { Repository, SourceAction, SourceTarget, SpaceSource } from "../api"
+import { hostOfFacet, type Repository, type SourceAction, type SourceTarget, type SpaceSource } from "../api"
 import { atLeast } from "../format"
 import { useLoad } from "../load"
 import { describe } from "../rpc"
@@ -116,12 +116,13 @@ export function sourcesPlace(ctx: Ctx, store: SourcesStore) {
     }
     if (s.kind === "folder") {
       const path = s.path ?? ""
-      const ref: Ref | undefined = s.host
+      const host = s.facet ? hostOfFacet(s.facet) : undefined
+      const ref: Ref | undefined = host
         ? {
             kind: k.folder,
-            id: `${s.host}:${path}`,
+            id: `${host}:${path}`,
             label: path.split("/").filter(Boolean).pop() || "/",
-            params: { host: s.host, path },
+            params: { host, path },
           }
         : undefined
       return {
@@ -262,11 +263,14 @@ export function sourcesPlace(ctx: Ctx, store: SourcesStore) {
             key="folder"
             fields={[
               {
-                key: "host",
+                key: "facet",
                 kind: "enum",
                 title: "Host",
                 required: true,
-                options: (hosts.value() ?? []).map((h) => ({ value: h.id, label: h.name })),
+                options: ctx.api.facetsOf("rookery.host").map((f) => ({
+                  value: f,
+                  label: (hosts.value() ?? []).find((h) => hostOfFacet(f) === h.id.replace(/-/g, ""))?.name ?? f,
+                })),
               },
               { key: "path", kind: "text", title: "Folder", required: true, placeholder: "/home/agent/work", mono: true },
               label,
@@ -276,7 +280,7 @@ export function sourcesPlace(ctx: Ctx, store: SourcesStore) {
               done({
                 space: p.space,
                 kind: "folder",
-                host: String(v.host),
+                facet: String(v.facet),
                 path: String(v.path),
                 ...(v.label ? { label: String(v.label) } : {}),
               })

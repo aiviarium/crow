@@ -127,7 +127,7 @@ export function documentsStore(ctx: Ctx) {
   const hub = new StoreHub()
   const levels = new Map<string, Level>()
   const byId = new Map<string, DocumentInfo>()
-  const has = () => ctx.api.has("rookery.documents")
+  const has = () => ctx.api.has("magpie.documents")
   const listeners = new Set<() => void>()
   const changed = () => {
     hub.notify()
@@ -318,7 +318,7 @@ export function documentsStore(ctx: Ctx) {
     const entry: { hits?: SearchHit[]; error?: string } = {}
     searches.set(key, entry)
     if (searches.size > 40) searches.delete(searches.keys().next().value as string)
-    if (!ctx.api.has("rookery.entities")) {
+    if (!ctx.api.has("magpie.entities")) {
       entry.hits = []
       return entry
     }
@@ -506,7 +506,7 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
 
   /** Moves a page under another page of its space, to its space's top, or (managing it) to another space's top. */
   const moveTo = async (d: DocumentInfo) => {
-    const spaces = ctx.api.has("rookery.spaces") ? await ctx.api.spaces.list().catch(() => []) : []
+    const spaces = ctx.api.has("magpie.spaces") ? await ctx.api.spaces.list().catch(() => []) : []
     const root = d.space ? spaceResource(d.space) : undefined
     const options: FieldOption[] = []
     if (root && d.parent !== root)
@@ -766,7 +766,7 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
   // The person's own pages are their personal space's, found once the hub answers.
   const personal = cell<{ id: string } | undefined>(undefined)
   const findPersonal = () => {
-    if (!ctx.api.has("rookery.spaces") || !store.has()) return
+    if (!ctx.api.has("magpie.spaces") || !store.has()) return
     ctx.api.spaces
       .personal()
       .then((s) => {
@@ -785,7 +785,7 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
 
   /** The person's pages: their favourites first (pinned), then their personal space's pages. */
   const ownCollection = {
-    has: () => store.has() && ctx.api.has("rookery.spaces"),
+    has: () => store.has() && ctx.api.has("magpie.spaces"),
     items: (q: Query): Item[] => {
       const text = q.text?.trim()
       if (text) return hitsOf(text)
@@ -898,7 +898,7 @@ function documentPage(
       const local = store.find(query, 10)
       const seen = new Set(local.map((d) => d.id))
       let more: { uri: string; label: string; detail?: string }[] = []
-      if (query.trim() && ctx.api.has("rookery.entities")) {
+      if (query.trim() && ctx.api.has("magpie.entities")) {
         try {
           const r = await ctx.api.entities.search(query, { schemes: ["document"], limit: 8 })
           more = r.hits
@@ -922,7 +922,7 @@ function documentPage(
   /** The pages that link here, where the hub tracks references to documents. */
   function Backlinks(p: { doc: DocumentInfo }) {
     const refs = useLoad(
-      async (): Promise<Reference[]> => (ctx.api.has("rookery.entities") ? ctx.api.entities.references(p.doc.uri, "to") : []),
+      async (): Promise<Reference[]> => (ctx.api.has("magpie.entities") ? ctx.api.entities.references(p.doc.uri, "to") : []),
       [p.doc.uri],
       [],
     )

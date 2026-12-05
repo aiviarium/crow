@@ -18,7 +18,7 @@ const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
 /** The jobs as a navigation collection: running and failed as folders, each opening its job. */
 export function jobsPlace(ctx: Ctx) {
   const k = kinds(ctx.ns)
-  const has = () => ctx.api.has("rookery.jobs")
+  const has = () => ctx.api.has("rookery.jobs") || ctx.api.has("magpie.jobs")
   const jobs = load(() => (has() ? ctx.api.jobs.list({ states: [], limit: 200 }) : Promise.resolve([] as Job[])))
   const items = (): Item[] => {
     const people = peopleOf(ctx)
@@ -212,7 +212,7 @@ export function jobView(ctx: Ctx) {
 
 /** The audit record as a navigation collection: who did what, on what, and whether it failed. */
 export function auditPlace(ctx: Ctx) {
-  const has = () => ctx.api.has("rookery.audit")
+  const has = () => ctx.api.has("rookery.audit") || ctx.api.has("magpie.audit")
   const entries = load(() => (has() ? ctx.api.audit.list({ actions: [], limit: 200 }) : Promise.resolve([] as AuditEntry[])))
   const items = (): Item[] => {
     const people = peopleOf(ctx)

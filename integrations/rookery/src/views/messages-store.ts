@@ -119,7 +119,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
   let refreshTimer: ReturnType<typeof setInterval> | undefined
   let reading: Promise<void> | undefined
   let myUri: Promise<string | undefined> | undefined
-  const has = () => ctx.api.has("rookery.messages")
+  const has = () => ctx.api.has("magpie.messages")
   const changed = () => {
     hub.notify()
     for (const f of listeners) f()
@@ -151,7 +151,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
 
   /** The person's user:// URI, to know which messages mention them. */
   const mine = () => {
-    myUri ??= ctx.api.has("rookery.users")
+    myUri ??= ctx.api.has("magpie.users")
       ? ctx.api.users.me().then(
           (u) => userUri(u.user.id),
           () => undefined,

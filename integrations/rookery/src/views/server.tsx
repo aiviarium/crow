@@ -356,7 +356,7 @@ export function serverPage(ctx: Ctx) {
 
   function ServerInner() {
     const info = useLoad(() => ctx.api.server.status(), [])
-    const admin = useLoad(async () => (ctx.api.has("rookery.users") ? (await ctx.api.users.me()).admin : true), [])
+    const admin = useLoad(async () => (ctx.api.has("magpie.users") ? (await ctx.api.users.me()).admin : true), [])
     const running = going(info.value()?.upgrade)
     // While an upgrade runs the server restarts: read it again on a timer, and as soon as the hub is back.
     useEffect(() => {

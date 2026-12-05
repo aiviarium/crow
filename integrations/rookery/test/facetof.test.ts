@@ -8,13 +8,13 @@ import { crow } from "../src/views/common"
 import { facetOf as facetDoc } from "./facets"
 import { FakeRpc, world } from "./fake"
 
-const users = (name: string) => ({ ...facetDoc(name, {}), implements: hashOf("rookery.users") })
+const users = (name: string) => ({ ...facetDoc(name, {}), implements: hashOf("magpie.users") })
 
 function hub(names: string[]) {
   const fake = new FakeRpc(world(), names)
   for (const n of names) fake.w.schemas[n] = users(n)
   const api = new Api(fake)
-  fake.on("rookery.users", "Users.me", () => ({ id: "u1", name: "Ada" }) as never)
+  fake.on("magpie.users", "Users.me", () => ({ id: "u1", name: "Ada" }) as never)
   return { fake, api }
 }
 
@@ -25,7 +25,7 @@ group("facets found by interface", () => {
     const { fake, api } = hub(["magpie.users"])
     await api.users.me()
     expect(served(fake)).toBe("magpie.users")
-    expect(api.has("rookery.users")).toBe(true)
+    expect(api.has("magpie.users")).toBe(true)
   })
 
   test("a linked facet serves when there is no local one", async () => {
@@ -36,36 +36,36 @@ group("facets found by interface", () => {
 
   test("a local facet wins over a linked one", () => {
     const { api } = hub(["lab/aaa.users", "zzz.users"])
-    expect(api.facetOf("rookery.users")).toBe("zzz.users")
+    expect(api.facetOf("magpie.users")).toBe("zzz.users")
   })
 
   test("a facet named as the interface wins", () => {
-    const { api } = hub(["aaa.users", "rookery.users"])
-    expect(api.facetOf("rookery.users")).toBe("rookery.users")
+    const { api } = hub(["aaa.users", "magpie.users"])
+    expect(api.facetOf("magpie.users")).toBe("magpie.users")
   })
 
   test("the first by name wins among equals", () => {
     const { api } = hub(["b.users", "a.users"])
-    expect(api.facetOf("rookery.users")).toBe("a.users")
+    expect(api.facetOf("magpie.users")).toBe("a.users")
   })
 
   test("with no match the interface's own name is called", async () => {
     const fake = new FakeRpc(world(), ["other"])
     const api = new Api(fake)
-    expect(api.facetOf("rookery.users")).toBe("rookery.users")
-    expect(api.has("rookery.users")).toBe(false)
+    expect(api.facetOf("magpie.users")).toBe("magpie.users")
+    expect(api.has("magpie.users")).toBe(false)
     await expect(api.users.me()).rejects.toThrow()
-    expect(served(fake)).toBe("rookery.users")
+    expect(served(fake)).toBe("magpie.users")
   })
 
   test("the answers are kept until the facets change", () => {
     const { fake, api } = hub(["b.users"])
-    expect(api.facetOf("rookery.users")).toBe("b.users")
+    expect(api.facetOf("magpie.users")).toBe("b.users")
     fake.facetNames = ["a.users", "b.users"]
     fake.w.schemas["a.users"] = users("a.users")
-    expect(api.facetOf("rookery.users")).toBe("b.users")
+    expect(api.facetOf("magpie.users")).toBe("b.users")
     fake.changed()
-    expect(api.facetOf("rookery.users")).toBe("a.users")
+    expect(api.facetOf("magpie.users")).toBe("a.users")
   })
 })
 
@@ -127,5 +127,45 @@ group("facets found by the interface's name and range", () => {
     expect(hosts().has("rookery.hosts")).toBe(false)
     expect(hosts().problems()).toEqual([])
     expect(new Api(new FakeRpc(world(), ["other"])).problems()).toEqual([])
+  })
+})
+
+group("access and jobs follow the resource", () => {
+  const both = () => new Api(new FakeRpc())
+
+  test("host and service resources are Rookery's, the rest are Magpie's", async () => {
+    const fake = new FakeRpc()
+    const api = new Api(fake)
+    for (const [resource, facet] of [
+      ["host://web-1", "rookery.access"],
+      ["service://web-1/files", "rookery.access"],
+      ["space://sp-1", "magpie.access"],
+      ["document://d-1", "magpie.access"],
+    ] as const) {
+      await api.access.grants(resource)
+      expect(served(fake)).toBe(facet)
+      expect(api.hasAccess(resource)).toBe(true)
+    }
+  })
+
+  test("a hub with only one system serves only its resources", () => {
+    const api = new Api(new FakeRpc(world(), ["rookery.access"]))
+    expect(api.hasAccess("host://web-1")).toBe(true)
+    expect(api.hasAccess("space://sp-1")).toBe(false)
+  })
+
+  test("jobs are listed from both systems, and a job's calls go to the system that listed it", async () => {
+    const fake = new FakeRpc()
+    fake.on("magpie.jobs", "Jobs.list", () => ({ jobs: [{ ...fake.w.jobs[0]!, id: "m-1" }] }) as never)
+    fake.on("magpie.jobs", "Jobs.get", (id) => ({ ...fake.w.jobs[0]!, id }) as never)
+    const api = new Api(fake)
+    const jobs = await api.jobs.list()
+    expect(jobs.map((j) => j.id)).toContain("m-1")
+    expect(jobs.length).toBe(fake.w.jobs.length + 1)
+    await api.jobs.get("m-1")
+    expect(served(fake)).toBe("magpie.jobs")
+    await api.jobs.get(fake.w.jobs[0]!.id)
+    expect(served(fake)).toBe("rookery.jobs")
+    expect(both().has("rookery.accounts")).toBe(true)
   })
 })

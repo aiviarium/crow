@@ -447,7 +447,7 @@ group("mentions", () => {
   test("people come from Users.search, as user:// URIs, without disabled people", async () => {
     const fake = new FakeRpc()
     const calls: unknown[] = []
-    fake.on("rookery.users", "Users.search", (input) => {
+    fake.on("magpie.users", "Users.search", (input) => {
       calls.push(input)
       return [
         {
@@ -478,8 +478,8 @@ group("mentions", () => {
   })
 
   test("a person's picture comes from their avatar blob when the hub keeps blobs", async () => {
-    const fake = new FakeRpc(undefined, ["rookery.users", "rookery.blobs"])
-    fake.on("rookery.users", "Users.search", () => [
+    const fake = new FakeRpc(undefined, ["magpie.users", "magpie.blobs"])
+    fake.on("magpie.users", "Users.search", () => [
       {
         id: "01234567-89ab-cdef-0123-456789abcdef",
         name: "Ada",
@@ -490,7 +490,7 @@ group("mentions", () => {
         createdAt: new Date(),
       },
     ])
-    fake.on("rookery.blobs", "Blobs.get", () => ({
+    fake.on("magpie.blobs", "Blobs.get", () => ({
       id: "av1",
       name: "a.svg",
       contentType: "image/svg+xml",

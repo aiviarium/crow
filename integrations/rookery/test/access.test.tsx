@@ -19,15 +19,15 @@ function setup(admin: boolean) {
   const ada = fake.w.users[0]!
   // What the hub gives a member: the public fields only, and no directory.
   const mo = fake.w.users[1]!
-  fake.on("rookery.users", "Users.me", () => ({ user: admin ? ada : mo, admin, personalSpace: "sp" }))
+  fake.on("magpie.users", "Users.me", () => ({ user: admin ? ada : mo, admin, personalSpace: "sp" }))
   if (!admin) {
-    fake.on("rookery.users", "Users.list", () => ({
+    fake.on("magpie.users", "Users.list", () => ({
       users: [
         { id: ada.id, principal: ada.principal, name: ada.name, disabled: false, groups: [], createdAt: ada.createdAt },
         { id: mo.id, principal: mo.principal, name: mo.name, disabled: false, groups: [], createdAt: mo.createdAt },
       ],
     }))
-    fake.on("rookery.users", "Directory.directory", () => {
+    fake.on("rookery.accounts", "Accounts.list", () => {
       throw new Error("not for you")
     })
   }

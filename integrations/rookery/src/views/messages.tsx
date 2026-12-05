@@ -326,7 +326,7 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
   function usePeopleOptions() {
     const [list, setList] = useState<{ value: string; label: string; id: string }[]>([])
     useEffect(() => {
-      if (!ctx.api.has("rookery.users")) return
+      if (!ctx.api.has("magpie.users")) return
       let gone = false
       ctx.api.users
         .list(false)
@@ -513,7 +513,7 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
 
   /** The people "@" offers: those who match what is typed. */
   async function mentionItems(query: string): Promise<ComposerItem[]> {
-    if (!ctx.api.has("rookery.users")) return []
+    if (!ctx.api.has("magpie.users")) return []
     try {
       const found = query.trim() ? await ctx.api.users.search(query.trim(), 8) : await ctx.api.users.list(false)
       return found
@@ -647,7 +647,7 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
     const me = store.me()
     const myUri = useRef<string | undefined>(undefined)
     useEffect(() => {
-      if (ctx.api.has("rookery.users"))
+      if (ctx.api.has("magpie.users"))
         void ctx.api.users
           .me()
           .then((m) => {

@@ -17,23 +17,23 @@ function hub(clients = true) {
   }
   // A value by key, scope and space; a read resolves the person's in the space, then theirs, then the space's.
   const at = (key: string, scope: string, space?: string) => `${key}|${scope}|${space ?? ""}`
-  fake.on("rookery.settings", "Settings.get", ((r: { key: string; space?: string }) => {
+  fake.on("magpie.settings", "Settings.get", ((r: { key: string; space?: string }) => {
     known(r.key)
     const member = r.space ? kept.get(at(r.key, "member", r.space)) : undefined
     const space = r.space ? kept.get(at(r.key, "space", r.space)) : undefined
     return {
-      namespace: "rookery",
+      namespace: "magpie",
       key: r.key,
       value: member ?? kept.get(at(r.key, "user")) ?? space,
       layers: r.space ? [{ scope: "space", space: r.space, set: space !== undefined, value: space, locked: false }] : [],
     }
   }) as never)
-  fake.on("rookery.settings", "Settings.set", ((r: { key: string; value: Setting["value"]; scope: string; space?: string }) => {
+  fake.on("magpie.settings", "Settings.set", ((r: { key: string; value: Setting["value"]; scope: string; space?: string }) => {
     known(r.key)
     kept.set(at(r.key, r.scope, r.space), r.value)
     return null
   }) as never)
-  fake.on("rookery.settings", "Settings.reset", ((r: { key: string; scope: string; space?: string }) => {
+  fake.on("magpie.settings", "Settings.reset", ((r: { key: string; scope: string; space?: string }) => {
     known(r.key)
     kept.delete(at(r.key, r.scope, r.space))
     return null
@@ -82,7 +82,7 @@ describe("the person's settings for the client", () => {
     expect(offered).toBe(false)
   })
 
-  test("offers nothing, and asks nothing, on a hub that has no rookery.settings facet", async () => {
+  test("offers nothing, and asks nothing, on a hub that has no magpie.settings facet", async () => {
     const fake = new FakeRpc()
     const ctx: Ctx = { api: new Api(fake), ui: testUi().ui, ns: NS }
     let offered = false
@@ -125,12 +125,12 @@ describe("the person's settings for the client", () => {
   })
 
   test("leaves what clients keep out of Settings", () => {
-    expect(listedSetting({ namespace: "rookery", key: "client.crow.navigation" })).toBe(false)
-    expect(listedSetting({ namespace: "rookery", key: "rookery.timezone" })).toBe(true)
+    expect(listedSetting({ namespace: "magpie", key: "client.crow.navigation" })).toBe(false)
+    expect(listedSetting({ namespace: "magpie", key: "magpie.timezone" })).toBe(true)
     const cats = settingsCategories(NS, [
       {
-        namespace: "rookery",
-        settings: [{ namespace: "rookery", key: "client.crow.home", declaration: { category: "Client" } }] as never,
+        namespace: "magpie",
+        settings: [{ namespace: "magpie", key: "client.crow.home", declaration: { category: "Client" } }] as never,
       },
     ])
     expect(cats).toEqual([])

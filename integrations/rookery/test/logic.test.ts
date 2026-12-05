@@ -3,9 +3,8 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { schema } from "@aiviarium/sparrow"
 import { grouped, problemsAt } from "@crow/kit"
-import { descriptors } from "@rookery/api"
 import type { HostInfo, Setting, SettingScope, Space } from "../src/api"
-import { Api } from "../src/api"
+import { Api, descriptors } from "../src/api"
 import { avatarProblem } from "../src/avatar"
 import {
   actionBlocked,
@@ -430,8 +429,8 @@ group("hub name", () => {
         has: () => true,
         settings: {
           get: async () => ({
-            namespace: "rookery",
-            key: "rookery.name",
+            namespace: "magpie",
+            key: "magpie.name",
             value: saved ? { variant: "text", value: saved } : undefined,
           }),
           set: async (...a: unknown[]) => void calls.push(["set", ...a]),
@@ -451,13 +450,13 @@ group("hub name", () => {
     expect(names).toEqual(["Home"])
     await n.rename()
     expect(names).toEqual(["Home", "Cloud"])
-    expect(calls).toEqual([["set", "rookery", "rookery.name", { variant: "text", value: "Cloud" }]])
+    expect(calls).toEqual([["set", "magpie", "magpie.name", { variant: "text", value: "Cloud" }]])
   })
 
   test("behind a peer prefix saves the name without naming the hub it runs in", async () => {
     const calls: unknown[] = []
     await hubName(ctx("Home", calls), undefined).rename()
-    expect(calls).toEqual([["set", "rookery", "rookery.name", { variant: "text", value: "Cloud" }]])
+    expect(calls).toEqual([["set", "magpie", "magpie.name", { variant: "text", value: "Cloud" }]])
   })
 })
 
@@ -481,8 +480,8 @@ group("scoped settings", () => {
     expect(spaceChain(spaces, "nope")).toEqual([])
   })
   test("the picker lists the most personal layer first", () => {
-    const c = layerChoices({ space: "s", host: "h" }, spaceChain(spaces, "s"), "web-1")
-    expect(c.map((x) => x.label)).toEqual(["You in Sub", "You", "Sub", "Project", "Team", "web-1", "Server"])
+    const c = layerChoices({ space: "s" }, spaceChain(spaces, "s"))
+    expect(c.map((x) => x.label)).toEqual(["You in Sub", "You", "Sub", "Project", "Team", "Server"])
     expect(layerChoices({}, []).map((x) => x.scope)).toEqual(["user", "global"])
   })
   test("a value comes from the last layer set, unless a lock before it holds", () => {

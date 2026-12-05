@@ -329,7 +329,7 @@ async function run(browser: Browser, info: Info) {
     await sees(page, area, "db-2", "pending")
   })
 
-  // `rookery serve` runs none of the platform's parts until mono#136, so the platform views (people, groups, projects,
+  // `rookery serve` runs none of the platform's parts (Magpie does), so the platform views (people, groups, projects,
   // documents, issues, messages, notifications, sources) find their facets missing and the console hides them. Their
   // journeys come back here against Magpie under #136; the views' unit tests stay.
   await step(page, "the platform's views are not offered: no nav entry, no error", async () => {
