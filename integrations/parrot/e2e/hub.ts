@@ -80,9 +80,27 @@ export interface Hub {
   stop: () => Promise<void>
 }
 
+/** Whether a folder or one of its parents is a git working copy. */
+function inRepository(dir: string): boolean {
+  for (let d = resolve(dir); ; d = dirname(d)) {
+    if (existsSync(join(d, ".git"))) return true
+    if (dirname(d) === d) return false
+  }
+}
+
+/**
+ * The folder the run's files go under. A session's folder inside a repository makes the chat draw the checkout widget
+ * instead of the ones the steps look for, so a TMPDIR inside one is left for the system's.
+ */
+function scratchRoot(): string {
+  const root = [tmpdir(), "/var/tmp", "/tmp"].find((d) => existsSync(d) && !inRepository(d))
+  if (!root) throw new Error(`no temp folder outside a git repository (TMPDIR is ${tmpdir()})`)
+  return root
+}
+
 /** Starts the hub with Crow's page, registers the Parrot service and starts it on the fake provider. */
 export async function start(bin: string): Promise<Hub> {
-  const dir = mkdtempSync(join(tmpdir(), "crow-parrot-e2e-"))
+  const dir = mkdtempSync(join(scratchRoot(), "crow-parrot-e2e-"))
   const cwd = join(dir, "work")
   mkdirSync(cwd)
   let logs = ""
