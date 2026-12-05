@@ -21,7 +21,7 @@ The types and the client come from `@aiviarium/parrot-api` (`deps/parrot/package
 | `src/hub.ts` | `Hub`, what the integration needs of the page (the machines, a client for each, changes), and errors as people read them |
 | `src/sessions.ts` | `Directory`: every machine's sessions from `Sessions.watchList`, kept current |
 | `src/providers.ts` | `Providers`: each machine's agents from `Providers.list`, read when first asked for; `effortsFor`, `pick`, `can` |
-| `src/conversation.ts` | `Conversation`: one session's items, turns and requests from `Sessions.watch`, resumed from the last `seq`; prompts with a delivery, unqueue, configure, answer |
+| `src/conversation.ts` | `Conversation`: one session's items, turns and requests from `Sessions.watch`, resumed from the last `seq`; prompts with a delivery, the queue (`queued()` in `Session.queue`'s order, unqueue, edit, move, promote, resume), configure, answer |
 | `src/follow.ts` | `Follow`: a watch started again a while after it ends, and at once when the hub changes |
 | `src/host.ts` | `HostAccess`: what a machine's Rookery host offers beside the service, found from the schema (`host.<id>` and `host.<id>.vcs`): terminals (`Sessions.list`, `Terminals.run`, `Sessions.attach`) and version control (`rookery.vcs@1`). Absent where the machine has no host |
 | `src/checkout.ts` | `Checkouts`: a checkout's branch and changed paths through the provider, read when first asked for and after a turn ends |
@@ -32,6 +32,7 @@ The types and the client come from `@aiviarium/parrot-api` (`deps/parrot/package
 | `src/views/sessions.tsx` | Sessions as collection items: state, where they work, their menu (Rename, Stop, Remove) |
 | `src/views/start.tsx` | The New session dialog: machine, folder, agent, model, effort, mode and a first message |
 | `src/views/chat.tsx` | A session's chat: the transcript, following its end, the open requests, and the composer with the session's settings and what a message does while a turn runs |
+| `src/views/queue.tsx` | `Queue`: the queued prompts over the composer, in the order they run |
 | `src/views/requests.tsx` | What the agent asks: approvals as `ApprovalCard`, questions, text and sign-in |
 | `src/views/transcript.tsx` | Items as Crow's chat parts: prompts as bubbles, steps as tool steps, changed files as `DiffFiles` |
 | `src/markdown.tsx` | An agent's Markdown as React elements (never set as HTML; only web and mail links) |
@@ -53,7 +54,7 @@ Both collections have `ops.create`, so the kit gives them New session. It sets t
 
 - The session's model, effort and mode are `ComposerChoice`s in `tools`; a change is `Sessions.configure`. Without the agent's `liveModel`, `liveEffort` or `liveMode` feature the change applies when the CLI starts again, and a toast says so.
 - While a turn runs, a choice in `toolsEnd` says what a message does: Steer (where the agent can), Queue, or Interrupt (where it can). Until the agent's features are read there is no choice and the service picks (`auto`).
-- Queued messages carry Take out of the queue (`Sessions.unqueue`). When an interrupt paused the queue, the composer's notice says so.
+- Queued messages are not in the conversation: they are the `Queue` over the composer, in the order of `Session.queue`. A row has a handle (drag, or the arrow keys; Move up and Move down on a phone), Edit (`Sessions.edit`, in place, Ctrl+Enter saves, Esc leaves; the prompt keeps its context, and one with files isn't edited, since a file can't be sent again), Send now (`Sessions.promote`, only where the agent has `steer`) and Take out of the queue (`Sessions.unqueue`). A queue that an interrupt, a stop, a restart or a failed start paused says Paused and has Resume (`Sessions.resume`). A session's `error` shows under the conversation.
 - The agent's commands and skills fill the `/` menu: a prompt that starts with `/name` runs one.
 
 ## Beside the chat

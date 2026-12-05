@@ -18,6 +18,20 @@ import { StoreHub } from "@crow/kit"
 import { type Ended, Follow, isTerminal, RETRY_MS } from "./follow"
 import { asParrotError, describe } from "./hub"
 
+/** Whether an item is a prompt that waits in the session's queue. */
+export const isQueued = (i: Item): boolean => i.body.variant === "user" && i.body.value.state === "queued"
+
+/**
+ * The queued prompts in the order they run, the first next: the session's `queue` says it. A service that sends
+ * no order gets them as they were written.
+ */
+export function queuedIn(items: readonly Item[], order: readonly string[] | undefined): Item[] {
+  const waiting = items.filter(isQueued)
+  if (!order) return waiting
+  const rank = new Map(order.map((id, i) => [id, i]))
+  return waiting.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+}
+
 export class Conversation {
   private readonly hub = new StoreHub()
   private readonly follow: Follow
@@ -98,6 +112,37 @@ export class Conversation {
   /** Takes a queued prompt out of the queue. */
   unqueue(item: string): Promise<null> {
     return this.client.call("Sessions.unqueue", { session: this.id, item })
+  }
+
+  /** The queued prompts in the order they run. */
+  queued(): Item[] {
+    return queuedIn(this.list(), this.session?.queue)
+  }
+
+  /**
+   * Replaces a queued prompt's text, which keeps its place and the context it carried. Its files can't be sent again,
+   * so a prompt that has them isn't edited.
+   */
+  edit(item: string, text: string): Promise<null> {
+    const b = this.items.get(item)?.body
+    const context = b?.variant === "user" ? b.value.context : []
+    return this.client.call("Sessions.edit", { session: this.id, item, prompt: { text, context } })
+  }
+
+  /** Puts a queued prompt before another queued one, or last without one. */
+  move(item: string, before?: string): Promise<null> {
+    return this.client.call("Sessions.move", { session: this.id, item, before })
+  }
+
+  /** Sends a queued prompt now, ahead of the queue. */
+  promote(item: string): Promise<PromptResult> {
+    return this.client.call("Sessions.promote", { session: this.id, item })
+  }
+
+  /** Runs a paused queue: starts the CLI again if it doesn't run and sends the first queued prompt. */
+  async resume(): Promise<void> {
+    this.session = await this.client.call("Sessions.resume", this.id)
+    this.hub.notify()
   }
 
   /** Changes the session's model, effort or mode. */

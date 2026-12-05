@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test"
 import type { Item, ItemBody } from "@aiviarium/parrot-api"
+import { isQueued, queuedIn } from "../src/conversation"
 import { type Ended, Follow } from "../src/follow"
 import { ago, stateMark } from "../src/format"
 import { asParrotError, describe as describeError, machineLabel, machinesOf } from "../src/hub"
 import { safeHref } from "../src/markdown"
 import { kinds, sessionOf } from "../src/names"
+import { beforeIn, dropped } from "../src/views/queue"
 import { blocksOf, childrenOf, diffCounts, patchOf, stepOf } from "../src/views/transcript"
 
 let n = 0
@@ -223,5 +225,31 @@ describe("follow when a watch keeps failing", () => {
     expect(ends.length).toBe(2)
     expect(f.gaveUp).toBe(false)
     f.stop()
+  })
+})
+
+describe("the queue", () => {
+  const waiting = (text: string) =>
+    item({ variant: "user", value: { text, attachments: [], context: [], state: "queued" } }, { id: text })
+
+  it("holds the queued prompts, in the session's order and else as they were written", () => {
+    const items = [user("sent"), waiting("a"), waiting("b"), waiting("c")]
+    expect(items.map(isQueued)).toEqual([false, true, true, true])
+    expect(queuedIn(items, ["c", "a", "b"]).map((i) => i.id)).toEqual(["c", "a", "b"])
+    expect(queuedIn(items, undefined).map((i) => i.id)).toEqual(["a", "b", "c"])
+    // A prompt the order doesn't know yet comes last; a name in the order that isn't there is passed over.
+    expect(queuedIn(items, ["b", "gone"]).map((i) => i.id)).toEqual(["b", "a", "c"])
+  })
+
+  it("says where a moved prompt goes as the prompt it goes before", () => {
+    const order = ["a", "b", "c"]
+    expect(beforeIn(["b", "a", "c"], "a")).toBe("c")
+    expect(beforeIn(["b", "c", "a"], "a")).toBeUndefined()
+    expect(dropped(order, "a", "c", true)).toEqual({ before: undefined })
+    expect(dropped(order, "c", "a", false)).toEqual({ before: "a" })
+    expect(dropped(order, "a", "b", true)).toEqual({ before: "c" })
+    // Dropped where it already is: nothing to send.
+    expect(dropped(order, "b", "a", true)).toBeUndefined()
+    expect(dropped(order, "a", "a", false)).toBeUndefined()
   })
 })

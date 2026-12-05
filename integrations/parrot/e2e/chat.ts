@@ -181,11 +181,24 @@ async function desktop(browser: Browser, hub: Hub) {
     await chat(page).locator('[data-part=composer-choice][aria-label^="While it works"]').click()
     await page.getByRole("menuitemradio", { name: /Queue/ }).click()
     await write(page, "after that")
-    await chat(page).locator(".pa-user", { hasText: "after that" }).getByText("Queued").waitFor()
+    const queued = chat(page).locator(".pa-queue__row", { hasText: "after that" })
+    await queued.waitFor()
+    // Edited where it stands, then taken out.
+    await queued.getByRole("button", { name: "Edit", exact: true }).click()
+    await chat(page).locator(".pa-queue__edit textarea").fill("after that, please")
+    await chat(page).getByRole("button", { name: "Save" }).click()
+    await chat(page).locator(".pa-queue__row", { hasText: "after that, please" }).waitFor()
     await chat(page).getByRole("button", { name: "Take out of the queue" }).click()
-    await chat(page).getByText("Taken out of the queue").waitFor()
+    await chat(page).locator(".pa-queue__row").waitFor({ state: "detached" })
+    // An interrupt pauses the queue, and Resume runs it.
+    await write(page, "once more")
+    await chat(page).locator(".pa-queue__row", { hasText: "once more" }).waitFor()
     await chat(page).getByRole("button", { name: "Stop" }).click()
     await page.locator('.pa-chat[data-state="idle"]').waitFor()
+    await chat(page).locator(".pa-queue__head").getByText("Paused").waitFor()
+    await chat(page).getByRole("button", { name: "Resume" }).click()
+    await chat(page).getByText("You said: once more").waitFor()
+    await chat(page).locator(".pa-queue__row").waitFor({ state: "detached" })
   })
 
   await step(page, "New session starts one with the model picked, and opens its chat", async () => {
