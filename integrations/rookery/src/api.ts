@@ -439,6 +439,9 @@ export class Api {
       },
       remove: (path: string, recursive: boolean, account?: string) =>
         asAccount(account) ? c("Files.removeAs", { account, path, recursive }) : c("Files.remove", { path, recursive }),
+      /** Renames a file, a folder or a link in one step within its root; a taken name is AlreadyExists. */
+      rename: (from: string, to: string, account?: string) =>
+        asAccount(account) ? c("Files.renameAs", { account, from, to }) : c("Files.rename", { from, to }),
       /** The language servers the host offers, with whether each is installed. */
       lspServers: () => c("Lsp.servers", null),
       /** A language server in a workspace as a call: its stdout is byte token 0, what goes to its stdin token 1. */

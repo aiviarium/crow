@@ -6,7 +6,7 @@ import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import type { FileInfo, FileRoot, HostInfo, LocalAccount } from "../api"
 import { atLeast, bytes, cleanPath, joinPath, looksLikeText, parentPath, rootOf, when } from "../format"
 import { useLoad } from "../load"
-import { describe } from "../rpc"
+import { asRpcError, Code, describe, RpcError } from "../rpc"
 import { copyText } from "./clipboard"
 import { CodeEditor } from "./code"
 import { type Ctx, kinds, Loading, Page, useAction } from "./common"
@@ -330,10 +330,12 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
       })
       if (typeof to !== "string" || !to || to === nameOf(f.path) || to.includes("/")) return
       await act.run("Renaming", async () => {
-        const { data } = await h.read(f.path, Math.max(f.size, 1), as)
-        // Written without overwrite: a name that is taken is an error, not a loss.
-        await h.write_(joinPath(parentPath(f.path), to), data, false, as)
-        await h.remove(f.path, false, as)
+        try {
+          await h.rename(f.path, joinPath(parentPath(f.path), to), as)
+        } catch (e) {
+          if (asRpcError(e).code === Code.alreadyExists) throw new RpcError(Code.alreadyExists, `${to} is taken`)
+          throw e
+        }
         await reloadAt(parentPath(f.path))
       })
     }
@@ -359,7 +361,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
         ...(dirRow ? [] : [{ label: "Preview", icon: "eye", group: "open", run: () => preview(f) }]),
         { label: "Download", icon: "download", group: "copy", disabled: dirRow, run: () => void download(f) },
         { label: "Copy path", icon: "copy", group: "copy", run: () => void copyPath(f) },
-        { label: "Rename", icon: "pencil", group: "change", disabled: dirRow || !writable, run: () => void rename(f) },
+        { label: "Rename", icon: "pencil", group: "change", disabled: !writable, run: () => void rename(f) },
         { label: "Delete", icon: "trash", danger: true, disabled: !writable, run: () => void remove(f) },
       ]
     }
