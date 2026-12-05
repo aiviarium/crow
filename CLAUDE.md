@@ -41,7 +41,8 @@ build; the skills in `.claude/skills/` add the specifics of each package.
 - Exported types and part props get a short doc comment (one or two lines). The playground's props tables are
   generated from them (`bun run gen:props` in `packages/shell`).
 - No history ("ported from", "moved from", "used to"), no references to doc sections, no plans or TODO essays in code.
-  Git keeps the history; plans go in an issue or the PR.
+  Git keeps the history. Plans go into the spec in aiviarium/specs or an issue, never into a plan file here; CI
+  fails on one.
 
 ## Working on it
 
