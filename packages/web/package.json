@@ -29,7 +29,7 @@
   "devDependencies": {
     "@aiviarium/magpie-api": "https://github.com/aiviarium/magpie/releases/download/v0.1.1/magpie-api-0.1.1.tgz",
     "@aiviarium/parrot-api": "https://github.com/aiviarium/parrot/releases/download/v0.13.0/parrot-api-0.13.0.tgz",
-    "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz",
+    "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.1/rookery-api-0.2.1.tgz",
     "@types/bun": "1.3.14"
   }
 }

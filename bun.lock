@@ -20,7 +20,7 @@
         "@crow/console": "workspace:*",
         "@crow/kit": "workspace:*",
         "@crow/ui": "workspace:*",
-        "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz",
+        "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.1/rookery-api-0.2.1.tgz",
         "markdown-it": "15.0.3",
         "prosemirror-commands": "1.7.2",
         "prosemirror-gapcursor": "1.3.2",
@@ -64,7 +64,7 @@
         "@crow/kit": "workspace:*",
         "@crow/rookery": "workspace:*",
         "@crow/ui": "workspace:*",
-        "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz",
+        "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.1/rookery-api-0.2.1.tgz",
         "markdown-it": "15.0.3",
         "react": "19.3.1",
         "react-dom": "19.3.1",
@@ -268,7 +268,7 @@
       "devDependencies": {
         "@aiviarium/magpie-api": "https://github.com/aiviarium/magpie/releases/download/v0.1.1/magpie-api-0.1.1.tgz",
         "@aiviarium/parrot-api": "https://github.com/aiviarium/parrot/releases/download/v0.13.0/parrot-api-0.13.0.tgz",
-        "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz",
+        "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.1/rookery-api-0.2.1.tgz",
         "@types/bun": "1.3.14",
       },
     },
@@ -825,12 +825,6 @@
     "y-protocols": ["y-protocols@1.0.6", "", { "dependencies": { "lib0": "^0.2.85" }, "peerDependencies": { "yjs": "^13.0.0" } }, "sha512-vHRF2L6iT3rwj1jub/K5tYcTT/mEYDUppgNPXwp8fmLpui9f7Yeq3OEtTLVF012j39QnV+KEQpNqoN7CWU7Y9Q=="],
 
     "yjs": ["yjs@13.6.27", "", { "dependencies": { "lib0": "^0.2.99" } }, "sha512-OIDwaflOaq4wC6YlPBy2L6ceKeKuF7DeTxx+jPzv1FHn9tCZ0ZwSRnUBxD05E3yed46fv/FWJbvR+Ud7x0L7zw=="],
-
-    "@crow/magpie/@rookery/api": ["@rookery/api@https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz", {}, "sha512-1D9H4HmnTQJeLxWEBGA0KLxrx+kwqScQClLdMPR1e+NCXHCB8TgAhswJKF00lFyoKfrVllluvtHq6r5I1e3EQA=="],
-
-    "@crow/parrot/@rookery/api": ["@rookery/api@https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz", {}, "sha512-1D9H4HmnTQJeLxWEBGA0KLxrx+kwqScQClLdMPR1e+NCXHCB8TgAhswJKF00lFyoKfrVllluvtHq6r5I1e3EQA=="],
-
-    "@crow/web/@rookery/api": ["@rookery/api@https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz", {}, "sha512-1D9H4HmnTQJeLxWEBGA0KLxrx+kwqScQClLdMPR1e+NCXHCB8TgAhswJKF00lFyoKfrVllluvtHq6r5I1e3EQA=="],
 
     "markdown-it/entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
 
