@@ -225,21 +225,21 @@ async function run(browser: Browser, info: Info) {
     await page.getByRole("cell", { name: "web-1" }).first().click()
     await thingView(page, "Files")
     await sees(page, area, "README.txt")
-    // A press on a file in the tree opens it as a segment of its own, the code editor (Monaco) filling its editor
-    // group; its text has no-break spaces.
+    // A press on a file in the tree opens it as a segment of its own, the code editor filling its editor
+    // group.
     await fileRow(page, "README.txt").click()
-    await page.locator(".rk-file .monaco-editor .view-lines").waitFor({ timeout: 60_000 })
+    await page.locator(".rk-file .cm-content").waitFor({ timeout: 60_000 })
     await page.waitForFunction(() =>
       document
-        .querySelector(".rk-file .monaco-editor .view-lines")
-        ?.textContent?.includes("a\u00a0host\u00a0of\u00a0rookery\u00a0webdev"),
+        .querySelector(".rk-file .cm-content")
+        ?.textContent?.includes("a host of rookery webdev"),
     )
     // The editor fills its editor group to the edges: not a box of a few lines, and no page margins.
-    const box = await page.locator(".rk-file .monaco-editor").boundingBox()
+    const box = await page.locator(".rk-file .cm-editor").boundingBox()
     const group = await page.locator(".sp-egroup[data-focused] .sp-egroup__body").boundingBox()
     if (!box || !group || box.height < 400 || Math.abs(box.x - group.x) > 2 || Math.abs(box.x + box.width - group.x - group.width) > 2)
       throw new Error(`the editor is ${box?.width}x${box?.height} at ${box?.x} in a group ${group?.width} wide at ${group?.x}`)
-    await page.locator(".rk-file .monaco-editor .view-lines").click()
+    await page.locator(".rk-file .cm-content").click()
     await page.keyboard.press("Control+End")
     await page.keyboard.type(" Edited.")
     // Its head is the group's: Save and the unsaved mark at the end of the tab bar.
@@ -256,7 +256,7 @@ async function run(browser: Browser, info: Info) {
     await thingView(page, "Files")
     await fileRow(page, "README.txt").click({ button: "right" })
     await page.getByRole("menuitem", { name: "Preview" }).click()
-    await page.locator(".sp-bench__aux .monaco-editor .view-lines").waitFor({ timeout: 60_000 })
+    await page.locator(".sp-bench__aux .cm-content").waitFor({ timeout: 60_000 })
     await page.locator(".sp-bench__aux").getByRole("button", { name: "Close" }).click()
   })
 
@@ -279,9 +279,9 @@ async function run(browser: Browser, info: Info) {
       await page.getByRole("button", { name: "Go", exact: true }).click()
       await sees(page, "[role=tree]", "go.mod", "main.go")
       await fileRow(page, "main.go").click()
-      await page.locator(".monaco-editor .view-lines").waitFor({ timeout: 60_000 })
+      await page.locator(".cm-content").waitFor({ timeout: 60_000 })
       // The server's state shows only until it is ready; its diagnostics say it is.
-      await page.locator(".monaco-editor .squiggly-error").first().waitFor({ timeout: 90_000 })
+      await page.locator(".cm-editor .cm-lintRange-error").first().waitFor({ timeout: 90_000 })
       await thingView(page, "Files")
     })
   }

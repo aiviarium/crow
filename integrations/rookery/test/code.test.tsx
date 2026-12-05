@@ -1,87 +1,11 @@
-// The code editor's pieces that don't need Monaco; Monaco itself is covered by e2e/code.ts.
+// The code editor in a view, against a fake code module; the editor stack itself is tested in @crow/ui.
 
 import { expect, describe as group, test } from "bun:test"
 import { cell, useCell } from "@crow/kit"
 import { act } from "react"
 import type { CodeOptions, DiffEditor, DiffOptions, CodeEditor as Editor } from "../src/code/api"
-import { reservedKeys } from "../src/code/keys"
-import { darkSurface, hex, themeConfiguration, tokenRules, workbenchColors } from "../src/code/theme"
 import { CodeDiff, CodeEditor } from "../src/views/code"
 import { draw, flush, setValue, until } from "./render"
-
-group("colours", () => {
-  test("hex reads what a browser computes", () => {
-    expect(hex("rgb(237, 237, 237)")).toBe("#ededed")
-    expect(hex("rgba(255, 255, 255, 0.04)")).toBe("#ffffff0a")
-    expect(hex("color(srgb 1 0.5 0 / 0.5)")).toBe("#ff800080")
-    expect(hex("color(srgb 0.2 0.4 0.6)")).toBe("#336699")
-    expect(hex("rgb(10 20 30 / 50%)")).toBe("#0a141e80")
-    expect(hex("transparent")).toBeUndefined()
-    expect(hex("#fff")).toBeUndefined()
-  })
-
-  // A page that has only these tokens: every other expression computes to the colour the unknown token gives.
-  const read = (expr: string) => {
-    const names: Record<string, string> = {
-      "var(--sp-surface)": "rgb(17, 17, 17)",
-      "var(--sp-text)": "rgb(237, 237, 237)",
-      "var(--sp-syn-k)": "rgb(165, 165, 255)",
-      "var(--sp-syn-c)": "rgb(138, 138, 138)",
-      "var(--sp-hover)": "rgba(255, 255, 255, 0.04)",
-    }
-    return names[expr] ?? "rgb(1, 2, 3)"
-  }
-
-  test("the editor takes its surface, text and line highlight from the tokens", () => {
-    const c = workbenchColors(read)
-    expect(c["editor.background"]).toBe("#111111")
-    expect(c["editor.foreground"]).toBe("#ededed")
-    expect(c["editor.lineHighlightBackground"]).toBe("#ffffff0a")
-    for (const v of Object.values(c)) expect(v).toMatch(/^#[0-9a-f]{6}([0-9a-f]{2})?$/)
-  })
-
-  test("the syntax tokens colour keywords and comments, comments in italics", () => {
-    const rules = tokenRules(read)
-    const keyword = rules.find((r) => r.scope.includes("keyword"))!
-    expect(keyword.settings.foreground).toBe("#a5a5ff")
-    const comment = rules.find((r) => r.scope.includes("comment"))!
-    expect(comment.settings).toEqual({ foreground: "#8a8a8a", fontStyle: "italic" })
-  })
-
-  test("sticky lines, sliders and the overview ruler come from the tokens, never the base theme", () => {
-    const c = workbenchColors(read)
-    for (const k of [
-      "editorStickyScroll.background",
-      "editorStickyScrollHover.background",
-      "editorStickyScrollGutter.background",
-      "scrollbarSlider.background",
-      "minimapSlider.background",
-      "editorOverviewRuler.background",
-      "quickInput.background",
-    ])
-      expect(c[k]).toMatch(/^#/)
-    expect(c["editorStickyScroll.background"]).toBe("#111111")
-  })
-
-  test("the surface's colour says whether the editor is dark", () => {
-    expect(darkSurface(read)).toBe(true)
-    expect(darkSurface((e) => (e === "var(--sp-surface)" ? "rgb(255, 255, 255)" : read(e)))).toBe(false)
-    expect(darkSurface(() => "")).toBeUndefined()
-  })
-
-  test("the base theme follows the page's scheme", () => {
-    expect(themeConfiguration(read, true)["workbench.colorTheme"]).toBe("Dark Modern")
-    expect(themeConfiguration(read, false)["workbench.colorTheme"]).toBe("Light Modern")
-  })
-})
-
-group("keys", () => {
-  test("the shell's palette keys are given up, Monaco's own table keeps the rest", () => {
-    const mod = { CtrlCmd: 2048, Shift: 1024 }
-    const code = { KeyP: 46, KeyK: 41, F1: 59 }
-    expect(reservedKeys(mod, code)).toEqual([2048 | 1024 | 46, 59, 2048 | 41])
-  })
-})
 
 group("CodeEditor in a view", () => {
   test("keeps a working text area when the module can't load", async () => {

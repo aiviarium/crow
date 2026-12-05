@@ -1,23 +1,21 @@
-// crow.diff-view@1 (one file's changes) and crow.diff-files@1 (a multi-file patch).
+// crow.diff-view@1 (one file's changes) and crow.diff-files@1 (a multi-file patch), drawn by the code stack's merge view.
 
-import { Button, highlight, Icon, knownLanguage, Segmented, usePhone } from "@crow/kit"
-import { Fragment, type ReactNode, useMemo, useRef, useState } from "react"
+import { Button, Icon, Segmented, usePhone } from "@crow/kit"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { part } from "../part"
 import { ensureCrowStyles } from "../styles"
+import type { DiffHandle } from "./cm/merge"
+import { createDiffEditor } from "./cm/merge"
 import {
   countChanges,
-  type DiffChunk,
   type DiffLine,
-  type DiffSegment,
-  diffLines,
+  type DiffModel,
   type FileDiff,
-  foldLines,
   lineKey,
+  modelOfFile,
+  modelOfTexts,
   parsePatch,
-  patchChunks,
-  type SplitRow,
   selectRange,
-  toSplitRows,
 } from "./diff"
 import { pathOf, useControllable } from "./util"
 
@@ -41,13 +39,13 @@ export interface DiffViewProps {
   modeSwitch?: boolean
   /** The file's path in the header. Default the patch's path. */
   path?: string
-  /** The language unchanged and whole-line changes are coloured as (the kit's highlighter). Default from the path's extension. */
+  /** The language of the code, by name or id. Default from the path's extension. */
   language?: string
   /** Unchanged lines kept around each change when diffing strings. Default 3. */
   context?: number
   /** Starts with the file folded to its header. */
   defaultCollapsed?: boolean
-  /** Lines can be selected from their numbers; shift extends the selection. */
+  /** Lines can be selected from their numbers; shift extends the selection. Removed lines only in `split`. */
   selectable?: boolean
   /** The selected lines, in order, after each change of the selection. */
   onSelect?: (lines: DiffLine[]) => void
@@ -59,200 +57,103 @@ export interface DiffViewProps {
   bare?: boolean
 }
 
-type Item =
-  | { type: "gap"; gap: Extract<DiffChunk, { kind: "gap" }> }
-  | { type: "line"; line: DiffLine }
-  | { type: "pair"; row: SplitRow }
-
-function numberOf(line: DiffLine, side: "old" | "new"): number | undefined {
-  return side === "old" ? (line.oldNo ?? line.newNo) : (line.newNo ?? line.oldNo)
-}
-
-function signLabel(line: DiffLine): string | undefined {
-  return line.kind === "add" ? "added" : line.kind === "del" ? "removed" : undefined
-}
-
-function Gap(p: { gap: Extract<DiffChunk, { kind: "gap" }>; onOpen: () => void }): ReactNode {
-  const label = `${p.gap.count} unchanged line${p.gap.count === 1 ? "" : "s"}`
-  return (
-    // biome-ignore lint/a11y/useFocusableInteractive: a row of a read-only table, not of a grid
-    <div className="cr-diff__gap" role="row">
-      <span className="cr-diff__gap-cell" role="cell">
-        {p.gap.lines ? (
-          <button type="button" className="cr-diff__unfold" onClick={() => p.onOpen()}>
-            <Icon name="chevrons-up-down" size="sm" />
-            {`Show ${label}`}
-          </button>
-        ) : p.gap.count > 0 ? (
-          label
-        ) : null}
-        {p.gap.header ? <span className="cr-diff__header">{p.gap.header}</span> : null}
-      </span>
-    </div>
-  )
-}
-
-function Words(p: { seg: DiffSegment; kind: DiffLine["kind"] }): ReactNode {
-  if (!p.seg.changed) return p.seg.text
-  return p.kind === "del" ? <del>{p.seg.text}</del> : <ins>{p.seg.text}</ins>
-}
-
-function Coloured(p: { text: string; language?: string }): ReactNode {
-  if (!p.language || !p.text) return p.text || " "
-  const tokens = highlight(p.text, p.language)[0] ?? []
-  // Tokens are stateless and fixed for a line's text, so their positions are their keys.
-  return tokens.map((t, i) =>
-    t.kind ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: see above
-      <span key={i} className={`sp-syn-${t.kind}`}>
-        {t.text}
-      </span>
-    ) : (
-      // biome-ignore lint/suspicious/noArrayIndexKey: see above
-      <Fragment key={i}>{t.text}</Fragment>
-    ),
-  )
-}
-
-// A split row is named by its lines, which are unique within a diff.
-function pairKey(row: SplitRow): string {
-  return `${row.left ? lineKey(row.left) : ""}|${row.right ? lineKey(row.right) : ""}`
-}
-
-// Unified, a line is a row of cells; split, each side is one cell of the pair's row.
-function LineView(p: {
-  line?: DiffLine
-  side: "old" | "new"
-  role?: "row" | "cell"
-  selected: boolean
-  selectable?: boolean
-  language?: string
-  onSelect: (line: DiffLine, extend: boolean) => void
-}): ReactNode {
-  if (!p.line) return <div className="cr-diff__line" data-kind="empty" role="cell" />
-  const line = p.line
-  const cellRole = p.role === "cell" ? undefined : "cell"
-  const num = numberOf(line, p.side)
-  const sign = signLabel(line)
-  return (
-    <div className="cr-diff__line" role={p.role ?? "row"} data-kind={line.kind} data-selected={p.selected ? "" : undefined}>
-      <span className="cr-diff__num" role={cellRole}>
-        {p.selectable ? (
-          <button
-            type="button"
-            className="cr-diff__pick"
-            aria-label={`Select line ${num}`}
-            aria-pressed={p.selected ? "true" : "false"}
-            onClick={(e) => p.onSelect(line, e.shiftKey)}
-          >
-            {num}
-          </button>
-        ) : (
-          num
-        )}
-      </span>
-      <span className="cr-diff__sign" aria-hidden="true">
-        {line.kind === "add" ? "+" : line.kind === "del" ? "−" : ""}
-      </span>
-      <span className="cr-diff__text" role={cellRole}>
-        {sign ? <span className="sp-sr-only">{sign} </span> : null}
-        {line.segments ? (
-          line.segments.map((seg, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: word segments are stateless and fixed for a line's text
-            <Words key={i} seg={seg} kind={line.kind} />
-          ))
-        ) : (
-          <Coloured text={line.text} language={p.language} />
-        )}
-      </span>
-    </div>
-  )
+/** Marks the selected lines on the sides of a drawn diff. */
+function applyPicks(handle: DiffHandle | undefined, m: DiffModel | undefined, selected: readonly string[]) {
+  const set = new Set(selected)
+  const lines = (all: DiffLine[] | undefined) => (all ?? []).flatMap((l, i) => (set.has(lineKey(l)) ? [i + 1] : []))
+  handle?.setPicked(lines(m?.originalLines), lines(m?.modifiedLines))
 }
 
 export const DiffView = part<DiffViewProps>("crow.diff-view@1", (props) => {
   ensureCrowStyles()
   const isPhone = usePhone()
-  const model = useMemo<{ path?: string; chunks: DiffChunk[] }>(() => {
+  const model = useMemo(() => {
     const file = props.file ?? (props.patch !== undefined ? parsePatch(props.patch)[0] : undefined)
-    if (file) return { path: pathOf(file), chunks: patchChunks(file) }
-    if (props.patch !== undefined) return { chunks: [] }
-    return { chunks: foldLines(diffLines(props.before ?? "", props.after ?? ""), props.context ?? 3) }
-  }, [props.file, props.patch, props.before, props.after, props.context])
+    if (file) return { path: pathOf(file), model: modelOfFile(file) }
+    if (props.patch !== undefined) return { path: undefined, model: undefined }
+    return { path: undefined, model: modelOfTexts(props.before ?? "", props.after ?? "") }
+  }, [props.file, props.patch, props.before, props.after])
+  const m = model.model
 
   const [mode, setMode] = useControllable<DiffMode>(props.mode, props.defaultMode ?? "unified", props.onModeChange)
   const split = mode === "split" && !isPhone
   const [collapsed, setCollapsed] = useState(!!props.defaultCollapsed)
-  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set())
   const [selected, setSelected] = useState<readonly string[]>([])
   const anchorRef = useRef<string | undefined>(undefined)
+  const mountRef = useRef<HTMLDivElement | null>(null)
+  const handleRef = useRef<DiffHandle | undefined>(undefined)
+  const name = props.path ?? model.path ?? "Changes"
+  const changed = !!m && m.added + m.removed > 0
 
-  // New text starts folded again, with nothing selected. Reset during render, not in an effect, so the new lines
-  // don't draw for a frame with the old text's selection and opened gaps.
-  const [shownModel, setShownModel] = useState(model)
-  if (shownModel !== model) {
-    setShownModel(model)
-    setOpened(new Set<number>())
+  // The latest of what the editor's callbacks read.
+  const live = useRef({ selected, m, props, split })
+  live.current = { selected, m, props, split }
+  const keys = useMemo(() => (m ? m.lines.map(lineKey) : []), [m])
+
+  // New text starts with nothing selected. Reset during render, so the new lines don't draw with the old selection.
+  const [shown, setShown] = useState(m)
+  if (shown !== m) {
+    setShown(m)
     setSelected([])
     anchorRef.current = undefined
   }
 
-  const totals = useMemo(
-    () => countChanges([{ header: "", lines: model.chunks.flatMap((c) => (c.kind === "lines" ? c.lines : [])) }]),
-    [model],
-  )
-  // The lines in view, in order: folded gaps stay gaps, opened ones are their lines.
-  const shown = useMemo(() => {
-    const out: Array<{ gap: Extract<DiffChunk, { kind: "gap" }> } | DiffLine> = []
-    for (const c of model.chunks) {
-      if (c.kind === "lines") out.push(...c.lines)
-      else if (c.lines && opened.has(c.id)) out.push(...c.lines)
-      else if (c.count > 0 || c.header) out.push({ gap: c })
+  const show = !!m && changed && (!collapsed || props.bare)
+  // The diff is drawn when it is in view, and again for other text. The layout changes on the editor itself.
+  useEffect(() => {
+    const mount = mountRef.current
+    if (!show || !m || !mount) return
+    let gone = false
+    let handle: DiffHandle | undefined
+    const pick = (side: "a" | "b", line: number, extend: boolean) => {
+      const cur = live.current
+      const l = (side === "a" ? cur.m?.originalLines : cur.m?.modifiedLines)?.[line - 1]
+      if (!l) return
+      const key = lineKey(l)
+      const sel = cur.selected
+      const next =
+        !extend && sel.length === 1 && sel[0] === key ? [] : selectRange(keys, extend ? anchorRef.current : undefined, key)
+      if (!extend) anchorRef.current = next.length ? key : undefined
+      setSelected(next)
+      if (cur.props.onSelect) {
+        const set = new Set(next)
+        cur.props.onSelect((cur.m?.lines ?? []).filter((x) => set.has(lineKey(x))))
+      }
     }
-    return out
-  }, [model, opened])
+    void createDiffEditor(
+      mount,
+      {
+        original: m.original,
+        modified: m.modified,
+        path: /\.[a-z0-9]+$/i.test(name) ? name : undefined,
+        language: props.language,
+        label: `Diff of ${name}`,
+        sideBySide: live.current.split,
+        context: m.gaps.length ? undefined : (props.context ?? 3),
+      },
+      { numbers: m.numbers, gaps: m.gaps, onPick: live.current.props.selectable ? pick : undefined },
+    ).then((h) => {
+      if (gone) return h.destroy()
+      handle = h
+      handleRef.current = h
+      applyPicks(h, m, live.current.selected)
+    })
+    return () => {
+      gone = true
+      handle?.destroy()
+      handleRef.current = undefined
+    }
+  }, [show, m, name, props.language, props.context, keys])
 
-  const items = useMemo<Item[]>(() => {
-    const out: Item[] = []
-    let run: DiffLine[] = []
-    const flushRun = () => {
-      if (!run.length) return
-      if (split) for (const row of toSplitRows(run)) out.push({ type: "pair", row })
-      else for (const line of run) out.push({ type: "line", line })
-      run = []
-    }
-    for (const x of shown) {
-      if ("gap" in x) {
-        flushRun()
-        out.push({ type: "gap", gap: x.gap })
-      } else run.push(x)
-    }
-    flushRun()
-    return out
-  }, [shown, split])
+  useEffect(() => {
+    handleRef.current?.setSideBySide(split)
+  }, [split])
 
-  const keys = useMemo(() => shown.flatMap((x) => ("gap" in x ? [] : [lineKey(x)])), [shown])
-  const selectedSet = useMemo(() => new Set(selected), [selected])
-  const isSelected = (line?: DiffLine) => (line ? selectedSet.has(lineKey(line)) : false)
+  useEffect(() => {
+    applyPicks(handleRef.current, m, selected)
+  }, [selected, m])
 
-  const select = (line: DiffLine, extend: boolean) => {
-    const key = lineKey(line)
-    const next =
-      !extend && selected.length === 1 && selected[0] === key
-        ? []
-        : selectRange(keys, extend ? anchorRef.current : undefined, key)
-    if (!extend) anchorRef.current = next.length ? key : undefined
-    setSelected(next)
-    if (props.onSelect) {
-      const set = new Set(next)
-      props.onSelect(shown.filter((x): x is DiffLine => !("gap" in x) && set.has(lineKey(x))))
-    }
-  }
-  const open = (id: number) => setOpened((prev) => new Set([...prev, id]))
-  const name = props.path ?? model.path ?? "Changes"
-  const language = useMemo(() => {
-    const l = props.language ?? /\.([a-z0-9]+)$/i.exec(name)?.[1]
-    return l && knownLanguage(l) ? l : undefined
-  }, [props.language, name])
+  const totals = useMemo(() => (m ? { added: m.added, removed: m.removed } : countChanges([])), [m])
 
   return (
     <div
@@ -307,59 +208,11 @@ export const DiffView = part<DiffViewProps>("crow.diff-view@1", (props) => {
         </div>
       ) : null}
       {!collapsed || props.bare ? (
-        <div className="cr-diffview__scroll">
-          <div className="cr-diff" role="table" aria-label={`Diff of ${name}`}>
-            {items.length === 0 ? (
-              // biome-ignore lint/a11y/useFocusableInteractive: a row of a read-only table, not of a grid
-              <div className="cr-diff__gap" role="row">
-                <span className="cr-diff__gap-cell" role="cell">
-                  No changes
-                </span>
-              </div>
-            ) : null}
-            {items.map((item) => {
-              if (item.type === "gap") {
-                return <Gap key={`g-${item.gap.id}`} gap={item.gap} onOpen={() => open(item.gap.id)} />
-              }
-              if (item.type === "line") {
-                return (
-                  <LineView
-                    key={`l-${lineKey(item.line)}`}
-                    line={item.line}
-                    side={item.line.kind === "del" ? "old" : "new"}
-                    selected={isSelected(item.line)}
-                    selectable={props.selectable}
-                    language={language}
-                    onSelect={select}
-                  />
-                )
-              }
-              return (
-                // biome-ignore lint/a11y/useFocusableInteractive: a row of a read-only table, not of a grid
-                <div key={`p-${pairKey(item.row)}`} className="cr-diff__pair" role="row">
-                  <LineView
-                    line={item.row.left}
-                    side="old"
-                    role="cell"
-                    selected={isSelected(item.row.left)}
-                    selectable={props.selectable}
-                    language={language}
-                    onSelect={select}
-                  />
-                  <LineView
-                    line={item.row.right}
-                    side="new"
-                    role="cell"
-                    selected={isSelected(item.row.right)}
-                    selectable={props.selectable}
-                    language={language}
-                    onSelect={select}
-                  />
-                </div>
-              )
-            })}
-          </div>
-        </div>
+        changed ? (
+          <div className="cr-diffview__body" ref={mountRef} />
+        ) : (
+          <div className="cr-diffview__none">No changes</div>
+        )
       ) : null}
     </div>
   )

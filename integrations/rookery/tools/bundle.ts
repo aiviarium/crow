@@ -1,10 +1,9 @@
-// Builds dist/: console.js, and the lazy editor.js, collab.js (Yjs, on editor.js's ProseMirror) and code.js (Monaco).
+// Builds dist/: console.js, and the lazy editor.js, collab.js (Yjs, on editor.js's ProseMirror) and code.js (the editor stack of @crow/ui/code).
 // React, Base UI, @crow/kit, @crow/ui and the Sparrow client stay imports, since the page serves one copy of each.
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { descriptors } from "@rookery/api"
-import { buildWorker, codeExtensionFiles, codePatches, codeStyles, codeWasm, codeWorkers } from "./code"
 import { nodeModule, sharedProsemirror, webDir } from "./shared"
 
 const out = join(webDir, "dist")
@@ -72,13 +71,7 @@ async function build(entry: string, file: string, banner?: string, more: import(
 await build("index.tsx", "console.js", banner)
 await build("editor/module.ts", "editor.js")
 await build("editor/collab-module.ts", "collab.js", undefined, [sharedProsemirror()])
-await build("code/module.ts", "code.js", undefined, [
-  codeWorkers({ editor: await buildWorker("editor"), textmate: await buildWorker("textmate") }),
-  codeStyles(),
-  codeWasm(),
-  codeExtensionFiles(),
-  codePatches(),
-])
+await build("code/module.ts", "code.js")
 // What the console needs of a hub, for Crow's release manifest: each interface it is built against, from that
 // version up to the end of its major version.
 writeFileSync(

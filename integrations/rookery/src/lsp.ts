@@ -1,6 +1,6 @@
 // Language servers on a host: Lsp.connect's LSP frames as the code module's LspChannel, picking a file's server and
-// workspace, and sharing one server per workspace. Only types come from the code module, so Monaco stays out of the
-// console's bundle.
+// workspace, and sharing one server per workspace. Only types come from the code module, so the editor stack stays out of
+// the console's bundle.
 
 import type { FileInfo, LspServer } from "./api"
 import type { CodeModule, LanguageServer, LspChannel } from "./code/api"
@@ -196,7 +196,7 @@ export interface LspStatus {
 
 /**
  * Attaches the host's server for a file's language to every editor of the workspace, if the host has one installed.
- * Needs the code module's first editor to exist. Resolves to a release, or undefined with no server for the file.
+ * Resolves to a release, or undefined with no server for the file.
  */
 export async function attachFor(
   code: CodeModule,
