@@ -42,7 +42,7 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - run: scripts/spec-check.sh
+      - run: bash scripts/spec-check.sh
   # Plans go into the spec (aiviarium/specs) or an issue, never here.
   # And which areas the change touches.
   changes:
