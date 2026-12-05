@@ -33,7 +33,6 @@ import (
 	nd "github.com/aiviarium/sparrow/go/node"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
 	"github.com/aiviarium/sparrow/go/web"
-	"github.com/aiviarium/sparrow/go/websign"
 	"github.com/aiviarium/sparrow/go/wire"
 )
 
@@ -60,14 +59,12 @@ type Config struct {
 	// DataDir stores the hub's admin state and cached federated modules.
 	// If empty, a temporary directory is created and removed on Close.
 	DataDir string
-	// ModulesDir serves locally installed signed web modules (optional).
+	// ModulesDir serves locally installed web modules (optional).
 	ModulesDir string
 	// Principal is the local desktop user principal (default "user:local").
 	Principal string
 	// Groups are optional policy groups for the local desktop user.
 	Groups []string
-	// RootKeys are hex-encoded 32-byte Ed25519 root public keys for web.modules.
-	RootKeys []string
 	// MinHostAPI is the minimum hostApi advertised by the web profile (default "3.0.0").
 	MinHostAPI string
 	// Peers lists remote hubs to federate with on startup.
@@ -85,13 +82,12 @@ type Config struct {
 // ClientInfo is passed to the Electron frontend so @aiviarium/sparrow-client can
 // connect to the embedded local hub.
 type ClientInfo struct {
-	BaseURL      string   `json:"baseUrl"`
-	WebTransport string   `json:"webtransport"`
-	WebSocket    string   `json:"websocket"`
-	CertHash     string   `json:"certHash"`
-	Token        string   `json:"token"`
-	RootKeys     []string `json:"rootKeys"`
-	Principal    string   `json:"principal"`
+	BaseURL      string `json:"baseUrl"`
+	WebTransport string `json:"webtransport"`
+	WebSocket    string `json:"websocket"`
+	CertHash     string `json:"certHash"`
+	Token        string `json:"token"`
+	Principal    string `json:"principal"`
 }
 
 // Instance is a running embedded local Sparrow hub.
@@ -188,7 +184,7 @@ func (s *peerModuleStore) Open(hash []byte) ([]byte, bool) {
 	}
 	cachePath := filepath.Join(s.cacheDir, hex.EncodeToString(hash))
 	if b, err := os.ReadFile(cachePath); err == nil {
-		if bytes.Equal(websign.FileHash(b), hash) {
+		if bytes.Equal(web.FileHash(b), hash) {
 			return b, true
 		}
 	}
@@ -275,7 +271,7 @@ func (p peerWebTarget) fetchAs(ctx context.Context, hash []byte, ext string) (bo
 	if err != nil {
 		return nil, false
 	}
-	if !bytes.Equal(websign.FileHash(b), hash) {
+	if !bytes.Equal(web.FileHash(b), hash) {
 		return nil, true
 	}
 	return b, true
@@ -323,15 +319,6 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 	store, err := admin.OpenStore(filepath.Join(dataDir, "store"))
 	if err != nil {
 		return nil, fmt.Errorf("localhub: open store: %w", err)
-	}
-
-	var rootKeys [][]byte
-	for _, rk := range cfg.RootKeys {
-		b, err := hex.DecodeString(rk)
-		if err != nil || len(b) != 32 {
-			return nil, fmt.Errorf("localhub: invalid root key %q", rk)
-		}
-		rootKeys = append(rootKeys, b)
 	}
 
 	// Self-signed ECDSA cert (10-day validity, WebTransport serverCertificateHashes compatible).
@@ -393,7 +380,6 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 			{Token: userTok, Principal: cfg.Principal, Groups: cfg.Groups},
 		},
 		Web:          true,
-		WebRoots:     rootKeys,
 		Authenticate: hub.TicketAuth(tickets),
 		// A user link's mount takes its token from the link; the hub asks only once the instance exists.
 		CredentialSources: func(name string) (client.TokenSource, bool) {
@@ -501,7 +487,6 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 			WebSocket:    wsURL,
 			CertHash:     hex.EncodeToString(certHash),
 			Token:        userTok,
-			RootKeys:     append([]string(nil), cfg.RootKeys...),
 			Principal:    cfg.Principal,
 		},
 	}

@@ -10,19 +10,6 @@ export function appendUnique(xs: string[], v: string): string[] {
   return xs.includes(v) ? xs : [...xs, v];
 }
 
-// parseKeys reads one hex Ed25519 key or several separated by commas, spaces, or newlines.
-export function parseKeys(s: string): string[] {
-  let out: string[] = [];
-  for (const part of s.toLowerCase().split(/[,\s]+/)) {
-    if (!part) continue;
-    if (!isHex64(part)) {
-      throw new Error(`publisher key ${JSON.stringify(part)} is not 64 hex characters`);
-    }
-    out = appendUnique(out, part);
-  }
-  return out;
-}
-
 // parseConnectURI parses and validates a sparrow://connect URI.
 export function parseConnectURI(raw: string): ConnectTarget {
   const trimmed = raw.trim();
@@ -37,16 +24,6 @@ export function parseConnectURI(raw: string): ConnectTarget {
   }
   const kind = u.hostname || u.pathname.replace(/^\/+/, '');
   const q = u.searchParams;
-
-  const rootKeys: string[] = [];
-  for (const rkRaw of q.getAll('rk')) {
-    const rk = rkRaw.trim().toLowerCase();
-    if (!rk) continue;
-    if (!isHex64(rk)) {
-      throw new Error(`invalid root key (expected 64 hex chars): ${rk}`);
-    }
-    rootKeys.push(rk);
-  }
 
   switch (kind) {
     case 'connect': {
@@ -65,7 +42,6 @@ export function parseConnectURI(raw: string): ConnectTarget {
         url: hubURL,
       };
       if (name) target.name = name;
-      if (rootKeys.length > 0) target.rootKeys = rootKeys;
       if (authParam) target.auth = authParam;
       if (token) target.token = token;
       return target;
@@ -80,15 +56,6 @@ export function parseConnectURI(raw: string): ConnectTarget {
 // formatConnectURI formats a validated ConnectTarget into a sparrow:// connection string.
 export function formatConnectURI(t: ConnectTarget): string {
   const q = new URLSearchParams();
-  for (const rkRaw of t.rootKeys ?? []) {
-    const rk = rkRaw.trim().toLowerCase();
-    if (!rk) continue;
-    if (!isHex64(rk)) {
-      throw new Error(`invalid root key (expected 64 hex chars): ${rk}`);
-    }
-    q.append('rk', rk);
-  }
-
   switch (t.kind) {
     case 'connect': {
       const hubURL = t.url.trim().replace(/\/+$/, '');

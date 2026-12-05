@@ -48,7 +48,7 @@ function Note(p: { status: Status }): ReactNode {
 }
 
 /** The OIDC sign-in block: where the page opens, and a button that signs in and hands back the token. */
-function Oidc(p: { conn: Connections; url: string; issuer: string; mode: Mode; onMode: (m: Mode) => void; meta: () => { name: string; rootKey: string }; onToken: (t: string) => void; onStatus: (s: Status) => void }): ReactNode {
+function Oidc(p: { conn: Connections; url: string; issuer: string; mode: Mode; onMode: (m: Mode) => void; meta: () => { name: string }; onToken: (t: string) => void; onStatus: (s: Status) => void }): ReactNode {
   const signIn = async () => {
     p.onStatus({ tone: 'info', text: p.mode === 'local' ? 'Opening sign-in in this window…' : 'Finish signing in in your browser…' });
     try {
@@ -150,7 +150,7 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
   };
   const preview = (x: ParsedConnectString): [string, string][] =>
     (x.kind === 'connect'
-      ? [['Kind', 'Direct hub'], ['URL', x.url], ['Name', x.name], ['Auth', x.auth], ['Root keys', x.rootKeys?.length ? String(x.rootKeys.length) : undefined]]
+      ? [['Kind', 'Direct hub'], ['URL', x.url], ['Name', x.name], ['Auth', x.auth]]
       : [['Kind', 'Federated peer'], ['Peer ID', x.id], ['URL', x.url], ['SPKI pin', x.pin ? `${x.pin.slice(0, 16)}…` : undefined]]
     ).filter((r): r is [string, string] => !!r[1]);
   const connectQuick = () => {
@@ -158,15 +158,15 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
     if (!x) return;
     void go(() =>
       x.kind === 'connect'
-        ? p.conn.connectRemote({ name: x.name ?? '', url: x.url, token: tokenRef.current || x.token || '', rootKey: x.rootKeys?.[0] ?? '' })
-        : p.conn.addPeer!({ id: x.id ?? '', url: x.url, credential: x.credential ?? '', pin: x.pin ?? '', webBaseUrl: x.webBaseUrl ?? '' }, x.rootKeys?.[0] ?? ''),
+        ? p.conn.connectRemote({ name: x.name ?? '', url: x.url, token: tokenRef.current || x.token || '' })
+        : p.conn.addPeer!({ id: x.id ?? '', url: x.url, credential: x.credential ?? '', pin: x.pin ?? '', webBaseUrl: x.webBaseUrl ?? '' }),
     );
   };
 
   // ---------- manual ----------
   const r = p.conn.remote ?? {};
   const [kind, setKind] = useState<'direct' | 'peer'>(p.opts.kind ?? 'direct');
-  const [m, setM] = useState({ url: r.baseUrl ?? '', name: r.name ?? '', token: r.token ?? '', rootKey: p.conn.rootKey ?? '', id: 'remote', credential: '', pin: '', webBaseUrl: '' });
+  const [m, setM] = useState({ url: r.baseUrl ?? '', name: r.name ?? '', token: r.token ?? '', id: 'remote', credential: '', pin: '', webBaseUrl: '' });
   const [manualIssuer, setManualIssuer] = useState('');
   const set = (k: keyof typeof m) => (v: string) => setM((prev) => ({ ...prev, [k]: v }));
   const check = async () => {
@@ -186,8 +186,8 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
     const v = m;
     void go(() =>
       kind === 'direct'
-        ? p.conn.connectRemote({ name: v.name, url: v.url, token: v.token, rootKey: v.rootKey })
-        : p.conn.addPeer!({ id: v.id, url: v.url, credential: v.credential, pin: v.pin, webBaseUrl: v.webBaseUrl }, v.rootKey),
+        ? p.conn.connectRemote({ name: v.name, url: v.url, token: v.token })
+        : p.conn.addPeer!({ id: v.id, url: v.url, credential: v.credential, pin: v.pin, webBaseUrl: v.webBaseUrl }),
     );
   };
 
@@ -264,7 +264,7 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
                 issuer={issuer}
                 mode={mode}
                 onMode={setMode}
-                meta={() => ({ name: parsed.name ?? '', rootKey: parsed.rootKeys?.[0] ?? '' })}
+                meta={() => ({ name: parsed.name ?? '' })}
                 onToken={(t) => {
                   tokenRef.current = t;
                 }}
@@ -312,16 +312,13 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
                       issuer={manualIssuer}
                       mode={mode}
                       onMode={setMode}
-                      meta={() => ({ name: m.name, rootKey: m.rootKey })}
+                      meta={() => ({ name: m.name })}
                       onToken={set('token')}
                       onStatus={setStatus}
                     />
                   ) : null}
                   <Field label="Bearer token" for="sp-hub-token">
                     <PasswordInput id="sp-hub-token" value={m.token} onChange={set('token')} placeholder="Optional" />
-                  </Field>
-                  <Field label="Root key" for="sp-hub-key">
-                    <TextField id="sp-hub-key" value={m.rootKey} onChange={set('rootKey')} placeholder="64 hex characters" mono />
                   </Field>
                 </>
               ) : (
@@ -340,9 +337,6 @@ function ConnectDialog(p: { ctx: HubContext; conn: Connections; opts: ConnectDia
                   </Field>
                   <Field label="Web base URL" for="sp-peer-web">
                     <TextField id="sp-peer-web" value={m.webBaseUrl} onChange={set('webBaseUrl')} placeholder="Optional, https://hub.example.com" mono />
-                  </Field>
-                  <Field label="Root key" for="sp-peer-key">
-                    <TextField id="sp-peer-key" value={m.rootKey} onChange={set('rootKey')} placeholder="Optional, 64 hex characters" mono />
                   </Field>
                 </>
               )}

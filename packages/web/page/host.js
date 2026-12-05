@@ -31,7 +31,6 @@ if (!window.sparrowHost) {
       savedProfiles: [profile],
       activeProfileId: profile.id,
       peers: [],
-      rootKeys: [],
       routes: ['direct'],
       oidcBrowser: 'in-window',
       configPath: '(this browser)',

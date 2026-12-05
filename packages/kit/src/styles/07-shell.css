@@ -226,9 +226,6 @@
   :where(.sp-ui) :where(.sp-immersive__hub-text) { display: flex; flex-direction: column; min-width: 0; }
   :where(.sp-ui) :where(.sp-immersive__hub-name) { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   :where(.sp-ui) :where(.sp-immersive__hub-host) { overflow: hidden; color: var(--sp-text-3); font-size: var(--sp-fs-label); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-  :where(.sp-ui) :where(.sp-immersive__trust) { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 12px var(--sp-im-inset); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-1); text-align: left; }
-  :where(.sp-ui) :where(.sp-immersive__trust > .sp-immersive__label:not(:first-child)) { margin-top: 8px; }
-  :where(.sp-ui) :where(.sp-immersive__fingerprint) { font-family: var(--sp-mono); font-size: var(--sp-fs-body); word-spacing: 0.2em; overflow-wrap: anywhere; }
   :where(.sp-ui) :where(.sp-immersive__recent) { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 18px; text-align: left; }
   :where(.sp-ui) :where(.sp-immersive__label) { padding: 0; color: var(--sp-text-3); font-size: var(--sp-fs-caption); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
   :where(.sp-ui) :where(.sp-immersive__recent-row) { position: relative; }

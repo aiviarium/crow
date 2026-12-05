@@ -191,8 +191,6 @@ function words(step: Step, opts: SignInOptions): { heading: string; text?: strin
       return expired(step.target)
         ? { heading: 'Your session has ended' }
         : { heading: `Sign in to ${step.target.name}` };
-    case 'trust':
-      return { heading: `Trust apps from ${step.publisher}?`, text: 'For this hub only' };
     case 'key':
       return { heading: 'Enter your access key' };
     case 'waiting':
@@ -208,7 +206,7 @@ function words(step: Step, opts: SignInOptions): { heading: string; text?: strin
   }
 }
 
-const BACK: ReadonlySet<Step['kind']> = new Set(['signin', 'key', 'trust', 'route', 'link']);
+const BACK: ReadonlySet<Step['kind']> = new Set(['signin', 'key', 'route', 'link']);
 
 function SignIn(p: { ctx: HubContext; opts: SignInOptions; flow: SignInFlow; step: Step; open: boolean }): ReactNode {
   const conn = p.ctx.connections!;
@@ -265,28 +263,6 @@ function SignIn(p: { ctx: HubContext; opts: SignInOptions; flow: SignInFlow; ste
               ) : null}
             </div>
             <p className="sp-immersive__fine">Signing in with {hostOf(s.issuer)}</p>
-          </Focus>
-        );
-      case 'trust':
-        return (
-          <Focus key="trust">
-            <HubTile target={s.target} />
-            <div className="sp-immersive__trust">
-              <div className="sp-immersive__label">Publisher</div>
-              <div className="sp-immersive__hub-name">{s.publisher}</div>
-              <div className="sp-immersive__label">Key fingerprint</div>
-              <code className="sp-immersive__fingerprint" data-fingerprint="">
-                {s.fingerprint}
-              </code>
-            </div>
-            <div className="sp-immersive__actions">
-              <Button variant="primary" icon="shield" onClick={() => p.flow.trust(s, true)}>
-                Trust and continue
-              </Button>
-              <button type="button" className="sp-link" onClick={() => p.flow.trust(s, false)}>
-                Continue without its apps
-              </button>
-            </div>
           </Focus>
         );
       case 'key':

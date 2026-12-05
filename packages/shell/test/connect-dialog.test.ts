@@ -46,7 +46,7 @@ describe('connect dialog', () => {
     await tick();
     expect(dialog()!.textContent).toContain('https://hub.example.com');
     run(() => button('Connect')!.click());
-    await until(() => expect(conn.connectRemote).toHaveBeenCalledWith({ name: 'Prod', url: 'https://hub.example.com', token: 't0k', rootKey: '' }));
+    await until(() => expect(conn.connectRemote).toHaveBeenCalledWith({ name: 'Prod', url: 'https://hub.example.com', token: 't0k' }));
     await until(() => expect(dialog()).toBeNull());
   });
 

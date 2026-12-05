@@ -185,7 +185,7 @@ export function renderAccess(el: HTMLElement, ctx: HubContext): Promise<void> {
   return mountScreen(el, AccessScreen, ctx);
 }
 
-/** Settings of this app: display, sign-in, publisher keys and saved hubs (AppSettingsScreen). */
+/** Settings of this app: display, sign-in and saved hubs (AppSettingsScreen). */
 export function renderAppSettings(el: HTMLElement, ctx: HubContext): Promise<void> {
   return mountScreen(el, AppSettingsScreen, ctx);
 }
@@ -219,8 +219,6 @@ export interface AppSettings {
   readonly file?: string;
 }
 
-const HEX_KEY = /^[0-9a-f]{64}$/;
-
 export function appSettings(ctx: HubContext): AppSettings {
   const subs = new Set<() => void>();
   const changed = () => subs.forEach((f) => f());
@@ -228,7 +226,6 @@ export function appSettings(ctx: HubContext): AppSettings {
   const stored = () => ({
     oidcBrowser: (conn()?.oidcBrowser ?? 'system') as 'system' | 'local',
     oidcCallbackPort: conn()?.oidcCallbackPort ?? 0,
-    rootKeys: [...(conn()?.rootKeys ?? [])],
   });
   const update = async (patch: Partial<ReturnType<typeof stored>>) => {
     const c = conn();
@@ -274,15 +271,6 @@ export function appSettings(ctx: HubContext): AppSettings {
           value: s.oidcCallbackPort || undefined,
           placeholder: 'any',
         },
-        {
-          key: 'publishers.keys',
-          title: 'Trusted publishers',
-          description: 'Web modules signed by these keys may run here, one 64-hex-character key per line. Without one, no hub can replace this view with its own app.',
-          category: 'Security',
-          kind: 'text',
-          value: s.rootKeys.join('\n'),
-          restart: true,
-        },
       );
       return out;
     },
@@ -299,13 +287,6 @@ export function appSettings(ctx: HubContext): AppSettings {
           const n = value === '' || value === null || value === undefined ? 0 : Number(value);
           if (!Number.isInteger(n) || n < 0 || n > 65535 || (n > 0 && n < 1024)) throw new Error('The callback port must be empty or between 1024 and 65535.');
           await update({ oidcCallbackPort: n });
-          break;
-        }
-        case 'publishers.keys': {
-          const keys = String(value ?? '').split(/[\s,]+/).map((k) => k.trim().toLowerCase()).filter(Boolean);
-          const bad = keys.find((k) => !HEX_KEY.test(k));
-          if (bad) throw new Error(`${bad.slice(0, 16)}… is not a key: a publisher key is 64 hex characters.`);
-          await update({ rootKeys: keys });
           break;
         }
         default:

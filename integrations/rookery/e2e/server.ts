@@ -262,8 +262,7 @@ async function startHub(bin: string) {
     const config = {
       local: { baseUrl: origin, principal: "user:local" },
       remote: { baseUrl: origin, token: PERSON, name: "server e2e", auth: "bearer" },
-      rootKeys: [],
-      savedProfiles: [{ id: "e2e", name: "server e2e", kind: "direct", baseUrl: origin, token: PERSON, auth: "bearer", rootKeys: [] }],
+      savedProfiles: [{ id: "e2e", name: "server e2e", kind: "direct", baseUrl: origin, token: PERSON, auth: "bearer" }],
       peers: [],
       routes: ["direct"],
       activeProfileId: "e2e",

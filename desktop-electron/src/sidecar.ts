@@ -104,7 +104,6 @@ export class Sidecar extends EventEmitter implements HubSidecar {
         dataDir: initCfg.dataDir ?? '',
         modulesDir: initCfg.modulesDir ?? '',
         principal: initCfg.principal ?? '',
-        rootKeys: initCfg.rootKeys ?? [],
         peers: initCfg.peers ?? [],
         publish: initCfg.publish,
       }).then(

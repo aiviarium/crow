@@ -134,7 +134,7 @@ describe("integrations", () => {
 
   it("lists the integrations it mounted with the hub's modules, each with what it mounts on", async () => {
     // A real hull, not started: its modules are the page's. The schema the integrations follow is the fake's.
-    const hull = createHull({ baseUrl: "https://hub.example.test", hostApi: "3.2.0", rootKeys: [], reconnect: false })
+    const hull = createHull({ baseUrl: "https://hub.example.test", hostApi: "3.2.0", reconnect: false })
     const seen: number[] = []
     hull.onModulesChange((ms) => seen.push(ms.length))
     const fake = fakeHull(["rookery.console", "host.a.parrot:0a0b"])

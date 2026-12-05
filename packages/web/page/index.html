@@ -42,8 +42,7 @@
       </div>
     </div>
     <script type="module">
-      import { cbor } from '@aiviarium/sparrow';
-      import { IndexedDBSnapshotStore, MemorySnapshotStore, createHull } from '@aiviarium/sparrow-client';
+      import { createHull } from '@aiviarium/sparrow-client';
       import * as ui from '@crow/shell';
       import crow from '/crow.gen.js';
       import { versionMessage } from '/compat.js';
@@ -66,7 +65,6 @@
       let handedRenewed = false;
       let signInShown = false;
       let moduleErrors = [];
-      let trustNotice = null;
       let lastError = '';
       let workspace = null;
       let removeSwitcher = null;
@@ -112,10 +110,8 @@
         get activeProfileId() { return activeCfg?.activeProfileId; },
         get peers() { return activeCfg?.peers || []; },
         get remote() { return activeCfg?.remote || {}; },
-        get rootKey() { return activeCfg?.rootKeys?.[0] || ''; },
         get oidcBrowser() { return activeCfg?.oidcBrowser || 'system'; },
         get oidcCallbackPort() { return activeCfg?.oidcCallbackPort || 0; },
-        get rootKeys() { return activeCfg?.rootKeys || []; },
         get configPath() { return activeCfg?.configPath || ''; },
         get routes() { return activeCfg?.routes || ['direct']; },
         parse: (raw) => App().ParseConnectURI(raw),
@@ -123,11 +119,9 @@
         connectionString: () => App().BuildConnectURI(),
         // These reject when the hub cannot be reached or refuses us, so the sign-in flow can say so.
         // In recovery, picking a hub leaves recovery and restarts into it.
-        connectRemote: async ({ name, url, token, rootKey }) => switchTo(await App().SaveRemote(name, url, token, rootKey)),
-        addUserLink: async ({ name, url, token, rootKey, replaces }) => switchTo(await App().AddUserLink(name, url, token, rootKey, replaces ?? '')),
+        connectRemote: async ({ name, url, token }) => switchTo(await App().SaveRemote(name, url, token)),
+        addUserLink: async ({ name, url, token, replaces }) => switchTo(await App().AddUserLink(name, url, token, replaces ?? '')),
         removePeer: async (id) => connectHull(await App().RemovePeer(id)),
-        // Trusting a publisher reconnects, so the window loads the modules it blocked.
-        trustHubKeys: App()?.TrustHubKeys ? async (profileId, keys, keyId) => connectHull(await App().TrustHubKeys(profileId, keys, keyId)) : undefined,
         selectProfile: async (id) => switchTo(await App().SelectProfile(id)),
         cancelSignIn: () => App().CancelOIDCLogin(),
         reopenSignIn: () => App().ReopenOIDCLogin(),
@@ -140,7 +134,7 @@
           const res = await App().StartOIDCLogin(url, mode, window.location.origin + '/');
           if (res.mode === 'local' && res.pending && res.authUrl) {
             // In-window sign-in leaves the page; boot() finishes it when the IdP redirects back.
-            localStorage.setItem('sparrow.pendingOidc', JSON.stringify({ baseUrl: url, name: meta.name || '', rootKey: meta.rootKey || '' }));
+            localStorage.setItem('sparrow.pendingOidc', JSON.stringify({ baseUrl: url, name: meta.name || '' }));
             window.location.href = res.authUrl;
             return undefined;
           }
@@ -266,9 +260,6 @@
         const hull = createHull({
           baseUrl,
           hostApi: '3.3.0',
-          rootKeys: recovery() ? [] : (cfg.rootKeys || []).filter(Boolean).map((hex) => cbor.fromHex(hex)),
-          // Keys trusted for one hub's modules only: the hub in use (prefix '') or a hub linked through this computer.
-          scopedRootKeys: recovery() ? [] : (cfg.scopedKeys || []).map((s) => ({ prefix: s.prefix, keys: s.keys.map((hex) => cbor.fromHex(hex)) })),
           importer: recovery() ? async () => { throw new Error('recovery: shell modules are off'); } : undefined,
           shared: {
             mount: rootEl,
@@ -284,7 +275,6 @@
               buildConnectURI: () => App().BuildConnectURI(),
             },
           },
-          snapshotStore: recovery() ? new MemorySnapshotStore() : new IndexedDBSnapshotStore(useRemote ? 'sparrow-remote' : 'sparrow-local'),
           // A direct hub's token is asked from the Go side before every ticket, which renews it before it runs
           // out; the token from page load would make the hub end the session when it expires.
           authorize: useRemote && App()?.AccessToken
@@ -302,7 +292,6 @@
             moduleErrors.push(err);
             workspace?.refresh({ data: true });
           },
-          onModulesRejected: () => trustNotice?.refresh(),
           onConnectionChange: (st) => {
             // A hub and a Crow whose versions do not go together: say which to update, also while it retries.
             const mismatch = versionMessage(st.error, crow, crow.hostApi);
@@ -316,7 +305,7 @@
               else if (!signInShown && isRemote()) {
                 signInShown = true;
                 ui.openSignIn(context, {
-                  hub: { url: cfg.remote.baseUrl, name: cfg.remote.name || hostOf(cfg.remote.baseUrl), rootKey: cfg.rootKeys?.[0] || '' },
+                  hub: { url: cfg.remote.baseUrl, name: cfg.remote.name || hostOf(cfg.remote.baseUrl) },
                   reason: 'expired',
                   route: 'direct',
                 });
@@ -331,8 +320,6 @@
         });
 
         activeHull = hull;
-        trustNotice?.dispose();
-        trustNotice = recovery() ? null : ui.mountTrustNotice(context, () => hull.rejectedModules());
         hull.capabilities.provide('sparrow.app.settings', appSettings);
         window.__sparrowHull = hull;
         hull.capabilities.on('sparrow.hub.name', () => workspace?.refresh());
@@ -340,7 +327,7 @@
         hull.capabilities.on('sparrow.hub.prefs', () => workspace?.refresh());
         hull.onModulesChange(() => workspace?.refresh({ data: true }));
         // Crow's integrations for the facets this hub offers (integrations.js); none in recovery. They follow the schema
-        // from before the start, so they mount with the first schema the hull applies, an offline snapshot's too.
+        // from before the start, so they mount with the first schema the hull applies.
         if (!recovery()) {
           stopIntegrations = followIntegrations(hull, integrations, (err) => {
             moduleErrors.push(err);
@@ -359,7 +346,7 @@
         // The integrations of the schema the start applied are mounted before the UI is drawn.
         await stopIntegrations?.idle();
 
-        // A signed shell module that mounted into #sparrow-root owns the window. Otherwise show the built-in
+        // A shell module that mounted into #sparrow-root owns the window. Otherwise show the built-in
         // UI (immersive, or the console with Ctrl+B), which shows the places feature modules register. Either way Ctrl+Shift+K opens the sign-in
         // flow, so you can always switch hubs.
         if (rootEl.childElementCount === 0) {
@@ -420,12 +407,6 @@
         workspace?.refresh({ data: true });
       });
 
-      // A hub's module publisher changed: its old trust is gone and the new key waits for the person. Reconnect so
-      // the window stops trusting the old key; the notice about the blocked modules then offers the new one.
-      App().on('sparrow:trust', async () => {
-        try { await connectHull(await App().HubConfig()); } catch (e) { console.warn('reconnecting after a publisher change failed:', e); }
-      });
-
       // A sparrow:// link the OS handed the app while it runs.
       App().on('sparrow:link', async () => {
         const link = await App().PendingConnectURI();
@@ -443,7 +424,7 @@
             const pending = JSON.parse(pendingRaw);
             const toks = await App().ConsumeOIDCToken(pending.baseUrl);
             if (toks?.accessToken) {
-              cfg = await App().SaveRemote(pending.name || '', pending.baseUrl, toks.accessToken, pending.rootKey || '');
+              cfg = await App().SaveRemote(pending.name || '', pending.baseUrl, toks.accessToken);
             }
           } catch (e) {
             console.warn('Finishing OIDC sign-in failed:', e);
@@ -453,7 +434,7 @@
         // A remote hub that no longer accepts the saved sign-in: ask to sign in again, in place.
         if (isRemote() && isAuthError(startError)) {
           ui.openSignIn(context, {
-            hub: { url: cfg.remote.baseUrl, name: cfg.remote.name || hostOf(cfg.remote.baseUrl), rootKey: cfg.rootKeys?.[0] || '' },
+            hub: { url: cfg.remote.baseUrl, name: cfg.remote.name || hostOf(cfg.remote.baseUrl) },
             reason: 'expired',
             route: 'direct',
           });

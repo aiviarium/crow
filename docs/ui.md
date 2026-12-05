@@ -432,7 +432,7 @@ Which keys the shells bind, and which stay with a field, is the spec's [keys](ht
 
 **The hub's name.** A shell shows the hub by name. Without one it says "Sparrow" (or, for a saved remote hub, the name it was saved under). A hub names itself in one of two ways, the first one present winning: a module of one of the hub's own facets (never one whose facet carries a `<peer-id>/` prefix) provides the capability `sparrow.hub.name`, a string, with `host.provide("sparrow.hub.name", name)`, and withdraws it with the disposer; or `Welcome.props.name`, a string. The shell trims the name and shows at most 64 characters of it.
 
-**The app's settings.** A client with settings of its own (the desktop app's sign-in, trusted publishers, display) offers them to modules as the capability `sparrow.app.settings`, so a hub with a settings page of its own can show them there, as a level next to the hub's:
+**The app's settings.** A client with settings of its own (the desktop app's sign-in and display) offers them to modules as the capability `sparrow.app.settings`, so a hub with a settings page of its own can show them there, as a level next to the hub's:
 
 - `list()` gives each setting as `{key, title, description?, category, kind, options?, value, placeholder?, restart?}`. `kind` is `boolean`, `enum` (with `options` of `{value, label}`), `integer` or `text`; `restart` says the change takes effect after the client restarts.
 - `set(key, value)` stores one, and rejects with what is wrong with the value.

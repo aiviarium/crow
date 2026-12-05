@@ -28,8 +28,6 @@ export { LAYOUTS, type LayoutId } from './layouts.js';
 export { BRAND, STYLESHEET, ensureStyles, esc, icon } from '@crow/kit/common.js';
 export * from '@crow/kit';
 export { openSignIn, friendlyError, type SignInOptions } from './sign-in.js';
-export { mountTrustNotice, trustQuestions, trustFor, noticeText, type TrustQuestion } from './trust-notice.js';
-export { keyIdOf, formatFingerprint, splitKeys } from './trust.js';
 export {
   renderAccess,
   renderAppSettings,
@@ -124,12 +122,6 @@ export interface SavedHub {
   linkId?: string;
   /** A running user link's state: connecting, connected, offline or signed-out, with how it reaches the hub. */
   link?: { state: string; transport?: string; error?: string };
-  /** Module publisher keys trusted for this hub's apps only, hex. */
-  rootKeys?: string[];
-  /** Keys the hub advertises now that are not trusted yet (its publisher changed). */
-  pendingKeys?: string[];
-  /** The publisher's name, as the hub gives it. */
-  publisher?: string;
 }
 
 export interface PeerHub {
@@ -148,7 +140,6 @@ export interface ParsedConnectString {
   name?: string;
   auth?: string;
   token?: string;
-  rootKeys?: string[];
   id?: string;
   credential?: string;
   pin?: string;
@@ -162,8 +153,6 @@ export interface AuthDiscovery {
   /** Where the hub is when its address redirected there; sign in and connect there instead. */
   url?: string;
   oidc?: { issuer?: string };
-  /** Who signs the hub's web modules: a name to show and the publisher's Ed25519 keys, hex. */
-  modules?: { publisher?: string; keys?: string[] };
 }
 
 export interface Connections {
@@ -172,12 +161,9 @@ export interface Connections {
   /** Peer hubs federated into the local hub. */
   readonly peers: ReadonlyArray<PeerHub>;
   readonly remote?: { name?: string; baseUrl?: string; token?: string };
-  readonly rootKey?: string;
   readonly oidcBrowser?: 'system' | 'local';
   /** Loopback port for sign-in redirects; 0 means any free port. */
   readonly oidcCallbackPort?: number;
-  /** Trusted web module publisher keys, hex. */
-  readonly rootKeys?: ReadonlyArray<string>;
   /** Where the app keeps its settings, to show. */
   readonly configPath?: string;
   /**
@@ -188,25 +174,20 @@ export interface Connections {
   parse(raw: string): Promise<ParsedConnectString>;
   discoverAuth(url: string): Promise<AuthDiscovery>;
   /** Resolves to an access token, or to undefined when sign-in continues in this window. */
-  signIn(url: string, mode: 'system' | 'local', meta: { name: string; rootKey: string }): Promise<string | undefined>;
+  signIn(url: string, mode: 'system' | 'local', meta: { name: string }): Promise<string | undefined>;
   /** Stops a sign-in that waits for the browser; signIn then rejects with "sign-in cancelled". */
   cancelSignIn?(): Promise<void>;
   /** Opens the waiting sign-in's page in the browser again. */
   reopenSignIn?(): Promise<void>;
-  connectRemote(hub: { name: string; url: string; token: string; rootKey: string }): Promise<void>;
+  connectRemote(hub: { name: string; url: string; token: string }): Promise<void>;
   /**
    * Brings a hub in through this computer's hub as the signed-in user (no link credential on the hub's side),
    * and switches the window to this computer's hub. Optional; without it "Through this computer" needs an invite
    * with a link credential.
    */
   /** `replaces` is the address the hub was linked at before its name moved on to `url`: that link is replaced, not kept beside it. */
-  addUserLink?(hub: { name: string; url: string; token: string; rootKey: string; replaces?: string }): Promise<void>;
-  addPeer?(peer: PeerHub, rootKey: string): Promise<void>;
-  /**
-   * Trusts module publisher keys for one saved hub's apps (profileId), or for this computer's own hub when it is
-   * ''. With keyId, one of the keys must be the key it names, or it rejects. Without it no Trust action is offered.
-   */
-  trustHubKeys?(profileId: string, keys: string, keyId: string): Promise<void>;
+  addUserLink?(hub: { name: string; url: string; token: string; replaces?: string }): Promise<void>;
+  addPeer?(peer: PeerHub): Promise<void>;
   removePeer(id: string): Promise<void>;
   selectProfile(id: string): Promise<void>;
   /** Forgets a saved hub: its sign-in, its entry and, for a peer, the link. Leaves it first if it is in use. */
@@ -218,7 +199,7 @@ export interface Connections {
   /** Renames a saved hub. */
   renameProfile?(id: string, name: string): Promise<void>;
   /** Saves this app's settings as a whole. With it the workspace shows a Settings view. */
-  updateSettings?(settings: { oidcBrowser: 'system' | 'local'; oidcCallbackPort: number; rootKeys: string[] }): Promise<void>;
+  updateSettings?(settings: { oidcBrowser: 'system' | 'local'; oidcCallbackPort: number }): Promise<void>;
 }
 
 /** An annotation value as text: CBOR bytes decoded, other values as JSON. */
@@ -404,7 +385,7 @@ const VIEWS: Record<ViewId, View> = {
     view: AppearanceScreen,
   },
   hubs: { title: 'Hubs', icon: 'globe', sub: 'Hubs this app connects to', under: 'settings', order: 1, group: APP_GROUP, keywords: ['hub', 'connect', 'switch', 'add a hub', 'address', 'sign out', 'forget'], view: HubsScreen, app: true },
-  signin: { title: 'Sign-in', icon: 'log-in', sub: 'Sign-in and trusted publishers', under: 'settings', order: 2, group: APP_GROUP, keywords: ['sign in', 'browser', 'callback port', 'publisher', 'keys', 'trust'], view: SignInScreen, app: true, saves: true },
+  signin: { title: 'Sign-in', icon: 'log-in', sub: 'How this app signs in to hubs', under: 'settings', order: 2, group: APP_GROUP, keywords: ['sign in', 'browser', 'callback port'], view: SignInScreen, app: true, saves: true },
   overview: { title: 'About', icon: 'info', sub: 'Status, facets and apps', under: 'settings', order: 90, group: HUB_GROUP, keywords: ['status', 'facets', 'modules', 'version', 'transport'], view: OverviewScreen },
 };
 
