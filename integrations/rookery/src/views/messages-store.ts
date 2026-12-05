@@ -104,12 +104,17 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
   const timelines = new Map<string, Timeline>()
   const threads = new Map<string, ThreadState>()
   const holds = new Map<string, number>()
+  // Conversations the hub's watch dropped: deleted, or no longer readable. They are not followed again until the hub
+  // lists them or answers for them.
+  const dropped = new Set<string>()
   let loaded = false
   let error: string | undefined
   let started = false
   let stopped = false
   let call: Call | undefined
   let watchKey = ""
+  // The conversations the open watch follows: the hub takes one out of it when it drops it.
+  let followed: string[] = []
   let retry: ReturnType<typeof setTimeout> | undefined
   let refreshTimer: ReturnType<typeof setInterval> | undefined
   let reading: Promise<void> | undefined
@@ -174,6 +179,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
       const ids = new Set(got.map((c) => c.id))
       for (const id of [...convs.keys()]) if (!ids.has(id)) convs.delete(id)
       for (const c of got) {
+        dropped.delete(c.id)
         // What the watch brought since the read began stays: a newer message than the read knew of.
         const was = convs.get(c.id)
         convs.set(c.id, was && was.lastSeq > c.lastSeq ? was : c)
@@ -210,6 +216,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
     if (was) return was
     try {
       const c = await ctx.api.messages.conversation(id)
+      dropped.delete(c.id)
       convs.set(c.id, c)
       bump(c.id, c.version)
       changed()
@@ -226,7 +233,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
     const ids = new Set<string>()
     for (const [id, n] of holds) if (n > 0) ids.add(id)
     for (const t of threads.values()) ids.add(t.conversation)
-    return [...ids]
+    return [...ids].filter((id) => !dropped.has(id))
   }
 
   /** Puts a message where it belongs: its timeline or its thread, and the conversation's count of what is unread. */
@@ -262,13 +269,35 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
     }
   }
 
+  /** A conversation the watch dropped is gone from what is live: its list entry, its timeline, its threads. */
+  function drop(id: string) {
+    dropped.add(id)
+    convs.delete(id)
+    versions.delete(id)
+    timelines.delete(id)
+    for (const [root, t] of threads) if (t.conversation === id) threads.delete(root)
+    // The hub went on with the rest, so the watch is not started again for them. With none left it ends, and that isn't
+    // an error.
+    followed = followed.filter((x) => x !== id)
+    if (call && !followed.length) {
+      call.cancel()
+      call = undefined
+      watchKey = ""
+    } else if (call) watchKey = followed.join(",")
+    syncWatch()
+  }
+
   function apply(ev: ConversationEvent) {
     if (ev.variant === "conversation") {
+      // A conversation the hub sends is followed, whatever it was before.
+      dropped.delete(ev.value.id)
       convs.set(ev.value.id, ev.value)
       bump(ev.value.id, ev.value.version)
     } else if (ev.variant === "message") {
       take(ev.value)
-    } else {
+    } else if (ev.variant === "dropped") {
+      drop(ev.value)
+    } else if (ev.variant === "removed") {
       for (const [id, tl] of timelines) {
         if (tl.messages.some((x) => x.id === ev.value))
           timelines.set(id, { ...tl, messages: tl.messages.filter((x) => x.id !== ev.value) })
@@ -278,6 +307,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
           threads.set(id, { ...t, replies: t.replies.filter((x) => x.id !== ev.value) })
       }
     }
+    // A variant a newer hub has changes nothing here.
     changed()
   }
 
@@ -301,6 +331,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
     retry = undefined
     call?.cancel()
     watchKey = key
+    followed = ids
     const c = ctx.api.messages.watch(ids.map((id) => ({ conversation: id, version: versions.get(id) ?? convs.get(id)?.version })))
     call = c
     try {
@@ -516,6 +547,7 @@ export function messagesStore(ctx: Ctx, o: { retryMs?: number; refreshMs?: numbe
 
   /** Puts a conversation the hub answered with into the list. */
   const learn = (c: Conversation) => {
+    dropped.delete(c.id)
     convs.set(c.id, c)
     bump(c.id, c.version)
     changed()
