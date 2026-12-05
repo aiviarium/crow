@@ -2,7 +2,7 @@
 // The one loading pattern: a store that keeps its value when a refresh fails, and the component that draws it.
 import { afterEach, describe, expect, test } from 'vitest';
 import { act } from 'react';
-import { Loading, load, type Loaded } from '../src/index.js';
+import { Loading, createLoaded, load, type Loaded } from '../src/index.js';
 import { mount, press, tick } from './widget-util.js';
 
 let cleanup: Array<() => void> = [];
@@ -73,6 +73,25 @@ describe('load', () => {
     f.calls[0]!.fail('x');
     await settle();
     expect(l.error()).toBe('told: x');
+  });
+});
+
+describe('createLoaded', () => {
+  test('a store a watch drives: the first list, a failure that keeps it, a list again', () => {
+    const d = createLoaded<string[]>(async () => {});
+    expect(d.store.loading()).toBe(true);
+    d.fail('no hub');
+    expect([d.store.loading(), d.store.error(), d.store.refreshError()]).toEqual([false, 'no hub', undefined]);
+    d.begin();
+    expect(d.store.loading()).toBe(true);
+    d.ok(['a']);
+    expect([d.store.loading(), d.store.value(), d.store.error()]).toEqual([false, ['a'], undefined]);
+    d.begin();
+    expect(d.store.loading()).toBe(false); // the list stays up while it loads again
+    d.fail('blip');
+    expect([d.store.value(), d.store.error(), d.store.refreshError()]).toEqual([['a'], undefined, 'blip']);
+    d.ok(['a', 'b']);
+    expect(d.store.refreshError()).toBeUndefined();
   });
 });
 

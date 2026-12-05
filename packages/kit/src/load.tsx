@@ -34,6 +34,58 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** What drives a `Loaded` store that is not a plain fetch: a watch, or a store of many. */
+export interface LoadedDriver<T> {
+  store: Loaded<T>;
+  /** Marks a load as begun: the first one shows loading, a later one keeps the value on screen. */
+  begin(): void;
+  /** A value is in. */
+  ok(v: T): void;
+  /** A load failed: with a value held it is a refresh error and the value stays, else the first load failed. */
+  fail(message: string): void;
+}
+
+/**
+ * The state of a `Loaded`, for a source that is not one fetch: `load` and the stores that follow a watch share its
+ * rules, so a failure never takes a held value away.
+ */
+export function createLoaded<T>(reload: () => Promise<void>, initial?: T): LoadedDriver<T> {
+  const hub = new StoreHub();
+  const val = cell<T | undefined>(initial, hub.notify);
+  const err = cell<string | undefined>(undefined, hub.notify);
+  const stale = cell<string | undefined>(undefined, hub.notify);
+  const wait = cell<boolean>(initial === undefined, hub.notify);
+  let hasValue = initial !== undefined;
+  const ok = (v: T) => {
+    hasValue = true;
+    err.set(undefined);
+    stale.set(undefined);
+    val.set(v);
+    wait.set(false);
+  };
+  return {
+    store: {
+      value: () => val.get(),
+      loading: () => wait.get(),
+      error: () => err.get(),
+      refreshError: () => stale.get(),
+      reload,
+      set: ok,
+      subscribe: hub.subscribe,
+      version: hub.version,
+    },
+    begin() {
+      if (!hasValue) wait.set(true);
+    },
+    ok,
+    fail(message) {
+      if (hasValue) stale.set(message);
+      else err.set(message);
+      wait.set(false);
+    },
+  };
+}
+
 /**
  * Starts loading at once. A newer load wins over an older one still on its way. With `initial`, that is the value
  * until the load is in, so a view kept from before draws at once. Once there is a value, a failed refresh keeps it
@@ -41,51 +93,28 @@ export function errorText(e: unknown): string {
  */
 export function load<T>(fetch: () => Promise<T>, initial?: T, opts: LoadOptions = {}): Loaded<T> {
   const say = opts.describe ?? errorText;
-  const hub = new StoreHub();
-  const val = cell<T | undefined>(initial, hub.notify);
-  const err = cell<string | undefined>(undefined, hub.notify);
-  const stale = cell<string | undefined>(undefined, hub.notify);
-  const wait = cell<boolean>(initial === undefined, hub.notify);
   let seq = 0;
-  let hasValue = initial !== undefined;
-
   const reload = async (): Promise<void> => {
     const n = ++seq;
-    if (!hasValue) wait.set(true);
+    d.begin();
     try {
       const v = await fetch();
-      if (n !== seq) return;
-      hasValue = true;
-      err.set(undefined);
-      stale.set(undefined);
-      val.set(v);
-      wait.set(false);
+      if (n === seq) d.ok(v);
     } catch (e) {
-      if (n !== seq) return;
-      if (hasValue) stale.set(say(e));
-      else err.set(say(e));
-      wait.set(false);
+      if (n === seq) d.fail(say(e));
     }
   };
-  void reload();
-
-  return {
-    value: () => val.get(),
-    loading: () => wait.get(),
-    error: () => err.get(),
-    refreshError: () => stale.get(),
-    reload,
-    set: (v: T) => {
+  const d = createLoaded<T>(reload, initial);
+  // A value the view sets itself ends any load still on its way, so the older answer can't undo it.
+  const store: Loaded<T> = {
+    ...d.store,
+    set: (v) => {
       seq++;
-      hasValue = true;
-      err.set(undefined);
-      stale.set(undefined);
-      val.set(v);
-      wait.set(false);
+      d.ok(v);
     },
-    subscribe: hub.subscribe,
-    version: hub.version,
   };
+  void reload();
+  return store;
 }
 
 /**

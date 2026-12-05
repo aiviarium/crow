@@ -11,7 +11,7 @@ import { atLeast } from "../format"
 import { useLoad } from "../load"
 import type { FormSchema } from "../schema"
 import { fromValueMap } from "../value"
-import { type Ctx, Loading, Missing, Page, Section, useAction } from "./common"
+import { type Ctx, Loading, Missing, Page, pluginsIfAny, Section, useAction } from "./common"
 import { featureDraft, featureForm } from "./features"
 import { ApplyDialog } from "./profile"
 import { SignInDialog } from "./signin"
@@ -374,7 +374,7 @@ export function agentsView(ctx: Ctx) {
       const [profile, catalogue, plugins, host] = await Promise.all([
         ctx.api.profiles.get(id),
         ctx.api.profiles.catalogue(),
-        ctx.api.has("rookery.plugins") ? ctx.api.plugins.list() : Promise.resolve([] as PluginInfo[]),
+        pluginsIfAny(ctx.api),
         ctx.api.hosts.get(id),
       ])
       return { profile, catalogue, plugins, host }

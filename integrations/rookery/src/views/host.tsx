@@ -31,8 +31,7 @@ import {
   unitTone,
   when,
 } from "../format"
-import { useLoad } from "../load"
-import { describe } from "../rpc"
+import { type Loaded, load, useLoad } from "../load"
 import { type Ctx, createAction, kinds, Loading, Page, peopleOf, refreshCollections, Section, usePeople } from "./common"
 import { filesViews } from "./files"
 import { HostRecord } from "./hosts"
@@ -67,27 +66,42 @@ function WhenReachable(p: { ctx: Ctx; id: string; children: () => ReactNode }) {
 /** What a collection or page of a host keeps of each host: loaded on demand, the last value kept while it loads again. */
 function perHost<T>(fetch: (id: string) => Promise<T>) {
   const hub = new StoreHub()
-  const m = new Map<string, { value?: T; error?: string; loading: boolean; seq: number }>()
+  const m = new Map<string, Loaded<T>>()
+  /** The host's store, loading it again if it is there already. A view draws it with `Loading`. */
+  const open = (id: string): Loaded<T> => {
+    const was = m.get(id)
+    if (was) {
+      void was.reload()
+      return was
+    }
+    const l = load(() => fetch(id))
+    m.set(id, l)
+    l.subscribe(hub.notify)
+    hub.notify()
+    return l
+  }
   return {
-    value: (id: string) => m.get(id)?.value,
-    error: (id: string) => m.get(id)?.error,
+    value: (id: string) => m.get(id)?.value(),
+    error: (id: string) => m.get(id)?.error(),
     /** Whether the first load is on its way. */
-    loading: (id: string) => {
-      const e = m.get(id)
-      return !e || (e.loading && e.value === undefined && e.error === undefined)
-    },
-    async reload(id: string) {
-      const was = m.get(id)
-      const seq = (was?.seq ?? 0) + 1
-      m.set(id, { ...was, loading: true, seq })
-      hub.notify()
-      try {
-        const value = await fetch(id)
-        if (m.get(id)?.seq === seq) m.set(id, { value, loading: false, seq })
-      } catch (e) {
-        if (m.get(id)?.seq === seq) m.set(id, { value: was?.value, error: describe(e), loading: false, seq })
-      }
-      hub.notify()
+    loading: (id: string) => m.get(id)?.loading() ?? true,
+    open,
+    reload(id: string): Promise<void> {
+      const l = m.get(id)
+      if (l) return l.reload()
+      // A first load is on its way as the store is made: wait for it.
+      const first = open(id)
+      return new Promise<void>((done) => {
+        const off = first.subscribe(() => {
+          if (first.loading()) return
+          off()
+          done()
+        })
+        if (!first.loading()) {
+          off()
+          done()
+        }
+      })
     },
     subscribe: hub.subscribe,
     version: hub.version,
@@ -622,20 +636,8 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
 
   function HostLogsView(p: { id: string }) {
     const id = p.id
-    const loaded = useMemo(
-      () => ({
-        value: () => journal.value(id),
-        loading: () => journal.loading(id),
-        error: () => journal.error(id),
-        refreshError: () => undefined,
-        reload: () => journal.reload(id),
-        set: () => {},
-        subscribe: journal.subscribe,
-        version: journal.version,
-      }),
-      [id],
-    )
-    useEffect(() => void journal.reload(id), [id])
+    // A visit loads the journal again; what it showed before stays up while it does.
+    const loaded = useMemo(() => journal.open(id), [id])
     const f = filterText(logFilters.get(id))
     return (
       <Page label="Host logs">

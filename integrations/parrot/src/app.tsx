@@ -62,6 +62,7 @@ export function registerAgents(
   // The collections read the directory; it tells them when it changed. A project's is one state per project.
   const projects = new Map<string, Ref>()
   const stopRefresh = directory.subscribe(() => {
+    tellUnreachable()
     ui.nav.collection(ids.sessions)?.refresh()
     for (const p of projects.values()) ui.nav.collection(ids.projectSessions, p)?.refresh()
     // The Agents view's badge counts the sessions that wait for someone.
@@ -74,11 +75,31 @@ export function registerAgents(
       .filter(keep)
       .map((l) => sessionItem(ctx, l))
   const byItem = (it: Item) => directory.all().find((l) => sessionItemId(l.machine.facet, l.session.id) === it.id)
+  // The machines that could not be listed, named with why.
+  const unreachable = () => directory.errors().map((e) => `${e.machine.label}: ${e.error}`)
   const error = () => {
     const errs = directory.errors()
-    // A machine that can't be reached while others list their sessions shows as missing sessions, not a failed list.
-    if (!errs.length || errs.length < directory.machines().length) return undefined
-    return { title: "Sessions could not be listed", detail: errs[0]!.error, retry: () => directory.retry() }
+    // Some machines failing while others list their sessions is not a failed list. With nothing to show, though, "No
+    // agent sessions" would be false: say which machines could not be reached.
+    if (!errs.length || (errs.length < directory.machines().length && directory.all().length)) return undefined
+    return {
+      title: errs.length < directory.machines().length ? "Some machines could not be listed" : "Sessions could not be listed",
+      detail: unreachable().join("\n"),
+      retry: () => directory.retry(),
+    }
+  }
+  // And with sessions to show, once each time the set of machines that fail changes.
+  let toldAbout = ""
+  const tellUnreachable = () => {
+    const names = directory
+      .errors()
+      .map((e) => e.machine.label)
+      .sort()
+      .join(", ")
+    if (names === toldAbout) return
+    toldAbout = names
+    if (names && directory.all().length && directory.errors().length < directory.machines().length)
+      ui.toast({ title: "Some machines are unreachable", description: `Sessions on ${names} are not shown.`, tone: "warn" })
   }
   const shared: Pick<
     CollectionNode,

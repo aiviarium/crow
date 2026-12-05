@@ -7,12 +7,12 @@ import {
   Callout,
   type Column,
   cell,
+  createLoaded,
   type Filter,
   type Item,
   type MenuItem,
   Props,
   State,
-  StoreHub,
   useVersion,
 } from "@crow/kit"
 import { useEffect, useState } from "react"
@@ -32,16 +32,17 @@ export const HOSTS_RETRY_MS = 3_000
  * they are and then each change. It starts on the first reload and starts again when it ends or fails.
  */
 export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) => HostInfo | undefined; stop: () => void } {
-  const hub = new StoreHub()
-  const val = cell<HostInfo[] | undefined>(undefined, hub.notify)
-  const err = cell<string | undefined>(undefined, hub.notify)
-  const wait = cell(true, hub.notify)
+  const driver = createLoaded<HostInfo[]>(async () => {
+    if (retry) clearTimeout(retry)
+    retry = undefined
+    await Promise.resolve()
+    void watch()
+  })
+  const store = driver.store
   let first = true
   const show = (v: HostInfo[]) => {
     first = false
-    err.set(undefined)
-    val.set(v)
-    wait.set(false)
+    driver.ok(v)
   }
   let call: Call | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -49,7 +50,9 @@ export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) 
   const watch = async () => {
     if (call || stopped) return
     if (!ctx.api.has("rookery.hosts")) {
-      show([])
+      // No facets at all is a schema that has not arrived: the list is loading, not empty. A hub that has some and
+      // not this one has no hosts to show.
+      if (ctx.api.rpc.facets().length) show([])
       return
     }
     const c = ctx.api.hosts.watch()
@@ -67,31 +70,27 @@ export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) 
       // Before the first list the view says why; after it, the last list stays while the watch starts again.
       if (call === c && first) {
         first = false
-        err.set(describe(e))
-        wait.set(false)
+        driver.fail(describe(e))
       }
     }
     if (call !== c) return
     call = undefined
     if (!stopped) retry = setTimeout(() => void watch(), HOSTS_RETRY_MS)
   }
-  const off = ctx.api.rpc.onChange(() => void watch())
+  // A watch left on a session that ended would wait on it for ever: when the connection comes back, or the facets
+  // change, it is cancelled and started on the one there is now.
+  const off = ctx.api.rpc.onChange(() => {
+    if (retry) clearTimeout(retry)
+    retry = undefined
+    const old = call
+    call = undefined
+    old?.cancel()
+    void watch()
+  })
   return {
-    value: () => val.get(),
-    loading: () => wait.get(),
-    error: () => err.get(),
-    // The last list stays while the watch starts again, so there is no refresh to fail.
-    refreshError: () => undefined,
-    reload: async () => {
-      if (retry) clearTimeout(retry)
-      retry = undefined
-      await Promise.resolve()
-      void watch()
-    },
-    set: (v: HostInfo[]) => show(v),
-    subscribe: hub.subscribe,
-    version: hub.version,
-    byId: (id: string) => val.get()?.find((h) => h.id === id),
+    ...store,
+    set: show,
+    byId: (id: string) => store.value()?.find((h) => h.id === id),
     stop: () => {
       stopped = true
       off()

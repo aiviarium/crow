@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import type { Item, ItemBody } from "@aiviarium/parrot-api"
-import { Follow } from "../src/follow"
+import { type Ended, Follow } from "../src/follow"
 import { ago, stateMark } from "../src/format"
 import { asParrotError, describe as describeError, machineLabel, machinesOf } from "../src/hub"
 import { safeHref } from "../src/markdown"
@@ -130,9 +130,9 @@ describe("follow", () => {
     let release: (() => void) | undefined
     const f = new Follow(
       () =>
-        new Promise<void>((ok) => {
+        new Promise<"progress">((ok) => {
           runs.push(runs.length)
-          release = ok
+          release = () => ok("progress")
         }),
       60_000,
     )
@@ -149,5 +149,79 @@ describe("follow", () => {
     await settled()
     f.kick()
     expect(runs.length).toBe(2)
+  })
+})
+
+describe("follow when a watch keeps failing", () => {
+  /** The waits of a watch that fails six times in a row, then runs on: each wait is let to pass before the next run. */
+  async function waitsWith(random: () => number): Promise<{ waits: number[]; afterProgress: number }> {
+    const ends: Array<(e: Ended) => void> = []
+    const f = new Follow(() => new Promise<Ended>((ok) => ends.push(ok)), 4, { maxMs: 32, random })
+    f.start()
+    const waits: number[] = []
+    for (let i = 0; i < 6; i++) {
+      ends.at(-1)!("failed")
+      await settled()
+      waits.push(f.delayMs!)
+      f.kick() // the next run now, with the count kept: kick is for a connection that came back
+      await settled()
+    }
+    ends.at(-1)!("progress")
+    await settled()
+    const afterProgress = f.delayMs!
+    f.stop()
+    return { waits, afterProgress }
+  }
+
+  it("waits twice as long after each failure up to the longest, and starts over after progress", async () => {
+    // kick() resets the count, so drive the doubling by the timer: the waits are short.
+    const ends: Array<(e: Ended) => void> = []
+    const f = new Follow(() => new Promise<Ended>((ok) => ends.push(ok)), 2, { maxMs: 16, random: () => 1 })
+    f.start()
+    const waits: number[] = []
+    for (let i = 0; i < 6; i++) {
+      const runs = ends.length
+      ends.at(-1)!("failed")
+      await settled()
+      waits.push(f.delayMs!)
+      while (ends.length === runs) await new Promise((r) => setTimeout(r, 1))
+    }
+    expect(waits).toEqual([2, 4, 8, 16, 16, 16])
+    ends.at(-1)!("progress")
+    await settled()
+    expect(f.delayMs).toBe(2)
+    f.stop()
+  })
+
+  it("puts each wait between half the step and the step", async () => {
+    const ends: Array<(e: Ended) => void> = []
+    const f = new Follow(() => new Promise<Ended>((ok) => ends.push(ok)), 8, { maxMs: 64, random: () => 0 })
+    f.start()
+    ends.at(-1)!("failed")
+    await settled()
+    expect(f.delayMs).toBe(4)
+    f.stop()
+  })
+
+  it("a kick starts it now and back at the shortest wait", async () => {
+    const { waits } = await waitsWith(() => 1)
+    expect(waits).toEqual([4, 4, 4, 4, 4, 4])
+  })
+
+  it("does not start again after a terminal end, until a person retries", async () => {
+    const ends: Array<(e: Ended) => void> = []
+    const f = new Follow(() => new Promise<Ended>((ok) => ends.push(ok)), 1_000)
+    f.start()
+    ends.at(-1)!("terminal")
+    await settled()
+    expect(f.gaveUp).toBe(true)
+    expect(f.delayMs).toBeUndefined()
+    f.kick()
+    f.start()
+    expect(ends.length).toBe(1)
+    f.retry()
+    expect(ends.length).toBe(2)
+    expect(f.gaveUp).toBe(false)
+    f.stop()
   })
 })

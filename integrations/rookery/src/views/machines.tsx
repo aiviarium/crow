@@ -31,7 +31,6 @@ import type {
   HostType,
   Machine,
   MachineState,
-  PluginInfo,
   Problem,
   ProvisionerInfo,
   ProvisionerState,
@@ -43,7 +42,7 @@ import { newHostName } from "../names"
 import { describe } from "../rpc"
 import { createForm, parseSize, startValues, structValue } from "../schema"
 import { show } from "../value"
-import { type Ctx, createAction, kinds, Lines, Loading, jobStarted as started, useNotifyCollection } from "./common"
+import { type Ctx, createAction, kinds, Lines, Loading, pluginsIfAny, jobStarted as started, useNotifyCollection } from "./common"
 import { type FeatureDraft, FeaturePicker, featureDraft } from "./features"
 import { Choice, JobProgress, useFollowJob, useWaitOnline } from "./flows"
 import { HOST_TYPE_LABEL, NESTING_PROVISIONERS } from "./hosttypes"
@@ -148,10 +147,7 @@ function MakeMachine(p: {
   }
   const catalogue = useLoad(async () => {
     if (!hasProfiles) return undefined
-    const [c, plugins] = await Promise.all([
-      p.ctx.api.profiles.catalogue(),
-      p.ctx.api.has("rookery.plugins") ? p.ctx.api.plugins.list() : Promise.resolve([] as PluginInfo[]),
-    ])
+    const [c, plugins] = await Promise.all([p.ctx.api.profiles.catalogue(), pluginsIfAny(p.ctx.api)])
     setFeatures(freshDraft(c))
     return { catalogue: c, plugins }
   })
