@@ -705,6 +705,50 @@ describe("crow.composer-attachments@1", () => {
     expect(removed).toEqual(["b", "a"])
   })
 
+  test("attachments alone are a message: Send is enabled without text, and sends them", async () => {
+    const sent: ComposerSubmit[] = []
+    const files = [
+      { id: "a", name: "pic.png", kind: "image" as const },
+      { id: "b", name: "plan.md" },
+    ]
+    track(mount(() => <Composer attachments={files} onSubmit={(s) => sent.push(s)} />))
+    const send = one<HTMLButtonElement>("button[aria-label=Send]")
+    expect(send.disabled).toBe(false)
+    click(send)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.text).toBe("")
+    expect(sent[0]!.attachments.map((a) => a.id)).toEqual(["a", "b"])
+    // Enter sends them too.
+    key(editorOf(), "Enter")
+    expect(sent).toHaveLength(2)
+  })
+
+  test("without text or attachments Send stays disabled, and a disabled composer sends nothing", async () => {
+    const sent: ComposerSubmit[] = []
+    track(mount(() => <Composer onSubmit={(s) => sent.push(s)} />))
+    expect(one<HTMLButtonElement>("button[aria-label=Send]").disabled).toBe(true)
+    key(editorOf(), "Enter")
+    expect(sent).toEqual([])
+    cleanup.pop()?.()
+    track(mount(() => <Composer disabled attachments={[{ id: "a", name: "plan.md" }]} onSubmit={(s) => sent.push(s)} />))
+    expect(one<HTMLButtonElement>("button[aria-label=Send]").disabled).toBe(true)
+    expect(sent).toEqual([])
+  })
+
+  test("attachments only: a working composer sends them instead of stopping", async () => {
+    let stops = 0
+    const sent: ComposerSubmit[] = []
+    track(
+      mount(() => (
+        <Composer working attachments={[{ id: "a", name: "pic.png" }]} onStop={() => stops++} onSubmit={(s) => sent.push(s)} />
+      )),
+    )
+    expect(document.querySelector("[data-part=composer-stop]")).toBeNull()
+    click(one("button[aria-label=Send]"))
+    expect(sent).toHaveLength(1)
+    expect(stops).toBe(0)
+  })
+
   test("the composer passes removals through", async () => {
     const removed: string[] = []
     track(mount(() => <Composer attachments={[{ id: "a", name: "plan.md" }]} onRemoveAttachment={(id) => removed.push(id)} />))

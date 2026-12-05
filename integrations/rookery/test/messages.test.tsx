@@ -117,9 +117,12 @@ class MessagesRpc extends FakeRpc {
   convs: Conversation[] = []
   all: ChatMessage[] = []
   feeds: Feed[] = []
+  /** What was posted, with the blobs each message carried. */
+  posts: { body: string; attachments: string[] }[] = []
+  puts = 0
   constructor() {
     super()
-    this.facetNames.push("rookery.messages")
+    this.facetNames.push("rookery.messages", "rookery.blobs")
     this.on("rookery.messages", "Conversations.conversations", async () => this.convs.map((c) => structuredClone(c)))
     this.on("rookery.messages", "Conversations.conversation", async (id) => {
       const c = this.convs.find((x) => x.id === id)
@@ -141,8 +144,13 @@ class MessagesRpc extends FakeRpc {
       return m
     })
     this.on("rookery.messages", "Messages.post", async (r) => {
+      this.posts.push({ body: r.body, attachments: r.attachments ?? [] })
       const c = this.convs.find((x) => x.id === r.conversation)!
-      const m = msg(c, c.lastSeq + 1, r.body, { author: ME, ...(r.thread ? { thread: r.thread } : {}) })
+      const m = msg(c, c.lastSeq + 1, r.body, {
+        author: ME,
+        ...(r.thread ? { thread: r.thread } : {}),
+        attachments: (r.attachments ?? []).map((blob) => ({ blob, name: "pic.png", contentType: "image/png", size: 3 })),
+      })
       c.lastSeq = m.seq
       this.all.push(m)
       return m
@@ -169,6 +177,13 @@ class MessagesRpc extends FakeRpc {
     }))
   }
   override open(facet: string, method: string, input?: unknown, opts?: Parameters<FakeRpc["open"]>[3]): Call {
+    if (method === "Blobs.put") {
+      // A file kept as a blob: the bytes go in, its id comes back.
+      this.calls.push({ facet, method, input })
+      const id = `blob-${++this.puts}`
+      const info = { id, name: (input as { name: string }).name, contentType: "image/png", size: 3 }
+      return { result: async () => info, sendBytes: async () => {}, cancel() {} } as unknown as Call
+    }
     if (method !== "Messages.watch") return super.open(facet, method, input, opts)
     this.calls.push({ facet, method, input })
     const f = new Feed(input as Feed["from"])
@@ -668,6 +683,66 @@ group("a conversation's page and its places", () => {
     await until(() => store.get(c.id)?.readSeq === 3, "the read position")
     expect(store.unread()).toBe(0)
     expect(ctx.ns).toBe(NS)
+  })
+
+  /** The conversation page with its composer, and what a person does there: attach an image, type, send. */
+  async function composing() {
+    const { fake, store, p } = place()
+    const c = conv("general")
+    fake.convs = [c]
+    store.ensure()
+    await until(() => store.loaded(), "the list")
+    const el = document.createElement("div")
+    document.body.appendChild(el)
+    const r = createRoot(el)
+    act(() => r.render(createElement(p.page.render, { target: { kind: kinds(NS).conversation, id: c.id } })))
+    live.push(() => {
+      act(() => r.unmount())
+      el.remove()
+    })
+    await until(() => !!el.querySelector('[role="textbox"]'), "the composer")
+    const attach = async () => {
+      const input = el.querySelector<HTMLInputElement>('input[aria-label="Attach files"]')!
+      Object.defineProperty(input, "files", {
+        value: [new File([new Uint8Array([1, 2, 3])], "pic.png", { type: "image/png" })],
+        configurable: true,
+      })
+      act(() => {
+        input.dispatchEvent(new Event("change", { bubbles: true }))
+      })
+      await until(() => !!el.querySelector("[data-part=composer-attachments]"), "the attachment")
+    }
+    const sendButton = () => el.querySelector<HTMLButtonElement>("button[aria-label=Send]")!
+    return { fake, el, attach, sendButton }
+  }
+
+  test("an image alone is a message: Send is enabled without text, and the image leaves the composer once sent", async () => {
+    const { fake, el, attach, sendButton } = await composing()
+    expect(sendButton().disabled).toBe(true)
+    await attach()
+    expect(sendButton().disabled).toBe(false)
+    act(() => sendButton().click())
+    await until(() => fake.posts.length === 1, "the post")
+    expect(fake.posts[0]).toEqual({ body: "", attachments: ["blob-1"] })
+    await until(() => !el.querySelector("[data-part=composer-attachments]"), "the attachment gone")
+    expect(sendButton().disabled).toBe(true)
+  })
+
+  test("an image with a text goes together, and neither stays", async () => {
+    const { fake, el, attach, sendButton } = await composing()
+    await attach()
+    const box = el.querySelector<HTMLElement>('[role="textbox"]')!
+    act(() => {
+      box.focus()
+      box.textContent = "look at this"
+      box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "look at this" }))
+    })
+    await until(() => !sendButton().disabled, "Send")
+    act(() => sendButton().click())
+    await until(() => fake.posts.length === 1, "the post")
+    expect(fake.posts[0]).toEqual({ body: "look at this", attachments: ["blob-1"] })
+    await until(() => !el.querySelector("[data-part=composer-attachments]"), "the attachment gone")
+    await until(() => (box.textContent ?? "") === "", "the text gone")
   })
 
   test("an archived conversation is read only", async () => {

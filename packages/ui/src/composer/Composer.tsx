@@ -529,9 +529,11 @@ export const Composer = part<ComposerProps>("crow.composer@1", (props) => {
     syncCaret()
   }
 
-  const canSend = !isBlank(value) && !props.disabled
+  // Attachments alone are a message: nothing has to be typed to send an image.
+  const sendable = (v: ComposerValue, p: ComposerProps) => (!isBlank(v) || !!p.attachments?.length) && !p.disabled
+  const canSend = sendable(value, props)
   const submit = () => {
-    if (!(!isBlank(valueRef.current) && !propsRef.current.disabled)) return
+    if (!sendable(valueRef.current, propsRef.current)) return
     const sent = valueRef.current
     propsRef.current.onSubmit?.({
       value: sent,
