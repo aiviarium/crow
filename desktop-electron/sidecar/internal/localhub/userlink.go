@@ -360,7 +360,10 @@ func (l *UserLink) connectUp(force bool) (connected bool, err error) {
 			},
 		},
 		OnAuthError: func(err error) {
-			l.log.Info("user link sign-in refresh failed", "id", l.cfg.ID, "err", err)
+			l.log.Info("user link sign-in refused", "id", l.cfg.ID, "err", err)
+		},
+		OnRefreshError: func(err error) {
+			l.log.Info("user link sign-in refresh failed; retrying", "id", l.cfg.ID, "err", err)
 		},
 	})
 	cancel()
