@@ -7,6 +7,7 @@ import { Badge, Button, Checkbox, Control, cell, Empty, Icon, Menu, PageHead, Se
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import type { HostInfo, Setting, SettingLayer, SettingLayerRef, SettingPlace, SettingScope, Space } from "../api"
 import { type Loaded, useLoad } from "../load"
+import { orNone } from "../rpc"
 import { fromValue, show, toValue } from "../value"
 import { copyText } from "./clipboard"
 import { type Ctx, Loading, Missing, useAction } from "./common"
@@ -340,7 +341,7 @@ function SettingsInner(p: SettingsProps) {
   const spaces = useLoad(() => (ctx.api.has("rookery.spaces") ? ctx.api.spaces.list() : Promise.resolve([] as Space[])), [])
   const hosts = useLoadedValue(p.hosts) ?? []
   const data = useLoad(
-    () => ctx.api.settings.list(p.namespace, { space: place.space?.id, host: place.host?.id }),
+    () => orNone(ctx.api.settings.list(p.namespace, { space: place.space?.id, host: place.host?.id }), [] as Setting[]),
     [p.namespace, place.space?.id, place.host?.id],
   )
   const spaceList = spaces.value() ?? []

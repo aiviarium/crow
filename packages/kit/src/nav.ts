@@ -309,6 +309,8 @@ export interface Command {
 
 export interface StatusItem {
   id: string;
+  /** What the item is called where a failure names it. Default: its id. */
+  label?: string;
   align?: 'start' | 'end';
   order?: number;
   render: ComponentType;

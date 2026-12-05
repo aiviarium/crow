@@ -1,13 +1,15 @@
 // What the console's screens share: the context, sections, and loaded data with its states.
 
-import { Callout, type Cell, cell, cx, Empty, IconButton, type Ref, type Ui, useCell, useRenderer, useVersion } from "@crow/kit"
+import { type Cell, cell, cx, Empty, type Ref, type Ui, useCell, useRenderer } from "@crow/kit"
 import { type ComponentType, createElement, type ReactNode, useEffect, useRef, useState } from "react"
 import type { Api, JobRef } from "../api"
 import type { CodeModule } from "../code/api"
 import type { CollabModule, EditorModule } from "../editor/api"
 import { principalLabel } from "../format"
-import type { Loaded } from "../load"
 import { describe } from "../rpc"
+
+/** Loading, empty, failed with a retry, or the content: the kit's one pattern for what a view fetches. */
+export { Loading } from "@crow/kit"
 
 /** What the console's screens work with. */
 export interface Ctx {
@@ -98,35 +100,6 @@ export function Page(p: { children?: ReactNode; label?: string; fill?: boolean }
       {p.children}
     </section>
   )
-}
-
-/**
- * Draws loaded data: a line while it first loads, the failure with a retry, or the content.
- * A reload keeps the content on screen until the new value is in.
- */
-export function Loading<T>(p: { data: Loaded<T>; children: (v: T) => ReactNode; what?: string }) {
-  useVersion(p.data)
-  const what = p.what ? ` ${p.what}` : ""
-  const err = p.data.error()
-  if (err !== undefined) {
-    return (
-      <Callout
-        tone="danger"
-        title={`Could not load${what}`}
-        actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => void p.data.reload()} />}
-      >
-        {err}
-      </Callout>
-    )
-  }
-  if (p.data.loading()) {
-    return (
-      <div className="sp-muted sp-pad" role="status">
-        Loading{what}…
-      </div>
-    )
-  }
-  return <>{p.children(p.data.value() as T)}</>
 }
 
 /** What to draw when the server has no such facet: what is missing, and that it is not the person's fault. */

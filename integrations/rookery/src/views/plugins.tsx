@@ -22,7 +22,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import type { JobRef, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting, Webhook } from "../api"
 import { ago, jobDone, when } from "../format"
 import { load, useLoad } from "../load"
-import { describe } from "../rpc"
+import { describe, orNone } from "../rpc"
 import { decodeFacet, type FormSchema, formOf } from "../schema"
 import { fromValue, show, toValue } from "../value"
 import { type Ctx, createAction, kinds, Loading, Page, Section, useNotifyCollection } from "./common"
@@ -621,7 +621,10 @@ export function pluginView(ctx: Ctx) {
     const id = p.target.id
     const info = useLoad(async () => (await ctx.api.plugins.list()).find((x) => x.id === id), [id])
     const settings = useLoad(
-      () => (ctx.api.has("rookery.settings") ? ctx.api.settings.list(id) : Promise.resolve([] as Setting[])),
+      () =>
+        ctx.api.has("rookery.settings")
+          ? orNone<Setting[] | undefined>(ctx.api.settings.list(id), undefined)
+          : Promise.resolve(undefined),
       [id],
     )
     const hooks = useLoad(async () => (await ctx.api.plugins.webhooks()).filter((w) => w.plugin === id), [id])
@@ -675,7 +678,7 @@ export function pluginView(ctx: Ctx) {
         <Section title="Settings" sub={<span className="sp-mono">{id}</span>}>
           <Loading data={settings} what="the settings">
             {(list) =>
-              form ? (
+              form && list ? (
                 <SchemaForm
                   key={id}
                   schema={form}

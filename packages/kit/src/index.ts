@@ -35,6 +35,7 @@ export { WIDGET_GRID_GAP, WIDGET_GRID_STACK_BELOW, WidgetGrid } from './widget-g
 export { WidgetBoard, WidgetBoardActions, WidgetDashboard, WidgetRows, WidgetZone, createWidgetBoard, type WidgetBoardAction, type WidgetBoardOptions, type WidgetBoardState } from './widget-board.js';
 export { keepWidgetLayout, type WidgetLayoutStore, type WidgetShare } from './widget-store.js';
 export * from './forms.js';
+export * from './load.js';
 export * from './navigation.js';
 export * from './tabs.js';
 export { openWeb, webUrl } from './external.js';
@@ -46,7 +47,8 @@ export { escLayer, closeTopLayer, openLayers } from './layers.js';
 export { bindTips, closeTip, isCut, openTip, placeTip, tip, tipGroup, whenCut, type TipContent, type TipOptions, type TipSide } from './tips.js';
 export { APPEARANCE_DEFAULTS, LAYER_DEFAULTS, MAX_BLUR, appearance, applyAppearance, createAppearance, layerOf, resolveTheme, useAppearance, type Appearance, type AppearanceChoice, type SurfaceLayer, type ThemeChoice } from './appearance.js';
 export { HeadActions, HeadRow, PageHead, PageHeadSlots, ToolHost, anchored, placeHead, sortPlaced, useElementWidth, useHeadLayout, type HeadEntry, type HeadLayout, type HeadRoom, type HeadSearch, type HeadSlots, type HeadSpot, type HeadTool, type PageHeadProps, type PlacedTool } from './page-head.js';
-export { Guarded, Layers, PanelView, RailButton, ShownView, SideView, Stage, ViewRail, ensureOutlet, mount } from './area.js';
+export { Guarded, type GuardLook } from './guard.js';
+export { Layers, PanelView, RailButton, ShownView, SideView, Stage, ViewRail, ensureOutlet, mount } from './area.js';
 export { FIELD_KINDS, JsonText, fieldsFor, grouped, problemsAt, startValues, structValue, titleOf, validate, withChoices, type FieldKind, type FieldOption, type FieldSpec, type FieldsForOptions } from './fields.js';
 export {
   Contributions,

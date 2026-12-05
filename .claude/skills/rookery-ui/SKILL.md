@@ -33,7 +33,7 @@ Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit
 | `caps` | The client's capability bus, when there is one |
 | `editor` | Loads the rich-text editor's lazy module; absent where it can't load |
 
-- `common.tsx` has the shared frame: `Page`, `Section`, `Loading`, `Missing`, `useAction`, `usePeople`. `load()` in `src/load.ts` loads data into a view.
+- `common.tsx` has the shared frame: `Page`, `Section`, `Missing`, `useAction`, `usePeople`, and re-exports the kit's `Loading`. `load()` and `useLoad()` in `src/load.ts` are the kit's loader with Rookery's error words. A read of something that may not exist (a plugin that declares no settings) goes through `orNone` in `src/rpc.ts`, so it is an empty state, not an error.
 
 ## Where the parts live
 

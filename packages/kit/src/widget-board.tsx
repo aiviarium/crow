@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { StoreHub, cell, useVersion } from './cell.js';
 import { cx } from './common.js';
 import { def } from './def.js';
+import { ErrorBoundary } from './guard.js';
 import { Button, Form, Icon, IconButton, Menu } from './kit.js';
 import { Select } from './controls.js';
 import { itemMenu } from './menus.js';
@@ -416,11 +417,19 @@ export function createWidgetBoard<X>(options: WidgetBoardOptions<X>): WidgetBoar
 // biome-ignore lint/suspicious/noExplicitAny: a part's props are erased to the board's context type
 type AnyBoard = WidgetBoardState<any>;
 
-/** A widget drawn in a form, with its settings and its area's context. */
-function drawWidget(b: AnyBoard, p: WidgetPlacement, form: WidgetForm): ReactNode {
+/**
+ * A widget drawn in a form, with its settings and its area's context. A widget that throws shows its own failure, with
+ * a retry, in its place: the board and the other widgets carry on. `onFail` tells the item that draws around it.
+ */
+function drawWidget(b: AnyBoard, p: WidgetPlacement, form: WidgetForm, onFail?: (error: unknown) => void): ReactNode {
   const w = b.typeOf(p);
   const x = b.options.context();
-  return w && x !== undefined ? createElement(w.render as ComponentType<{ form: WidgetForm; config: WidgetConfig; context: unknown }>, { form, config: b.configOf(p), context: x }) : null;
+  if (!w || x === undefined) return null;
+  return (
+    <ErrorBoundary what={w.label} resetKey={w.render} look={form === 'chip' || form === 'line' ? 'inline' : 'box'} onFail={onFail}>
+      {createElement(w.render as ComponentType<{ form: WidgetForm; config: WidgetConfig; context: unknown }>, { form, config: b.configOf(p), context: x })}
+    </ErrorBoundary>
+  );
 }
 
 /**
@@ -813,7 +822,9 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
     return !!t && (e.currentTarget as Node).contains(t) && !t.closest('[role="menu"], [role="listbox"], [role="dialog"], .sp-witem__more');
   };
 
-  const body = drawWidget(b, props.placed, form);
+  // A failed widget is drawn bare: its retry must not sit inside the trigger button that opens it.
+  const [failed, setFailed] = useState(false);
+  const body = drawWidget(b, props.placed, form, (e) => setFailed(e !== null));
   const triggerBtn = (t: Record<string, unknown>) => (
     <button {...t} type="button" className="sp-witem__body sp-witem__press" tabIndex={b.editing() ? -1 : undefined} aria-label={title}>
       {body}
@@ -862,7 +873,7 @@ function WidgetItem(props: { board: AnyBoard; placed: WidgetPlacement; zone: Wid
         b.openSettings(setting ? null : props.placed.id);
       }}
     >
-      {opens || collapsed ? (
+      {(opens || collapsed) && !failed ? (
         opens ? (
           isPhone ? (
             <Drawer.Root open={pop && !b.editing()} onOpenChange={(open) => setPop(open && !b.editing())} swipeDirection="down">

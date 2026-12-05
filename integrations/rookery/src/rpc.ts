@@ -85,6 +85,16 @@ export function asRpcError(e: unknown): RpcError {
   return new RpcError(code, msg, o?.details)
 }
 
+/** A read of something that may not exist, as `none` when the server says it doesn't ("a plugin declares no settings"): an empty state, not an error. */
+export async function orNone<T>(read: Promise<T>, none: T): Promise<T> {
+  try {
+    return await read
+  } catch (e) {
+    if (asRpcError(e).code === Code.notFound) return none
+    throw e
+  }
+}
+
 /** What to tell a person about an error, with the next step where there is one. */
 export function describe(e: unknown): string {
   const err = asRpcError(e)
