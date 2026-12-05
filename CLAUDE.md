@@ -44,6 +44,16 @@ build; the skills in `.claude/skills/` add the specifics of each package.
   Git keeps the history. Plans go into the spec in aiviarium/specs or an issue, never into a plan file here; CI
   fails on one.
 
+## Specs first
+
+What Crow does is specified in [aiviarium/specs](https://github.com/aiviarium/specs), `crow/spec/`. This repository imports that spec as a sealed package in `index.heron`, at the commit `heron.lock` pins, and `scripts/spec-check.sh` installs it and checks the tree with `heron`, as CI does.
+
+- A new feature, or a change in behaviour, starts as a spec change, merged in aiviarium/specs (or in its planning tree while questions are open), and is implemented after.
+- Before writing code, find the spec sections the change touches. When they don't say what the change does, change the spec first.
+- Before opening a pull request, check the implementation against those sections, and name them in the pull request, as `crow.<section>.<rule>`.
+- A pull request that changes behaviour without a matching spec change is incomplete.
+- Once the spec change is merged, move the pin with `heron run setup --update` (the heron `scripts/spec-check.sh` pins) and commit `heron.lock` with the code.
+
 ## Working on it
 
 ```sh
