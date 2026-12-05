@@ -2,6 +2,8 @@ github.com/aiviarium/sparrow/go v0.3.0 h1:nl/q8rAYoo21+xgb2+xPMG8KwQbQET1Tb6czis
 github.com/aiviarium/sparrow/go v0.3.0/go.mod h1:rR5R2ZRMvdtXrzYurdQg8b4ot35BZE46rwquvTL8/ZI=
 github.com/aiviarium/sparrow/go v0.3.1-0.20261205200950-5ee38a0e4c35 h1:QuDWXsxEdqasTqK3G6wNyFOdqKhMSA+YcNldDMcMWu0=
 github.com/aiviarium/sparrow/go v0.3.1-0.20261205200950-5ee38a0e4c35/go.mod h1:rR5R2ZRMvdtXrzYurdQg8b4ot35BZE46rwquvTL8/ZI=
+github.com/aiviarium/sparrow/go v0.3.1-0.20261205204350-91ec0ddb103a h1:lwyvfVW2EhaaWLyhHYtNY2fUCOPheqFC6i/TP+o47TY=
+github.com/aiviarium/sparrow/go v0.3.1-0.20261205204350-91ec0ddb103a/go.mod h1:rR5R2ZRMvdtXrzYurdQg8b4ot35BZE46rwquvTL8/ZI=
 github.com/coder/websocket v1.8.14 h1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=
 github.com/coder/websocket v1.8.14/go.mod h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
