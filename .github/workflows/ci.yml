@@ -147,6 +147,10 @@ jobs:
         run: |
           git clone -q --depth 1 --branch "v$(.github/scripts/pinned rookery)" https://github.com/aiviarium/rookery "$RUNNER_TEMP/rookery"
           echo "ROOKERY_DIR=$RUNNER_TEMP/rookery" >> "$GITHUB_ENV"
+      - name: Parrot at the pinned release
+        run: |
+          git clone -q --depth 1 --branch "v$(.github/scripts/pinned parrot)" https://github.com/aiviarium/parrot "$RUNNER_TEMP/parrot"
+          echo "PARROT_DIR=$RUNNER_TEMP/parrot" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
           go-version-file: ${{ runner.temp }}/rookery/rookery/go.mod
