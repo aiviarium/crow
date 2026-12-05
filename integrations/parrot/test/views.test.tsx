@@ -5,10 +5,10 @@ import { FakeProvider } from "@aiviarium/parrot-service"
 import type { Ref } from "@crow/kit"
 import { OPEN_AGENTS, START_SESSION, type StartSession } from "@crow/rookery/agents"
 import { act } from "react"
-import { type Bus, registerAgents } from "../src/app"
+import { registerAgents } from "../src/app"
 import { nodeIds, PROJECT_KIND, sessionRef } from "../src/names"
 import { machine, TestHub, unready } from "./machines"
-import { button, choose, collectionOf, draw, flush, NS, pageOf, send, testUi, text, type, until } from "./render"
+import { button, choose, collectionOf, draw, flush, NS, pageOf, send, testBus, testUi, text, type, until } from "./render"
 
 const ids = nodeIds(NS)
 const cleanup: (() => void)[] = []
@@ -205,19 +205,6 @@ describe("starting a session", () => {
     await until(() => !dialog(), "the dialog closed")
   })
 })
-
-/** A bus of capabilities as the client host has it: what a module offers is there for the others. */
-function testBus(): Bus & { offered: Map<string, unknown> } {
-  const offered = new Map<string, unknown>()
-  return {
-    offered,
-    get: <T,>(key: string) => offered.get(key) as T | undefined,
-    provide: <T,>(key: string, v: T) => {
-      offered.set(key, v)
-      return () => offered.delete(key)
-    },
-  }
-}
 
 const HOST_HEX = "0f7c2a9e1b3d4c5e8f60123456789abc"
 

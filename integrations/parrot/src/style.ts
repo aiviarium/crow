@@ -42,6 +42,9 @@ const css = `
 
   .pa-user__state { display: inline-flex; align-items: center; gap: 2px; }
 
+  /* The turn that waits for the provider's account to have room, over the queue. */
+  .pa-turn { display: flex; align-items: center; padding: 2px 4px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+
   /* The queued messages over the composer. */
   .pa-queue { display: flex; flex-direction: column; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-1); overflow: hidden; }
   .pa-queue[data-paused] { border-color: var(--sp-warn); }

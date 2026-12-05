@@ -15,6 +15,7 @@ import {
   root,
   Segmented,
   Split,
+  State,
   usePhone,
   useVersion,
   WidgetBoard,
@@ -23,6 +24,7 @@ import {
 } from "@crow/kit"
 import { Composer, ComposerChoice, type ComposerItem, type ComposerOption, ComposerOptions, type ComposerSubmit } from "@crow/ui"
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
+import { chosenBy } from "../accounts"
 import {
   type Attached,
   attachmentChip,
@@ -99,7 +101,16 @@ function useFollowEnd(scroller: RefObject<HTMLElement | null>, content: RefObjec
 }
 
 /** Where the session works: the folder's branch as its host's provider says now, else the one it started on. */
-function Where(p: { session: Session; machine: string; branch?: string; changes?: number }): ReactNode {
+function Where(p: {
+  session: Session
+  machine: string
+  branch?: string
+  changes?: number
+  /** The session's agent and whose account it runs on. */
+  agent?: { label: string; account?: string }
+  /** Who chose that an unattended session runs on a subscription. */
+  chosenBy?: string
+}): ReactNode {
   const w = p.session.workspace
   const branch = p.branch ?? w.branch
   return (
@@ -116,6 +127,18 @@ function Where(p: { session: Session; machine: string; branch?: string; changes?
         <Icon name="nodes" size="sm" />
         {p.machine}
       </span>
+      {p.agent ? (
+        <span className="pa-where__part" data-where="agent" data-tip={p.agent.account ? `Runs on ${p.agent.account}` : undefined}>
+          <Icon name="bot" size="sm" />
+          {p.agent.account ? `${p.agent.label} · ${p.agent.account}` : p.agent.label}
+        </span>
+      ) : null}
+      {p.session.unattended ? <Badge>Unattended</Badge> : null}
+      {p.chosenBy !== undefined ? (
+        <span className="pa-where__part" data-where="chosen" data-tip="No one watches it, and it runs on a subscription">
+          On a subscription chosen by {p.chosenBy}
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -288,13 +311,13 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
   // What the queue's rows do, kept as they are between renders: each tells the person when it fails.
   const queueActions = useMemo<QueueActions>(
     () => ({
-      edit: (item, text) => attempt(ctx, "Editing the message", () => conv.edit(item, text)),
-      move: (item, before) => attempt(ctx, "Moving the message", () => conv.move(item, before)),
-      promote: (item) => attempt(ctx, "Sending the message", () => conv.promote(item)),
-      remove: (item) => attempt(ctx, "Taking it out of the queue", () => conv.unqueue(item)),
-      resume: () => attempt(ctx, "Resuming the queue", () => conv.resume()),
+      edit: (item, text) => attempt(ctx, "Editing the message", () => conv.edit(item, text), facet),
+      move: (item, before) => attempt(ctx, "Moving the message", () => conv.move(item, before), facet),
+      promote: (item) => attempt(ctx, "Sending the message", () => conv.promote(item), facet),
+      remove: (item) => attempt(ctx, "Taking it out of the queue", () => conv.unqueue(item), facet),
+      resume: () => attempt(ctx, "Resuming the queue", () => conv.resume(), facet),
     }),
-    [ctx, conv],
+    [ctx, conv, facet],
   )
   const listed = ctx.directory.find(facet, id)
   const session = conv.session ?? listed?.session
@@ -345,9 +368,12 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
   // Queued messages are in the queue over the composer, not in the conversation until they are sent.
   const items = conv.list().filter((i) => !isQueued(i))
   const queued = conv.queued()
-  const running = session ? busy(session) : false
+  // A prompt that waits for a free turn is in the line, so the turn line shows it and Stop takes it out again.
+  const waiting = !!session?.waiting
+  const running = session ? busy(session) || waiting : false
   const provider = session ? ctx.providers.find(facet, String(session.provider)) : undefined
-  const ways = deliveries(provider)
+  // Nothing runs to steer or interrupt while it waits: a message written then queues behind it.
+  const ways = deliveries(provider).filter((w) => !waiting || (session && busy(session)) || w.id === "queue")
   const way = ways.find((w) => w.id === delivery)?.id ?? ways[0]?.id
   const mark = session ? stateMark(session) : undefined
   const requests = conv.openRequests()
@@ -376,7 +402,7 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
               <Transcript items={items} />
               <Requests
                 requests={requests}
-                answer={(request, a) => attempt(ctx, "Answering", () => conv.answer({ request, ...a }))}
+                answer={(request, a) => attempt(ctx, "Answering", () => conv.answer({ request, ...a }), facet)}
               />
               {session?.error && !running ? (
                 <Callout tone="danger" title="The agent stopped">
@@ -390,6 +416,15 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
         <div className="pa-chat__foot">
           <div className="pa-chat__column">
             <WidgetZone board={board} zone="bar" />
+            {waiting && session && !busy(session) ? (
+              <div
+                className="pa-turn"
+                role="status"
+                data-tip="The agent's account runs as many turns as it may at once. This one starts when another ends"
+              >
+                <State tone="info">Waiting for a free turn</State>
+              </div>
+            ) : null}
             <Queue
               items={queued}
               paused={!!session?.queuePaused}
@@ -398,6 +433,7 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
             />
             <PromptBox
               ctx={ctx}
+              facet={facet}
               conv={conv}
               session={session}
               provider={provider}
@@ -442,7 +478,16 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
   return (
     <div className="pa-chat" data-state={session ? String(session.state) : "loading"}>
       <PageHead actions={actions.length ? actions : undefined} label={session ? `${sessionLabel(session)} actions` : undefined}>
-        {session ? <Where session={session} machine={machine} branch={checkout.branch} changes={checkout.changes} /> : null}
+        {session ? (
+          <Where
+            session={session}
+            machine={machine}
+            branch={checkout.branch}
+            changes={checkout.changes}
+            agent={ctx.agent?.(facet, String(session.provider))}
+            chosenBy={session.accountChosenBy === undefined ? undefined : chosenBy(session.accountChosenBy, ctx.me(), ctx.person)}
+          />
+        ) : null}
       </PageHead>
       <div className="pa-chat__body">{body}</div>
     </div>
@@ -455,6 +500,7 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
  */
 function PromptBox(p: {
   ctx: AgentsCtx
+  facet: string
   conv: Conversation
   session: Session | undefined
   provider: Provider | undefined
@@ -552,8 +598,12 @@ function PromptBox(p: {
         }
       }
     }
-    const sent = await attempt(ctx, "Sending", async () =>
-      conv.prompt(promptOf(text, context, await attachmentInputs(files)), p.running && p.way ? (p.way as Delivery) : undefined),
+    const sent = await attempt(
+      ctx,
+      "Sending",
+      async () =>
+        conv.prompt(promptOf(text, context, await attachmentInputs(files)), p.running && p.way ? (p.way as Delivery) : undefined),
+      p.facet,
     )
     if (sent) {
       for (const a of files) if (a.preview) URL.revokeObjectURL(a.preview)
@@ -567,7 +617,7 @@ function PromptBox(p: {
       onSubmit={(s) => void send(s)}
       working={p.running}
       runningLabel={p.runningLabel}
-      onStop={() => void attempt(ctx, "Stopping the turn", () => conv.interrupt())}
+      onStop={() => void attempt(ctx, "Stopping the turn", () => conv.interrupt(), p.facet)}
       disabled={!session}
       commands={commandItems(provider)}
       mentions={vcs ? mentions : undefined}

@@ -230,6 +230,25 @@ async function desktop(browser: Browser, hub: Hub) {
     if (s?.model !== "fake-large" || s.effort !== "medium") throw new Error(`started with ${s?.model} ${s?.effort}`)
   })
 
+  await step(page, "an unattended session starts from the dialog and says so in its head", async () => {
+    await agentsView(page)
+    await page.getByRole("button", { name: "New session" }).first().click()
+    const dialog = page.locator("[data-part=dialog]")
+    await dialog.waitFor()
+    await dialog.getByRole("switch", { name: /Unattended/ }).click()
+    await dialog.locator("textarea").fill("Check the beds overnight")
+    await shot(page, "start-unattended")
+    await dialog.getByRole("button", { name: "Start" }).click()
+    await dialog.waitFor({ state: "detached" })
+    await page.getByText("Unattended", { exact: true }).waitFor()
+    const all = await hub.parrot.call("Sessions.list", {})
+    if (all.find((x) => x.title === "Check the beds overnight")?.unattended !== true) throw new Error("it did not start unattended")
+    // The next steps go on in the session they started.
+    await agentsView(page)
+    await page.getByText("Plan the garden").first().click()
+    await chat(page).getByText("You said: Plan the garden").waitFor()
+  })
+
   await step(page, "the composer changes the session's mode", async () => {
     await chat(page).locator('[data-part=composer-choice][aria-label^="Mode:"]').click()
     await page.getByRole("menuitemradio", { name: /Plan/ }).click()

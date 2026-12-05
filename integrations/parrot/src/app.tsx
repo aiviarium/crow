@@ -2,7 +2,18 @@
 // its workbench, and a session's chat.
 
 import type { CollectionNode, HubPrefs, Item, Ref, Ui } from "@crow/kit"
-import { hostHexOf, OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "@crow/rookery/agents"
+import {
+  hostHexOf,
+  MANAGES_HOST,
+  type ManagesHost,
+  OPEN_AGENTS,
+  type OpenAgents,
+  PERSON_NAME,
+  type PersonName,
+  START_SESSION,
+  type StartSession,
+} from "@crow/rookery/agents"
+import { accountOf, ownerOf, principalLabel } from "./accounts"
 import { Checkouts } from "./checkout"
 import { hostNodeOf } from "./host"
 import type { Hub } from "./hub"
@@ -55,19 +66,40 @@ export function registerAgents(
       const open = bus?.get<OpenAgents>(OPEN_AGENTS)
       return hex && open ? () => open(hex) : undefined
     },
+    // A manager of the host sets up an API key there, which every person with use shares.
+    async fixAccount(machine) {
+      const hex = hostHexOf(hostNodeOf(machine) ?? "")
+      const manages = bus?.get<ManagesHost>(MANAGES_HOST)
+      const open = ctx.openAgents(machine)
+      return hex && manages && open && (await manages(hex)) ? open : undefined
+    },
+    me: () => bus?.get<{ principal?: string }>("sparrow.hub.user")?.principal,
+    person: (principal) => bus?.get<PersonName>(PERSON_NAME)?.(principal) ?? principalLabel(principal),
+    agent(machine, id) {
+      const p = providers.find(machine, id)
+      const owner = ownerOf(p)
+      return p ? { label: p.label, account: owner ? accountOf(owner, ctx.me(), ctx.person) : undefined } : undefined
+    },
   }
   const ids = nodeIds(ns)
   const k = kinds(ns)
 
   // The collections read the directory; it tells them when it changed. A project's is one state per project.
   const projects = new Map<string, Ref>()
-  const stopRefresh = directory.subscribe(() => {
+  const refreshLists = () => {
     tellUnreachable()
     ui.nav.collection(ids.sessions)?.refresh()
     for (const p of projects.values()) ui.nav.collection(ids.projectSessions, p)?.refresh()
     // The Agents view's badge counts the sessions that wait for someone.
     ui.nav.refresh()
-  })
+  }
+  // The agents' owners are in the rows, so a machine's agents arriving or changing redraws them too.
+  const stopRefresh = (() => {
+    const offs = [directory.subscribe(refreshLists), providers.subscribe(refreshLists)]
+    return () => {
+      for (const off of offs) off()
+    }
+  })()
 
   const items = (keep: (l: Listed) => boolean = () => true): Item[] =>
     directory

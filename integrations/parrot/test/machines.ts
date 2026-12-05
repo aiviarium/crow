@@ -4,7 +4,15 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { AgentsClient, type Caller } from "@aiviarium/parrot-api"
-import { FakeProvider, MemoryStore, type Provider, type ProviderInfo, Runtime, serveConn } from "@aiviarium/parrot-service"
+import {
+  type FakeOptions,
+  FakeProvider,
+  MemoryStore,
+  type Provider,
+  type ProviderInfo,
+  Runtime,
+  serveConn,
+} from "@aiviarium/parrot-service"
 import { MetaKeys, memPair, Session } from "@aiviarium/sparrow"
 import type { HostAccess } from "../src/host"
 import { type Hub, machinesOf, sessionCaller } from "../src/hub"
@@ -28,11 +36,17 @@ export function folder(): string {
 }
 
 /** A machine named `name`, whose service's facet is host.<name>.parrot. Closed after the test. */
-export async function machine(name: string, extra: Provider[] = []): Promise<TestMachine> {
+export async function machine(
+  name: string,
+  extra: Provider[] = [],
+  opts: { fake?: FakeOptions; principal?: string; maxTurns?: number } = {},
+): Promise<TestMachine> {
+  const principal = opts.principal ?? "user:ada"
   const facet = `host.${name}.parrot`
   const runtime = new Runtime({
-    providers: [new FakeProvider(), ...extra],
+    providers: [new FakeProvider(opts.fake), ...extra],
     store: new MemoryStore(),
+    maxTurns: opts.maxTurns,
     workspace: async (path) => ({ path, root: path, branch: "main", worktree: false }),
   })
   const [nodeEnd, hubEnd] = memPair({ lingerMs: 10 })
@@ -45,9 +59,9 @@ export async function machine(name: string, extra: Provider[] = []): Promise<Tes
   })
   const caller: Caller = {
     call: (f, method, input, opts) =>
-      session.call(f, method, input, { ...opts, metadata: new Map([[MetaKeys.principal, "user:ada"]]) }),
+      session.call(f, method, input, { ...opts, metadata: new Map([[MetaKeys.principal, principal]]) }),
     stream: (f, method, input, opts) =>
-      session.stream(f, method, input, { ...opts, metadata: new Map([[MetaKeys.principal, "user:ada"]]) }),
+      session.stream(f, method, input, { ...opts, metadata: new Map([[MetaKeys.principal, principal]]) }),
   }
   return {
     facet,
@@ -59,6 +73,17 @@ export async function machine(name: string, extra: Provider[] = []): Promise<Tes
       facet,
     ),
   }
+}
+
+/** The fake agent signed in to by a person, as the service records it: an account, or an API key where it takes one. */
+export async function signInAs(m: TestMachine, principal: string, method: "account" | "key"): Promise<void> {
+  for await (const e of m.runtime.signIn({ provider: "fake", method }, new AbortController().signal, principal))
+    if (e.variant === "step" && e.value.expectsCode)
+      await m.runtime.answerSignIn({
+        provider: "fake",
+        step: e.value.id,
+        code: e.value.secret ? "sk-made-up-key" : "fake-code",
+      })
 }
 
 /** The page's hub as the integration sees it: the machines given, which a test adds and takes away. */
