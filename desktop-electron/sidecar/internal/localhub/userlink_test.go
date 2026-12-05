@@ -50,6 +50,24 @@ type remoteHub struct {
 	rootKey  ed25519.PublicKey
 	modAuth  atomic.Value // the Authorization header of the last module request
 	stopHTTP func()
+	// The key exchange of every TLS and QUIC handshake the hub completed.
+	gmu    sync.Mutex
+	groups []tls.CurveID
+}
+
+// recordGroup is a tls.Config's VerifyConnection: it notes the key exchange and accepts.
+func (r *remoteHub) recordGroup(cs tls.ConnectionState) error {
+	r.gmu.Lock()
+	r.groups = append(r.groups, cs.CurveID)
+	r.gmu.Unlock()
+	return nil
+}
+
+// negotiated is the key exchanges the hub has seen.
+func (r *remoteHub) negotiated() []tls.CurveID {
+	r.gmu.Lock()
+	defer r.gmu.Unlock()
+	return append([]tls.CurveID(nil), r.groups...)
 }
 
 func (r *remoteHub) close() {
@@ -77,13 +95,14 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 		t.Fatal(err)
 	}
 	wtURL := fmt.Sprintf("https://127.0.0.1:%d/sparrow/wt", udp.LocalAddr().(*net.UDPAddr).Port)
-	httpLn, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
+	httpLn, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, VerifyConnection: r.recordGroup})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.origin = "https://" + httpLn.Addr().String()
-	_, key, _ := ed25519.GenerateKey(rand.Reader)
-	tickets := &web.Tickets{Key: key, Audience: wtURL, Lifetime: 60 * time.Second}
+	seed := make([]byte, 32)
+	_, _ = rand.Read(seed)
+	tickets := &web.Tickets{Secret: web.TicketSecret(seed), Audience: wtURL, Lifetime: 60 * time.Second}
 	store, err := admin.OpenStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +164,7 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 		t.Fatal(err)
 	}
 	wtSrv := webtransport.NewServer(webtransport.ServerOptions{
-		TLSConfig:   &tls.Config{Certificates: []tls.Certificate{cert}},
+		TLSConfig:   &tls.Config{Certificates: []tls.Certificate{cert}, VerifyConnection: r.recordGroup},
 		CheckOrigin: func(*http.Request) bool { return true },
 	})
 	wtMux := http.NewServeMux()
@@ -687,5 +706,30 @@ func TestUserLinkKeepsInterfaceClaims(t *testing.T) {
 	}
 	if res, err := cli.Call(ctx, "acme/echo", "ping", "hi"); err != nil || res != "user:alice:hi" {
 		t.Fatalf("acme/echo.ping = %v, %v", res, err)
+	}
+}
+
+// The user link to a remote hub negotiates the hybrid key exchange X25519MLKEM768 on every handshake it makes:
+// the sign-in at /sparrow/connect over HTTPS and the session after it (mono#153).
+func TestUserLinkKeyExchangeIsHybrid(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	remote := startRemoteHub(t, ctx, time.Hour)
+	defer remote.close()
+	inst, _ := linkTo(t, ctx, remote, UserLinkConfig{
+		Token: func(context.Context, bool) (string, error) { return remote.userTok, nil },
+	})
+	cli := localClient(t, ctx, inst)
+	defer cli.Close()
+	waitFacet(t, cli, "acme/echo")
+
+	got := remote.negotiated()
+	if len(got) < 2 {
+		t.Fatalf("the remote hub saw %d handshakes, want the sign-in's and the session's", len(got))
+	}
+	for i, g := range got {
+		if g != tls.X25519MLKEM768 {
+			t.Errorf("handshake %d negotiated %v, want %v", i, g, tls.X25519MLKEM768)
+		}
 	}
 }

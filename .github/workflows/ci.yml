@@ -240,10 +240,15 @@ jobs:
       - run: npm ci
       - name: TypeScript typecheck
         run: npm run typecheck
-      - name: Go sidecar (vet, tests)
+      - name: Go sidecar (key exchange guard, vet, tests)
         if: runner.os == 'Linux'
         working-directory: desktop-electron/sidecar
-        run: go vet ./... && go test -count=1 ./...
+        # Go offers the hybrid X25519MLKEM768 by default (mono#153): nothing may restrict it to classical groups.
+        run: |
+          if out=$(grep -rn --include='*.go' --exclude='*_test.go' 'CurvePreferences' . | grep -v 'X25519MLKEM768'; grep -rnE 'tls(secp)?mlkem=0' --include='*.go' --include='go.mod' .) && [ -n "$out" ]; then
+            echo "key exchange restricted to classical groups; offer X25519MLKEM768:"; echo "$out"; exit 1
+          fi
+          go vet ./... && go test -count=1 ./...
       - name: Unit tests
         run: npm run test:unit
       - name: Smoke test

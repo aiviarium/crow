@@ -1,9 +1,9 @@
 module github.com/aiviarium/crow/desktop-electron/sidecar
 
-go 1.26.0
+go 1.27.0
 
 require (
-	github.com/aiviarium/sparrow/go v0.1.0
+	github.com/aiviarium/sparrow/go v0.2.0
 	github.com/coder/websocket v1.8.14
 )
 
