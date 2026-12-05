@@ -271,8 +271,14 @@ export function HostRecord(p: { ctx: Ctx; host: HostInfo; onChanged: () => void;
       confirm: "Rename",
     })
     if (!name || name === p.host.name) return
-    await act.run("Renaming", () => p.ctx.api.hosts.update(p.host.id, { name }), "Renamed")
-    p.onChanged()
+    await act.run(
+      "Renaming",
+      async () => {
+        await p.ctx.api.hosts.update(p.host.id, { name })
+        p.onChanged()
+      },
+      "Renamed",
+    )
   }
   const relabel = async () => {
     const text = await p.ctx.ui.prompt<string>({
@@ -282,8 +288,14 @@ export function HostRecord(p: { ctx: Ctx; host: HostInfo; onChanged: () => void;
       confirm: "Save",
     })
     if (text === undefined) return
-    await act.run("Saving the labels", () => p.ctx.api.hosts.update(p.host.id, { labels: parseLabels(text) }), "Saved")
-    p.onChanged()
+    await act.run(
+      "Saving the labels",
+      async () => {
+        await p.ctx.api.hosts.update(p.host.id, { labels: parseLabels(text) })
+        p.onChanged()
+      },
+      "Saved",
+    )
   }
   const remove = async () => {
     const ok = await p.ctx.ui.confirm({
@@ -293,8 +305,15 @@ export function HostRecord(p: { ctx: Ctx; host: HostInfo; onChanged: () => void;
       danger: true,
     })
     if (!ok) return
-    await act.run("Removing", () => p.ctx.api.hosts.remove(p.host.id), `Removing ${p.host.name}`)
-    p.onRemoved()
+    // The record goes away only once the host is removed: a failed removal leaves the page where it is.
+    await act.run(
+      "Removing",
+      async () => {
+        await p.ctx.api.hosts.remove(p.host.id)
+        p.onRemoved()
+      },
+      `Removing ${p.host.name}`,
+    )
   }
   const apply = () => act.run("Applying", () => p.ctx.api.hosts.apply(p.host.id), `Applying ${p.host.name}`)
   const update = () => updateRookeryd(p.ctx, act, [p.host], `Updating rookeryd on ${p.host.name}`)
