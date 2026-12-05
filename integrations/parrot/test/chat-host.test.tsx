@@ -81,7 +81,7 @@ describe("the terminal beside the chat", () => {
     const { a, ui } = await setup({ terminals })
     localStorage.setItem("parrot.agents.terminal", "1")
     const { view } = await chat(a, ui)
-    await until(() => text(view.el).includes("The terminals could not be listed"), "the failure")
+    await until(() => text(view.el).includes("Could not load the terminals"), "the failure")
     expect(text(view.el)).toContain("the holder is down")
     terminals.failList = undefined
     act(() => button(view.el, "Try again").click())

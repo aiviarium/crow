@@ -8,7 +8,7 @@ import { hostTone, jobDone, joinCommands, labelsText, parseLabels, validHostName
 import { useLoad } from "../load"
 import { newHostName } from "../names"
 import { describe } from "../rpc"
-import { type Ctx, kinds, Lines, pluginsIfAny } from "./common"
+import { type Ctx, kinds, Lines, Loading, pluginsIfAny } from "./common"
 import { type FeatureDraft, FeaturePicker, featureDraft } from "./features"
 import { Choice, JobProgress, useFollowJob, useWaitOnline } from "./flows"
 import { HOST_TYPE_LABEL, HOST_TYPES } from "./hosttypes"
@@ -466,11 +466,13 @@ export function AddHostFlow(p: {
       ) : null}
       {s.is("features") ? (
         <>
-          {cat && features ? (
-            <FeaturePicker draft={features} catalogue={cat.catalogue} plugins={cat.plugins} type={type} problems={problems} />
-          ) : (
-            <div className="sp-muted">Loading the features…</div>
-          )}
+          <Loading data={catalogue} what="the features">
+            {(c) =>
+              c && features ? (
+                <FeaturePicker draft={features} catalogue={c.catalogue} plugins={c.plugins} type={type} problems={problems} />
+              ) : null
+            }
+          </Loading>
           {generalProblems.length > 0 ? (
             <Callout tone="danger">
               <Lines items={generalProblems.map((x) => x.message)} />
@@ -628,25 +630,17 @@ const parseLabelsSafe = (s: string) => {
 /** The server's SSH key, to put in the host's authorized_keys before it logs in with it. */
 function ServerKey(p: { ctx: Ctx; user: string }) {
   const key = useLoad(() => p.ctx.api.hosts.sshKey(), [])
-  const k = key.value()
-  if (k) {
-    return (
-      <div className="rk-stack">
-        <CopyBlock text={k.publicKey} label="Public key" />
-        <CopyBlock
-          text={`mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${k.publicKey}' >> ~/.ssh/authorized_keys`}
-          label="Command"
-        />
-      </div>
-    )
-  }
-  const err = key.error()
-  if (err) {
-    return (
-      <Callout tone="warn" title="The server's key is not available">
-        {err}
-      </Callout>
-    )
-  }
-  return <div className="sp-muted">Loading the server's key…</div>
+  return (
+    <Loading data={key} what="the server's key">
+      {(k) => (
+        <div className="rk-stack">
+          <CopyBlock text={k.publicKey} label="Public key" />
+          <CopyBlock
+            text={`mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${k.publicKey}' >> ~/.ssh/authorized_keys`}
+            label="Command"
+          />
+        </div>
+      )}
+    </Loading>
+  )
 }

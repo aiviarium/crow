@@ -3,7 +3,7 @@
 // the session works in, which the label ties to it from then on.
 
 import type { Session } from "@aiviarium/parrot-api"
-import { Button, Empty, Terminal as KitTerminal, State } from "@crow/kit"
+import { Button, Empty, Terminal as KitTerminal, Loading, State, useLoad } from "@crow/kit"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
 import { RETRY_MS } from "../follow"
 import type { HostTerminal, HostTerminals, Joined } from "../host"
@@ -18,65 +18,44 @@ export function terminalOf(list: readonly HostTerminal[], session: string): Host
 /** What a terminal's agent is doing, as a word. */
 const agentWord = (t: HostTerminal) => (t.agent ? ` · ${t.agent}` : "")
 
-type Read = { phase: "loading" } | { phase: "ready"; terminal: HostTerminal | undefined } | { phase: "failed"; error: string }
-
 /**
  * The pane: finds the session's terminal, joins it, and joins it again a while after it dropped while it still runs.
  * `reread` is a counter the view bumps to look again, such as after opening a terminal.
  */
 export function TerminalPane(p: { terminals: HostTerminals; session: Session; machine: string }): ReactNode {
   const { terminals, session } = p
-  const [read, setRead] = useState<Read>({ phase: "loading" })
-  const [again, setAgain] = useState(0)
+  // Read again when the terminal ended (a prompt may have opened another) and after opening one.
+  const found = useLoad(async () => terminalOf(await terminals.list(), session.id), [terminals, session.id], undefined, {
+    describe,
+  })
   const [opening, setOpening] = useState(false)
   const [problem, setProblem] = useState<string>()
-
-  // `again` only asks to look again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a counter that restarts the read
-  useEffect(() => {
-    let stopped = false
-    terminals.list().then(
-      (list) => !stopped && setRead({ phase: "ready", terminal: terminalOf(list, session.id) }),
-      (e) => !stopped && setRead({ phase: "failed", error: describe(e) }),
-    )
-    return () => {
-      stopped = true
-    }
-  }, [terminals, session.id, again])
 
   const open = useCallback(async () => {
     setOpening(true)
     setProblem(undefined)
     try {
-      const t = await terminals.open({
-        cwd: session.workspace.path,
-        title: `${folderName(session.workspace.path)}`,
-        labels: { [TERMINAL_LABEL]: session.id },
-      })
-      setRead({ phase: "ready", terminal: t })
+      found.set(
+        await terminals.open({
+          cwd: session.workspace.path,
+          title: `${folderName(session.workspace.path)}`,
+          labels: { [TERMINAL_LABEL]: session.id },
+        }),
+      )
     } catch (e) {
       setProblem(describe(e))
     } finally {
       setOpening(false)
     }
-  }, [terminals, session.id, session.workspace.path])
+  }, [found, terminals, session.id, session.workspace.path])
 
-  if (read.phase === "loading") return <div className="pa-term" data-state="loading" />
-  if (read.phase === "failed")
-    return (
-      <div className="pa-term" data-state="failed">
-        <Empty
-          title="The terminals could not be listed"
-          icon="terminal"
-          actions={<Button onClick={() => setAgain((n) => n + 1)}>Try again</Button>}
-        >
-          {read.error}
-        </Empty>
-      </div>
-    )
-  if (!read.terminal)
-    return (
-      <div className="pa-term" data-state="none">
+  const joined = !found.loading() && found.error() === undefined && !!found.value()
+  const body = (
+    <Loading
+      data={found}
+      what="the terminals"
+      isEmpty={(t) => !t}
+      empty={
         <Empty
           title="No terminal for this session"
           icon="terminal"
@@ -88,16 +67,21 @@ export function TerminalPane(p: { terminals: HostTerminals; session: Session; ma
         >
           {problem}
         </Empty>
-      </div>
-    )
+      }
+    >
+      {(t) =>
+        t ? (
+          <Joining key={t.id} terminals={terminals} terminal={t} machine={p.machine} onEnded={() => void found.reload()} />
+        ) : null
+      }
+    </Loading>
+  )
+  // A joined terminal is its own pane; everything else sits centred in one.
+  if (joined) return body
   return (
-    <Joining
-      key={read.terminal.id}
-      terminals={terminals}
-      terminal={read.terminal}
-      machine={p.machine}
-      onEnded={() => setAgain((n) => n + 1)}
-    />
+    <div className="pa-term" data-state={found.loading() ? "loading" : found.error() !== undefined ? "failed" : "none"}>
+      {body}
+    </div>
   )
 }
 

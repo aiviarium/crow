@@ -11,6 +11,7 @@ import {
   Empty,
   Form,
   type Item,
+  LoadState,
   type MenuItem,
   openWeb,
   type Ref,
@@ -543,11 +544,11 @@ export function sourcesPlace(ctx: Ctx, store: SourcesStore) {
       }
     }, [st?.repository, id, revision])
     if (!st?.repository || !st.info) {
+      // Neither the repository nor what its provider says is there yet: loading, or why it can't be.
+      const why = st?.error ?? st?.providerError
       return (
         <Page label="Revision">
-          <div className="sp-muted sp-pad" role="status">
-            Loading…
-          </div>
+          <LoadState what="the revision" loading={why === undefined} error={why} retry={() => void store.loadRepo(id)} />
         </Page>
       )
     }

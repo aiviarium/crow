@@ -2,7 +2,7 @@
 // The one loading pattern: a store that keeps its value when a refresh fails, and the component that draws it.
 import { afterEach, describe, expect, test } from 'vitest';
 import { act } from 'react';
-import { Loading, createLoaded, load, type Loaded } from '../src/index.js';
+import { LoadState, Loading, createLoaded, load, type Loaded } from '../src/index.js';
 import { mount, press, tick } from './widget-util.js';
 
 let cleanup: Array<() => void> = [];
@@ -163,5 +163,39 @@ describe('Loading', () => {
     expect(text()).toContain('No numbers');
     expect(document.querySelector('ul')).toBeNull();
     expect(text()).not.toContain('Could not');
+  });
+});
+
+describe('LoadState', () => {
+  const text = () => document.body.textContent ?? '';
+  const draw = (props: Parameters<typeof LoadState>[0]) => {
+    const m = mount(() => <LoadState what="the pages" {...props}>{props.children}</LoadState>);
+    cleanup.push(m.dispose);
+  };
+
+  test('is a line while loading, with nothing else', () => {
+    draw({ loading: true, children: <p id="content">content</p> });
+    expect(text()).toBe('Loading the pages…');
+  });
+
+  test('a failure has a retry only when it is given one, and hides the content', () => {
+    let tries = 0;
+    draw({ error: 'refused', retry: () => tries++, children: <p id="content">content</p> });
+    expect(text()).toContain('Could not load the pages');
+    expect(text()).toContain('refused');
+    expect(document.getElementById('content')).toBeNull();
+    press(document.querySelector('button[aria-label="Try again"]'));
+    expect(tries).toBe(1);
+  });
+
+  test('a failure without a retry offers none', () => {
+    draw({ error: 'gone' });
+    expect(document.querySelector('button[aria-label="Try again"]')).toBeNull();
+  });
+
+  test('a refresh error is a warning over the content, which stays', () => {
+    draw({ refreshError: 'blip', retry: () => {}, children: <p id="content">content</p> });
+    expect(text()).toContain('Could not refresh the pages');
+    expect(document.getElementById('content')).not.toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import {
   Icon,
   IconButton,
   type Item,
+  LoadState,
   type MenuItem,
   type Query,
   type Ref,
@@ -685,18 +686,8 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
               ) : null}
             </div>
           ) : null}
-          {level?.error ? (
-            <Callout
-              tone="danger"
-              title="Could not load the pages"
-              actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => void store.load(p.parent)} />}
-            >
-              {level.error}
-            </Callout>
-          ) : !level || level.loading ? (
-            <div className="sp-muted sp-pad" role="status">
-              Loading the pages…
-            </div>
+          {level?.error || !level || level.loading ? (
+            <LoadState what="the pages" loading={!level?.error} error={level?.error} retry={() => void store.load(p.parent)} />
           ) : nodes.length === 0 ? (
             <Empty icon="file-text" title="No pages yet">
               <Button variant="primary" icon="plus" onClick={() => void newPage(p.parent, p.space)}>

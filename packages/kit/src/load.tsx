@@ -155,48 +155,69 @@ export interface LoadingProps<T> {
   empty?: ReactNode;
 }
 
+export interface LoadStateProps {
+  /** The first load is on its way. */
+  loading?: boolean;
+  /** Why the first load failed, so there is nothing to show. */
+  error?: string;
+  /** Why a refresh failed while the content is still held: drawn above it as a warning. */
+  refreshError?: string;
+  /** What is loading, in a phrase: "the grants". */
+  what?: string;
+  /** Loads again. Without it the failure has no retry. */
+  retry?: () => void;
+  /** The content, drawn once there is some. */
+  children?: ReactNode;
+}
+
 /**
- * Draws loaded data: a line while it first loads, the failure with a retry, an empty state, or the content. A
- * refresh keeps the content on screen, and one that fails shows a retry above it instead of taking it away.
+ * The one drawing of a load for data that is not a `Loaded` (a store's own flags, a stream): a line while it first
+ * loads, the failure with a retry, or the content, with a refresh's failure above it. `Loading` draws through it.
  */
-export function Loading<T>(p: LoadingProps<T>): ReactNode {
-  useVersion(p.data);
+export function LoadState(p: LoadStateProps): ReactNode {
   const what = p.what ? ` ${p.what}` : '';
-  const err = p.data.error();
-  if (err !== undefined) {
+  const retry = p.retry ? <IconButton icon="refresh" label="Try again" size="sm" onClick={p.retry} /> : undefined;
+  if (p.error !== undefined) {
     return (
-      <Callout
-        tone="danger"
-        title={`Could not load${what}`}
-        actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => void p.data.reload()} />}
-      >
-        {err}
+      <Callout tone="danger" title={`Could not load${what}`} actions={retry}>
+        {p.error}
       </Callout>
     );
   }
-  if (p.data.loading()) {
+  if (p.loading) {
     return (
       <div className="sp-muted sp-pad" role="status">
         Loading{what}…
       </div>
     );
   }
-  const v = p.data.value() as T;
-  const stale = p.data.refreshError();
-  const empty = p.isEmpty?.(v) ?? false;
   return (
     <>
-      {stale !== undefined ? (
-        <Callout
-          tone="warn"
-          title={`Could not refresh${what}`}
-          actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => void p.data.reload()} />}
-        >
-          {stale}
+      {p.refreshError !== undefined ? (
+        <Callout tone="warn" title={`Could not refresh${what}`} actions={retry}>
+          {p.refreshError}
         </Callout>
       ) : null}
-      {empty ? (typeof p.empty === 'string' || p.empty === undefined ? <Empty title={p.empty ?? 'Nothing here'} /> : p.empty) : p.children(v)}
+      {p.children}
     </>
+  );
+}
+
+/**
+ * Draws loaded data: a line while it first loads, the failure with a retry, an empty state, or the content. A
+ * refresh keeps the content on screen, and one that fails shows a retry above it instead of taking it away.
+ */
+export function Loading<T>(p: LoadingProps<T>): ReactNode {
+  useVersion(p.data);
+  const err = p.data.error();
+  const loading = p.data.loading();
+  const settled = err === undefined && !loading;
+  const v = settled ? (p.data.value() as T) : undefined;
+  const empty = settled && (p.isEmpty?.(v as T) ?? false);
+  return (
+    <LoadState what={p.what} error={err} loading={loading} refreshError={p.data.refreshError()} retry={() => void p.data.reload()}>
+      {settled ? (empty ? typeof p.empty === 'string' || p.empty === undefined ? <Empty title={p.empty ?? 'Nothing here'} /> : p.empty : p.children(v as T)) : null}
+    </LoadState>
   );
 }
 
