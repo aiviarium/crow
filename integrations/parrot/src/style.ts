@@ -35,12 +35,30 @@ const css = `
   .pa-where__part:first-child { font-family: var(--sp-mono); font-size: var(--sp-fs-caption); }
 
   .pa-user { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-  .pa-user[data-state="queued"] .cr-msg--user, .pa-user[data-state="cancelled"] .cr-msg--user { opacity: 0.6; }
+  .pa-user[data-state="cancelled"] .cr-msg--user { opacity: 0.6; }
   .pa-user__text { white-space: pre-wrap; }
   .pa-user__files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .pa-user__file { display: inline-flex; align-items: center; gap: 4px; color: var(--sp-text-2); font-size: var(--sp-fs-label); }
 
   .pa-user__state { display: inline-flex; align-items: center; gap: 2px; }
+
+  /* The queued messages over the composer. */
+  .pa-queue { display: flex; flex-direction: column; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); background: var(--sp-layer-1); overflow: hidden; }
+  .pa-queue[data-paused] { border-color: var(--sp-warn); }
+  .pa-queue__head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; color: var(--sp-text-3); font-size: var(--sp-fs-label); }
+  .pa-queue__title { font-weight: 600; color: var(--sp-text-2); }
+  .pa-queue__fill { flex: 1; }
+  .pa-queue__list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+  .pa-queue__row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; border-top: 1px solid var(--sp-line); min-height: 44px; box-sizing: border-box; }
+  .pa-queue__row[data-dragging] { opacity: 0.5; }
+  .pa-queue__row[data-drop="before"] { box-shadow: inset 0 2px 0 var(--sp-accent); }
+  .pa-queue__row[data-drop="after"] { box-shadow: inset 0 -2px 0 var(--sp-accent); }
+  .pa-queue__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 4px; }
+  .pa-queue__actions, .pa-queue__moves { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+  .pa-queue__grip { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px; padding: 0; border: 0; background: none; color: var(--sp-text-3); cursor: grab; border-radius: var(--sp-radius-sm); }
+  .pa-queue__grip:hover { color: var(--sp-text-2); background: var(--sp-hover); }
+  .pa-queue__edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 4px 4px; }
+  .pa-queue__edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
 
   /* What the agent asks, at the end of the conversation while the turn waits. */
   .pa-requests { display: flex; flex-direction: column; gap: 12px; }

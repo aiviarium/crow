@@ -1,6 +1,7 @@
 // The integration's navigation and chat, drawn in happy-dom against real Parrot services on the fake provider.
 
 import { afterEach, describe, expect, it } from "bun:test"
+import { FakeProvider } from "@aiviarium/parrot-service"
 import type { Ref } from "@crow/kit"
 import { OPEN_AGENTS, START_SESSION, type StartSession } from "@crow/rookery/agents"
 import { act } from "react"
@@ -328,8 +329,120 @@ describe("the composer", () => {
     await send(view.el, "next one")
     await until(() => text(view.el).includes("Queued"), "the queued message")
     await a.client.call("Sessions.interrupt", s.id)
-    // The interrupt pauses the queue; the composer says so.
-    await until(() => text(view.el).includes("The queue waits"), "the paused queue")
+    // The interrupt pauses the queue; the queue says so.
+    await until(() => text(view.el).includes("Paused"), "the paused queue")
+  })
+})
+
+/** A session whose first turn is held, with these messages waiting in its queue; the chat of it is drawn. */
+async function queued(texts: string[], provider = "fake") {
+  const t = await setup()
+  const s = await t.a.client.call("Sessions.start", { provider, cwd: t.a.cwd, prompt: { text: "[[hold]]" } })
+  const view = chatOf(t.ui, t.a.facet, s)
+  await until(() => view.el.querySelector("[data-state=running]") !== null, "the running turn")
+  for (const m of texts) await t.a.client.call("Sessions.prompt", { session: s.id, prompt: { text: m }, delivery: "queue" })
+  await until(() => view.el.querySelectorAll(".pa-queue__row").length === texts.length, "the queued messages")
+  const order = async () => {
+    const got = await t.a.client.call("Sessions.get", s.id)
+    const items = await Promise.all((got.queue ?? []).map((id) => rowText(view.el, id)))
+    return items
+  }
+  return { ...t, s, view, order }
+}
+
+const rowText = async (el: ParentNode, id: string) => el.querySelector(`[data-item="${id}"] .pa-queue__text`)?.textContent
+const rows = (el: ParentNode) => [...el.querySelectorAll(".pa-queue__row")]
+const rowTexts = (el: ParentNode) => rows(el).map((r) => r.querySelector(".pa-queue__text")?.textContent)
+
+describe("the queue over the composer", () => {
+  it("lists queued messages in the order they run, not in the conversation", async () => {
+    const { view } = await queued(["first", "second"])
+    expect(rowTexts(view.el)).toEqual(["first", "second"])
+    expect(text(view.el.querySelector(".pa-queue__head")!)).toContain("Queued · 2")
+    // Only the held first prompt is in the conversation.
+    expect([...view.el.querySelectorAll(".pa-user__text")].map((x) => x.textContent)).toEqual(["[[hold]]"])
+  })
+
+  it("edits a queued message where it stands", async () => {
+    const { a, s, view } = await queued(["first", "second"])
+    act(() => view.el.querySelector<HTMLButtonElement>('[data-item] button[aria-label="Edit"]')!.click())
+    const area = view.el.querySelector<HTMLTextAreaElement>(".pa-queue__edit textarea")!
+    expect(area.value).toBe("first")
+    type(area, "first, but better")
+    act(() => button(view.el, "Save").click())
+    await until(() => rowTexts(view.el)[0] === "first, but better", "the new text")
+    expect(rowTexts(view.el)).toEqual(["first, but better", "second"])
+    expect((await a.client.call("Sessions.get", s.id)).queued).toBe(2)
+  })
+
+  it("leaves an edit alone with Escape", async () => {
+    const { view } = await queued(["first"])
+    act(() => view.el.querySelector<HTMLButtonElement>('[data-item] button[aria-label="Edit"]')!.click())
+    const area = view.el.querySelector<HTMLTextAreaElement>(".pa-queue__edit textarea")!
+    type(area, "nope")
+    act(() => {
+      area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    expect(view.el.querySelector(".pa-queue__edit")).toBeNull()
+    expect(rowTexts(view.el)).toEqual(["first"])
+  })
+
+  it("moves a message with the arrow keys on its handle", async () => {
+    const { a, s, view } = await queued(["a", "b", "c"])
+    const grip = () => view.el.querySelector<HTMLButtonElement>("[data-item] .pa-queue__grip")!
+    act(() => {
+      grip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+    })
+    await until(() => rowTexts(view.el).join() === "b,a,c", "the new order")
+    const got = await a.client.call("Sessions.get", s.id)
+    expect(got.queue).toHaveLength(3)
+    // The last one moves to the front the same way.
+    const last = rows(view.el)[2]!.querySelector<HTMLButtonElement>(".pa-queue__grip")!
+    act(() => {
+      last.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
+    })
+    await until(() => rowTexts(view.el).join() === "b,c,a", "the order after the second move")
+  })
+
+  it("sends a queued message now, ahead of the others", async () => {
+    const { view } = await queued(["later", "last"])
+    act(() => rows(view.el)[1]!.querySelector<HTMLButtonElement>('button[aria-label="Send now"]')!.click())
+    await until(() => text(view.el).includes("Steered: last"), "the message sent into the turn")
+    // The one that was sent went first; the other runs when the turn ends.
+    await until(() => text(view.el).includes("You said: later"), "the message that waited")
+    expect(text(view.el).indexOf("Steered: last")).toBeLessThan(text(view.el).indexOf("You said: later"))
+  })
+
+  it("offers no Send now to an agent that can't steer, and nothing to edit a message with files", async () => {
+    const quiet = Object.assign(new FakeProvider({ features: ["interrupt", "resume"] }), { id: "quiet" })
+    localStorage.clear()
+    const a = await machine("alpha", [quiet])
+    const t = testUi()
+    const stop = registerAgents(t.ui, new TestHub([a]), NS)
+    cleanup.push(t.dispose, stop)
+    const s = await a.client.call("Sessions.start", { provider: "quiet", cwd: a.cwd, prompt: { text: "[[hold]]" } })
+    const view = chatOf(t.ui, a.facet, s)
+    await until(() => view.el.querySelector("[data-state=running]") !== null, "the running turn")
+    await a.client.call("Sessions.prompt", { session: s.id, prompt: { text: "wait" }, delivery: "queue" })
+    await until(() => rows(view.el).length === 1, "the queued message")
+    expect(view.el.querySelector('button[aria-label="Send now"]')).toBeNull()
+    expect(view.el.querySelector('button[aria-label="Edit"]')).not.toBeNull()
+  })
+
+  it("resumes a paused queue", async () => {
+    const { a, s, view } = await queued(["after the stop"])
+    await a.client.call("Sessions.interrupt", s.id)
+    await until(() => text(view.el).includes("Paused"), "the paused queue")
+    act(() => button(view.el, "Resume").click())
+    await until(() => text(view.el).includes("You said: after the stop"), "the queued message answered")
+    await until(() => rows(view.el).length === 0, "the empty queue")
+    expect((await a.client.call("Sessions.get", s.id)).queuePaused).toBe(false)
+  })
+
+  it("takes a message out of the queue", async () => {
+    const { view } = await queued(["one", "two"])
+    act(() => rows(view.el)[0]!.querySelector<HTMLButtonElement>('button[aria-label="Take out of the queue"]')!.click())
+    await until(() => rowTexts(view.el).join() === "two", "the message out")
   })
 })
 

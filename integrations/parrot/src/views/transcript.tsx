@@ -2,7 +2,7 @@
 // steps folded into runs of Crow's tool steps, and the files it changed as diffs.
 
 import type { FileEdit, Item } from "@aiviarium/parrot-api"
-import { Badge, Callout, Icon, IconButton } from "@crow/kit"
+import { Badge, Callout, Icon } from "@crow/kit"
 import { ChatMessage, DiffFiles, type StepStatus, ToolStep, type ToolStepProps, ToolSteps } from "@crow/ui"
 import { memo, type ReactNode } from "react"
 import { Markdown } from "../markdown"
@@ -224,9 +224,9 @@ const Text = memo(function Text(p: { item: Item }) {
   return b.variant === "assistant" ? <Markdown text={b.value.text} /> : null
 })
 
-const USER_STATE: Record<string, string> = { queued: "Queued", cancelled: "Taken out of the queue" }
+const USER_STATE: Record<string, string> = { cancelled: "Taken out of the queue" }
 
-const UserBubble = memo(function UserBubble(p: { item: Item; onUnqueue?: (item: string) => void }) {
+const UserBubble = memo(function UserBubble(p: { item: Item }) {
   const b = p.item.body
   if (b.variant !== "user") return null
   const v = b.value
@@ -249,15 +249,6 @@ const UserBubble = memo(function UserBubble(p: { item: Item; onUnqueue?: (item: 
       {state ? (
         <span className="pa-user__state">
           <Badge>{state}</Badge>
-          {v.state === "queued" && p.onUnqueue ? (
-            <IconButton
-              icon="x"
-              size="sm"
-              variant="ghost"
-              label="Take out of the queue"
-              onClick={() => p.onUnqueue?.(p.item.id)}
-            />
-          ) : null}
         </span>
       ) : null}
     </div>
@@ -286,17 +277,13 @@ function Reply(p: { parts: ReplyPart[]; under: Map<string, Item[]> }) {
   )
 }
 
-/** The conversation, oldest first. `onUnqueue` takes a queued prompt out of the queue; it must keep its identity. */
-export function Transcript(p: { items: readonly Item[]; onUnqueue?: (item: string) => void }) {
+/** The conversation, oldest first. Prompts that still wait in the queue are not part of it. */
+export function Transcript(p: { items: readonly Item[] }) {
   const under = childrenOf(p.items)
   return (
     <>
       {blocksOf(p.items).map((b) =>
-        b.kind === "user" ? (
-          <UserBubble key={b.item.id} item={b.item} onUnqueue={p.onUnqueue} />
-        ) : (
-          <Reply key={b.id} parts={b.parts} under={under} />
-        ),
+        b.kind === "user" ? <UserBubble key={b.item.id} item={b.item} /> : <Reply key={b.id} parts={b.parts} under={under} />,
       )}
     </>
   )

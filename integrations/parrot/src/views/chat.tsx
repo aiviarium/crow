@@ -22,7 +22,7 @@ import {
   WidgetZone,
 } from "@crow/kit"
 import { Composer, ComposerChoice, type ComposerItem, type ComposerOption, type ComposerSubmit } from "@crow/ui"
-import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import {
   type Attached,
   attachmentChip,
@@ -35,7 +35,7 @@ import {
   takes,
   withinLimit,
 } from "../composer"
-import { Conversation } from "../conversation"
+import { Conversation, isQueued } from "../conversation"
 import { busy, stateMark } from "../format"
 import type { HostAccess } from "../host"
 import { describe } from "../hub"
@@ -43,6 +43,7 @@ import { sessionLabel, sessionOf } from "../names"
 import { can, effortsFor } from "../providers"
 import { Rate } from "../rate"
 import { type ChatContext, chatArea, foldSide, widgetIds } from "../widgets"
+import { Queue, type QueueActions } from "./queue"
 import { Requests } from "./requests"
 import { attempt, type SessionsCtx, sessionActions } from "./sessions"
 import type { AgentsCtx } from "./start"
@@ -274,8 +275,15 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
   const phone = usePhone()
   const conv = useConversation(ctx, facet, id)
   const [delivery, setDelivery] = useState<Delivery>()
-  const unqueue = useCallback(
-    (item: string) => void attempt(ctx, "Taking it out of the queue", () => conv.unqueue(item)),
+  // What the queue's rows do, kept as they are between renders: each tells the person when it fails.
+  const queueActions = useMemo<QueueActions>(
+    () => ({
+      edit: (item, text) => attempt(ctx, "Editing the message", () => conv.edit(item, text)),
+      move: (item, before) => attempt(ctx, "Moving the message", () => conv.move(item, before)),
+      promote: (item) => attempt(ctx, "Sending the message", () => conv.promote(item)),
+      remove: (item) => attempt(ctx, "Taking it out of the queue", () => conv.unqueue(item)),
+      resume: () => attempt(ctx, "Resuming the queue", () => conv.resume()),
+    }),
     [ctx, conv],
   )
   const listed = ctx.directory.find(facet, id)
@@ -330,16 +338,15 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
       </div>
     )
   }
-  const items = conv.list()
+  // Queued messages are in the queue over the composer, not in the conversation until they are sent.
+  const items = conv.list().filter((i) => !isQueued(i))
+  const queued = conv.queued()
   const running = session ? busy(session) : false
   const provider = session ? ctx.providers.find(facet, String(session.provider)) : undefined
   const ways = deliveries(provider)
   const way = ways.find((w) => w.id === delivery)?.id ?? ways[0]?.id
   const mark = session ? stateMark(session) : undefined
   const requests = conv.openRequests()
-  const notice = session?.queuePaused
-    ? `The queue waits since the turn was stopped: ${session.queued} queued. What you send next starts it again.`
-    : undefined
 
   const terminals = access.terminals
   const actions: MenuItem[] = session
@@ -364,7 +371,7 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
                 </Callout>
               ) : null}
               {conv.synced && items.length === 0 ? <Empty title="No messages yet" icon="message-square" /> : null}
-              <Transcript items={items} onUnqueue={unqueue} />
+              <Transcript items={items} />
               <Requests
                 requests={requests}
                 answer={(request, a) => attempt(ctx, "Answering", () => conv.answer({ request, ...a }))}
@@ -381,6 +388,12 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
         <div className="pa-chat__foot">
           <div className="pa-chat__column">
             <WidgetZone board={board} zone="bar" />
+            <Queue
+              items={queued}
+              paused={!!session?.queuePaused}
+              canSendNow={!!provider && can(provider, "steer")}
+              actions={queueActions}
+            />
             <PromptBox
               ctx={ctx}
               conv={conv}
@@ -389,7 +402,6 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
               access={access}
               running={running}
               runningLabel={mark?.label}
-              notice={notice}
               ways={ways}
               way={way}
               onWay={(w) => setDelivery(w as Delivery)}
@@ -447,7 +459,6 @@ function PromptBox(p: {
   access: HostAccess
   running: boolean
   runningLabel: string | undefined
-  notice: string | undefined
   ways: ComposerOption[]
   way: string | undefined
   onWay: (way: string) => void
@@ -556,7 +567,6 @@ function PromptBox(p: {
       runningLabel={p.runningLabel}
       onStop={() => void attempt(ctx, "Stopping the turn", () => conv.interrupt())}
       disabled={!session}
-      notice={p.notice}
       commands={commandItems(provider)}
       mentions={vcs ? mentions : undefined}
       onQuery={vcs ? query : undefined}
