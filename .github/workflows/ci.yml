@@ -141,7 +141,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: deps/rookery/rookery/go.mod
-          cache-dependency-path: deps/rookery/go.work.sum
+          cache-dependency-path: |
+            deps/rookery/go.work.sum
+            deps/sparrow/go/go.sum
       - uses: ./.github/actions/web
       - name: Chromium
         timeout-minutes: 6
@@ -172,6 +174,10 @@ jobs:
       - name: Agents
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:agents
+      # Against Sparrow's reference hub with a stand-in for rookery.server: the dev hub's has no release to offer.
+      - name: The server page
+        working-directory: integrations/rookery
+        run: timeout 300 bun run e2e:server
 
   # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
   parrot:

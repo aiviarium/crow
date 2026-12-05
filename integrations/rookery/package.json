@@ -25,7 +25,8 @@
     "e2e:notify": "bun e2e/notify.ts",
     "e2e:messages": "bun e2e/messages.ts",
     "e2e:agents": "bun e2e/agents.ts",
-    "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src"
+    "lint:tokens": "node ../../packages/kit/scripts/lint-tokens.mjs src",
+    "e2e:server": "bun e2e/server.ts"
   },
   "dependencies": {
     "@aiviarium/sparrow": "workspace:*",

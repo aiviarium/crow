@@ -23,6 +23,7 @@ import type {
   provisioners,
   release,
   secrets,
+  server,
   services,
   settings,
   sources,
@@ -30,6 +31,7 @@ import type {
   users,
   Value,
   vcs,
+  web,
 } from "@rookery/api"
 import { descriptors } from "@rookery/api"
 import type { Call, Rpc } from "./rpc"
@@ -187,6 +189,26 @@ export type FeatureDefinition = plugins.FeatureDefinition
 export type PluginInfo = plugins.PluginInfo
 export type PluginReview = plugins.PluginReview
 export type AcceptedPlugin = plugins.AcceptedPlugin
+
+export type ServerInfo = server.ServerInfo
+export type ReleaseCheck = server.ReleaseCheck
+export type ReleaseBlocker = server.ReleaseBlocker
+export type ServerUpgrade = server.Upgrade
+export type WebInfo = web.WebInfo
+export type WebSource = web.WebSource
+export type WebVersion = web.WebVersion
+
+/** A plugin source to add: a folder on the server, or a git repository that follows a ref or its releases. */
+export interface NewSource {
+  kind: "folder" | "git"
+  location: string
+  /** A branch or tag to follow; not with releases. */
+  ref?: string
+  /** Follow the newest published release instead of a ref (a git source only). */
+  releases?: boolean
+  /** A mirror of the release files; without one, the repository's GitHub releases. */
+  releaseUrl?: string
+}
 
 export type Profile = profiles.Profile
 export type ProfileDraft = profiles.ProfileDraft
@@ -441,6 +463,33 @@ export class Api {
     setAutoUpdate: (on: boolean) => this.call("rookery.release", "Release.setAutoUpdate", on),
   }
 
+  readonly server = {
+    status: () => this.call("rookery.server", "Server.status", null),
+    /** Reads the release source now. */
+    checkRelease: () => this.call("rookery.server", "Server.checkRelease", null),
+    setAutoUpgrade: (on: boolean) => this.call("rookery.server", "Server.setAutoUpgrade", on),
+    /** Upgrades to a release (the newest without a version), as a job; `force` goes ahead despite its blockers. */
+    upgrade: (o: { version?: string; force?: boolean } = {}) =>
+      this.call("rookery.server", "Server.upgrade", { version: o.version || none, force: o.force || none }),
+  }
+
+  readonly web = {
+    status: () => this.call("rookery.web", "Web.status", null),
+    setSource: (s: WebSource) => this.call("rookery.web", "Web.setSource", s),
+    removeSource: () => this.call("rookery.web", "Web.removeSource", null),
+    /** Fetches the source's archive as the candidate. */
+    check: () => this.call("rookery.web", "Web.check", null),
+    accept: (digest: string) => this.call("rookery.web", "Web.accept", { digest }),
+    /** Serves a build the server keeps (Web.use). */
+    serveVersion: (id: string) => this.call("rookery.web", "Web.use", { id }),
+    /** Puts a tar.gz of a web build on the hub and serves it. */
+    upload: async (data: Uint8Array, sha256?: string): Promise<WebInfo> => {
+      const call = this.open("rookery.web", "rookery.web", "Web.upload", { sha256, size: data.length, data: 1 })
+      await call.sendBytes(1, data, true)
+      return (await call.result()) as WebInfo
+    },
+  }
+
   readonly profiles = {
     get: (host: string) => this.call("rookery.profiles", "Profiles.get", host),
     put: (host: string, base: number, profile: ProfileDraft) =>
@@ -676,8 +725,14 @@ export class Api {
 
   readonly plugins = {
     sources: () => this.call("rookery.plugins", "Sources.list", null),
-    addSource: (kind: "folder" | "git", location: string, ref?: string) =>
-      this.call("rookery.plugins", "Sources.add", { kind, location, ref: ref || none }),
+    addSource: (s: NewSource) =>
+      this.call("rookery.plugins", "Sources.add", {
+        kind: s.kind,
+        location: s.location,
+        ref: s.ref || none,
+        releases: s.releases || none,
+        releaseUrl: s.releaseUrl || none,
+      }),
     removeSource: (id: string) => this.call("rookery.plugins", "Sources.remove", id),
     trust: (source: string, keys: string[]) => this.call("rookery.plugins", "Sources.trust", { source, keys }),
     check: (source?: string) => this.call("rookery.plugins", "Sources.check", { source }),

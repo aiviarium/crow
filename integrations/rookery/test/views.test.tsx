@@ -137,12 +137,12 @@ group("overview", () => {
     const fake = new FakeRpc()
     fake.w.schemas["rookery.hosts"] = { ...facetDoc("rookery.hosts", {}), implements: Uint8Array.of(0x0c, 0x0c) }
     fake.w.schemas["rookery.jobs"] = { ...facetDoc("rookery.jobs", {}), implements: Uint8Array.of(0x0d, 0x0d) }
-    fake.verified = { "0c0c": ["rookery.hosts", "1.3.0"], "0d0d": ["rookery.jobs", "2.0.0"] }
+    fake.verified = { "0c0c": ["rookery.hosts", "1.0.0"], "0d0d": ["rookery.jobs", "2.0.0"] }
     const d = keep(draw((c) => overviewPlace(c, places), {}, fake))
     await until(() => text(d.el).includes("web-1"), "the host")
     const notes = [...d.el.querySelectorAll('[data-part="callout"]')].map((n) => [n.getAttribute("data-tone"), n.textContent])
     expect(notes).toEqual([
-      ["neutral", expect.stringContaining("Rookery serves rookery.hosts 1.3.0, older than the 1.4.0 Crow")],
+      ["neutral", expect.stringMatching(/^Rookery serves rookery\.hosts 1\.0\.0, older than the 1\.\d+\.\d+ Crow/)],
       [
         "danger",
         expect.stringMatching(/^Rookery serves rookery\.jobs 2\.0\.0, and Crow .* needs \^1\.\d+\.\d+\. Update Crow\.$/),
