@@ -87,7 +87,7 @@ const css = `
   .rk-code[data-bare] .rk-code__mount { border: 0; border-radius: 0; min-height: 0; }
   .rk-code[data-fit] { flex: none; min-height: 0; }
   .rk-code[data-fit] .rk-code__mount { flex: none; min-height: 0; }
-  /* Until Monaco has drawn, it is made out of sight in the whole space, and the plain text stands in where the space
+  /* Until the editor has drawn, it is made out of sight in the whole space, and the plain text stands in where the space
      starts: only after a moment, so an editor made quickly (its module loaded already) shows nothing first. */
   .rk-code:not([data-code="ready"]) > .sp-context { position: absolute; inset: 0; visibility: hidden; }
   .rk-code:not([data-code="ready"]) .rk-code__mount { position: absolute; inset: 0; }

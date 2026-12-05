@@ -1,8 +1,8 @@
-// A code editor: the kit's text area until Monaco loads, and if it can't. The context menu is the kit's, not Monaco's.
+// A code editor: the kit's text area until the editor loads, and if it can't. The context menu is the kit's.
 
 import { CodeBlock, ContextMenu, TextArea } from "@crow/kit"
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
-import type { CodeMenuItem, CodeModule, DiffEditor, CodeEditor as Editor } from "../code/api"
+import type { CodeMenuItem, CodeModule, CodeSettings, DiffEditor, CodeEditor as Editor } from "../code/api"
 import type { Ctx } from "./common"
 
 export interface CodeEditorProps {
@@ -19,21 +19,21 @@ export interface CodeEditorProps {
   /** A language id, when the path doesn't say. */
   language?: string
   readOnly?: boolean
-  /** Monaco's own options over the defaults. */
-  options?: Record<string, unknown>
+  /** Settings over the defaults. */
+  options?: CodeSettings
   /** Code shown, not edited: read-only and quiet. */
   view?: boolean
   /** Sizes it to its text, up to this many pixels. */
   maxHeight?: number
   /** No frame of its own: it fills the surface it is on, which draws the edge. */
   bare?: boolean
-  /** Called once Monaco's editor is drawn, which is when its services (and so language servers) are there. */
+  /** Called once the editor is drawn. */
   onReady?: (editor: Editor) => void
 }
 
 export function CodeEditor(p: CodeEditorProps): ReactNode {
-  // Made again for another file, language or presentation: Monaco's models are by path, so a kept editor would go on
-  // showing the old file.
+  // Made again for another file, language or presentation: a language server follows the file's path, so a kept editor would go on
+  // serving the old file.
   return <CodeEditorView key={JSON.stringify([p.path, p.language, p.view, p.maxHeight])} {...p} />
 }
 
@@ -160,7 +160,7 @@ export interface CodeDiffProps {
 }
 
 /**
- * A diff of two texts in Monaco, read-only. Where Monaco can't load, the changed text is shown without the
+ * A diff of two texts, read-only. Where the editor can't load, the changed text is shown without the
  * comparison, so the code can still be read. Right-click, long-press and the menu key open the kit's menu.
  */
 export function CodeDiff(p: CodeDiffProps): ReactNode {

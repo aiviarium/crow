@@ -1,19 +1,9 @@
-// The code module, loaded lazily so Monaco loads only when a view first draws an editor.
+// The code module, loaded lazily: the console provides the editor stack of @crow/ui/code under its facet.
 
 import type { ModuleHost } from "@aiviarium/sparrow-client"
-import { type CodeModule, codeKey } from "./api"
-import { createDiffEditor, createEditor, whenStarted } from "./editor"
-import { attachLanguageServer, webSocketChannel } from "./lsp"
+import { codeModule } from "@crow/ui/code"
+import { codeKey } from "./api"
 
 export default function register(host: ModuleHost): void {
-  const module: CodeModule = {
-    createEditor,
-    createDiffEditor,
-    attachLanguageServer: async (config) => {
-      await whenStarted()
-      return attachLanguageServer(config)
-    },
-    webSocketChannel,
-  }
-  host.provide(codeKey(host.module.facet), module)
+  host.provide(codeKey(host.module.facet), codeModule)
 }

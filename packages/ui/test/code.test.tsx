@@ -1,8 +1,17 @@
 import { describe, expect, test } from "bun:test"
+import { EditorView } from "@codemirror/view"
 import { cell, root, useCell } from "@crow/kit"
 import { act } from "react"
 import { CodeEditor, DiffFiles, type DiffLine, DiffView } from "../src"
 import { mount, press, tick } from "./util"
+
+/** Waits for something the editors draw after their language has loaded. */
+async function until(what: () => unknown): Promise<void> {
+  for (let i = 0; i < 100 && !what(); i++) await tick(10)
+  if (!what()) throw new Error("it was not drawn")
+}
+
+const viewOf = (el: Element) => EditorView.findFromDOM(el.querySelector(".cm-editor") as HTMLElement) as EditorView
 
 const BEFORE = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n")
 const AFTER = BEFORE.replace("line 10", "line ten")
@@ -24,25 +33,22 @@ const PATCH = [
 ].join("\n")
 
 describe("crow.diff-view@1", () => {
-  test("is registered and shows the path, counts and word marks", () => {
+  test("is registered and shows the path, counts and the changed lines", async () => {
     expect(root.parts.list().some((l) => l.name === "crow.diff-view@1")).toBe(true)
     const m = mount(() => <DiffView before={"a\nb\nc\n"} after={"a\nB c\nc\n"} path="notes.txt" />)
     expect(m.el.querySelector(".cr-diffview__path")?.textContent).toBe("notes.txt")
     expect(m.el.querySelector(".cr-diffview__count[data-kind=add]")?.textContent).toBe("+1 added")
     expect(m.el.querySelector(".cr-diffview__count[data-kind=del]")?.textContent).toBe("−1 removed")
-    expect(m.el.querySelectorAll(".cr-diff__line[data-kind=add]").length).toBe(1)
+    await until(() => m.el.querySelector(".cm-editor"))
+    expect(m.el.querySelectorAll(".cm-changedLine").length).toBe(1)
+    expect(m.el.querySelector(".cm-deletedChunk")?.textContent).toContain("b")
     m.dispose()
   })
 
-  test("opens a folded run of unchanged lines", async () => {
+  test("folds the unchanged lines away from the changes", async () => {
     const m = mount(() => <DiffView before={BEFORE} after={AFTER} context={2} />)
-    const unfold = () => [...m.el.querySelectorAll<HTMLButtonElement>(".cr-diff__unfold")]
-    expect(unfold().map((b) => b.textContent)).toEqual(["Show 7 unchanged lines", "Show 8 unchanged lines"])
-    const before = m.el.querySelectorAll(".cr-diff__line").length
-    press(unfold()[0])
-    await tick()
-    expect(unfold().length).toBe(1)
-    expect(m.el.querySelectorAll(".cr-diff__line").length).toBe(before + 7)
+    await until(() => m.el.querySelector(".cm-editor"))
+    expect(m.el.querySelectorAll(".cm-collapsedLines").length).toBe(2)
     m.dispose()
   })
 
@@ -51,42 +57,50 @@ describe("crow.diff-view@1", () => {
     const m = mount(() => <DiffView before={"x\n"} after={"y\n"} onModeChange={(v) => modes.push(v)} />)
     const view = m.el.querySelector<HTMLElement>("[data-part=diff-view]")
     expect(view?.dataset.mode).toBe("unified")
+    await until(() => m.el.querySelector(".cm-editor"))
+    expect(m.el.querySelector(".cm-mergeView")).toBeNull()
     const split = [...m.el.querySelectorAll<HTMLElement>("[role=radio], button")].find((b) => b.textContent === "Split")
     press(split)
-    await tick()
+    await until(() => m.el.querySelector(".cm-mergeView"))
     expect(modes).toEqual(["split"])
     expect(view?.dataset.mode).toBe("split")
-    expect(m.el.querySelectorAll(".cr-diff__pair").length).toBe(1)
+    expect(m.el.querySelectorAll(".cm-mergeViewEditor").length).toBe(2)
 
     const toggle = m.el.querySelector<HTMLButtonElement>(".cr-diffview__toggle")
     expect(toggle?.getAttribute("aria-expanded")).toBe("true")
     press(toggle)
     expect(toggle?.getAttribute("aria-expanded")).toBe("false")
-    expect(m.el.querySelector(".cr-diff")).toBeNull()
+    expect(m.el.querySelector(".cm-editor")).toBeNull()
     m.dispose()
   })
 
-  test("selects lines from their numbers, shift extending", () => {
+  test("selects lines from their numbers, shift extending", async () => {
     const picks: DiffLine[][] = []
     const m = mount(() => <DiffView before={"a\nb\nc\n"} after={"a\nB\nc\n"} selectable onSelect={(l) => picks.push(l)} />)
-    const pick = (n: number) => m.el.querySelectorAll<HTMLButtonElement>(".cr-diff__pick")[n] as HTMLButtonElement
-    act(() => {
-      pick(0).click()
-    })
-    act(() => {
-      pick(2).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }))
-    })
-    expect(picks.map((p) => p.map((l) => l.text))).toEqual([["a"], ["a", "b", "B"]])
-    expect(m.el.querySelectorAll(".cr-diff__line[data-selected]").length).toBe(3)
-    expect(pick(1).getAttribute("aria-pressed")).toBe("true")
+    await until(() => m.el.querySelector(".cm-lineNumbers .cm-gutterElement"))
+    const view = viewOf(m.el)
+    // A press is on the line under it: the pointer's height is that of the line's block.
+    const down = (line: number, shiftKey = false) => {
+      const y = view.documentTop + view.lineBlockAt(view.state.doc.line(line).from).top + 1
+      act(() => {
+        view.dom
+          .querySelector(".cm-lineNumbers")
+          ?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, shiftKey, clientY: y }))
+      })
+    }
+    down(1)
+    down(3, true)
+    expect(picks.map((p) => p.map((l) => l.text))).toEqual([["a"], ["a", "b", "B", "c"]])
+    expect(m.el.querySelectorAll(".cm-line.cr-cm-picked").length).toBeGreaterThan(0)
     m.dispose()
   })
 
-  test("Accept and Reject, a patch's path and headers, and no changes", () => {
+  test("Accept and Reject, a patch's path and breaks, and no changes", async () => {
     const calls: string[] = []
     const m = mount(() => <DiffView patch={PATCH} onAccept={() => calls.push("accept")} onReject={() => calls.push("reject")} />)
     expect(m.el.querySelector(".cr-diffview__path")?.textContent).toBe("src/app.ts")
-    expect(m.el.querySelector(".cr-diff__header")?.textContent).toBe("@@ -1,2 +1,2 @@")
+    await until(() => m.el.querySelector(".cr-cm-gap"))
+    expect(m.el.querySelector(".cr-cm-gap__header")?.textContent).toBe("@@ -1,2 +1,2 @@")
     const buttons = [...m.el.querySelectorAll<HTMLButtonElement>("button")]
     press(buttons.find((b) => b.textContent === "Reject"))
     press(buttons.find((b) => b.textContent === "Accept"))
@@ -111,81 +125,74 @@ describe("crow.diff-files@1", () => {
 })
 
 describe("crow.code-editor@1", () => {
-  test("is registered and highlights its text with line numbers", () => {
+  test("is registered and draws its text with line numbers", async () => {
     expect(root.parts.list().some((l) => l.name === "crow.code-editor@1")).toBe(true)
     const m = mount(() => <CodeEditor language="ts" defaultValue={"const a = 1\nlet b"} title="a.ts" />)
-    const ta = m.el.querySelector("textarea")
-    expect(ta?.value).toBe("const a = 1\nlet b")
-    expect(ta?.getAttribute("aria-label")).toBe("a.ts")
-    expect(m.el.querySelectorAll(".sp-code__line").length).toBe(2)
-    expect(m.el.querySelector(".sp-syn-k")?.textContent).toBe("const")
+    await until(() => m.el.querySelector(".cm-editor"))
+    expect(viewOf(m.el).state.doc.toString()).toBe("const a = 1\nlet b")
+    expect(m.el.querySelector(".cm-content")?.getAttribute("aria-label")).toBe("a.ts")
+    expect(m.el.querySelectorAll(".cm-line").length).toBe(2)
+    expect(m.el.querySelectorAll(".cm-lineNumbers .cm-gutterElement").length).toBeGreaterThan(1)
     m.dispose()
   })
 
-  test("typing reports the text and redraws the copy", () => {
+  test("typing reports the text", async () => {
     const seen: string[] = []
     const m = mount(() => <CodeEditor defaultValue="a" onChange={(v) => seen.push(v)} />)
-    const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
-    ta.value = "a\nb\nc"
-    act(() => {
-      ta.dispatchEvent(new InputEvent("input", { bubbles: true }))
-    })
+    await until(() => m.el.querySelector(".cm-editor"))
+    act(() => viewOf(m.el).dispatch({ changes: { from: 1, insert: "\nb\nc" } }))
     expect(seen).toEqual(["a\nb\nc"])
-    expect(m.el.querySelectorAll(".sp-code__line").length).toBe(3)
+    expect(m.el.querySelectorAll(".cm-line").length).toBe(3)
     m.dispose()
   })
 
-  test("Tab indents and Shift+Tab outdents the selected lines", () => {
-    const seen: string[] = []
-    const m = mount(() => <CodeEditor defaultValue={"a\nb"} onChange={(v) => seen.push(v)} />)
-    const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
-    act(() => {
-      ta.focus()
-      ta.setSelectionRange(0, 3)
-    })
-    act(() => {
-      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }))
-    })
-    expect(ta.value).toBe("  a\n  b")
-    expect(seen.at(-1)).toBe("  a\n  b")
-    act(() => {
-      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }))
-    })
-    expect(ta.value).toBe("a\nb")
+  test("Tab indents the selected lines, Shift+Tab outdents them", async () => {
+    const m = mount(() => <CodeEditor defaultValue={"a\nb"} />)
+    await until(() => m.el.querySelector(".cm-editor"))
+    const view = viewOf(m.el)
+    const key = (init: KeyboardEventInit) =>
+      act(() => {
+        view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }))
+      })
+    act(() => view.dispatch({ selection: { anchor: 0, head: 3 } }))
+    key({ key: "Tab", keyCode: 9 })
+    expect(view.state.doc.toString()).toBe("  a\n  b")
+    key({ key: "Tab", keyCode: 9, shiftKey: true })
+    expect(view.state.doc.toString()).toBe("a\nb")
     m.dispose()
   })
 
-  test("Escape then Tab leaves the text alone; read-only ignores Tab", () => {
+  test("Escape then Tab leaves the text alone; read-only ignores Tab", async () => {
     const m = mount(() => <CodeEditor defaultValue="a" />)
-    const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
-    ta.setSelectionRange(1, 1)
-    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
+    await until(() => m.el.querySelector(".cm-editor"))
+    const view = viewOf(m.el)
+    const tab = new KeyboardEvent("keydown", { key: "Tab", keyCode: 9, bubbles: true, cancelable: true })
     act(() => {
-      ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
-      ta.dispatchEvent(tab)
+      view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }))
+      view.contentDOM.dispatchEvent(tab)
     })
     expect(tab.defaultPrevented).toBe(false)
-    expect(ta.value).toBe("a")
+    expect(view.state.doc.toString()).toBe("a")
     m.dispose()
 
     const ro = mount(() => <CodeEditor defaultValue="a" readOnly />)
-    const rta = ro.el.querySelector("textarea") as HTMLTextAreaElement
-    expect(rta.readOnly).toBe(true)
-    const t2 = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })
+    await until(() => ro.el.querySelector(".cm-editor"))
+    const rv = viewOf(ro.el)
+    expect(rv.state.readOnly).toBe(true)
     act(() => {
-      rta.dispatchEvent(t2)
+      rv.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", keyCode: 9, bubbles: true, cancelable: true }))
     })
-    expect(t2.defaultPrevented).toBe(false)
+    expect(rv.state.doc.toString()).toBe("a")
     ro.dispose()
   })
 
-  test("a new value from the caller replaces the text", () => {
+  test("a new value from the caller replaces the text", async () => {
     const v = cell("one")
     const m = mount(() => <CodeEditor value={useCell(v)} />)
-    const ta = m.el.querySelector("textarea") as HTMLTextAreaElement
-    expect(ta.value).toBe("one")
+    await until(() => m.el.querySelector(".cm-editor"))
+    expect(viewOf(m.el).state.doc.toString()).toBe("one")
     act(() => v.set("two\nthree"))
-    expect(ta.value).toBe("two\nthree")
+    expect(viewOf(m.el).state.doc.toString()).toBe("two\nthree")
     m.dispose()
   })
 })

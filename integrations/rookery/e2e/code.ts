@@ -1,6 +1,7 @@
-// The code editor from the built dist/code.js in headless Chromium: typing, highlighting, the theme, the shell's keys.
+// The code editor stack (CodeMirror 6, @crow/ui/code) in headless Chromium: typing, highlighting, the theme, the
+// shell's keys, language servers and diffs.
 //
-// bun e2e/code.ts [--shots], after bun run build. PLAYWRIGHT_CHROMIUM names Chromium.
+// bun e2e/code.ts [--shots]. PLAYWRIGHT_CHROMIUM names Chromium.
 
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
@@ -11,7 +12,24 @@ const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })
 const shots = process.argv.includes("--shots")
 
-const bundle = Bun.file(process.env.CODE_JS ?? join(webDir, "dist", "code.js"))
+// The module as the client's host registers it, bundled on its own: the stack has no imports the page would have to serve.
+const built = await Bun.build({
+  entrypoints: [join(webDir, "src", "code", "module.ts")],
+  target: "browser",
+  format: "esm",
+  plugins: [
+    {
+      name: "code-stack",
+      setup(build) {
+        build.onResolve({ filter: /^@crow\/ui\/code$/ }, () => ({
+          path: join(webDir, "..", "..", "packages", "ui", "src", "code", "cm", "index.ts"),
+        }))
+      },
+    },
+  ],
+})
+if (!built.success || !built.outputs[0]) throw new Error(built.logs.join("\n"))
+const bundle = await built.outputs[0].text()
 const tokens = await Bun.file(join(webDir, "..", "..", "packages", "kit", "src", "tokens.css")).text()
 
 const source = [
@@ -162,10 +180,11 @@ const css = (p: Page, expr: string) =>
 /** The colour of the token span whose text is `text`. */
 const tokenColor = (p: Page, text: string) =>
   p.evaluate((text) => {
-    const spans = [...document.querySelectorAll<HTMLElement>(".view-line span span")]
-    const s = spans.find((x) => (x.textContent ?? "").replace(/\u00a0/g, " ").startsWith(text))
+    const spans = [...document.querySelectorAll<HTMLElement>(".cm-line span")]
+    const s = spans.find((x) => (x.textContent ?? "").startsWith(text))
     return s ? getComputedStyle(s).color : null
   }, text)
+const editorContent = "#mount .cm-content"
 const cases: Case[] = [
   {
     name: "opens the file with its text",
@@ -173,72 +192,43 @@ const cases: Case[] = [
       await p.waitForFunction(() => (window as any).__ready || (window as any).__failed)
       const failed = await p.evaluate(() => (window as any).__failed)
       expect(!failed, `the editor didn't start: ${failed}`)
-      await p.locator(".monaco-editor .view-lines").waitFor()
-      expect(
-        (await p.locator(".view-lines").innerText()).replace(/\u00a0/g, " ").includes("export const answer"),
-        "the text is not shown",
-      )
+      await p.locator(editorContent).waitFor()
+      expect((await p.locator(editorContent).innerText()).includes("export const answer"), "the text is not shown")
       expect((await p.evaluate(() => (window as any).__editor.value())) === source, "value() differs")
     },
   },
   {
-    name: "highlights from the grammar, in the syntax tokens",
+    name: "highlights from the language, in the syntax tokens",
     async run(p) {
-      // The grammar loads after the text shows: wait for a keyword to get its own colour.
-      await p.waitForFunction(
-        () =>
-          [...document.querySelectorAll(".view-line span span")].some(
-            (s) =>
-              (s.textContent ?? "").startsWith("export") &&
-              getComputedStyle(s).color !== getComputedStyle(document.querySelector(".view-lines")!).color,
-          ),
-        null,
-        { timeout: 15000 },
-      )
-      // The lines are tokenized one after another: wait for the comment and the string too.
-      await p.waitForFunction(
-        () => {
-          const texts = [...document.querySelectorAll(".view-line span span")].map((s) =>
-            (s.textContent ?? "").replace(/\u00a0/g, " "),
-          )
-          return texts.some((t) => t.startsWith("// a")) && texts.some((t) => t.includes('"text"'))
-        },
-        null,
-        { timeout: 15000 },
-      )
-      // Each line takes its colours when it is tokenized: wait for the comment's and the string's.
-      for (const [start, token] of [["// a", "var(--sp-syn-c)"], ['"text"', "var(--sp-syn-s)"]] as const) {
-        await p
-          .waitForFunction(
-            ([start, want]) =>
-              [...document.querySelectorAll<HTMLElement>(".view-line span span")].some(
-                (s) => (s.textContent ?? "").replace(/\u00a0/g, " ").startsWith(start) && getComputedStyle(s).color === want,
-              ),
-            [start, await css(p, token)] as const,
-            { timeout: 15000 },
-          )
-          .catch(() => {})
+      for (const [start, token] of [
+        ["export", "var(--sp-syn-k)"],
+        ["// a comment", "var(--sp-syn-c)"],
+        ['"text"', "var(--sp-syn-s)"],
+      ] as const) {
+        await p.waitForFunction(
+          ([start, want]) =>
+            [...document.querySelectorAll<HTMLElement>(".cm-line span")].some(
+              (s) => (s.textContent ?? "").startsWith(start) && getComputedStyle(s).color === want,
+            ),
+          [start, await css(p, token)] as const,
+          { timeout: 15000 },
+        )
       }
-      expect(
-        (await tokenColor(p, "export")) === (await css(p, "var(--sp-syn-k)")),
-        `keyword colour ${await tokenColor(p, "export")} is not --sp-syn-k ${await css(p, "var(--sp-syn-k)")}`,
-      )
-      expect((await tokenColor(p, "// a comment")) === (await css(p, "var(--sp-syn-c)")), "comment colour")
-      expect((await tokenColor(p, '"text"')) === (await css(p, "var(--sp-syn-s)")), "string colour")
+      expect((await tokenColor(p, "export")) === (await css(p, "var(--sp-syn-k)")), "keyword colour")
     },
   },
   {
     name: "the editor takes the surface from the tokens",
     async run(p) {
-      const want = await css(p, "var(--sp-surface)")
-      const got = await p.evaluate(() => getComputedStyle(document.querySelector(".monaco-editor-background")!).backgroundColor)
+      const want = await css(p, "var(--sp-layer-field)")
+      const got = await p.evaluate(() => getComputedStyle(document.querySelector(".cm-editor")!).backgroundColor)
       expect(got === want, `background ${got}, want ${want}`)
     },
   },
   {
     name: "typing changes the text and reports it",
     async run(p) {
-      await p.locator(".monaco-editor .view-lines").click()
+      await p.locator(editorContent).click()
       await p.keyboard.press("Control+End")
       await p.keyboard.type("\nlet typed = 1")
       const v = await p.evaluate(() => (window as any).__editor.value() as string)
@@ -248,18 +238,14 @@ const cases: Case[] = [
     },
   },
   {
-    name: "light theme follows data-theme",
+    name: "light theme follows data-theme, with no script watching it",
     async run(p) {
       await p.evaluate(() => document.documentElement.setAttribute("data-theme", "light"))
-      const want = await css(p, "var(--sp-surface)")
-      expect(want.includes("255, 255, 255"), `light surface ${want}`)
-      await p.waitForFunction(
-        (want) => getComputedStyle(document.querySelector(".monaco-editor-background")!).backgroundColor === want,
-        want,
-      )
+      const want = await css(p, "var(--sp-layer-field)")
+      await p.waitForFunction((want) => getComputedStyle(document.querySelector(".cm-editor")!).backgroundColor === want, want)
       await p.waitForFunction(
         (want) =>
-          [...document.querySelectorAll(".view-line span span")].some(
+          [...document.querySelectorAll(".cm-line span")].some(
             (s) => (s.textContent ?? "").startsWith("export") && getComputedStyle(s).color === want,
           ),
         await css(p, "var(--sp-syn-k)"),
@@ -267,39 +253,18 @@ const cases: Case[] = [
       if (shots) await p.screenshot({ path: join(out, "code-light.png") })
       await p.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"))
       await p.waitForFunction(
-        (want) => getComputedStyle(document.querySelector(".monaco-editor-background")!).backgroundColor === want,
-        await css(p, "var(--sp-surface)"),
+        (want) => getComputedStyle(document.querySelector(".cm-editor")!).backgroundColor === want,
+        await css(p, "var(--sp-layer-field)"),
       )
     },
   },
   {
-    name: "nothing in the editor is drawn light in the dark theme: sticky lines, their hover, the sliders",
+    name: "nothing in the editor is drawn light in the dark theme: gutters, panels, tooltips",
     async run(p) {
-      // A long nested file, scrolled so its sticky lines show, with the pointer over them.
-      const nested = `export const data = ${JSON.stringify(
-        { a: { b: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`key${i}`, { value: i, on: i % 2 === 0 }])) } },
-        null,
-        2,
-      )}`
-      await p.evaluate(async (text) => {
-        const el = document.createElement("div")
-        el.id = "long"
-        el.style.cssText = "position:fixed;top:16px;left:16px;right:16px;z-index:1;height:360px;border:1px solid var(--sp-line)"
-        document.body.append(el)
-        const ed = await (window as any).__module.createEditor(el, { value: text, language: "typescript", label: "Long" })
-        ;(window as any).__long = ed
-      }, nested)
-      await p.locator("#long .view-lines").waitFor()
-      // Without focusing it: focus moving from one editor to another makes VS Code read the other's file.
-      const box = (await p.locator("#long .view-lines").boundingBox())!
-      await p.mouse.move(box.x + 200, box.y + 150)
-      for (let i = 0; i < 12; i++) await p.mouse.wheel(0, 400)
-      await p.locator("#long .sticky-widget").first().waitFor({ timeout: 10000 })
-      const sticky = await p.locator("#long .sticky-widget .sticky-line-content").first().boundingBox()
-      if (sticky) await p.mouse.move(sticky.x + 40, sticky.y + sticky.height / 2)
-      await p.waitForTimeout(400)
+      await p.locator(editorContent).click()
+      await p.keyboard.press("Control+F")
+      await p.locator(".cm-panel.cm-search").waitFor()
       if (shots) await p.screenshot({ path: join(out, "code-dark-widgets.png") })
-      // Light and grey, as a light base theme's colours are; the accent is fine.
       const light = await p.evaluate(() => {
         const lum = (c: string) => {
           const m = /rgba?\(([^)]+)\)/.exec(c)
@@ -309,7 +274,7 @@ const cases: Case[] = [
           return { l: grey ? (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255 : 0, a: a ?? 1 }
         }
         const out: string[] = []
-        for (const el of document.querySelectorAll<HTMLElement>("#long *, .monaco-hover, .context-view *")) {
+        for (const el of document.querySelectorAll<HTMLElement>("#mount *")) {
           const r = el.getBoundingClientRect()
           if (r.width < 2 || r.height < 2) continue
           const cs = getComputedStyle(el)
@@ -319,29 +284,25 @@ const cases: Case[] = [
         }
         return [...new Set(out)]
       })
-      await p.evaluate(() => {
-        ;(window as any).__long.destroy()
-        document.getElementById("long")!.remove()
-      })
+      await p.keyboard.press("Escape")
       expect(light.length === 0, `drawn light in the dark theme: ${light.join("; ")}`)
     },
   },
   {
-    name: "Ctrl+Shift+P and Ctrl+K reach the shell, not Monaco's palette",
+    name: "Ctrl+Shift+P and Ctrl+K reach the shell",
     async run(p) {
-      await p.locator(".monaco-editor .view-lines").click()
+      await p.locator(editorContent).click()
       await p.keyboard.press("Control+Shift+P")
       await p.keyboard.press("F1")
       await p.keyboard.press("Control+K")
       const seen = await shell(p)
       expect(seen.join() === "palette,k", `the shell saw ${seen.join() || "nothing"}`)
-      expect((await p.locator(".quick-input-widget:visible").count()) === 0, "Monaco's palette opened")
     },
   },
   {
     name: "Ctrl+S is claimed by the editor and saves",
     async run(p) {
-      await p.locator(".monaco-editor .view-lines").click()
+      await p.locator(editorContent).click()
       await p.keyboard.press("Control+S")
       const saved = await p.evaluate(() => (window as any).__saved as string[])
       expect(
@@ -362,20 +323,19 @@ const cases: Case[] = [
           open: () => m.webSocketChannel(`ws://127.0.0.1:${port}/lsp`),
         })
       }, server.port)
-      await p.locator(".monaco-editor .view-lines").click()
+      await p.locator(editorContent).click()
       await p.keyboard.press("Control+End")
       await p.keyboard.type("\nconst BAD = 1")
-      await p.locator(".monaco-editor .squiggly-error").first().waitFor()
-      // Hover over the answer token on line two.
-      await p.evaluate(() => (window as any).__editor.run("editor.action.showHover"))
-      await p.locator(".monaco-hover").first().waitFor()
+      await p.locator(".cm-lintRange-error").first().waitFor()
+      // Hover over the first word.
+      const box = (await p.locator(".cm-line").first().boundingBox())!
+      await p.mouse.move(box.x + 20, box.y + box.height / 2)
+      await p.locator(".cm-tooltip", { hasText: "answer from the fake server" }).first().waitFor()
       await p.keyboard.press("Escape")
-      await p.mouse.move(150, 70)
-      await p.locator(".monaco-hover:visible", { hasText: "answer from the fake server" }).first().waitFor()
       await p.keyboard.press("End")
       await p.keyboard.press("Enter")
       await p.keyboard.press("Control+Space")
-      await p.locator(".suggest-widget:visible", { hasText: "fakeCompletion" }).waitFor()
+      await p.locator(".cm-tooltip-autocomplete", { hasText: "fakeCompletion" }).waitFor()
       await p.keyboard.press("Escape")
       await p.evaluate(() => (window as any).__server.dispose())
     },
@@ -397,28 +357,24 @@ const cases: Case[] = [
           maxHeight: 400,
         })
         ;(window as any).__view = e
-        await new Promise((r) => setTimeout(r, 300))
         return { height: el.getBoundingClientRect().height }
       }, text)
       // Six lines at the editor's line height, with its padding: a few hundred pixels at most, more than one line.
       expect(info.height > 80 && info.height < 300, `the view is ${info.height}px tall`)
-      await p.locator("#view .view-lines").click()
+      await p.locator("#view .cm-content").click()
       await p.keyboard.type("typed")
       expect((await p.evaluate(() => (window as any).__view.value())) === text, "a view was edited")
-      // Focus goes elsewhere first, as it does when a person closes the panel; then, as an unmount does, the
-      // element goes and the editor is disposed.
-      await p.mouse.click(900, 580)
       await p.evaluate(() => {
-        document.getElementById("view")!.remove()
         ;(window as any).__view.destroy()
+        document.getElementById("view")!.remove()
       })
     },
   },
   {
     name: "a diff shows the changes, side by side and inline, in the tokens' colours",
     async run(p) {
-      const before = ["export const a = 1", "export const b = 2", "export const c = 3"].join("\n")
-      const after = ["export const a = 1", "export const b = 20", "export const c = 3", "export const d = 4"].join("\n")
+      const before = `${["export const a = 1", "export const b = 2", "export const c = 3"].join("\n")}\n`
+      const after = `${["export const a = 1", "export const b = 20", "export const c = 3", "export const d = 4"].join("\n")}\n`
       await p.evaluate(
         async ([before, after]) => {
           const el = document.createElement("div")
@@ -434,32 +390,24 @@ const cases: Case[] = [
         },
         [before, after],
       )
-      await p.locator("#diff .monaco-diff-editor").waitFor()
-      await p.waitForFunction(() => (window as any).__diff.changes() === 2, null, { timeout: 15000 })
-      expect(
-        (await p.locator("#diff .editor.original").count()) === 1 && (await p.locator("#diff .editor.modified").count()) === 1,
-        "not two sides",
-      )
-      // The inserted lines take the colour of --sp-ok at 10%, from the tokens.
-      await p.locator("#diff .line-insert").first().waitFor({ timeout: 15000 })
+      await p.locator("#diff .cm-mergeView").waitFor()
+      expect((await p.evaluate(() => (window as any).__diff.changes())) === 2, "two changes")
+      expect((await p.locator("#diff .cm-mergeViewEditor").count()) === 2, "not two sides")
       const bg = await p.evaluate(() => {
-        const el = document.querySelector<HTMLElement>("#diff .line-insert")
+        const el = document.querySelector<HTMLElement>("#diff .cm-merge-b .cm-changedLine")
         return el ? getComputedStyle(el).backgroundColor : ""
       })
-      expect(bg !== "" && bg !== "rgba(0, 0, 0, 0)", `an inserted line has no colour: ${bg}`)
+      expect(bg !== "" && bg !== "rgba(0, 0, 0, 0)", `a changed line has no colour: ${bg}`)
       if (shots) await p.screenshot({ path: join(out, "code-diff.png") })
       await p.evaluate(() => (window as any).__diff.setSideBySide(false))
-      await p.waitForFunction(
-        () =>
-          document.querySelectorAll("#diff .editor.original").length === 0 ||
-          !!document.querySelector("#diff .monaco-diff-editor.side-by-side") === false,
-      )
-      await p.evaluate(() => (window as any).__diff.setSides("x", "x\ny"))
-      await p.waitForFunction(() => (window as any).__diff.changes() === 1, null, { timeout: 15000 })
-      expect((await p.evaluate(() => (window as any).__diff.value())) === "x\ny", "the modified side is not the new text")
+      await p.locator("#diff .cm-mergeView").waitFor({ state: "detached" })
+      await p.locator("#diff .cm-deletedChunk").first().waitFor()
+      await p.evaluate(() => (window as any).__diff.setSides("x\n", "x\ny\n"))
+      expect((await p.evaluate(() => (window as any).__diff.changes())) === 1, "one change")
+      expect((await p.evaluate(() => (window as any).__diff.value())) === "x\ny\n", "the modified side is not the new text")
       await p.evaluate(() => {
-        document.getElementById("diff")!.remove()
         ;(window as any).__diff.destroy()
+        document.getElementById("diff")!.remove()
       })
     },
   },
@@ -492,10 +440,9 @@ const cases: Case[] = [
     },
   },
   {
-    name: "the context menu has the editor's actions and Monaco's own stays shut",
+    name: "the context menu has the editor's actions and the browser's own is left to the trigger",
     async run(p) {
-      await p.locator(".monaco-editor .view-lines").click({ button: "right" })
-      expect((await p.locator(".context-view:visible .actions-container").count()) === 0, "Monaco opened its own context menu")
+      await p.locator(editorContent).click({ button: "right" })
       expect(
         (await p.evaluate(() => (window as any).__menu as string[])).join() === "open",
         "the context menu event didn't reach a trigger around the editor",

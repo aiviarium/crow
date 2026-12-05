@@ -25,7 +25,7 @@ it first; this skill only adds what is Crow's.
 - A part calls `ensureCrowStyles()` when it draws. A change to a part's props that breaks callers is `@2`.
 - Pure logic (diffing, card moves, editor segments, triggers) lives in plain `.ts` modules beside the
   parts, exported and unit-tested. Exported names carry their area's word (`moveBoardCard`,
-  `DiffSegment`) because `src/index.ts` re-exports every area with `export *`.
+  `DiffLine`) because `src/index.ts` re-exports every area with `export *`.
 - Use kit parts first. Where a kit part can't take what is needed (a custom trigger, a radio menu), use Base UI
   directly drawn with the kit's `sp-*` classes, as `src/lib/choice-menu.tsx` does. Don't hand-roll a role Base UI
   ships.
@@ -36,7 +36,7 @@ it first; this skill only adds what is Crow's.
 | Chat | `src/chat` | chat-message, tool-step, tool-steps, approval-card, token, chat-media, media-viewer, context-widget, rate-widget, effort-menu, composer-choice |
 | Composer | `src/composer` | composer, composer-attachments, composer-options (the settings as pickers, or on a phone one button and a sheet; editor with atomic chips in `editor.ts`, trigger menus on a Base UI popover) |
 | Dictation | `src/dictation` | dictation, plus `Transcriber`, `TranscriberProvider`, `useDictation` |
-| Code | `src/code` | diff-view, diff-files, code-editor (`diff.ts`: parsePatch, diffStrings, diffWords) |
+| Code | `src/code` | diff-view, diff-files, code-editor, drawn by the CodeMirror stack in `src/code/cm` (`diff.ts`: parsePatch, the diff model) |
 | Board | `src/board` | board, board-lane, board-card (`move.ts`) |
 | Writing assistant | `src/assistant` | writing-assistant, writing-assistant-panel, writing-suggestion |
 
