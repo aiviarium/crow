@@ -6,7 +6,7 @@ import { MonacoVscodeApiWrapper } from "monaco-languageclient/vscodeApiWrapper"
 import type { CodeEditor, CodeMenuItem, CodeOptions, DiffEditor, DiffOptions } from "./api"
 import { reservedKeys } from "./keys"
 import { darkSurface, themeConfiguration } from "./theme"
-import { watchTheme } from "./theme-watch"
+import { ThemedMounts } from "./theme-watch"
 import { workerFactory } from "./workers"
 
 let pixel: CanvasRenderingContext2D | null | undefined
@@ -59,7 +59,11 @@ const baseSettings = {
 }
 
 let starting: Promise<void> | undefined
-const mounts = new Set<HTMLElement>()
+const mounts = new ThemedMounts<HTMLElement>({
+  root: document.documentElement,
+  configurationFor: (at) => configurationFor(at),
+  apply: (configuration) => void updateUserConfiguration(configuration),
+})
 
 function configurationFor(at: HTMLElement): string {
   return JSON.stringify({ ...baseSettings, ...themeConfiguration(reader(at), isDark(at)) })
@@ -73,16 +77,17 @@ export function whenStarted(): Promise<void> {
 /** Starts Monaco's services once; every editor waits for the same start. */
 function start(at: HTMLElement): Promise<void> {
   starting ??= (async () => {
+    const initial = configurationFor(at)
+    mounts.started(initial)
     const wrapper = new MonacoVscodeApiWrapper({
       $type: "extended",
       viewsConfig: { $type: "EditorService" },
-      userConfiguration: { json: configurationFor(at) },
+      userConfiguration: { json: initial },
       monacoWorkerFactory: workerFactory,
     })
     await wrapper.start({ caller: "rookery.console.code" })
     await import("./grammars")
     reserveKeys()
-    themeOnChange()
   })()
   starting.catch(() => {
     starting = undefined
@@ -95,18 +100,6 @@ function reserveKeys() {
   monaco.editor.addKeybindingRules(
     reservedKeys(monaco.KeyMod, monaco.KeyCode).map((keybinding) => ({ keybinding, command: null })),
   )
-}
-
-/** Themes Monaco again when the page's theme changes. */
-function themeOnChange() {
-  watchTheme({
-    root: document.documentElement,
-    read: () => {
-      const at = [...mounts][0]
-      return at ? configurationFor(at) : undefined
-    },
-    apply: (configuration) => void updateUserConfiguration(configuration),
-  })
 }
 
 let anonymous = 0
