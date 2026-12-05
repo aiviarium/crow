@@ -8,8 +8,8 @@
 // bun e2e/setup.ts [--keep] [--shots], after bun run build at the root, with Bun 1.4.3 on the PATH (webdev's plugin
 // sandbox).
 
-import { mkdirSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, mkdirSync } from "node:fs"
+import { join, resolve } from "node:path"
 import type { Session } from "@aiviarium/sparrow"
 import { type Browser, chromium, type Page } from "playwright-core"
 import { build, connect, hostFor, type Info, repo, start } from "../../rookery/e2e/devhub"
@@ -260,8 +260,12 @@ async function phone(browser: Browser, info: Info) {
 
 let code = 0
 const bin = await build(out, log)
-const plugin = join(repo, "deps", "parrot", "rookery-plugin")
-const cli = join(repo, "deps", "parrot", "packages", "parrot-service", "src", "cli.ts")
+// Parrot's Rookery plugin from a Parrot checkout: $PARROT_DIR, else the one beside Crow in mono. CI checks out the
+// release Crow pins (.github/scripts/pinned).
+const parrot = resolve(process.env.PARROT_DIR ?? join(repo, "..", "parrot"))
+const plugin = join(parrot, "rookery-plugin")
+if (!existsSync(join(plugin, "plugin.json"))) throw new Error(`no Parrot checkout at ${parrot}: set PARROT_DIR, or work in mono`)
+const cli = join(repo, "node_modules", "@aiviarium", "parrot-service", "src", "cli.ts")
 const server = await start(
   bin,
   ["-plugin", plugin, "-service", `${process.execPath} ${cli} serve --stdio --memory --fake --fake-sign-in`, "-service-facets", "parrot"],

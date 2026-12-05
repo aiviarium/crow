@@ -1,7 +1,7 @@
 // Magpie's dev host (cmd/devhub: a hub with Sparrow and Magpie, no Rookery) serving Crow's web build, with a stand-in
 // window.sparrowHost so the page connects as the owner.
 //
-// MAGPIE_DIR picks the checkout (else the deps/magpie submodule), DEVHUB a built devhub instead of building one.
+// MAGPIE_DIR picks the checkout (else the one beside Crow in mono), DEVHUB a built devhub instead of building one.
 // MAGPIE_TEST_POSTGRES names the Postgres server Magpie runs on (a fresh database, dropped on exit).
 
 import { existsSync } from "node:fs"
@@ -15,7 +15,7 @@ export type Info = HubInfo
 /** The owner of the dev host, as Magpie names people (user:ada in group:admin). */
 export const OWNER = "user:ada"
 
-/** A Magpie checkout: $MAGPIE_DIR, else the deps/magpie submodule; undefined when neither is there. */
+/** A Magpie checkout: $MAGPIE_DIR, else the one beside Crow in mono; undefined when neither is there. */
 export function magpieDir(): string | undefined {
   const isMagpie = (dir: string) => existsSync(join(dir, "cmd", "devhub"))
   const env = process.env.MAGPIE_DIR
@@ -23,8 +23,8 @@ export function magpieDir(): string | undefined {
     if (!isMagpie(env)) throw new Error(`MAGPIE_DIR=${env} is not a Magpie checkout (no cmd/devhub)`)
     return resolve(env)
   }
-  const submodule = resolve(webDir, "..", "..", "deps", "magpie")
-  return isMagpie(submodule) ? submodule : undefined
+  const sibling = resolve(webDir, "..", "..", "..", "magpie")
+  return isMagpie(sibling) ? sibling : undefined
 }
 
 /** Builds devhub from the Magpie checkout into `out`, and Crow's web client when it has no build or an old one. */
@@ -32,7 +32,7 @@ export async function build(out: string, log: (s: string) => void): Promise<stri
   await buildWeb(log)
   if (process.env.DEVHUB) return process.env.DEVHUB
   const magpie = magpieDir()
-  if (!magpie) throw new Error("no Magpie checkout: run git submodule update --init, or set MAGPIE_DIR")
+  if (!magpie) throw new Error("no Magpie checkout: set MAGPIE_DIR, or work in mono")
   const bin = join(out, "devhub")
   const t = Date.now()
   const p = Bun.spawn(["go", "build", "-o", bin, "./cmd/devhub"], { cwd: magpie, stderr: "inherit", stdout: "inherit" })

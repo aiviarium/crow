@@ -404,7 +404,7 @@ group("the fake", () => {
 })
 
 group("permissions", () => {
-  // Rookery's words, from its checkout when there is one (ROOKERY_DIR or deps/rookery).
+  // Rookery's words, from its checkout when there is one (ROOKERY_DIR, or the one beside Crow in mono).
   const rookery = rookeryDir()
   test.skipIf(!rookery)("the plain words are Rookery's (rookery/plugindef)", () => {
     const go = readFileSync(join(rookery!, "rookery", "plugindef", "manifest.go"), "utf8")

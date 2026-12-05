@@ -27,9 +27,6 @@ integrations/parrot/   @crow/parrot: coding agents, their sessions and chats, mo
 desktop-electron/      The desktop app: Electron with a TypeScript main process and a slim Go hub sidecar
 docs/                  ui.md: the host API modules draw with (names, types, props); the behaviour is Crow's spec
                        in aiviarium/specs (crow/spec)
-deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install), Rookery and Magpie
-                       (@rookery/api, @aiviarium/magpie-api, and the dev hubs the integrations' browser tests run against) and Parrot
-                       (@aiviarium/parrot-api, and the service the agents' browser tests run on its fake agent)
 ```
 
 An integration is optional: `packages/web/package.json` lists them under `crow.integrations`, and one that is
@@ -48,7 +45,6 @@ the release workflow by hand for a rehearsal that builds everything and publishe
 ## Working on it
 
 ```sh
-git submodule update --init
 bun install
 bun run build        # kit, shell, integrations, then the page
 bun run test
@@ -57,9 +53,12 @@ bun run lint
 bun run playground   # Crow's parts on port 7947; the kit's own is in packages/shell (7944)
 ```
 
-To build against another Sparrow, Rookery, Magpie or Parrot commit, check it out in `deps/sparrow`, `deps/rookery`,
-`deps/magpie` or `deps/parrot`, run `bun install`, and commit the submodule. `ROOKERY_DIR` and `MAGPIE_DIR` point the
-integrations' browser tests at another checkout; Magpie's need `MAGPIE_TEST_POSTGRES` (`make pg-up` in Magpie).
+Sparrow, Rookery, Magpie and Parrot are pinned by release: their JS packages are release tarballs named by URL in
+the packages' `package.json` files and checked by `bun.lock` (`.github/scripts/pinned rookery` prints a pinned
+version). To move to another release, change the URLs and run `bun install`. To build against checkouts instead, work
+in mono, whose root workspace replaces the tarballs. `ROOKERY_DIR` and `MAGPIE_DIR` point the integrations' browser
+tests at a checkout (by default the one beside Crow in mono; CI clones the pinned release); Magpie's need
+`MAGPIE_TEST_POSTGRES` (`make pg-up` in Magpie).
 
 Agent skills are in `.claude/skills`: `crow-kit` (the kit and shells), `crow-ui` (Crow's parts), `rookery-ui`
 (the Rookery and Magpie integrations and what they share) and `parrot-ui` (the agents).

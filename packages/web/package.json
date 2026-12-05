@@ -17,8 +17,8 @@
     ]
   },
   "dependencies": {
-    "@aiviarium/sparrow": "workspace:*",
-    "@aiviarium/sparrow-client": "workspace:*",
+    "@aiviarium/sparrow": "https://github.com/aiviarium/sparrow/releases/download/v0.5.0/sparrow-0.5.0.tgz",
+    "@aiviarium/sparrow-client": "https://github.com/aiviarium/sparrow/releases/download/v0.5.0/sparrow-client-0.5.0.tgz",
     "@crow/kit": "workspace:*",
     "@crow/magpie": "workspace:*",
     "@crow/parrot": "workspace:*",
@@ -27,9 +27,9 @@
     "@crow/ui": "workspace:*"
   },
   "devDependencies": {
-    "@aiviarium/magpie-api": "workspace:*",
-    "@aiviarium/parrot-api": "workspace:*",
-    "@rookery/api": "workspace:*",
+    "@aiviarium/magpie-api": "https://github.com/aiviarium/magpie/releases/download/v0.1.1/magpie-api-0.1.1.tgz",
+    "@aiviarium/parrot-api": "https://github.com/aiviarium/parrot/releases/download/v0.13.0/parrot-api-0.13.0.tgz",
+    "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz",
     "@types/bun": "1.3.14"
   }
 }
