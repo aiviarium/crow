@@ -73,6 +73,7 @@ class Feed implements Call {
   private queue: ConversationEvent[] = []
   private wake: (() => void) | undefined
   private done: unknown
+  private closed = false
   cancelled = false
   constructor(readonly from: { conversation: string; version?: number }[]) {}
   push(e: ConversationEvent) {
@@ -83,6 +84,11 @@ class Feed implements Call {
     this.done = e
     this.wake?.()
   }
+  /** The hub ends the watch without an error, as it does when no conversation is left to follow. */
+  finish() {
+    this.closed = true
+    this.wake?.()
+  }
   async *[Symbol.asyncIterator]() {
     for (;;) {
       const next = this.queue.shift()
@@ -90,6 +96,7 @@ class Feed implements Call {
         yield next
         continue
       }
+      if (this.closed) return
       if (this.done) throw this.done
       await new Promise<void>((ok) => (this.wake = ok))
       this.wake = undefined
@@ -395,6 +402,61 @@ group("the store", () => {
     fake.feed.end()
     await until(() => fake.feeds.length === 2, "the second watch")
     expect(fake.feed.from).toEqual([{ conversation: c.id, version: 12 }])
+  })
+
+  test("a conversation the watch drops is no longer live: out of the list, its timeline and its watch, the rest kept", async () => {
+    const { fake, store } = setup()
+    const a = conv("general")
+    const b = conv("random")
+    fake.fill(a, 3)
+    fake.convs = [a, b]
+    const release = store.open(a.id)
+    await until(() => store.timeline(a.id)?.loading === false, "the timeline")
+    await until(() => fake.feeds.length === 1, "the watch")
+    fake.feed.push({ variant: "dropped", value: a.id })
+    await until(() => store.get(a.id) === undefined, "the conversation gone")
+    expect(store.list().map((c) => c.name)).toEqual(["random"])
+    expect(store.timeline(a.id)).toBeUndefined()
+    // The hub goes on with the one that is left: the watch is not opened again.
+    await flush(40)
+    expect(fake.feeds).toHaveLength(1)
+    expect(store.error()).toBeUndefined()
+    // A message of the one that is left still arrives.
+    fake.feed.push({ variant: "message", value: msg(b, 1, "still here") })
+    await until(() => store.get(b.id)!.lastSeq === 1, "the live message")
+    release()
+  })
+
+  test("a watch that ends cleanly after every conversation was dropped is no error, and isn't opened again", async () => {
+    const { fake, store } = setup()
+    const a = conv("general")
+    const b = conv("random")
+    fake.convs = [a, b]
+    store.ensure()
+    await until(() => fake.feeds.length === 1, "the watch")
+    const first = fake.feed
+    first.push({ variant: "dropped", value: a.id })
+    first.push({ variant: "dropped", value: b.id })
+    first.finish()
+    await until(() => store.list().length === 0, "both dropped")
+    await flush(40)
+    expect(store.error()).toBeUndefined()
+    expect(fake.feeds).toHaveLength(1)
+    expect(first.cancelled).toBe(true)
+  })
+
+  test("a conversation that was dropped is followed again once the hub lists it", async () => {
+    const { fake, store } = setup()
+    const a = conv("general")
+    fake.convs = [a]
+    store.ensure()
+    await until(() => fake.feeds.length === 1, "the watch")
+    fake.feed.push({ variant: "dropped", value: a.id })
+    await until(() => store.list().length === 0, "dropped")
+    await store.refresh()
+    await until(() => store.list().length === 1, "listed again")
+    await until(() => fake.feeds.length >= 2 && fake.feed.from.length === 1, "followed again")
+    expect(fake.feed.from[0]!.conversation).toBe(a.id)
   })
 
   test("a conversation the list lacks is read from the hub, once", async () => {
