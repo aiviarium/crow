@@ -559,13 +559,24 @@ describe('workbench', () => {
       if (broken) throw new Error('no reading');
       return createElement('span', { 'data-status': 'fine' }, 'reading');
     };
-    cleanups.push(root.contributions.status.add({ id: 'test.reading', render: Item }));
+    cleanups.push(root.contributions.status.add({ id: 'test.reading', label: 'Reading', render: Item }));
     cleanups.push(root.contributions.status.add({ id: 'test.other', render: () => createElement('span', { 'data-status': 'other' }, 'other') }));
     const { el } = mounted();
     await tick();
-    expect(appBar(el).textContent).toContain('test.reading failed');
+    expect(appBar(el).textContent).toContain('Reading failed');
     expect(appBar(el).querySelector('[data-status=other]')).not.toBeNull();
     expect(el.querySelector('.sp-bench__side')).not.toBeNull();
+    // Without a label it is named by its id.
+    const drop = root.contributions.status.add({
+      id: 'test.unlabelled',
+      render: () => {
+        throw new Error('no reading');
+      },
+    });
+    await tick();
+    expect(appBar(el).textContent).toContain('test.unlabelled failed');
+    run(drop);
+    await tick();
     broken = false;
     run(() => appBar(el).querySelector<HTMLButtonElement>('[data-part=guard] button[aria-label="Try again"]')!.click());
     await tick();

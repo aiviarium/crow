@@ -1162,7 +1162,7 @@ function BarEnd(p: { ctx: LayoutProps['ctx']; app?: LayoutProps['app'] }): React
       {ordered.map((s) => {
         return (
           <span key={s.id} className="sp-appbar__status">
-            <Guarded component={s.render} props={{}} what={s.id} look="inline" />
+            <Guarded component={s.render} props={{}} what={s.label ?? s.id} look="inline" />
           </span>
         );
       })}

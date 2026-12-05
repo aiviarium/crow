@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MessageList, ReactionBar, atEndOf, dayLabel, keepPlace, messageRows, type MessageListItem } from '../src/index.js';
@@ -78,6 +78,14 @@ describe('keepPlace', () => {
 });
 
 describe('MessageList', () => {
+  // The days are counted from the page's clock; pinning only Date keeps timers and animation frames real.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const items = [item('a', 'Ada', at(4, 9)), item('b', 'Mo', at(4, 10), { edited: true, replies: { count: 2, last: at(4, 11) }, reactions: [{ emoji: '👍', count: 2, mine: true, by: ['Ada', 'Mo'] }] })];
 
   it('draws a log of messages with day separators, an edited mark and a thread button', () => {
