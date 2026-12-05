@@ -459,6 +459,36 @@ test('a config written before sealing is sealed on start, and a sealed token the
   assert.equal(b.token, undefined);
 });
 
+test('sealed sign-ins survive a start and a save without a keychain, and open once it is back', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crow-app-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const configPath = path.join(dir, 'config.json');
+  const sealed = { token: fakeBox.seal('tok-b'), refreshToken: fakeBox.seal('ref-b') };
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      remote: { name: 'B', baseUrl: 'https://b.example', token: fakeBox.seal('tok-b') },
+      savedProfiles: [{ id: 'direct:https://b.example', name: 'B', kind: 'direct', baseUrl: 'https://b.example', ...sealed }],
+    }),
+  );
+  const locked = new DesktopApp({ configPath }, { secrets: null });
+  locked.prepareConfig();
+  assert.equal(locked.keychainLocked(), 3);
+  assert.equal(locked.HubConfig().savedProfiles[0].token, undefined, 'a sealed value is not used as a token');
+  locked.SaveRemote('Other', 'https://c.example', 'tok-c', '');
+  const [b] = JSON.parse(fs.readFileSync(configPath, 'utf8')).savedProfiles.filter((p) => p.baseUrl === 'https://b.example');
+  assert.equal(b.token, sealed.token);
+  assert.equal(b.refreshToken, sealed.refreshToken);
+
+  const back = new DesktopApp({ configPath }, { secrets: fakeBox });
+  back.prepareConfig();
+  const opened = back.HubConfig().savedProfiles.find((p) => p.baseUrl === 'https://b.example');
+  assert.equal(opened.token, 'tok-b');
+  back.SaveRemote('Again', 'https://d.example', 'tok-d', '');
+  const kept = onDisk(configPath).savedProfiles.find((p) => p.baseUrl === 'https://b.example');
+  assert.equal(kept.refreshToken, 'ref-b', 'opened, and written back sealed');
+});
+
 test('without a keychain the config stays readable to its owner only', (t) => {
   const { app, configPath } = makeApp(t);
   app.SaveRemote('Hub', 'https://hub.example.com', 'tok-plain', '');

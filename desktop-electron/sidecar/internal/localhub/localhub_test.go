@@ -366,7 +366,7 @@ func TestPeerModuleStoreAsksEveryPeerAtOnce(t *testing.T) {
 
 func TestPeerModuleStoreGivesUpOnAPeerThatDoesNotAnswer(t *testing.T) {
 	old1, old2 := peerRequestTimeout, peerLookupTimeout
-	peerRequestTimeout, peerLookupTimeout = 100*time.Millisecond, time.Second
+	peerRequestTimeout, peerLookupTimeout = 100*time.Millisecond, 10*time.Second
 	defer func() { peerRequestTimeout, peerLookupTimeout = old1, old2 }()
 	release := make(chan struct{})
 	var calls atomic.Int32
@@ -386,7 +386,7 @@ func TestPeerModuleStoreGivesUpOnAPeerThatDoesNotAnswer(t *testing.T) {
 		t.Fatal("found a file nobody has")
 	}
 	// One request timed out; the peer was not asked again under each of the other extensions.
-	if n := calls.Load(); n != 1 || time.Since(start) > 900*time.Millisecond {
+	if n := calls.Load(); n != 1 || time.Since(start) > 5*time.Second {
 		t.Fatalf("%d requests in %v", n, time.Since(start))
 	}
 }

@@ -86,19 +86,20 @@ function profileBaseURL(p: SavedProfile): string {
   return p.baseUrl ?? '';
 }
 
-function loadDesktopConfig(configPath: string, box: SecretBox | null): DesktopConfig {
-  if (!configPath) return {};
+function loadDesktopConfig(configPath: string, box: SecretBox | null): { cfg: DesktopConfig; locked: number } {
+  if (!configPath) return { cfg: {}, locked: 0 };
   try {
     const raw = fs.readFileSync(configPath, 'utf8');
     const cfg = JSON.parse(raw) as DesktopConfig;
-    const lost = openConfig(cfg, box);
+    const { lost, locked } = openConfig(cfg, box);
     if (lost > 0) console.warn(`${lost} saved sign-in(s) could not be read from the keychain and were dropped; sign in again`);
-    return cfg;
+    if (locked > 0) console.warn(`${locked} saved sign-in(s) are sealed and the keychain is unavailable; they are kept until it is`);
+    return { cfg, locked };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       console.warn(`ignoring malformed desktop config at ${configPath}:`, err);
     }
-    return {};
+    return { cfg: {}, locked: 0 };
   }
 }
 
@@ -124,6 +125,7 @@ export class DesktopApp {
   private localInfo: LocalHubInfo | null = null;
   private oidcSess: OIDCAuthSession | null = null;
   private readonly secrets: SecretBox | null;
+  private lockedSecrets = 0;
   // Both are keyed by the hub's canonical address (see canonicalHub), the one SaveRemote and AddUserLink are given.
   private completedOIDC = new Map<string, OIDCTokens>();
   private lastOIDC = new Map<string, OIDCTokens>();
@@ -139,6 +141,12 @@ export class DesktopApp {
     this.recovery = Boolean(flags.recovery);
     this.fetchFn = opts.fetch;
     this.secrets = opts.secrets ?? null;
+  }
+
+  // keychainLocked is how many saved sign-ins are sealed in the config but cannot be read because the keychain is
+  // unavailable. They are kept and come back when it is.
+  keychainLocked(): number {
+    return this.lockedSecrets;
   }
 
   private saveConfig(): void {
@@ -170,7 +178,8 @@ export class DesktopApp {
   prepareConfig(): DesktopConfig {
     this.configPath = this.flags.configPath ?? '';
     this.removeLegacyOIDCTokens();
-    const cfg = loadDesktopConfig(this.configPath, this.secrets);
+    const { cfg, locked } = loadDesktopConfig(this.configPath, this.secrets);
+    this.lockedSecrets = locked;
     // Rewrite a config that predates sealing, so its tokens leave the disk in plaintext now, not at the next change.
     if (this.secrets && this.configPath && fs.existsSync(this.configPath)) {
       try {

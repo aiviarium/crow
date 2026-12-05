@@ -422,6 +422,14 @@ function run(): void {
       showWindow,
     });
     const cfg = desktopApp.prepareConfig();
+    const locked = desktopApp.keychainLocked();
+    if (locked > 0) {
+      void dialog.showMessageBox({
+        type: 'warning',
+        message: 'The system keychain is unavailable',
+        detail: `${locked} saved sign-in${locked === 1 ? ' is' : 's are'} kept but cannot be read until the keychain is unlocked. Unlock it and restart Crow to use ${locked === 1 ? 'it' : 'them'}.`,
+      });
+    }
 
     const { dir: webDir, live } = resolveWebDir();
     const state = readJSON<ElectronState>(stateFile, {});
