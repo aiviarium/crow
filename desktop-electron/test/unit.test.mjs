@@ -77,7 +77,89 @@ test('the updater checks at start and installs on quit, and the setting turns it
   u.stop();
   assert.equal(checks.length, 1);
   assert.equal(updater.autoInstallOnAppQuit, true);
+  assert.equal(updater.autoDownload, false, 'a download waits for the release check');
   assert.equal(startUpdates({ app: fakeApp(), env: {}, platform: 'win32', enabled: true, load: () => { throw new Error('missing'); }, log: quiet }), null);
+});
+
+// An updater that keeps its handlers, and counts downloads; fire() runs a handler and what it started.
+const releaseUpdater = () => {
+  const handlers = {};
+  const u = {
+    downloads: 0,
+    on(ev, fn) { handlers[ev] = fn; },
+    checkForUpdates: async () => {},
+    downloadUpdate: async () => { u.downloads++; },
+    fire: (ev, info) => handlers[ev](info),
+  };
+  return u;
+};
+const flush = () => new Promise((r) => setImmediate(r));
+
+test('an update downloads once its SHA256SUMS passes the signature check', async () => {
+  const warnings = [];
+  const log = { warn: (...a) => warnings.push(a.join(' ')), info() {} };
+  const files = { 'SHA256SUMS': 'abc  crow.AppImage\n', 'SHA256SUMS.sig': 'SIG\n' };
+  const fetchFile = async (url) => files[url.split('/').pop()] ?? null;
+  const start = (updater, checker) => {
+    const u = startUpdates({ app: fakeApp(), env: {}, platform: 'win32', enabled: true, load: () => updater, log, checker: () => checker, fetchFile });
+    u.stop();
+  };
+  const seen = [];
+  const ok = { checkRelease: async (sums, sig) => { seen.push([sums, sig]); return { signed: true }; } };
+
+  let updater = releaseUpdater();
+  start(updater, ok);
+  updater.fire('update-available', { version: '1.2.0' });
+  await flush();
+  assert.equal(updater.downloads, 1);
+  assert.deepEqual(seen, [['abc  crow.AppImage\n', 'SIG\n']]);
+  assert.deepEqual(warnings, []);
+
+  updater = releaseUpdater();
+  start(updater, { checkRelease: async () => { throw new Error('bad release signature'); } });
+  updater.fire('update-available', { version: '1.2.0' });
+  await flush();
+  assert.equal(updater.downloads, 0, 'a bad signature blocks the update');
+  assert.match(warnings.at(-1), /1\.2\.0 refused: bad release signature/);
+
+  delete files['SHA256SUMS.sig'];
+  updater = releaseUpdater();
+  start(updater, { checkRelease: async (_s, sig) => ({ signed: false, warning: sig === null ? 'the release has no SHA256SUMS.sig' : '' }) });
+  updater.fire('update-available', { version: '1.2.0' });
+  await flush();
+  assert.equal(updater.downloads, 1, 'a missing signature warns and goes on');
+  assert.match(warnings.at(-1), /has no SHA256SUMS\.sig/);
+
+  updater = releaseUpdater();
+  start(updater, null);
+  updater.fire('update-available', { version: '1.2.0' });
+  await flush();
+  assert.equal(updater.downloads, 1, 'without the sidecar the update is not checked');
+  assert.match(warnings.at(-1), /not checked/);
+});
+
+test('a download that is not the file SHA256SUMS names is not installed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crow-update-'));
+  try {
+    const file = path.join(dir, 'crow.AppImage');
+    fs.writeFileSync(file, 'the update');
+    const sha = (b) => require('node:crypto').createHash('sha256').update(b).digest('hex');
+    for (const [sum, installs] of [[sha('the update'), true], [sha('another file'), false]]) {
+      const updater = releaseUpdater();
+      const u = startUpdates({
+        app: fakeApp(), env: {}, platform: 'win32', enabled: true, load: () => updater, log: { warn() {}, info() {} },
+        checker: () => ({ checkRelease: async () => ({ signed: true }) }),
+        fetchFile: async (url) => (url.endsWith('.sig') ? 'SIG' : `${sum}  crow.AppImage\n`),
+      });
+      u.stop();
+      updater.fire('update-available', { version: '1.2.0' });
+      await flush();
+      await updater.fire('update-downloaded', { version: '1.2.0', downloadedFile: file });
+      assert.equal(updater.autoInstallOnAppQuit, installs);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 const { createSpelling } = require('../build/app/spelling.js');

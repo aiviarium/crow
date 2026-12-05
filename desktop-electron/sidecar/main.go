@@ -23,6 +23,7 @@ import (
 	"github.com/aiviarium/sparrow/go/cbor"
 	"github.com/aiviarium/sparrow/go/client"
 	nd "github.com/aiviarium/sparrow/go/node"
+	"github.com/aiviarium/sparrow/go/releasesig"
 	"github.com/aiviarium/sparrow/go/session"
 )
 
@@ -43,6 +44,9 @@ type inMsg struct {
 	PeerID string `json:"peerId,omitempty"`
 	Token  string `json:"token,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Sums and Sig are a release's SHA256SUMS and SHA256SUMS.sig (absent when the release has none).
+	Sums string  `json:"sums,omitempty"`
+	Sig  *string `json:"sig,omitempty"`
 	// SignedOut says that a token request failed because the sign-in is over, not because it could not be
 	// renewed right now.
 	SignedOut bool `json:"signedOut,omitempty"`
@@ -274,6 +278,21 @@ func (d *daemon) handleReauthorizeUserLink(m inMsg) {
 	d.replyResult(m.ID, map[string]any{"ok": true}, nil)
 }
 
+// handleCheckRelease checks a release's SHA256SUMS against its SHA256SUMS.sig and the org's release keys, with
+// sparrow's releasesig. A bad signature is an error; a missing one, or no key to check with, is a warning.
+func (d *daemon) handleCheckRelease(m inMsg) {
+	var sig []byte
+	if m.Sig != nil {
+		sig = []byte(*m.Sig)
+	}
+	st, err := releasesig.Check([]byte(m.Sums), sig, releasesig.Keys())
+	if err != nil {
+		d.replyResult(m.ID, nil, err)
+		return
+	}
+	d.replyResult(m.ID, map[string]any{"signed": st.Signed, "fingerprint": st.Fingerprint, "warning": st.Warning}, nil)
+}
+
 func (d *daemon) handleRemovePeer(m inMsg) {
 	inst, err := d.getInst()
 	if err != nil {
@@ -355,6 +374,8 @@ func readLoop(r *os.File, d *daemon) {
 			go d.handleReauthorizeUserLink(m)
 		case "removePeer":
 			go d.handleRemovePeer(m)
+		case "checkRelease":
+			go d.handleCheckRelease(m)
 		case "tokenResponse":
 			d.handleTokenResponse(m)
 		case "shutdown":

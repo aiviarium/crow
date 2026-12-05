@@ -204,6 +204,11 @@ export class Sidecar extends EventEmitter implements HubSidecar {
     await this.request({ type: 'reauthorizeUserLink', linkId });
   }
 
+  // checkRelease checks a release's SHA256SUMS against its SHA256SUMS.sig (null: it has none).
+  checkRelease(sums: string, sig: string | null): Promise<{ signed: boolean; warning?: string }> {
+    return this.request({ type: 'checkRelease', sums, ...(sig === null ? {} : { sig }) });
+  }
+
   async removePeer(peerId: string): Promise<void> {
     await this.request({ type: 'removePeer', peerId });
   }
