@@ -78,7 +78,7 @@ export function imageSource(ctx: Ctx, opts: { files?: boolean } = {}): ImageSour
       return typeof src === "string" && src.trim() ? { src: src.trim() } : undefined
     },
   }
-  if (!ctx.api.has("rookery.blobs")) return byAddress
+  if (!ctx.api.has("magpie.blobs")) return byAddress
   return {
     ...byAddress,
     async upload(file) {

@@ -29,6 +29,7 @@
     "e2e:server": "bun e2e/server.ts"
   },
   "dependencies": {
+    "@aiviarium/magpie-api": "workspace:*",
     "@aiviarium/sparrow": "workspace:*",
     "@aiviarium/sparrow-client": "workspace:*",
     "@base-ui/react": "1.9.0",

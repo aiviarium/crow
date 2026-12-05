@@ -628,7 +628,7 @@ export function pluginsPlace(ctx: Ctx) {
 }
 
 /**
- * A plugin: what it is and its settings from rookery.settings under its namespace. Enabling, disabling and
+ * A plugin: what it is and its settings from magpie.settings under its namespace. Enabling, disabling and
  * uninstalling it are the page's actions, which the shell draws.
  */
 export function pluginView(ctx: Ctx) {

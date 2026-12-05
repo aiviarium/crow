@@ -98,7 +98,7 @@ export function registerConsole(
     order: 80,
     keywords: ["overview", "hosts online", "hub name"],
     render: overviewPlace(ctx, ids, name),
-    actions: () => (api.has("rookery.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
+    actions: () => (api.has("magpie.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
   })
   // Machines, hosts and the infrastructure they run are in Mesh, beside the hub's own peers, with no heading of the
   // module's own: nodes are grouped by what they are, never by who adds them. Each list is a collection: the shell
@@ -529,7 +529,7 @@ export function registerConsole(
     ui.nav.refresh()
   })
   // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
-  const users = () => api.has("rookery.users")
+  const users = () => api.has("magpie.users")
   const acc = accessPlace(ctx)
   ui.node({
     kind: "collection",
@@ -641,9 +641,9 @@ export function registerConsole(
   })
   // The hub's settings and plugins are under the hub's heading in Settings, after the app's own pages: a page for each
   // category of settings, then the plugins.
-  const settings = settingsPages(ctx, hosts, HUB, 10)
+  const settings = settingsPages(ctx, HUB, 10)
   void settings.sync()
-  // Settings opens at the machine or project the person is in: the workspace they were in before opening it. The
+  // Settings opens at the project the person is in: the workspace they were in before opening it. The
   // workbench shows Settings over the workspace, which stays the location; a layout that goes to Settings leaves the
   // place as it was.
   const followPlace = () => {
@@ -651,13 +651,7 @@ export function registerConsole(
     const ws = ui.nav.workspace()
     const ref = ws?.ref
     const label = ws?.title || ref?.label || ref?.id || ""
-    settingsPlace(
-      ref?.kind === k.host
-        ? { host: { id: ref.id.replace(/-/g, ""), label } }
-        : ref?.kind === k.space
-          ? { space: { id: ref.id, label } }
-          : {},
-    )
+    settingsPlace(ref?.kind === k.space ? { space: { id: ref.id, label } } : {})
   }
   const stopFollowing = ui.nav.subscribe(followPlace)
   // Plugins open as things of their own; the sources they come from are a list beside them.
@@ -725,7 +719,7 @@ export function registerConsole(
   let described: (() => void) | undefined
   let asked = 0
   const describeMe =
-    nameHub && caps && api.has("rookery.users")
+    nameHub && caps && api.has("magpie.users")
       ? () => {
           const n = ++asked
           api.users
@@ -1046,7 +1040,7 @@ export function registerConsole(
 
   // The lists feed the collections' items even before they are opened.
   if (api.has("rookery.hosts")) void hosts.reload()
-  if (api.has("rookery.spaces")) pp.reload()
+  if (api.has("magpie.spaces")) pp.reload()
   if (api.has("rookery.services")) void services.reload()
   return () => {
     stopPersonName?.()

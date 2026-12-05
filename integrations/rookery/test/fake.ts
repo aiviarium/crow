@@ -1,7 +1,6 @@
 // A fake of Rookery's facets: a small world the handlers read and change, and a record of every call.
 
 import type { TypeRef } from "@aiviarium/sparrow"
-import { descriptors } from "@rookery/api"
 import type {
   Account,
   AuditEntry,
@@ -28,7 +27,7 @@ import type {
   Setting,
   User,
 } from "../src/api"
-import { hashOf, implementsIface } from "../src/api"
+import { descriptors, hashOf, implementsIface } from "../src/api"
 import type { Call, CallOptions, Rpc } from "../src/rpc"
 import { Code, RpcError } from "../src/rpc"
 import { dockerEngine, type Facet, facetBytes, facetOf as facetDoc, incusServer } from "./facets"
@@ -162,14 +161,13 @@ export function world(): World {
     accounts: [
       {
         subject: "ada",
-        principal: "user:ada",
         name: "Ada",
         login: "ada@example.com",
         email: "ada@example.com",
         state: "active",
         machine: false,
       },
-      { subject: "eve", principal: "user:eve", name: "Eve", login: "eve@example.com", state: "initial", machine: false },
+      { subject: "eve", name: "Eve", login: "eve@example.com", state: "initial", machine: false },
     ],
     groups: [
       { id: "g-admin", principal: "group:admin", name: "admin", builtin: true, members: 1 },
@@ -396,12 +394,16 @@ export class FakeRpc implements Rpc {
       "rookery.hosts",
       "rookery.release",
       "rookery.mesh",
-      "rookery.users",
+      "magpie.users",
       "rookery.access",
+      "magpie.access",
+      "rookery.accounts",
       "rookery.jobs",
+      "magpie.jobs",
       "rookery.audit",
+      "magpie.audit",
       "rookery.plugins",
-      "rookery.settings",
+      "magpie.settings",
       "rookery.provisioners",
       "rookery.machines",
       "rookery.profiles",
@@ -665,9 +667,9 @@ export class FakeRpc implements Rpc {
       w.invites = w.invites.filter((i) => i.id !== id)
       return null
     })
-    this.on("rookery.users", "Users.me", () => ({ user: w.users[0]!, admin: true, personalSpace: "sp-ada" }))
-    this.on("rookery.users", "Users.list", () => ({ users: w.users }))
-    this.on("rookery.users", "Users.setDisabled", (r) => {
+    this.on("magpie.users", "Users.me", () => ({ user: w.users[0]!, admin: true, personalSpace: "sp-ada" }))
+    this.on("magpie.users", "Users.list", () => ({ users: w.users }))
+    this.on("magpie.users", "Users.setDisabled", (r) => {
       const u = w.users.find((x) => x.id === r.id)!
       u.disabled = r.disabled
       return u
@@ -681,18 +683,10 @@ export class FakeRpc implements Rpc {
       if (!a) throw new RpcError(Code.notFound, `no account ${subject}`)
       return a
     }
-    this.on("rookery.users", "Directory.directory", () =>
-      w.accounts
-        ? { available: true, provider: "Zitadel" }
-        : { available: false, reason: "people are managed at your OIDC provider" },
-    )
-    this.on("rookery.users", "Directory.accounts", () => ({
-      accounts: accounts().map((a) => ({ ...a, user: w.users.find((u) => u.principal === a.principal) })),
-    }))
-    this.on("rookery.users", "Directory.invite", (r) => {
+    this.on("rookery.accounts", "Accounts.list", () => ({ accounts: accounts() }))
+    this.on("rookery.accounts", "Accounts.invite", (r) => {
       const a: Account = {
         subject: `inv-${r.email}`,
-        principal: `user:inv-${r.email}`,
         name: r.name,
         login: r.email,
         email: r.email,
@@ -702,55 +696,63 @@ export class FakeRpc implements Rpc {
       accounts().push(a)
       return { account: a, link: r.mail ? undefined : "https://id.example/verify?code=INVITE-LINK" }
     })
-    this.on("rookery.users", "Directory.setActive", (r) => {
-      const a = account(r.subject)
-      a.state = r.active ? "active" : "inactive"
+    this.on("rookery.accounts", "Accounts.deactivate", (subject: string) => {
+      const a = account(subject)
+      a.state = "inactive"
       return a
     })
-    this.on("rookery.users", "Directory.remove", (subject: string) => {
+    this.on("rookery.accounts", "Accounts.reactivate", (subject: string) => {
+      const a = account(subject)
+      a.state = "active"
+      return a
+    })
+    this.on("rookery.accounts", "Accounts.remove", (subject: string) => {
       account(subject)
       w.accounts = accounts().filter((a) => a.subject !== subject)
       return null
     })
-    this.on("rookery.users", "Directory.resetPassword", (r) => {
+    this.on("rookery.accounts", "Accounts.reset", (r) => {
       account(r.subject)
       return { link: r.mail ? undefined : "https://id.example/password/set?code=RESET-LINK" }
     })
-    this.on("rookery.users", "Groups.groups", () => w.groups)
-    this.on("rookery.users", "Groups.createGroup", (r: { name: string }) => {
+    this.on("magpie.users", "Groups.groups", () => w.groups)
+    this.on("magpie.users", "Groups.createGroup", (r: { name: string }) => {
       const g: Group = { id: `g-${r.name}`, principal: `group:${r.name}`, name: r.name, builtin: false, members: 0 }
       w.groups.push(g)
       w.members[g.id] = []
       return g
     })
-    this.on("rookery.users", "Groups.deleteGroup", (id: string) => {
+    this.on("magpie.users", "Groups.deleteGroup", (id: string) => {
       w.groups = w.groups.filter((g) => g.id !== id)
       return null
     })
-    this.on("rookery.users", "Groups.members", (id: string) => w.users.filter((u) => (w.members[id] ?? []).includes(u.id)))
-    this.on("rookery.users", "Groups.addMember", (r: { group: string; user: string }) => {
+    this.on("magpie.users", "Groups.members", (id: string) => w.users.filter((u) => (w.members[id] ?? []).includes(u.id)))
+    this.on("magpie.users", "Groups.addMember", (r: { group: string; user: string }) => {
       w.members[r.group] = [...(w.members[r.group] ?? []), r.user]
       return null
     })
-    this.on("rookery.users", "Groups.removeMember", (r: { group: string; user: string }) => {
+    this.on("magpie.users", "Groups.removeMember", (r: { group: string; user: string }) => {
       w.members[r.group] = (w.members[r.group] ?? []).filter((u) => u !== r.user)
       return null
     })
-    this.on("rookery.access", "Access.grants", (resource: string) => ({
-      resource,
-      grants: w.grants.filter((g) => g.resource === resource),
-      inherited: [],
-    }))
-    this.on("rookery.access", "Access.grant", (r: { resource: string; principal: string; level: Grant["level"] }) => {
-      w.grants = w.grants.filter((g) => !(g.resource === r.resource && g.principal === r.principal))
-      const g = { ...r, createdAt: t0, createdBy: "user:ada" }
-      w.grants.push(g)
-      return g
-    })
-    this.on("rookery.access", "Access.revoke", (r: { resource: string; principal: string }) => {
-      w.grants = w.grants.filter((g) => !(g.resource === r.resource && g.principal === r.principal))
-      return null
-    })
+    // Both systems keep grants, for the resources each serves; the fake keeps one set.
+    for (const facet of ["rookery.access", "magpie.access"] as const) {
+      this.on(facet, "Access.grants", (resource: string) => ({
+        resource,
+        grants: w.grants.filter((g) => g.resource === resource),
+        inherited: [],
+      }))
+      this.on(facet, "Access.grant", (r: { resource: string; principal: string; level: Grant["level"] }) => {
+        w.grants = w.grants.filter((g) => !(g.resource === r.resource && g.principal === r.principal))
+        const g = { ...r, createdAt: t0, createdBy: "user:ada" }
+        w.grants.push(g)
+        return g
+      })
+      this.on(facet, "Access.revoke", (r: { resource: string; principal: string }) => {
+        w.grants = w.grants.filter((g) => !(g.resource === r.resource && g.principal === r.principal))
+        return null
+      })
+    }
     this.on("rookery.jobs", "Jobs.list", (q: { states?: string[] }) => ({
       jobs: w.jobs.filter((j) => !q?.states?.length || q.states.includes(j.state)),
     }))
@@ -767,6 +769,9 @@ export class FakeRpc implements Rpc {
       return j
     })
     this.on("rookery.audit", "Audit.list", () => ({ entries: w.audit }))
+    // Magpie's own jobs and audit trail: none in the fake world.
+    this.on("magpie.jobs", "Jobs.list", () => ({ jobs: [] }))
+    this.on("magpie.audit", "Audit.list", () => ({ entries: [] }))
     this.on("rookery.plugins", "Sources.list", () => w.sources)
     this.on("rookery.plugins", "Sources.add", (r: { kind: PluginSource["kind"]; location: string }) => {
       w.sources.push({ id: `s-${w.sources.length + 1}`, kind: r.kind, location: r.location, commit: "", plugins: [] })
@@ -874,10 +879,10 @@ export class FakeRpc implements Rpc {
       stdout: new TextEncoder().encode("ct-1\n"),
       stderr: new Uint8Array(),
     }))
-    this.on("rookery.settings", "Settings.list", (r: { namespace: string }) =>
+    this.on("magpie.settings", "Settings.list", (r: { namespace: string }) =>
       w.settings.filter((s) => s.namespace === r.namespace),
     )
-    this.on("rookery.settings", "Settings.set", (r: { namespace: string; key: string; value: Setting["value"] }) => {
+    this.on("magpie.settings", "Settings.set", (r: { namespace: string; key: string; value: Setting["value"] }) => {
       const s = w.settings.find((x) => x.namespace === r.namespace && x.key === r.key)!
       s.value = r.value
       return null

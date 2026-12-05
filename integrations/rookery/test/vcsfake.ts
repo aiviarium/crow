@@ -1,4 +1,4 @@
-// Fakes of rookery.sources and of two kinds of version control provider: a Lore-like one (a central server, revisions
+// Fakes of magpie.sources and of two kinds of version control provider: a Lore-like one (a central server, revisions
 // numbered as changelists, file locks, no branches) and a git-like one (a checkout with staging, local commits, branches
 // and tags). Both speak rookery.vcs@1 and declare only what they can do, so the screens are held to the abilities.
 
@@ -7,7 +7,6 @@ import type {
   ChangeRequest,
   Invocation,
   RepoInfo,
-  RepoProvider,
   Repository,
   SourceAction,
   SourceEvent,
@@ -332,7 +331,7 @@ export const event = (
   ...more,
 })
 
-/** The fake hub: rookery.sources with a project's repositories, and each repository's provider. */
+/** The fake hub: magpie.sources with a project's repositories, and each repository's provider. */
 export class SourcesRpc extends FakeRpc {
   repos: Repository[] = []
   providers = new Map<string, Map<string, ProviderWorld>>()
@@ -343,26 +342,22 @@ export class SourcesRpc extends FakeRpc {
   invoked: { action: string; target: SourceTarget; input: unknown }[] = []
   /** What Actions.get answers, by run id; a run not here is not found. */
   runs = new Map<string, Invocation>()
-  /** What Repositories.providers answers. */
-  providerList: RepoProvider[] = []
-  /** Whether Repositories.providers fails. */
-  providersFail = false
   feeds: Feed[] = []
   comments: { id: string; change: string; author: string; body: string; createdAt: Date; verdict?: string }[] = []
   updates: unknown[] = []
 
   constructor() {
     super()
-    this.facetNames.push("rookery.sources", "rookery.spaces", "rookery.hosts")
-    this.on("rookery.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Acme", kind: "project", level: "manage" }) as never)
-    this.on("rookery.sources", "Repositories.repositories", async () => this.repos.map((r) => ({ ...r })))
-    this.on("rookery.sources", "Repositories.repository", async (id) => {
+    this.facetNames.push("magpie.sources", "magpie.spaces", "rookery.hosts")
+    this.on("magpie.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Acme", kind: "project", level: "manage" }) as never)
+    this.on("magpie.sources", "Repositories.repositories", async () => this.repos.map((r) => ({ ...r })))
+    this.on("magpie.sources", "Repositories.repository", async (id) => {
       const r = this.repos.find((x) => x.id === id)
       if (!r) throw new RpcError(Code.notFound, "no such repository")
       return { ...r }
     })
-    this.on("rookery.sources", "Spaces.sources", async () => this.sources.map((s) => ({ ...s })))
-    this.on("rookery.sources", "Spaces.updateSource", async (r) => {
+    this.on("magpie.sources", "Spaces.sources", async () => this.sources.map((s) => ({ ...s })))
+    this.on("magpie.sources", "Spaces.updateSource", async (r) => {
       this.updates.push(r)
       const at = this.sources.findIndex((s) => s.id === r.id)
       const s = this.sources[at]
@@ -374,21 +369,21 @@ export class SourcesRpc extends FakeRpc {
       }
       return { ...s }
     })
-    this.on("rookery.sources", "Spaces.removeSource", async (id) => {
+    this.on("magpie.sources", "Spaces.removeSource", async (id) => {
       this.sources = this.sources.filter((s) => s.id !== id)
       return null
     })
-    this.on("rookery.sources", "Changes.changes", async (q) => ({
+    this.on("magpie.sources", "Changes.changes", async (q) => ({
       changes: this.changes.filter(
         (c) => c.repository === q.repository && (!q.categories.length || q.categories.includes(c.category)),
       ),
     }))
-    this.on("rookery.sources", "Changes.change", async (id) => {
+    this.on("magpie.sources", "Changes.change", async (id) => {
       const c = this.changes.find((x) => x.id === id)
       if (!c) throw new RpcError(Code.notFound, "no such change request")
       return { ...c }
     })
-    this.on("rookery.sources", "Changes.review", async (r) => {
+    this.on("magpie.sources", "Changes.review", async (r) => {
       const c = this.changes.find((x) => x.id === r.change)!
       c.reviewers = [{ principal: "user:me", verdict: r.verdict, at: T0 }]
       c.approvals = r.verdict === "approved" ? 1 : 0
@@ -402,20 +397,20 @@ export class SourcesRpc extends FakeRpc {
       })
       return { ...c }
     })
-    this.on("rookery.sources", "Changes.comment", async (r) => {
+    this.on("magpie.sources", "Changes.comment", async (r) => {
       const c = { id: `c${this.comments.length}`, change: r.change, author: "user:me", body: r.body, createdAt: T0 }
       this.comments.push(c)
       return c as never
     })
-    this.on("rookery.sources", "Changes.comments", async (id) => this.comments.filter((c) => c.change === id) as never)
-    this.on("rookery.sources", "Changes.updateChange", async (r) => {
+    this.on("magpie.sources", "Changes.comments", async (id) => this.comments.filter((c) => c.change === id) as never)
+    this.on("magpie.sources", "Changes.updateChange", async (r) => {
       const c = this.changes.find((x) => x.id === r.id)!
       Object.assign(c, Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined)))
       return { ...c }
     })
-    this.on("rookery.sources", "Statuses.statuses", async (t) => this.statuses.get(`${t.kind}|${t.change ?? t.ref ?? ""}`) ?? [])
-    this.on("rookery.sources", "Actions.actions", async () => this.actions)
-    this.on("rookery.sources", "Actions.invoke", async (r) => {
+    this.on("magpie.sources", "Statuses.statuses", async (t) => this.statuses.get(`${t.kind}|${t.change ?? t.ref ?? ""}`) ?? [])
+    this.on("magpie.sources", "Actions.actions", async () => this.actions)
+    this.on("magpie.sources", "Actions.invoke", async (r) => {
       this.invoked.push({ action: r.action, target: r.target, input: r.input })
       return {
         id: "0190a1b2c3d47e5f8a6b0000000000aa",
@@ -428,14 +423,10 @@ export class SourcesRpc extends FakeRpc {
         at: T0,
       } satisfies Invocation
     })
-    this.on("rookery.sources", "Actions.get", async (id) => {
+    this.on("magpie.sources", "Actions.get", async (id) => {
       const run = this.runs.get(String(id))
       if (!run) throw new Error("no such run of an action")
       return run
-    })
-    this.on("rookery.sources", "Repositories.providers", async () => {
-      if (this.providersFail) throw new Error("the hub could not say")
-      return this.providerList
     })
     this.on("rookery.hosts", "Hosts.list", async () => ({ hosts: [], next: undefined }) as never)
   }

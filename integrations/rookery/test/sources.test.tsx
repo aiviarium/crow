@@ -6,7 +6,7 @@ import { afterEach, expect, describe as group, test } from "bun:test"
 import { useVersion } from "@crow/kit"
 import { act, type ComponentType, createElement } from "react"
 import { createRoot } from "react-dom/client"
-import { Api, type SourceAction, type SourceStatus } from "../src/api"
+import { Api, hashOf, type SourceAction, type SourceStatus } from "../src/api"
 import { toValueMap } from "../src/value"
 import { kinds, useNotifyCollection } from "../src/views/common"
 import { sourcesPlace } from "../src/views/sources"
@@ -28,6 +28,7 @@ import {
   treeNodes,
   vocabOf,
 } from "../src/views/vcs"
+import { facetOf as facetDoc } from "./facets"
 import { collected, flush, NS, press, testUi, text, until } from "./render"
 import { change, event, gitLike, HOST_VCS, LORE_FACET, loreLike, repository, SourcesRpc, SPACE } from "./vcsfake"
 
@@ -412,15 +413,22 @@ group("a change request's page", () => {
 group("registering a repository", () => {
   test("offers the providers the hub lists, named as it names them, and takes what they say a locator is", async () => {
     const fake = new SourcesRpc()
-    fake.providerList = [
-      {
-        id: "host.0190a1b2c3d47e5f8a6b0000000000b1.vcs",
-        label: "studio",
-        locator: "Folder",
-        help: "Working copies in the files of studio.",
-      },
-      { id: "host.0190a1b2c3d47e5f8a6b0000000000b2.vcs", label: "depot", locator: "Folder" },
-    ]
+    for (const f of ["host.0190a1b2c3d47e5f8a6b0000000000b1.vcs", "host.0190a1b2c3d47e5f8a6b0000000000b2.vcs"]) {
+      fake.facetNames.push(f)
+      fake.w.schemas[f] = { ...facetDoc(f, {}), implements: hashOf("rookery.vcs") }
+    }
+    fake.on(
+      "rookery.hosts",
+      "Hosts.list",
+      async () =>
+        ({
+          hosts: [
+            { id: "0190a1b2-c3d4-7e5f-8a6b-0000000000b1", name: "studio" },
+            { id: "0190a1b2-c3d4-7e5f-8a6b-0000000000b2", name: "depot" },
+          ],
+          next: undefined,
+        }) as never,
+    )
     const { place } = setup(fake)
     const target = { kind: kinds(NS).space, id: SPACE }
     place.spaceCollection.actions(target)
@@ -441,7 +449,7 @@ group("registering a repository", () => {
     await until(() => document.body.querySelectorAll("[role=option]").length === 2, "the providers")
     expect([...document.body.querySelectorAll("[role=option]")].map((o) => (o.textContent ?? "").trim())).toEqual([
       "studioWorking copies in the files of studio.",
-      "depot",
+      "depotWorking copies in the files of depot.",
     ])
   })
 
@@ -471,8 +479,7 @@ group("a project's sources", () => {
         id: "s-folder",
         space: SPACE,
         kind: "folder",
-        host: "0f7c2a9e-1b3d-4c5e-8f60-123456789abc",
-        node: "host.0f7c2a9e",
+        facet: "host.0f7c2a9e1b3d4c5e8f60123456789abc",
         path: "/home/agent/assets",
         title: "assets",
         visible: true,
@@ -541,7 +548,7 @@ group("a project's sources", () => {
 
   test("a project shows nothing to link without use on it", async () => {
     const fake = new SourcesRpc()
-    fake.on("rookery.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Acme", kind: "project", level: "view" }) as never)
+    fake.on("magpie.spaces", "Spaces.get", async () => ({ id: SPACE, name: "Acme", kind: "project", level: "view" }) as never)
     const { place } = setup(fake)
     const target = { kind: kinds(NS).space, id: SPACE }
     place.spaceCollection.actions(target)

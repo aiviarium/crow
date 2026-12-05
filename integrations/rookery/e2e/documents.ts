@@ -1,4 +1,4 @@
-// Documents need the platform's documents, which `rookery serve` does not run until mono#136, so the dev hub has none.
+// Documents need the platform's documents, which `rookery serve` no longer runs (Magpie does), so the dev hub has none.
 // Their journeys (two windows editing one page, offline edits, versions, links back, moving pages) come back here
 // against Magpie under #136; the views' unit tests stay.
 //

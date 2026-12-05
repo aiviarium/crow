@@ -4,7 +4,17 @@
 import type { Cell, Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import { Badge, Button, CopyBlock, cell, Dialog, Empty, Form, Table, useCell, useVersion } from "@crow/kit"
 import { useEffect, useState } from "react"
-import type { Account, AccountState, Grant, GrantList, Group, Level, Tone, User } from "../api"
+import {
+  type Account,
+  type AccountState,
+  accessFacet,
+  type Grant,
+  type GrantList,
+  type Group,
+  type Level,
+  type Tone,
+  type User,
+} from "../api"
 import { ago, parsePrincipal, principalLabel, when } from "../format"
 import { type Loaded, load, useLoad } from "../load"
 import {
@@ -68,7 +78,7 @@ export function grantsPlace(
   opts: { named?: boolean; onShow?: (target?: Ref) => undefined | (() => void) } = {},
 ) {
   const named = !!opts.named
-  const has = () => ctx.api.has("rookery.access")
+  const has = () => ctx.api.has("rookery.access") || ctx.api.has("magpie.access")
   const act = createAction(ctx)
   const store = keyedLoads<GrantList>((r) => ctx.api.access.grants(r))
   const granting = cell<string | undefined>(undefined)
@@ -273,7 +283,7 @@ function GrantsEditorInner(p: { ctx: Ctx; resource: string; title?: string }) {
 
 /** The grants on one resource, with adding and taking away, as a section of a page. */
 export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) {
-  if (!p.ctx.api.has("rookery.access")) return <Missing api={p.ctx.api} facet="rookery.access" what="Grants" />
+  if (!p.ctx.api.hasAccess(p.resource)) return <Missing api={p.ctx.api} facet={accessFacet(p.resource)} what="Grants" />
   return <GrantsEditorInner ctx={p.ctx} resource={p.resource} title={p.title} />
 }
 
@@ -285,18 +295,18 @@ const stateLabel: Record<AccountState, string> = {
   locked: "locked",
 }
 
-type Directory = { available: boolean; provider?: string; reason?: string }
-
 /** What People, Groups and a group's members read: loaded while one of them is shown. */
 function accessStore(ctx: Ctx) {
-  const has = () => ctx.api.has("rookery.users")
+  const has = () => ctx.api.has("magpie.users")
   const users = load(() => (has() ? ctx.api.users.list(true) : Promise.resolve([] as User[])))
   const groups = load(() => (has() ? ctx.api.users.groups() : Promise.resolve([] as Group[])))
-  // Directory's methods are for administrators: anyone else sees the records.
+  // The accounts are for administrators, on a hub with an accounts facet: anyone else sees the records.
   const directory = load(async () => {
-    if (!has()) return { d: { available: false } as Directory, accounts: [] as Account[] }
-    const d: Directory = await ctx.api.users.directory().catch(() => ({ available: false }))
-    return { d, accounts: d.available ? await ctx.api.users.accounts() : [] }
+    if (!ctx.api.accounts.available()) return { managed: false, accounts: [] as Account[] }
+    return ctx.api.accounts.list().then(
+      (accounts) => ({ managed: true, accounts }),
+      () => ({ managed: false, accounts: [] as Account[] }),
+    )
   })
   const groupName = (id: string) => groups.value()?.find((g) => g.id === id)?.name ?? id
   // Anyone may read the people, but an administrator alone sees their email, sign-in, groups and last visit, and
@@ -314,13 +324,13 @@ const loadError = (what: string, ...ls: Pick<Loaded<unknown>, "error" | "reload"
   return bad ? { title: `Could not load ${what}`, detail: bad.error()!, retry: () => void bad.reload() } : undefined
 }
 
-/** People: the identity provider's accounts when Rookery manages them, else the records of those who signed in. */
+/** People: the identity provider's accounts when the hub has an accounts facet, else the records of those who signed in. */
 function peoplePlace(ctx: Ctx, store: Store) {
   const act = createAction(ctx)
   const adding = cell(false)
   const resetting = cell<Account | undefined>(undefined)
   const link = cell<{ title: string; link: string } | undefined>(undefined)
-  const managed = () => !!store.directory.value()?.d.available
+  const managed = () => !!store.directory.value()?.managed
   const reload = async () => {
     await store.directory.reload()
     await store.users.reload()
@@ -329,27 +339,27 @@ function peoplePlace(ctx: Ctx, store: Store) {
     if (!active) {
       const ok = await ctx.ui.confirm({
         title: `Deactivate ${a.name}?`,
-        body: "They can no longer sign in, and Rookery refuses their calls. You can reactivate them.",
+        body: "They can no longer sign in. You can reactivate them.",
         confirm: "Deactivate",
         danger: true,
       })
       if (!ok) return
     }
     await act.run(active ? "Reactivating" : "Deactivating", async () => {
-      await ctx.api.users.setActive(a.subject, active)
+      await (active ? ctx.api.accounts.reactivate(a.subject) : ctx.api.accounts.deactivate(a.subject))
       await reload()
     })
   }
   const remove = async (a: Account) => {
     const ok = await ctx.ui.confirm({
       title: `Remove ${a.name}?`,
-      body: `Their account ${a.login} goes from the identity provider and cannot be brought back. Rookery keeps its record of them, disabled.`,
+      body: `Their account ${a.login} goes from the identity provider and cannot be brought back. Their record of what they did stays, disabled.`,
       confirm: "Remove",
       danger: true,
     })
     if (ok)
       await act.run("Removing", async () => {
-        await ctx.api.users.remove(a.subject)
+        await ctx.api.accounts.remove(a.subject)
         await reload()
       })
   }
@@ -371,7 +381,9 @@ function peoplePlace(ctx: Ctx, store: Store) {
   const groupsOf = (ids: readonly string[]) => ids.map(store.groupName).join(", ")
   const accountItem = (a: Account): Item => {
     const state = stateLabel[a.state] ?? a.state
-    const notes = [a.machine ? "service account" : "", a.user?.disabled && a.state !== "inactive" ? "disabled in Rookery" : ""]
+    // The record of someone who has signed in, by how they sign in.
+    const user = store.users.value()?.find((u) => u.login === a.login)
+    const notes = [a.machine ? "service account" : "", user?.disabled && a.state !== "inactive" ? "disabled here" : ""]
     return {
       id: a.subject,
       label: a.name,
@@ -390,9 +402,9 @@ function peoplePlace(ctx: Ctx, store: Store) {
         state,
         tone: stateTone[a.state] ?? "neutral",
         notes: notes.filter(Boolean).join(" "),
-        groups: groupsOf(a.user?.groups ?? []),
-        seen: a.user?.lastSeenAt?.getTime() ?? 0,
-        seenAgo: a.user?.lastSeenAt ? ago(a.user.lastSeenAt) : "never",
+        groups: groupsOf(user?.groups ?? []),
+        seen: user?.lastSeenAt?.getTime() ?? 0,
+        seenAgo: user?.lastSeenAt ? ago(user.lastSeenAt) : "never",
       },
     }
   }
@@ -421,7 +433,7 @@ function peoplePlace(ctx: Ctx, store: Store) {
   const items = (): Item[] => {
     const dir = store.directory.value()
     if (!dir) return []
-    return dir.d.available ? dir.accounts.map(accountItem) : (store.users.value() ?? []).map(userItem)
+    return dir.managed ? dir.accounts.map(accountItem) : (store.users.value() ?? []).map(userItem)
   }
   const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
   // What anyone may read of a person: their name, handle and since when they are here. An administrator also sees how
@@ -474,14 +486,7 @@ function peoplePlace(ctx: Ctx, store: Store) {
     return (
       <>
         {managed() ? (
-          <AddPersonFlow
-            ctx={ctx}
-            open={isAdding}
-            groups={store.groups.value() ?? []}
-            provider={store.directory.value()?.d.provider}
-            onClose={() => adding.set(false)}
-            onAdded={() => void reload()}
-          />
+          <AddPersonFlow ctx={ctx} open={isAdding} onClose={() => adding.set(false)} onAdded={() => void reload()} />
         ) : null}
         <Dialog open={!!reset} onClose={() => resetting.set(undefined)} title={`Reset ${reset?.name ?? ""}'s password`}>
           <Form
@@ -491,7 +496,7 @@ function peoplePlace(ctx: Ctx, store: Store) {
             onSubmit={async (v) => {
               const a = reset
               if (!a) return
-              const r = await ctx.api.users.resetPassword(a.subject, v.mail === true)
+              const r = await ctx.api.accounts.reset(a.subject, v.mail === true)
               resetting.set(undefined)
               if (r.link) link.set({ title: `A new password for ${a.name}`, link: r.link })
               else ctx.ui.toast({ title: `The provider emails ${a.login} a link`, tone: "ok" })
@@ -698,7 +703,7 @@ function resourceGrantsPlace(ctx: Ctx) {
   }
   return {
     ...grants,
-    has: () => ctx.api.has("rookery.users"),
+    has: () => ctx.api.has("magpie.users"),
     actions: (): MenuItem[] => [
       ...grants.actions(),
       {

@@ -1,4 +1,4 @@
-// Issues need the platform's projects and issues, which `rookery serve` does not run until mono#136, so the dev hub has
+// Issues need the platform's projects and issues, which `rookery serve` no longer runs (Magpie does), so the dev hub has
 // none. Their journeys (new issues, the board, an issue's page) come back here against Magpie under #136; the views'
 // unit tests stay.
 //

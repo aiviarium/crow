@@ -17,7 +17,7 @@ Three levels:
 
 No explanatory prose in views: labels, titles and errors only. Express a constraint in the UI (don't offer what isn't allowed), not in a sentence.
 
-Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit`). A generic widget the console is missing belongs in the kit, not here. The `crow-kit` skill covers the kit itself, including the React rules and Base UI underneath it. The types of every Rookery interface come from `@rookery/api`, `deps/rookery/api` in the Rookery submodule.
+Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit`). A generic widget the console is missing belongs in the kit, not here. The `crow-kit` skill covers the kit itself, including the React rules and Base UI underneath it. The types of every Rookery interface come from `@rookery/api`, `deps/rookery/api` in the Rookery submodule; the platform's (people, spaces, documents, issues, messages, notifications, settings, sources and the platform's access, jobs and audit) come from `@aiviarium/magpie-api`, `deps/magpie/packages/api`.
 
 ## How the module starts
 

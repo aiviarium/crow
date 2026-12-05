@@ -1,8 +1,8 @@
 // Inviting as flows: a person's machine to the mesh, and a person to the identity provider.
 
 import { Button, Callout, Control, CopyBlock, Field, Flow, Props, State, useSteps } from "@crow/kit"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type { Group, Invite, Invited } from "../api"
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { Invite, Invited } from "../api"
 import { meshJoinCommand } from "../format"
 import { describe } from "../rpc"
 import type { Ctx } from "./common"
@@ -174,14 +174,12 @@ export function MeshInviteFlow(p: { ctx: Ctx; open: boolean; onClose: () => void
   )
 }
 
-type PersonStep = "who" | "access" | "done"
+type PersonStep = "who" | "done"
 
-/** Adding a person at the identity provider: who, their groups, then the link to pass on. */
+/** Adding a person at the identity provider: who, then the link to pass on. Groups follow once they have signed in. */
 export function AddPersonFlow(p: {
   ctx: Ctx
   open: boolean
-  groups: Group[]
-  provider?: string
   onClose: () => void
   /** After the flow is left, when someone was added. */
   onAdded: () => void
@@ -189,13 +187,12 @@ export function AddPersonFlow(p: {
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [errors, setErrors] = useState<{ name?: string; email?: string }>({})
-  const [groups, setGroups] = useState<string[]>([])
   const [mail, setMail] = useState(false)
   const [invited, setInvited] = useState<Invited | undefined>()
   const [inviting, setInviting] = useState(false)
   const s = useSteps<PersonStep>({
-    steps: () => ["who", "access", "done"],
-    label: (x) => ({ who: "Who", access: "Access", done: "Invited" })[x],
+    steps: () => ["who", "done"],
+    label: (x) => ({ who: "Who", done: "Invited" })[x],
     final: ["done"],
     describe,
   })
@@ -203,7 +200,6 @@ export function AddPersonFlow(p: {
     setName("")
     setEmail("")
     setErrors({})
-    setGroups([])
     setMail(false)
     setInvited(undefined)
     s.reset()
@@ -226,26 +222,15 @@ export function AddPersonFlow(p: {
   }
   const add = () =>
     s.run(async () => {
-      setInvited(await p.ctx.api.users.invite(email, name, groups, mail))
+      setInvited(await p.ctx.api.accounts.invite(email, name, mail))
       s.go("done")
     })
-  const groupNames = useMemo(
-    () => groups.map((id) => p.groups.find((g) => g.id === id)?.name ?? id).join(", "),
-    [groups, p.groups],
-  )
   const canMesh = p.ctx.api.has("rookery.mesh")
 
   const footer = (() => {
     if (s.is("who")) {
       return (
-        <Button variant="primary" onClick={() => void s.next(checkWho)}>
-          Next
-        </Button>
-      )
-    }
-    if (s.is("access")) {
-      return (
-        <Button variant="primary" busy={s.busy()} onClick={() => void add()}>
+        <Button variant="primary" busy={s.busy()} onClick={() => checkWho() && void add()}>
           Add them
         </Button>
       )
@@ -264,9 +249,7 @@ export function AddPersonFlow(p: {
         title="Add a person"
         steps={s.flowSteps()}
         step={s.step()}
-        heading={
-          s.is("who") ? "Who are they?" : s.is("access") ? "What may they do?" : `${invited?.account.name ?? ""} is invited`
-        }
+        heading={s.is("who") ? "Who are they?" : `${invited?.account.name ?? ""} is invited`}
         onBack={s.onBack()}
         closeLabel={s.closeLabel()}
         size="sm"
@@ -277,37 +260,13 @@ export function AddPersonFlow(p: {
           <>
             <Text id="add-person-name" label="Name" required value={name} onChange={setName} error={errors.name} />
             <Text id="add-person-email" label="Email" required value={email} onChange={setEmail} error={errors.email} />
-          </>
-        ) : null}
-        {s.is("access") ? (
-          <>
-            {p.groups.length > 0 ? (
-              <>
-                <div className="sp-section__title">Groups</div>
-                {p.groups.map((g) => (
-                  <Switchy
-                    key={g.id}
-                    id={`add-person-group-${g.id}`}
-                    label={g.name}
-                    help={g.description}
-                    value={groups.includes(g.id)}
-                    onChange={(on) => setGroups((l) => (on ? [...l, g.id] : l.filter((x) => x !== g.id)))}
-                  />
-                ))}
-              </>
-            ) : null}
             <Switchy id="add-person-mail" label="Email the invitation" value={mail} onChange={setMail} />
           </>
         ) : null}
         {s.is("done") ? (
           <>
             {invited?.link ? <CopyBlock text={invited.link} label="Link" /> : null}
-            <Props
-              items={[
-                { label: "Sign-in", value: invited?.account.login ?? email },
-                { label: "Groups", value: groupNames || "none" },
-              ]}
-            />
+            <Props items={[{ label: "Sign-in", value: invited?.account.login ?? email }]} />
           </>
         ) : null}
       </Flow>

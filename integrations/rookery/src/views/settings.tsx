@@ -1,12 +1,12 @@
 // Settings as layered values: a value at one layer covers the ones before it unless one of them is locked. Each category
 // is a page of Settings; a page shows where each value comes from and edits one level at a time, picked in its head
-// and kept across the pages, opening at the machine or project the person came from.
+// and kept across the pages, opening at the project the person came from.
 
 import type { FieldSpec, MenuItem } from "@crow/kit"
 import { Badge, Button, Checkbox, Control, cell, Empty, Icon, Menu, PageHead, SettingRow, submenu, useCell } from "@crow/kit"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import type { HostInfo, Setting, SettingLayer, SettingLayerRef, SettingPlace, SettingScope, Space } from "../api"
-import { type Loaded, useLoad } from "../load"
+import { useEffect, useMemo, useState } from "react"
+import type { Setting, SettingLayer, SettingLayerRef, SettingPlace, SettingScope, Space } from "../api"
+import { useLoad } from "../load"
 import { describe, orNone } from "../rpc"
 import { fromValue, show, toValue } from "../value"
 import { copyText } from "./clipboard"
@@ -18,7 +18,7 @@ export interface LayerChoice extends SettingLayerRef {
   label: string
 }
 
-const LOCKABLE: SettingScope[] = ["default", "global", "host", "space"]
+const LOCKABLE: SettingScope[] = ["default", "global", "space"]
 
 /** Save and Discard, once a control's value differs from the one stored. */
 function Pending(p: { dirty: boolean; busy: boolean; save: () => void; discard: () => void }) {
@@ -52,21 +52,17 @@ export function spaceChain(spaces: readonly Space[], id: string | undefined): Sp
 }
 
 /** The layers of a place, the most personal first, as the picker lists them. */
-export function layerChoices(place: SettingPlace, chain: readonly Space[], hostName?: string): LayerChoice[] {
+export function layerChoices(place: SettingPlace, chain: readonly Space[]): LayerChoice[] {
   const out: LayerChoice[] = []
   const leaf = chain[chain.length - 1]
   if (place.space && leaf) out.push({ scope: "member", space: place.space, label: `You in ${leaf.name}` })
   out.push({ scope: "user", label: "You" })
   for (const s of [...chain].reverse()) out.push({ scope: "space", space: s.id, label: s.name })
-  if (place.host) out.push({ scope: "host", host: place.host, label: hostName ?? "This machine" })
   out.push({ scope: "global", label: "Server" })
   return out
 }
 
-export const sameLayer = (a: SettingLayerRef, b: SettingLayerRef) =>
-  a.scope === b.scope &&
-  (a.space ?? "") === (b.space ?? "") &&
-  (a.host ?? "").replace(/-/g, "") === (b.host ?? "").replace(/-/g, "")
+export const sameLayer = (a: SettingLayerRef, b: SettingLayerRef) => a.scope === b.scope && (a.space ?? "") === (b.space ?? "")
 
 /** The layer a setting's value comes from: the last one set, unless a locked one before it holds. */
 export function winner(s: Setting): SettingLayer | undefined {
@@ -227,9 +223,8 @@ function Row(p: { ctx: Ctx; s: Setting; layer: LayerChoice; choices: LayerChoice
   )
 }
 
-/** A machine or project the settings are shown for: its values there, and its levels to edit. */
+/** A project the settings are shown for: its values there, and its levels to edit. */
 export interface SettingsPlace {
-  host?: { id: string; label: string }
   space?: { id: string; label: string }
 }
 
@@ -240,15 +235,15 @@ interface SettingsLevel {
   key: string
 }
 
-const levelKey = (l: SettingLayerRef) => `${l.scope}:${l.space ?? ""}:${(l.host ?? "").replace(/-/g, "")}`
-/** The level Settings opens at for a place: its project's, else its machine's, else the person's. */
-const startKey = (pl: SettingsPlace) => (pl.space ? `space:${pl.space.id}:` : pl.host ? `host::${pl.host.id}` : "user::")
+const levelKey = (l: SettingLayerRef) => `${l.scope}:${l.space ?? ""}:`
+/** The level Settings opens at for a place: its project's, else the person's. */
+const startKey = (pl: SettingsPlace) => (pl.space ? `space:${pl.space.id}:` : "user::")
 
 const levelCell = cell<SettingsLevel>({ place: {}, key: "user::" })
 let cameFrom: SettingsPlace = {}
-const samePlace = (a: SettingsPlace, b: SettingsPlace) => a.host?.id === b.host?.id && a.space?.id === b.space?.id
+const samePlace = (a: SettingsPlace, b: SettingsPlace) => a.space?.id === b.space?.id
 
-/** Says where the person is (in a machine, in a project, neither): Settings opens at its level. */
+/** Says where the person is (in a project or not): Settings opens at its level. */
 export function settingsPlace(p: SettingsPlace): void {
   if (samePlace(p, cameFrom)) return
   cameFrom = p
@@ -256,23 +251,19 @@ export function settingsPlace(p: SettingsPlace): void {
 }
 
 const levelIcon = (scope: string) =>
-  scope === "member" || scope === "user" ? "user" : scope === "space" ? "folder-kanban" : scope === "host" ? "server" : "globe"
+  scope === "member" || scope === "user" ? "user" : scope === "space" ? "folder-kanban" : "globe"
 
 /**
- * The level picker in the page's head: the person's own levels, then every project and machine, each kind in a submenu
- * of its own (a team's projects in the team's), then the server's.
+ * The level picker in the page's head: the person's own levels, then every project (a team's projects in the team's
+ * submenu), then the server's.
  */
-function LevelPicker(p: { level: SettingsLevel; choices: LayerChoice[]; spaces: readonly Space[]; hosts: readonly HostInfo[] }) {
+function LevelPicker(p: { level: SettingsLevel; choices: LayerChoice[]; spaces: readonly Space[] }) {
   const pick = (v: string) => {
-    const [scope, space, host] = v.split(":")
+    const [scope, space] = v.split(":")
     const place = { ...p.level.place }
     if (scope === "space" && space && space !== place.space?.id) {
       const s = p.spaces.find((x) => x.id === space)
       place.space = { id: space, label: s?.name ?? space }
-    }
-    if (scope === "host" && host && host !== place.host?.id) {
-      const h = p.hosts.find((x) => x.id.replace(/-/g, "") === host)
-      place.host = { id: host, label: h?.name ?? host }
     }
     levelCell.set({ place, key: v })
   }
@@ -297,11 +288,9 @@ function LevelPicker(p: { level: SettingsLevel; choices: LayerChoice[]; spaces: 
           : item(key, s.name, "folder-kanban")
       })
   const projects = spaceItems(undefined)
-  const hosts = p.hosts.map((h) => item(`host::${h.id.replace(/-/g, "")}`, h.name, "server"))
   const items: MenuItem[] = [
     ...own.map((c) => item(levelKey(c), c.label, levelIcon(c.scope), "own")),
     ...(projects.length ? [submenu("Projects", projects, { icon: "folder-kanban", group: "all" })] : []),
-    ...(hosts.length ? [submenu("Hosts", hosts, { icon: "server", group: "all" })] : []),
     item("global::", "Server", "globe", "server"),
   ]
   const current =
@@ -321,8 +310,6 @@ interface SettingsProps {
   /** The namespace and category the page shows. */
   namespace: string
   category: string
-  /** The machines the level picker offers. */
-  hosts?: Loaded<HostInfo[]>
   /** Called each time the page shows: Settings reads its categories again then. */
   onShow?: () => void
 }
@@ -332,23 +319,21 @@ const categoryOf = (s: Setting) => s.declaration?.category || "General"
 
 /** Whether a setting is shown in Settings: what clients keep for the person (`hubPrefs`) is not set by hand. */
 export const listedSetting = (s: Pick<Setting, "namespace" | "key">) =>
-  !(s.namespace === "rookery" && s.key.startsWith(CLIENT_PREFIX))
+  !(s.namespace === "magpie" && s.key.startsWith(CLIENT_PREFIX))
 
 function SettingsInner(p: SettingsProps) {
   const ctx = p.ctx
   const level = useCell(levelCell)
   const place = level.place
-  const spaces = useLoad(() => (ctx.api.has("rookery.spaces") ? ctx.api.spaces.list() : Promise.resolve([] as Space[])), [])
-  const hosts = useLoadedValue(p.hosts) ?? []
+  const spaces = useLoad(() => (ctx.api.has("magpie.spaces") ? ctx.api.spaces.list() : Promise.resolve([] as Space[])), [])
   const data = useLoad(
-    () => orNone(ctx.api.settings.list(p.namespace, { space: place.space?.id, host: place.host?.id }), [] as Setting[]),
-    [p.namespace, place.space?.id, place.host?.id],
+    () => orNone(ctx.api.settings.list(p.namespace, { space: place.space?.id }), [] as Setting[]),
+    [p.namespace, place.space?.id],
   )
   const spaceList = spaces.value() ?? []
   const choices = useMemo(
-    () =>
-      layerChoices({ space: place.space?.id, host: place.host?.id }, spaceChain(spaceList, place.space?.id), place.host?.label),
-    [spaceList, place.space?.id, place.host?.id, place.host?.label],
+    () => layerChoices({ space: place.space?.id }, spaceChain(spaceList, place.space?.id)),
+    [spaceList, place.space?.id],
   )
   const layer = choices.find((c) => levelKey(c) === level.key) ?? choices.find((c) => c.scope === "user")!
 
@@ -369,7 +354,7 @@ function SettingsInner(p: SettingsProps) {
   return (
     <section className="rk-settings" aria-label={p.category}>
       <PageHead
-        title={<LevelPicker level={level} choices={choices} spaces={spaceList} hosts={hosts} />}
+        title={<LevelPicker level={level} choices={choices} spaces={spaceList} />}
         search={{ value: query, onChange: setQuery, placeholder: "Find a setting" }}
         actions={[
           {
@@ -402,19 +387,11 @@ function SettingsInner(p: SettingsProps) {
   )
 }
 
-/** A Loaded store's value, redrawn as it changes; undefined without a store. */
-function useLoadedValue<T>(l: Loaded<T> | undefined): T | undefined {
-  useSyncExternalStore(l?.subscribe ?? noSubscribe, l?.version ?? noVersion, l?.version ?? noVersion)
-  return l?.value()
-}
-const noSubscribe = () => () => {}
-const noVersion = () => 0
-
 /** One category of a namespace's settings, at the level picked in its head. */
 export function SettingsPage(p: SettingsProps) {
   const onShow = p.onShow
   useEffect(() => onShow?.(), [onShow])
-  if (!p.ctx.api.has("rookery.settings")) return <Missing api={p.ctx.api} facet="rookery.settings" what="Settings" />
+  if (!p.ctx.api.has("magpie.settings")) return <Missing api={p.ctx.api} facet="magpie.settings" what="Settings" />
   return <SettingsInner {...p} />
 }
 
@@ -458,7 +435,7 @@ export function settingsCategories(
     // A namespace whose settings could not be read still has its page, which says why, with a retry.
     if (g.failed) cats.set("General", [])
     for (const [category, settings] of cats) {
-      const own = g.namespace === "rookery"
+      const own = g.namespace === "magpie"
       out.push({
         id: `${ns}.settings.${slug(g.namespace)}.${slug(category)}`,
         namespace: g.namespace,
@@ -480,7 +457,7 @@ export function settingsCategories(
  * The hub's settings as pages of Settings, one for each category, under `group` from `order` on. They are read once
  * the module starts and again by `sync` (after a plugin brings settings of its own).
  */
-export function settingsPages(ctx: Ctx, hosts: Loaded<HostInfo[]>, group: string, order: number) {
+export function settingsPages(ctx: Ctx, group: string, order: number) {
   const shown = new Map<string, () => void>()
   let ids: string[] = []
   let seq = 0
@@ -488,7 +465,7 @@ export function settingsPages(ctx: Ctx, hosts: Loaded<HostInfo[]>, group: string
   // The toast for an unreadable list comes once until a read works.
   let told = false
   const sync = async () => {
-    if (!ctx.api.has("rookery.settings")) return
+    if (!ctx.api.has("magpie.settings")) return
     synced = Date.now()
     const n = ++seq
     try {
@@ -514,7 +491,7 @@ export function settingsPages(ctx: Ctx, hosts: Loaded<HostInfo[]>, group: string
         }
       cats.forEach((c, i) => {
         if (shown.has(c.id)) return
-        const page = () => <SettingsPage ctx={ctx} namespace={c.namespace} category={c.category} hosts={hosts} onShow={fresh} />
+        const page = () => <SettingsPage ctx={ctx} namespace={c.namespace} category={c.category} onShow={fresh} />
         shown.set(
           c.id,
           ctx.ui.node({

@@ -22,8 +22,8 @@ integrations/parrot/   @crow/parrot: coding agents, their sessions and chats, mo
 desktop-electron/      The desktop app: Electron with a TypeScript main process and a slim Go hub sidecar
 docs/                  ui.md: the host API modules draw with (names, types, props); the behaviour is Crow's spec
                        in aiviarium/specs (crow/spec)
-deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install), Rookery
-                       (@rookery/api, and the dev hub the console's browser tests run against) and Parrot
+deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install), Rookery and Magpie
+                       (@rookery/api, @aiviarium/magpie-api, and the dev hub the console's browser tests run against) and Parrot
                        (@aiviarium/parrot-api, and the service the agents' browser tests run on its fake agent)
 ```
 

@@ -1,4 +1,4 @@
-// Notifications: the person's inbox on rookery.notify, new ones as they come (a toast, and the system's notification
+// Notifications: the person's inbox on magpie.notify, new ones as they come (a toast, and the system's notification
 // where they asked for it), answering those that ask something, and the kinds they muted.
 
 import {
@@ -47,7 +47,7 @@ export function notifyStore(ctx: Ctx, o: { retryMs?: number } = {}) {
   const prefs = new Map<string, NotifyPreference>()
   const fresh = new Set<(n: Note) => void>()
   const listeners = new Set<() => void>()
-  const has = () => ctx.api.has("rookery.notify")
+  const has = () => ctx.api.has("magpie.notify")
   const changed = () => {
     hub.notify()
     for (const f of listeners) f()

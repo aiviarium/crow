@@ -155,7 +155,7 @@ function peopleCell(ctx: Ctx): Cell<ReadonlyMap<string, string>> {
   if (!c) {
     c = cell<ReadonlyMap<string, string>>(new Map())
     peopleCache.set(ctx.api, c)
-    if (ctx.api.has("rookery.users")) {
+    if (ctx.api.has("magpie.users")) {
       ctx.api.users
         .list()
         .then((us) => c!.set(new Map(us.map((u) => [u.principal, u.name]))))

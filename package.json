@@ -9,6 +9,7 @@
     "deps/sparrow/packages/sparrow",
     "deps/sparrow/packages/client",
     "deps/rookery/api",
+    "deps/magpie/packages/api",
     "deps/parrot/packages/parrot-api",
     "deps/parrot/packages/parrot-agents",
     "deps/parrot/packages/parrot-service"

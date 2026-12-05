@@ -147,7 +147,7 @@ export async function connect(info: Info, token: string, name: string) {
 
 /**
  * Every place the console offers: the views of its activity bar, and each view's entries in the side bar. The dev hub
- * runs none of the platform's parts until mono#136, so the views that need their facets are not among them.
+ * runs none of the platform's parts (Magpie does), so the views that need their facets are not among them.
  */
 export async function offeredPlaces(page: Page): Promise<string[]> {
   const act = ".sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act"

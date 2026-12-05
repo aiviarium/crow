@@ -7,3 +7,6 @@
 [submodule "deps/parrot"]
 	path = deps/parrot
 	url = https://github.com/aiviarium/parrot.git
+[submodule "deps/magpie"]
+	path = deps/magpie
+	url = https://github.com/aiviarium/magpie.git

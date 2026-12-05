@@ -1,4 +1,4 @@
-// Messages: the store against a fake rookery.messages (the list, a timeline and its pages, the live watch with unread
+// Messages: the store against a fake magpie.messages (the list, a timeline and its pages, the live watch with unread
 // counts, threads, read state), a conversation as an item, the text of a message, and a conversation's page.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
@@ -112,7 +112,7 @@ class Feed implements Call {
   }
 }
 
-/** A hub with rookery.messages: conversations and their messages, and each watch opened. */
+/** A hub with magpie.messages: conversations and their messages, and each watch opened. */
 class MessagesRpc extends FakeRpc {
   convs: Conversation[] = []
   all: ChatMessage[] = []
@@ -124,14 +124,14 @@ class MessagesRpc extends FakeRpc {
   hold: Promise<void> | undefined
   constructor() {
     super()
-    this.facetNames.push("rookery.messages", "rookery.blobs")
-    this.on("rookery.messages", "Conversations.conversations", async () => this.convs.map((c) => structuredClone(c)))
-    this.on("rookery.messages", "Conversations.conversation", async (id) => {
+    this.facetNames.push("magpie.messages", "magpie.blobs")
+    this.on("magpie.messages", "Conversations.conversations", async () => this.convs.map((c) => structuredClone(c)))
+    this.on("magpie.messages", "Conversations.conversation", async (id) => {
       const c = this.convs.find((x) => x.id === id)
       if (!c) throw new RpcError(Code.notFound, "no such conversation")
       return c
     })
-    this.on("rookery.messages", "Messages.messages", async (q) => {
+    this.on("magpie.messages", "Messages.messages", async (q) => {
       let list = this.all.filter((m) => m.conversation === q.conversation && (q.thread ? m.thread === q.thread : !m.thread))
       if (q.before !== undefined) list = list.filter((m) => m.seq < q.before!)
       if (q.after !== undefined) list = list.filter((m) => m.seq > q.after!)
@@ -140,12 +140,12 @@ class MessagesRpc extends FakeRpc {
       list = q.after !== undefined ? list.slice(0, limit) : list.slice(-limit)
       return { messages: list, more, version: 100 }
     })
-    this.on("rookery.messages", "Messages.message", async (id) => {
+    this.on("magpie.messages", "Messages.message", async (id) => {
       const m = this.all.find((x) => x.id === id)
       if (!m) throw new RpcError(Code.notFound, "no such message")
       return m
     })
-    this.on("rookery.messages", "Messages.post", async (r) => {
+    this.on("magpie.messages", "Messages.post", async (r) => {
       this.posts.push({ body: r.body, attachments: r.attachments ?? [] })
       const c = this.convs.find((x) => x.id === r.conversation)!
       const m = msg(c, c.lastSeq + 1, r.body, {
@@ -157,22 +157,22 @@ class MessagesRpc extends FakeRpc {
       this.all.push(m)
       return m
     })
-    this.on("rookery.messages", "Messages.react", async (r) => {
+    this.on("magpie.messages", "Messages.react", async (r) => {
       const m = this.all.find((x) => x.id === r.message)!
       m.reactions = [{ emoji: r.emoji, count: 1, mine: true, by: [ME] }]
       return m
     })
-    this.on("rookery.messages", "Messages.unreact", async (r) => {
+    this.on("magpie.messages", "Messages.unreact", async (r) => {
       const m = this.all.find((x) => x.id === r.message)!
       m.reactions = []
       return m
     })
-    this.on("rookery.messages", "Conversations.markRead", async (r) => {
+    this.on("magpie.messages", "Conversations.markRead", async (r) => {
       const c = this.convs.find((x) => x.id === r.conversation)!
       c.readSeq = Math.max(c.readSeq, r.seq)
       return c
     })
-    this.on("rookery.users", "Users.me", async () => ({
+    this.on("magpie.users", "Users.me", async () => ({
       user: { id: "0190a1b2c3d47e5f8a6b00000000ada0" } as never,
       admin: true,
       personalSpace: SPACE,
@@ -404,7 +404,7 @@ group("the store", () => {
     const c = conv("general")
     fake.convs = [c]
     fake.fill(c, 2)
-    fake.on("rookery.messages", "Messages.deleteMessage", async () => null as never)
+    fake.on("magpie.messages", "Messages.deleteMessage", async () => null as never)
     store.open(c.id)
     await until(() => store.timeline(c.id)?.loading === false, "the page")
     const [a, b] = store.timeline(c.id)!.messages
@@ -839,8 +839,8 @@ group("a conversation's page and its places", () => {
     const c = conv("pics", { lastSeq: 1, readSeq: 1 })
     fake.convs = [c]
     fake.all = [msg(c, 1, "look", { attachments: [{ blob: "b1", name: "cat.png", contentType: "image/png", size: 3 }] })]
-    fake.on("rookery.blobs", "Blobs.get", async () => ({ id: "b1", name: "cat.png", contentType: "image/png", size: 3 }) as never)
-    fake.on("rookery.blobs", "Blobs.read", async () => new Uint8Array([1, 2, 3]) as never)
+    fake.on("magpie.blobs", "Blobs.get", async () => ({ id: "b1", name: "cat.png", contentType: "image/png", size: 3 }) as never)
+    fake.on("magpie.blobs", "Blobs.read", async () => new Uint8Array([1, 2, 3]) as never)
     store.ensure()
     await until(() => store.loaded(), "the list")
     const el = document.createElement("div")

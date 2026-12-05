@@ -1,4 +1,4 @@
-// A project's sources need the platform's projects, which `rookery serve` does not run until mono#136, so the dev hub has
+// A project's sources need the platform's projects, which `rookery serve` no longer runs (Magpie does), so the dev hub has
 // none. Their journeys (registering a checkout, files, history, change requests and checks) come back here against
 // Magpie under #136; the views' unit tests stay.
 //

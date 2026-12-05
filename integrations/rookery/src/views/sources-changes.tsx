@@ -213,7 +213,7 @@ export function eventRow(e: SourceEvent, who: (p: string) => string): RowItem {
   return {
     id: String(e.seq),
     label: e.summary,
-    sub: `${who(e.actor)} · ${ago(e.at)}${e.namespace && e.namespace !== "rookery" ? ` · ${e.namespace}` : ""}`,
+    sub: `${who(e.actor)} · ${ago(e.at)}${e.namespace && e.namespace !== "magpie" ? ` · ${e.namespace}` : ""}`,
     icon: eventIcon(e),
     onOpen: link ? () => void openWeb(link) : undefined,
   }

@@ -1,4 +1,4 @@
-// Messages need the platform's rookery.messages and rookery.users, which `rookery serve` does not run until mono#136, so
+// Messages need the platform's magpie.messages and magpie.users, which `rookery serve` no longer runs (Magpie does), so
 // the dev hub has neither. Their journeys (the conversation with oneself, the timeline, reactions, threads, mentions
 // and their notifications, the member's view of people, the phone layout) come back here against Magpie under #136;
 // the views' unit tests (test/messages.test.tsx) stay.
