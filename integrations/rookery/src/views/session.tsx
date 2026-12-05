@@ -285,37 +285,28 @@ export function sessionActions(
   return items
 }
 
-/** The agents a terminal can be started as: the host's templates, Claude Code and Codex. */
-function agentOptions(templates: TerminalTemplate[]) {
-  return [
-    { value: "cmd:claude", label: "Claude Code" },
-    { value: "cmd:codex --no-daemon", label: "Codex" },
-    ...templates.filter((t) => !t.error).map((t) => ({ value: `tpl:${t.name}`, label: t.name })),
-  ]
-}
-
 /** Starts a coding agent with its task in a lasting terminal. */
 export function StartAgent(p: { ctx: Ctx; host: string; open: boolean; onClose: () => void; started: (s: Session) => void }) {
   const h = p.ctx.api.host(p.host)
   const templates = useLoad(() => h.terminals.templates().catch(() => [] as TerminalTemplate[]), [p.host])
+  // The host's templates name the agents: Parrot's agents feature adds one for each CLI it installs.
+  const agents = (templates.value() ?? []).filter((t) => !t.error).map((t) => ({ value: t.name, label: t.name }))
   return (
     <Dialog open={p.open} onClose={p.onClose} title="Start an agent">
       {p.open ? (
         <Form
           fields={[
-            { key: "agent", kind: "enum", title: "Agent", required: true, options: agentOptions(templates.value() ?? []) },
+            { key: "agent", kind: "enum", title: "Agent", required: true, options: agents },
             { key: "task", kind: "longtext", title: "Task" },
             { key: "cwd", kind: "text", title: "Folder", placeholder: "~" },
           ]}
-          value={{ agent: "cmd:claude" }}
+          value={{ agent: agents[0]?.value }}
           submit="Start"
           onSubmit={async (v) => {
             const agent = String(v.agent)
             const task = String(v.task ?? "").trim()
             const cwd = String(v.cwd ?? "").trim()
-            const s = agent.startsWith("tpl:")
-              ? await h.terminals.run({ template: agent.slice(4), task, cwd, size: { cols: 120, rows: 32 } })
-              : await h.terminals.run({ command: agent.slice(4).split(" "), task, cwd, size: { cols: 120, rows: 32 } })
+            const s = await h.terminals.run({ template: agent, task, cwd, size: { cols: 120, rows: 32 } })
             p.onClose()
             p.started(s)
           }}

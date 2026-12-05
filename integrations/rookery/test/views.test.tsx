@@ -681,6 +681,7 @@ group("terminals", () => {
       labels: { team: "blue" },
       agent: { state: "working" },
     })
+    fake.onHost("Terminals.templates", () => [{ name: "Claude Code", description: "", command: "claude" }])
     const hostRef = { kind: `${NS}.host`, id: HOST_ID, label: "web-1" }
     const d = keep(draw((c) => collected(c, hostViews(c, places).HostSessions, "table", hostRef), {}, fake))
     const opened: string[] = []
@@ -698,7 +699,7 @@ group("terminals", () => {
       fill(document.body, "Task", "fix the test")
       submit(document.body.querySelector(".sp-dialog") as Element)
       await until(() => opened.length === 1, "the new terminal opened")
-      expect(fake.called("Terminals.run")[0]?.input).toMatchObject({ command: ["claude"], task: "fix the test" })
+      expect(fake.called("Terminals.run")[0]?.input).toMatchObject({ template: "Claude Code", task: "fix the test" })
     } finally {
       nav.open = was
     }
