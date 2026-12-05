@@ -55,6 +55,9 @@ const css = `
   .sp-main__inner:has(.rk-term-view) { max-width: none; }
   .sp-view-stack:has(> .rk-term-view) { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; }
   .rk-term-view { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; }
+  .rk-term-view__status { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .rk-term-view__message { min-width: 0; overflow: hidden; color: var(--sp-text-2); font-size: var(--sp-fs-caption); text-overflow: ellipsis; white-space: nowrap; }
+  :is(.sp-egroup__body, .sp-bench__sidepage)[data-fill] .rk-term-view__status { padding: 4px 8px; }
   /* Edge to edge where the workbench's group is the page's frame. */
   :is(.sp-egroup__body, .sp-bench__sidepage)[data-fill] .rk-term-view { gap: 0; }
   :is(.sp-egroup__body, .sp-bench__sidepage)[data-fill] .rk-term-pane { min-height: 0; }

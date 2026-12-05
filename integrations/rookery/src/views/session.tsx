@@ -18,13 +18,30 @@ export const SESSIONS_RETRY_MS = 2_000
 
 export const sessionTitle = (s: Session) => s.title || s.command.join(" ") || s.kind
 
-/** A session's state in a word: what its agent says, else whether it runs. */
+/** What a terminal's program reports, as a word and a tone: blocked says what on, other words count as idle. */
+export function statusWord(a: NonNullable<Session["agent"]>): { tone: Tone; word: string } {
+  switch (a.state) {
+    case "working":
+      return { tone: "info", word: "working" }
+    case "blocked": {
+      const word = { permission: "needs permission", question: "has a question", auth: "needs sign-in" }[a.blockedOn ?? ""]
+      return { tone: "warn", word: word ?? "blocked" }
+    }
+    case "done":
+      return { tone: "ok", word: "done" }
+    case "error":
+      return { tone: "danger", word: "error" }
+    case "running":
+      return { tone: "ok", word: "running" }
+    default:
+      return { tone: "ok", word: "idle" }
+  }
+}
+
+/** A session's state in a word: what its program reports, else whether it runs. */
 export function sessionState(s: Session): { tone: Tone; word: string } {
   if (s.state === "exited") return { tone: "neutral", word: s.exitCode ? `exited ${s.exitCode}` : "exited" }
-  const a = s.agent?.state
-  if (!a) return { tone: "ok", word: "running" }
-  const tone: Record<string, Tone> = { working: "info", blocked: "warn", error: "danger", idle: "ok", done: "ok" }
-  return { tone: tone[a] ?? "neutral", word: a }
+  return s.agent?.state ? statusWord(s.agent) : { tone: "ok", word: "running" }
 }
 
 /** The labels a person set, as key=value. */
@@ -450,7 +467,14 @@ export function sessionPage(ctx: Ctx) {
         <div className="rk-term-view">
           {/* The terminal fills the page: its state shows only when it says more than that it runs (an agent waiting, ended). */}
           {info && sessionState(info).word !== "running" ? (
-            <State tone={sessionState(info).tone}>{sessionState(info).word}</State>
+            <div className="rk-term-view__status">
+              <State tone={sessionState(info).tone}>{sessionState(info).word}</State>
+              {info.agent?.message ? (
+                <span className="rk-term-view__message" data-tip={info.agent.message}>
+                  {info.agent.message}
+                </span>
+              ) : null}
+            </div>
           ) : null}
           {firstErr ? <Callout tone="warn" title={describe(firstErr)} /> : null}
           {/* Drawn again only when what draws it changes, not on every change the watch brings. */}

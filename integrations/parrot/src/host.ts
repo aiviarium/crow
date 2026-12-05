@@ -103,6 +103,21 @@ export function hostAccess(wire: Wire, facet: string): HostAccess {
   return out
 }
 
+/** What a terminal's program reports, as a word: blocked says what on, other words count as idle. */
+export function statusWord(a: { state: string; blockedOn?: string }): string {
+  switch (a.state) {
+    case "working":
+    case "done":
+    case "error":
+    case "running":
+      return a.state
+    case "blocked":
+      return { permission: "needs permission", question: "has a question", auth: "needs sign-in" }[a.blockedOn ?? ""] ?? "blocked"
+    default:
+      return "idle"
+  }
+}
+
 function terminalsOf(wire: Wire, node: string): HostTerminals {
   const of = (s: rkhost.Session): HostTerminal => ({
     id: s.id,
@@ -110,7 +125,7 @@ function terminalsOf(wire: Wire, node: string): HostTerminals {
     cwd: s.cwd,
     labels: s.labels ?? {},
     running: s.state !== "exited",
-    agent: s.agent?.state ? String(s.agent.state) : undefined,
+    agent: s.agent?.state ? statusWord(s.agent) : undefined,
   })
   return {
     async list() {
