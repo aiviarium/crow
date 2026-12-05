@@ -20,13 +20,14 @@ import {
   useCell,
   useVersion,
 } from "@crow/kit"
-import { ChatMedia, type ChatMediaItem, MediaViewer } from "@crow/ui/chat"
-import { Composer, type ComposerAttachment, type ComposerItem, type ComposerSubmit, type ComposerValue } from "@crow/ui/composer"
+import { ChatMedia, type ChatMediaItem } from "@crow/ui/chat"
+import { Composer, type ComposerItem, type ComposerSubmit, type ComposerValue } from "@crow/ui/composer"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { ChatMessage, Conversation, MessageAttachment } from "../api"
 import { ago, atLeast } from "../format"
 import { describe } from "../rpc"
 import { type Ctx, drawnOnce, kinds, peopleOf } from "./common"
+import { useDraftFiles } from "./draft-files"
 import { fileUrl, imageUrl } from "./images"
 import { MessageText, type TextLinks } from "./message-text"
 import { type MessagesStore, unreadOf } from "./messages-store"
@@ -451,15 +452,17 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
 
   function Attachments(p: { items: MessageAttachment[] }) {
     const [urls, setUrls] = useState<Record<string, string | undefined>>({})
-    const [viewing, setViewing] = useState<number | null>(null)
+    // Blobs that couldn't be read: asking again each time another one resolves would only fail again.
+    const unreadable = useRef(new Set<string>())
     useEffect(() => {
       let gone = false
       for (const a of p.items) {
-        if (urls[a.blob] !== undefined) continue
+        if (urls[a.blob] !== undefined || unreadable.current.has(a.blob)) continue
         const isMedia = /^(image|audio|video)\//i.test(a.contentType)
         if (!isMedia) continue
         void (a.contentType.startsWith("image/") ? imageUrl(ctx.api, a.blob) : fileUrl(ctx.api, a.blob)).then((u) => {
-          if (!gone && u) setUrls((now) => ({ ...now, [a.blob]: u }))
+          if (!u) unreadable.current.add(a.blob)
+          else if (!gone) setUrls((now) => ({ ...now, [a.blob]: u }))
         })
       }
       return () => {
@@ -485,11 +488,11 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
         ...(kind !== "file" && !src ? { pending: true } : {}),
       }
     })
-    const images = media.filter((m) => m.kind === "image" && m.src)
     return (
       <div className="rk-chat__media">
         <ChatMedia
           items={media}
+          // Images open in the part's own viewer; this is what a file card does.
           onOpen={(item) => {
             const a = p.items[media.indexOf(item)]
             if (!a) return
@@ -502,9 +505,6 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
             })
           }}
         />
-        {viewing !== null ? (
-          <MediaViewer open items={images} index={viewing} onClose={() => setViewing(null)} onIndexChange={setViewing} />
-        ) : null}
       </div>
     )
   }
@@ -532,7 +532,6 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
 
   function MessageComposer(p: { conv: Conversation; thread?: string; label: string }) {
     const [value, setValue] = useState<ComposerValue>([])
-    const [files, setFiles] = useState<(ComposerAttachment & { blob: string })[]>([])
     const [people, setPeople] = useState<ComposerItem[]>([])
     const [busy, setBusy] = useState(false)
     const input = useRef<HTMLInputElement | null>(null)
@@ -541,39 +540,25 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
       void mentionItems("").then(setPeople)
     }, [])
 
-    const upload = async (list: File[]) => {
-      for (const f of list.slice(0, MAX_ATTACHMENTS - files.length)) {
-        try {
-          const info = await ctx.api.blobs.put(
-            f.name,
-            f.type || "application/octet-stream",
-            new Uint8Array(await f.arrayBuffer()),
-          )
-          const image = f.type.startsWith("image/")
-          setFiles((now) => [
-            ...now,
-            {
-              id: info.id,
-              blob: info.id,
-              name: f.name,
-              kind: image ? "image" : "file",
-              ...(image ? { preview: URL.createObjectURL(f) } : {}),
-            },
-          ])
-        } catch (e) {
-          fail(`${f.name} wasn't attached`)(e)
-        }
-      }
-    }
+    const draft = useDraftFiles({
+      max: MAX_ATTACHMENTS,
+      put: async (f) =>
+        (await ctx.api.blobs.put(f.name, f.type || "application/octet-stream", new Uint8Array(await f.arrayBuffer()))).id,
+      failed: (f, e) => fail(`${f.name} wasn't attached`)(e),
+    })
 
     const send = async (s: ComposerSubmit) => {
       const body = markdownOf(s.value)
-      if (busy || (!body && !files.length)) return
+      if (busy || (!body && !draft.current().length)) return
       setBusy(true)
       try {
+        // A file still uploading when Send is pressed goes with the message.
+        await draft.settled()
+        const files = draft.current()
+        if (!body && !files.length) return
         await store.post(p.conv.id, body, { thread: p.thread, attachments: files.map((f) => f.blob) })
         setValue([])
-        setFiles([])
+        draft.clear()
       } catch (e) {
         fail("The message wasn't sent")(e)
       } finally {
@@ -596,10 +581,10 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
               if (n === asked.current) setPeople(items)
             })
           }}
-          attachments={files}
-          onAttach={files.length < MAX_ATTACHMENTS ? () => input.current?.click() : undefined}
-          onRemoveAttachment={(id) => setFiles((now) => now.filter((f) => f.id !== id))}
-          onAttachFiles={(list) => void upload(list)}
+          attachments={draft.files}
+          onAttach={draft.room ? () => input.current?.click() : undefined}
+          onRemoveAttachment={draft.remove}
+          onAttachFiles={draft.add}
           disabled={busy}
         />
         <input
@@ -609,7 +594,7 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
           hidden
           aria-label="Attach files"
           onChange={(e) => {
-            void upload([...(e.target.files ?? [])])
+            draft.add([...(e.target.files ?? [])])
             e.target.value = ""
           }}
         />
@@ -622,7 +607,8 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
     const [people, setPeople] = useState<ComposerItem[]>([])
     const save = async (s: ComposerSubmit) => {
       const body = markdownOf(s.value)
-      if (!body) return
+      // A message that carries files may have no text.
+      if (!body && !p.message.attachments?.length) return
       try {
         if (body !== p.message.body) await store.edit(p.message.id, body)
         p.done()
@@ -865,7 +851,11 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
             Read only
           </Callout>
         ) : writable(conv) ? (
-          <MessageComposer conv={conv} label={conv.kind === "channel" ? `Message #${conv.name}` : "Write a message"} />
+          <MessageComposer
+            key={conv.id}
+            conv={conv}
+            label={conv.kind === "channel" ? `Message #${conv.name}` : "Write a message"}
+          />
         ) : null}
       </div>
     )
@@ -940,7 +930,7 @@ export function messagesPlace(ctx: Ctx, store: MessagesStore, ids: { thread: str
               void store.react(m, e, !x.reactions.some((r) => r.emoji === e && r.mine)).catch(fail("The reaction wasn't saved"))
           }}
         />
-        {conv && writable(conv) ? <MessageComposer conv={conv} thread={root} label="Reply" /> : null}
+        {conv && writable(conv) ? <MessageComposer key={`${conv.id}/${root}`} conv={conv} thread={root} label="Reply" /> : null}
       </div>
     )
   }
