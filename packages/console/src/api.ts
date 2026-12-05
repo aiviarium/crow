@@ -259,6 +259,9 @@ export type ExecResult = machines.ExecResult
 type Interfaces = RookeryInterfaces & MagpieInterfaces
 export const descriptors = { ...rookeryDescriptors, ...magpieDescriptors }
 
+/** Magpie's interfaces, for what its own pages say about the hub's versions of them. */
+export const magpieIfaces = Object.keys(magpieDescriptors) as (keyof typeof magpieDescriptors)[]
+
 /** An interface's name, as generated.ts has it. */
 export type Iface = keyof Interfaces
 /** A method of an interface, as Service.method. */

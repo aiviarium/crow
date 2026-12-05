@@ -2,9 +2,17 @@
 // is a page of Settings; a page shows where each value comes from and edits one level at a time, picked in its head
 // and kept across the pages, opening at the project the person came from.
 
-import type { Setting, SettingLayer, SettingLayerRef, SettingPlace, SettingScope, Space } from "@crow/console/api"
+import {
+  magpieIfaces,
+  type Setting,
+  type SettingLayer,
+  type SettingLayerRef,
+  type SettingPlace,
+  type SettingScope,
+  type Space,
+} from "@crow/console/api"
 import { copyText } from "@crow/console/clipboard"
-import { Loading, Missing, useAction } from "@crow/console/common"
+import { CompatNotes, Loading, Missing, useAction } from "@crow/console/common"
 import { useLoad } from "@crow/console/load"
 import { describe, orNone } from "@crow/console/rpc"
 import { fromValue, show, toValue } from "@crow/console/value"
@@ -368,6 +376,7 @@ function SettingsInner(p: SettingsProps) {
           },
         ]}
       />
+      <CompatNotes api={ctx.api} ifaces={magpieIfaces} />
       <Loading data={data} what="the settings">
         {(all) => {
           const rows = all.filter(keep)
