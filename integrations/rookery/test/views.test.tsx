@@ -616,6 +616,51 @@ group("host", () => {
     expect(document.body.querySelector("[role=radiogroup]")).toBeNull()
     expect(fake.called("Files.accounts")).toHaveLength(0)
   })
+  test("a file row's Rename is one host call, allowed for folders, and a taken name says so", async () => {
+    const fake = new FakeRpc()
+    const t0 = new Date()
+    fake.onHost("Files.list", (r) => ({
+      path: r.path,
+      entries:
+        r.path === "/srv"
+          ? [
+              { path: "/srv/docs", kind: "directory" as const, size: 0, mode: 0o755, modifiedAt: t0 },
+              { path: "/srv/README.txt", kind: "file" as const, size: 6, mode: 0o644, modifiedAt: t0 },
+            ]
+          : [],
+    }))
+    let taken = false
+    fake.onHost("Files.rename", (r) => {
+      if (taken) throw new RpcError(Code.alreadyExists, `${r.to} exists`)
+      return { path: r.to, kind: "directory" as const, size: 0, mode: 0o755, modifiedAt: t0 }
+    })
+    const d = keep(
+      draw((c) => hostViews(c, places).HostFiles, { target: { kind: `${NS}.host`, id: HOST_ID, label: "web-1" } }, fake),
+    )
+    await until(() => text(d.el).includes("docs"), "the folder row")
+    let answer = "guides"
+    Object.assign(d.ctx.ui, { prompt: async () => answer })
+    const rename = async (name: string) => {
+      const row = [...d.el.querySelectorAll<HTMLElement>("[role=treeitem] .sp-tree__row")].find((x) => text(x).includes(name))!
+      act(() => {
+        row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }))
+      })
+      await flush(20)
+      const item = [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => text(x).trim() === "Rename")!
+      expect(item.hasAttribute("disabled") || item.getAttribute("aria-disabled") === "true").toBe(false)
+      item.click()
+      await flush(20)
+    }
+    await rename("docs")
+    expect(fake.called("Files.rename")).toHaveLength(1)
+    expect(fake.called("Files.rename")[0]?.input).toEqual({ from: "/srv/docs", to: "/srv/guides" })
+    expect(fake.called("Files.write")).toHaveLength(0)
+    expect(fake.called("Files.remove")).toHaveLength(0)
+    taken = true
+    answer = "notes"
+    await rename("README.txt")
+    expect(d.toasts.at(-1)).toMatchObject({ title: "Renaming failed", description: "notes is taken", tone: "danger" })
+  })
   const hostRef = { kind: `${NS}.host`, id: HOST_ID, label: "web-1" }
   /** One of a host's collections, as the shell draws it for the host. */
   const hostList = (make: (v: ReturnType<typeof hostViews>) => Parameters<typeof collected>[1], fake = new FakeRpc()) =>
