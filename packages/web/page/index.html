@@ -462,7 +462,10 @@
         // Otherwise start on the sign-in screen unless a hub is connected, directly or linked into this computer's
         // hub; closing it stays on this computer.
         const linked = (activeCfg?.peers || []).length > 0 || (activeCfg?.savedProfiles || []).some((p) => p.kind === 'user-link');
-        if (startError || (!isRemote() && !linked)) ui.openSignIn(context);
+        // A hub whose version does not fit this Crow says so on the first step, with what to update.
+        const mismatch = startError && versionMessage(startError, crow, crow.hostApi);
+        if (mismatch) ui.openSignIn(context, { problem: { title: 'Can’t connect.', text: mismatch } });
+        else if (startError || (!isRemote() && !linked)) ui.openSignIn(context);
       }
 
       boot().catch((err) => {

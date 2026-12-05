@@ -27,6 +27,14 @@ function connections(over: Partial<Connections> = {}): Connections {
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe('sign-in steps', () => {
+  it('starts on the address with the problem that kept the hub in use from connecting', () => {
+    const problem = { title: 'Can’t connect.', text: 'The hub needs host API 3.4.0, and Crow 0.4.0 has 3.3.0. Update Crow.' };
+    const flow = createSignInFlow(connections(), { problem }, { onStep: () => {}, onClose: () => {} });
+    expect(flow.current()).toEqual({ kind: 'address', error: problem });
+    flow.start();
+    expect(flow.current()).toEqual({ kind: 'address', error: problem });
+  });
+
   it('goes from an address through the sign-in to linking the hub', async () => {
     const conn = connections();
     const steps: Step['kind'][] = [];

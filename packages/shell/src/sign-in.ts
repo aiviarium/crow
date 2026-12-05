@@ -13,6 +13,8 @@ export interface SignInOptions {
   hub?: { url: string; name?: string; rootKey?: string };
   /** Why the flow opened. 'expired' says the session ended before asking to sign in again. */
   reason?: 'expired';
+  /** What kept the hub in use from connecting, shown on the first step: a hub and a Crow whose versions do not fit. */
+  problem?: Friendly;
   /** The person has to finish: there is no close button and Escape does nothing. */
   required?: boolean;
   /** Connect this way without asking, when it is possible (for example signing in again to a hub in use). */
@@ -91,7 +93,7 @@ export interface SignInHooks {
 
 /** The sign-in flow's steps, without any drawing: what each action does and which step comes next. */
 export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: SignInHooks) {
-  let step: Step = { kind: 'address' };
+  let step: Step = opts.problem ? { kind: 'address', error: opts.problem } : { kind: 'address' };
   let run = 0; // bumps when the person goes back or closes, so late results of an abandoned step are dropped
   let waitingFor: Target | null = null;
 
@@ -320,7 +322,7 @@ export function createSignInFlow(conn: Connections, opts: SignInOptions, hooks: 
   function start(): void {
     if (opts.hub) void discover({ url: opts.hub.url, name: opts.hub.name || hostOf(opts.hub.url), host: hostOf(opts.hub.url), rootKey: opts.hub.rootKey });
     else if (opts.link) void begin(opts.link);
-    else go({ kind: 'address' });
+    else go(opts.problem ? { kind: 'address', error: opts.problem } : { kind: 'address' });
   }
 
   return {
