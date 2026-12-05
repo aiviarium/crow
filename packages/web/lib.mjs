@@ -6,6 +6,7 @@
 //   /lib/crow/kit/           @crow/kit: the UI kit modules import as @crow/kit
 //   /lib/crow/runtime/       the shared runtime the kit builds: React 19, Base UI, cmdk, xterm
 //   /lib/crow/shell/         @crow/shell: the stock shells, the hub screens and the playground
+//   /lib/crow/ui/            @crow/ui: Crow's parts (chat, composer, code), one copy for every integration
 //   /lib/crow/integrations/<name>/   each integration in package.json's crow.integrations
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -43,13 +44,17 @@ export function libTree() {
     ['/lib/crow/runtime/', join(kit, 'runtime')],
     ['/lib/crow/kit/', kit],
     ['/lib/crow/shell/', join(pkgDir('@crow/shell'), 'dist')],
+    ['/lib/crow/ui/', join(pkgDir('@crow/ui'), 'dist', 'lib')],
     ...integrations().map((i) => [`/lib/crow/integrations/${i.short}/`, i.dir]),
     ['/lib/sparrow-client/', join(pkgDir('@aiviarium/sparrow-client'), 'dist')],
     ['/lib/sparrow/', join(pkgDir('@aiviarium/sparrow'), 'dist')],
   ];
 }
 
-/** The page's import map: the packages above and the runtime the kit built (dist/runtime/importmap.json). */
+/**
+ * The page's import map: the packages above, the runtime the kit built (dist/runtime/importmap.json) and @crow/ui's
+ * entries (dist/lib/importmap.json).
+ */
 export function importMap() {
   const kit = join(pkgDir('@crow/kit'), 'dist');
   const runtime = JSON.parse(readFileSync(join(kit, 'runtime', 'importmap.json'), 'utf8')).imports;
@@ -65,6 +70,8 @@ export function importMap() {
     '@aiviarium/sparrow-client/ui': '/lib/crow/shell/hub-ui.js',
   };
   for (const [spec, rel] of Object.entries(runtime)) imports[spec] = `/lib/crow/runtime/${rel.replace(/^\.\//, '')}`;
+  const ui = JSON.parse(readFileSync(join(pkgDir('@crow/ui'), 'dist', 'lib', 'importmap.json'), 'utf8')).imports;
+  for (const [spec, rel] of Object.entries(ui)) imports[spec] = `/lib/crow/ui/${rel.replace(/^\.\//, '')}`;
   return { imports };
 }
 

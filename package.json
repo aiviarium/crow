@@ -14,7 +14,7 @@
     "deps/parrot/packages/parrot-service"
   ],
   "scripts": {
-    "build": "bun run --cwd packages/kit build && bun run --cwd packages/shell build && bun run --filter './integrations/*' build && bun run --cwd packages/web build",
+    "build": "bun run --cwd packages/kit build && bun run --cwd packages/shell build && bun run --cwd packages/ui build && bun run --filter './integrations/*' build && bun run --cwd packages/web build",
     "test": "bun run --filter './packages/*' --filter './integrations/*' test",
     "typecheck": "bun run --filter './packages/*' --filter './integrations/*' typecheck",
     "lint": "biome ci . && bun run --filter './packages/*' --filter './integrations/*' lint:tokens",
