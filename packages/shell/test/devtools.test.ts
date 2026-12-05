@@ -1,6 +1,6 @@
 // The developer page's recorder: what it keeps of the calls made on a session and of the schema's changes.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import type { Session } from '@aiviarium/sparrow';
 import { createRecorder } from '../src/devtools.js';
 

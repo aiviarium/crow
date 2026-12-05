@@ -129,7 +129,7 @@ test('the workbench opens Settings from the gear as a window, with the hub’s d
   // A window over the workbench: the tabs and the side bar under it stay as they were.
   const win = page.locator('.sp-settings-win');
   await expect(win).toBeVisible();
-  await expect(win.locator('.sp-side__label')).toHaveText(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'About']);
+  await expect(win.locator('.sp-side__label')).toHaveText(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'Health', 'About', 'Developer']);
   expect(await shell.locator('.sp-egroup__tabs [role="tab"]').allTextContents()).toEqual(tabs);
   await win.locator('.sp-side__label', { hasText: /^Storage$/ }).click();
   await expect(win.locator('[aria-current="page"]')).toContainText('Storage');

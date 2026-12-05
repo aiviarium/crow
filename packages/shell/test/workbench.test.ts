@@ -109,7 +109,7 @@ describe('workbench', () => {
     expect(act(el, 'Settings').getAttribute('aria-pressed')).toBe('true');
     const win = () => document.querySelector<HTMLElement>('.sp-settings-win');
     const labels = () => Array.from(win()!.querySelectorAll('.sp-side__label')).map((l) => l.textContent?.trim());
-    expect(labels()).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'About']);
+    expect(labels()).toEqual(['Appearance', 'Hubs', 'Sign-in', 'Storage', 'Hub access', 'Health', 'About', 'Developer']);
     expect(row(win()!, 'Appearance')!.getAttribute('aria-current')).toBe('page');
     expect(win()!.querySelector('.sp-settings-win__name')?.textContent).toBe('Appearance');
     // The search keeps the pages whose names or settings match.
@@ -119,7 +119,7 @@ describe('workbench', () => {
     expect(labels()).toEqual(['Appearance']);
     type(find, '');
     await tick();
-    expect(labels().length).toBe(6);
+    expect(labels().length).toBe(8);
     run(() => row(win()!, 'About')!.click());
     await tick();
     expect(win()!.querySelector('[data-screen="overview"]')).not.toBeNull();

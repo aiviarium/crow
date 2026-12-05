@@ -26,6 +26,8 @@ describe("machines", () => {
     expect(machineLabel("lab/host.web-1.parrot")).toBe("web-1 · lab")
     expect(machineLabel("parrot.studio")).toBe("parrot.studio")
     expect(machinesOf([{ name: "host.b.parrot" }, { name: "host.a.parrot" }]).map((m) => m.label)).toEqual(["a", "b"])
+    // The service's version, where its facet names it.
+    expect(machinesOf([{ name: "host.a.parrot", annotations: { "parrot.version": "0.13.0" } }])[0]!.version).toBe("0.13.0")
   })
 
   it("reads a Sparrow error's status and the service's words", () => {

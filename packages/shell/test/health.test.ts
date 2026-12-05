@@ -1,6 +1,6 @@
 // The health page's model: sources read at once, errors first, and a bundle with secrets redacted.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { diagnosticsBundle, readHealth, redact, type HealthSource } from '../src/health.js';
 
 const source = (title: string, findings: HealthSource extends { read(): Promise<infer R> } ? R : never): HealthSource => ({
