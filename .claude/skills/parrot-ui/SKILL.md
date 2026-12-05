@@ -11,6 +11,8 @@ Parrot runs coding agents (Claude Code, Codex, pi, opencode, ACP agents) on the 
 
 Many facets implement the interface, one per machine, each under its node's name (`host.web-1.parrot`, `lab/host.web-1.parrot`). So the integration names the interface's hash as `interface` in `dist/index.js` (written by `tools/bundle.ts`) and `packages/web/page/integrations.js` mounts it once, under `parrot.agents` as its namespace, while any facet implements it. It finds the facets itself with `host.implementationsOf(agentsHash)`.
 
+A second module, the agents' setup (`src/setup/`, `dist/setup.js`), is mounted once for every `rookery.console` facet, beside the Rookery console and under its namespace: a host's Agents page is one of the console's host pages (`rookery.console.host.agents`). It builds the page from `@crow/rookery/console`. The two modules reach each other through the capabilities in `src/caps.ts`: the agents offer `START_SESSION`, the setup offers `OPEN_AGENTS` (opens a host's Agents page) and `MANAGES_HOST` (whether the person manages a host, read from its access level when asked). The console offers `PERSON_NAME` (`@crow/rookery/caps`).
+
 The types and the client come from `@aiviarium/parrot-api` (`deps/parrot/packages/parrot-api`). Inside version 1 the interface only grows: read unknown enum values as "unknown" and draw an unknown item kind as a generic step.
 
 ## Where things are
@@ -38,6 +40,8 @@ The types and the client come from `@aiviarium/parrot-api` (`deps/parrot/package
 | `src/views/transcript.tsx` | Items as Crow's chat parts: prompts as bubbles, steps as tool steps, changed files as `DiffFiles` |
 | `src/markdown.tsx` | An agent's Markdown as React elements (never set as HTML; only web and mail links) |
 | `src/style.ts` | The `pa-*` classes, on tokens only |
+| `src/setup/app.tsx`, `src/setup/agents.tsx` | `registerSetup` and a host's Agents page: the agent CLIs the host's profile installs through the `parrot/agents` feature, with the status the host's Parrot service reports; adding and removing one saves the profile and applies it |
+| `src/setup/signin.tsx` | Signing an agent in through `Providers.signIn`, one step at a time. A ready agent on a person's account says whose (`Provider.owner`); a sign-in over another person's account fails with `failed_precondition`, and the dialog, which only managers reach, then offers Sign in anyway (`replace: true`) |
 
 ## Navigation
 
@@ -81,6 +85,8 @@ Open requests sit at the end of the conversation, oldest first. An approval is a
 | The nodes and the chat in happy-dom against the same | `test/views.test.tsx`, `test/render.ts` | `bun run test` |
 | The host side (terminal pane, checkout, widgets, files in a prompt, start on a branch) against a scripted host | `test/chat-host.test.tsx`, `test/host.test.ts`, `test/hosts.ts` | `bun run test` |
 | End to end in Chromium, desktop and phone (the hub has no Rookery host, so no terminal) | `e2e/chat.ts`, `e2e/hub.ts` | `bun run e2e` |
+| A host's Agents page in happy-dom, on the Rookery console's fake hub and test helpers | `test/setup.test.tsx` | `bun run test` |
+| The Agents page end to end against Rookery's dev hub with the Parrot plugin and Parrot's service on a host (CI runs it in the rookery job, which builds that hub) | `e2e/setup.ts` | `bun run e2e:setup` |
 
 Every test drives `parrot serve`'s runtime with the fake provider: its directives (`[[text:…]]`, `[[command:ls]]`, `[[edit:a.ts]]`, `[[approve:make]]`, `[[ask:Which?|a|b]]`, `[[hold]]`) script what the agent does, with no model and no timers. A held turn ends when it is steered or interrupted. Every wait has a deadline.
 

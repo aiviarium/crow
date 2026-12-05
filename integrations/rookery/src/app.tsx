@@ -1,14 +1,12 @@
 // Registers the console's pages, collections and panels in the hub's navigation tree, under its facet's namespace.
 
 import type { CollectionNode, Purpose, Ui } from "@crow/kit"
-import { MANAGES_HOST, type ManagesHost, OPEN_AGENTS, type OpenAgents, PERSON_NAME, type PersonName } from "./agentcaps"
 import type { Api } from "./api"
 import { avatarUrl } from "./avatar"
+import { PERSON_NAME, type PersonName } from "./caps"
 import type { CodeModule } from "./code/api"
 import type { CollabModule, EditorModule } from "./editor/api"
-import { atLeast } from "./format"
 import { accessPlace } from "./views/access"
-import { agentsView } from "./views/agents"
 import { type Caps, type Ctx, kinds, peopleOf } from "./views/common"
 import { documentsPlace, documentsStore } from "./views/documents"
 import { hostViews } from "./views/host"
@@ -754,23 +752,7 @@ export function registerConsole(
   // declares them. As with the person's name, only the hub's own Rookery does.
   const prefs = nameHub && caps ? provideHubPrefs(ctx, (p) => caps.provide("sparrow.hub.prefs", p)) : undefined
   const unwatchPrefs = prefs ? api.rpc.onChange(prefs.refresh) : undefined
-  // Parrot's start dialog sends people here to fix an agent that is signed out or missing.
-  const stopOpenAgents = caps?.provide<OpenAgents>(OPEN_AGENTS, (hex) => {
-    const id = hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
-    ui.nav.open({ kind: k.host, id }, { from: `${ns}.hosts`, page: `${ns}.host.agents` })
-  })
-
-  // Parrot offers to set up an API key only to those who may: the person's level on the host, read when it is asked.
-  const stopManages = caps?.provide<ManagesHost>(MANAGES_HOST, async (hex) => {
-    const id = hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
-    try {
-      return atLeast((await api.hosts.get(id)).level, "manage")
-    } catch {
-      return false
-    }
-  })
-
-  // Parrot names the owner of an account with it.
+  // Other modules name people with it.
   const stopPersonName = caps?.provide<PersonName>(PERSON_NAME, peopleOf(ctx))
 
   // What a link's tab is called before its page is known: a notification opening a conversation or a host.
@@ -789,7 +771,7 @@ export function registerConsole(
   for (const w of [...dashboardWidgets(ctx, hosts), ...projectWidgets(ctx)]) ui.widget(w)
 
   const hv = hostViews(ctx, ids)
-  // A host's eleven pages in three groups: using it, running what is on it, and setting it up. Its lists are
+  // A host's ten pages in three groups: using it, running what is on it, and setting it up. Its lists are
   // collections of the host, the rest pages. Their purposes say where each goes in a workspace: what is used on it and
   // what runs there (sessions, files, services, volumes) to browse, its overview its home, its units, logs and actions
   // what operates it, and Set up what configures it. The groups stay the immersive renderer's headings.
@@ -797,7 +779,6 @@ export function registerConsole(
     ["overview", "Overview", "activity", "Use", 0, hv.HostOverview],
     ["files", "Files", "folder", "Use", 2, hv.HostFiles],
     ["desktop", "Remote desktop", "monitor", "Use", 3, remoteDesktopView(ctx)],
-    ["agents", "Agents", "bot", "Use", 3.2, agentsView(ctx)],
     ["profile", "Profile", "file-cog", "Set up", 7, profileView(ctx)],
   ] as const
   // The desktop is one big thing; the other pages keep the immersive renderer's reading column. Picked from a rail it
@@ -1068,8 +1049,6 @@ export function registerConsole(
   if (api.has("rookery.spaces")) pp.reload()
   if (api.has("rookery.services")) void services.reload()
   return () => {
-    stopOpenAgents?.()
-    stopManages?.()
     stopPersonName?.()
     stopFollowing()
     unwatchDocs()

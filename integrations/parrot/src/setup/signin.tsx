@@ -4,11 +4,8 @@
 // alone. A key is taken in a password input.
 
 import { Button, Callout, Control, Dialog, Field, Icon } from "@crow/kit"
+import { asRpcError, Choice, Code, type Ctx, copyText, describe, useAction, usePeople } from "@crow/rookery/console"
 import { useEffect, useRef, useState } from "react"
-import { asRpcError, Code, describe } from "../rpc"
-import { copyText } from "./clipboard"
-import { type Ctx, useAction, usePeople } from "./common"
-import { Choice } from "./flows"
 
 /** A step of a sign-in, as Parrot sends it. */
 export interface SignInStep {
@@ -97,7 +94,7 @@ function Step(p: {
       ) : null}
       {shown ? (
         <Field label="Code to enter there" for="signin-code-shown">
-          <span className="rk-row">
+          <span className="pa-inline">
             <code id="signin-code-shown" className="sp-mono">
               {shown}
             </code>

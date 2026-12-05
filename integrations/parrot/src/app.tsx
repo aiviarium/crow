@@ -2,18 +2,9 @@
 // its workbench, and a session's chat.
 
 import type { CollectionNode, HubPrefs, Item, Ref, Ui } from "@crow/kit"
-import {
-  hostHexOf,
-  MANAGES_HOST,
-  type ManagesHost,
-  OPEN_AGENTS,
-  type OpenAgents,
-  PERSON_NAME,
-  type PersonName,
-  START_SESSION,
-  type StartSession,
-} from "@crow/rookery/agents"
+import { hostHexOf, PERSON_NAME, type PersonName } from "@crow/rookery/caps"
 import { accountOf, ownerOf, principalLabel } from "./accounts"
+import { MANAGES_HOST, type ManagesHost, OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "./caps"
 import { Checkouts } from "./checkout"
 import { hostNodeOf } from "./host"
 import { compatNote, type Hub } from "./hub"
@@ -60,7 +51,7 @@ export function registerAgents(
     prefs,
     starting: startCell(),
     drawn: new Drawn(),
-    // The Rookery console offers a host's Agents page when it is on the same page.
+    // The setup module offers a host's Agents page while the Rookery console is on the page.
     openAgents(machine) {
       const hex = hostHexOf(hostNodeOf(machine) ?? "")
       const open = bus?.get<OpenAgents>(OPEN_AGENTS)

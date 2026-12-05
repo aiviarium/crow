@@ -3,9 +3,10 @@
 
 import { afterEach, describe, expect, it } from "bun:test"
 import type { Ref } from "@crow/kit"
-import { MANAGES_HOST, OPEN_AGENTS, PERSON_NAME } from "@crow/rookery/agents"
+import { PERSON_NAME } from "@crow/rookery/caps"
 import { act } from "react"
 import { registerAgents } from "../src/app"
+import { MANAGES_HOST, OPEN_AGENTS } from "../src/caps"
 import { nodeIds, sessionRef } from "../src/names"
 import { machine, signInAs, TestHub } from "./machines"
 import { button, collectionOf, draw, pageOf, send, testBus, testUi, text, type, until } from "./render"

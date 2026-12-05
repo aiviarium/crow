@@ -77,6 +77,8 @@ jobs:
             rookery:
               - *common
               - 'integrations/rookery/**'
+              - 'integrations/parrot/src/setup/**'
+              - 'integrations/parrot/e2e/setup.ts'
             parrot:
               - *common
               - 'integrations/parrot/**'
@@ -171,9 +173,10 @@ jobs:
       - name: Messages
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:messages
-      - name: Agents
-        working-directory: integrations/rookery
-        run: timeout 300 bun run e2e:agents
+      # The Parrot integration's Agents page on a host: it needs this job's dev hub, with the Parrot plugin.
+      - name: Agents on a host
+        working-directory: integrations/parrot
+        run: timeout 300 bun run e2e:setup
       # Against Sparrow's reference hub with a stand-in for rookery.server: the dev hub's has no release to offer.
       - name: The server page
         working-directory: integrations/rookery
