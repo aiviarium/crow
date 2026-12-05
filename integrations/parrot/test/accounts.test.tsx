@@ -46,12 +46,18 @@ async function world(o: World = {}) {
   const bus = testBus()
   bus.offered.set("sparrow.hub.user", { principal: ADA })
   bus.offered.set(PERSON_NAME, (p: string) => (p === BOB ? "Bob" : p.replace(/^user:/, "")))
-  bus.offered.set(MANAGES_HOST, async (host: string) => host === HOST_HEX && !!o.manager)
+  // Every answer is kept, so a test can wait for the lookups to settle instead of for a time.
+  const lookups: Promise<boolean>[] = []
+  bus.offered.set(MANAGES_HOST, (host: string) => {
+    const answer = (async () => host === HOST_HEX && !!o.manager)()
+    lookups.push(answer)
+    return answer
+  })
   const fixed: string[] = []
   bus.offered.set(OPEN_AGENTS, (host: string) => fixed.push(host))
   const stop = registerAgents(t.ui, new TestHub([a]), NS, undefined, bus)
   cleanup.push(t.dispose, stop)
-  return { a, bus, fixed, ...t }
+  return { a, bus, fixed, lookups, ...t }
 }
 
 function chatOf(ui: ReturnType<typeof testUi>["ui"], facet: string, s: { id: string }) {
@@ -149,7 +155,10 @@ describe("whose account the agent runs on", () => {
     await until(() => !button(dialog()!, "Start").disabled, "Start enabled")
     act(() => button(dialog()!, "Start").click())
     await until(() => text(dialog()!).includes("The session did not start"), "the problem")
-    await new Promise((r) => setTimeout(r, 30))
+    // The refusal was checked against the person's rights, and the answer has landed in the dialog.
+    await until(() => w.lookups.length > 0, "the lookup of the person's rights")
+    expect(await Promise.all(w.lookups)).toEqual(w.lookups.map(() => false))
+    await act(async () => {})
     expect(() => button(dialog()!, "Set up an API key")).toThrow()
   })
 })
@@ -245,5 +254,26 @@ describe("a prompt that waits for a free turn", () => {
     ).toContain("Queue")
     const all = collectionOf(w.ui, ids.sessions)
     expect(all.items({}).some((it) => it.status?.label === "Waiting for a free turn")).toBe(true)
+  })
+})
+
+describe("a refusal while the rights lookup hangs", () => {
+  it("still tells the person, without the way to a key", async () => {
+    const { attempt } = await import("../src/views/sessions")
+    const { ParrotError } = await import("../src/hub")
+    const toasts: { title: string; action?: unknown }[] = []
+    const ctx = {
+      ui: { toast: (t: { title: string; action?: unknown }) => toasts.push(t) },
+      fixAccount: () => new Promise<undefined>(() => {}),
+    }
+    const ok = await attempt(
+      ctx as never,
+      "Sending",
+      () => Promise.reject(new ParrotError("permission_denied", "the subscription of user:bob")),
+      HOST_HEX,
+    )
+    expect(ok).toBe(false)
+    expect(toasts).toHaveLength(1)
+    expect(toasts[0]!.action).toBeUndefined()
   })
 })

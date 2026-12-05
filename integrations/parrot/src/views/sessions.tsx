@@ -25,6 +25,9 @@ export interface SessionsCtx {
   fixAccount?(machine: string): Promise<(() => void) | undefined>
 }
 
+/** How long a failure waits to learn whether the person may set up a key. */
+const FIX_LOOKUP_MS = 1500
+
 /**
  * Runs a call on a session, telling the person when it fails: in the words the service wrote. Where the failure is an
  * account that is another person's, a manager is offered to set up an API key, which everyone can use. It takes the
@@ -38,10 +41,15 @@ export async function attempt(ctx: SessionsCtx, what: string, f: () => Promise<u
     const err = asParrotError(e)
     // The service says whose account it is; it is shown as written, without a prefix of ours.
     const description = err.code === "permission_denied" ? err.message : describe(e)
-    // Whether the person may set up a key is read first, so the failure is told once.
+    // Whether the person may set up a key is read first, so the failure is told once. The lookup is a call to the
+    // host, so it gets a short deadline: a host that does not answer must not hold the failure back, and the toast
+    // cannot be given its action later.
     const fix =
       err.code === "permission_denied" && machine && ctx.fixAccount
-        ? await ctx.fixAccount(machine).catch(() => undefined)
+        ? await Promise.race([
+            ctx.fixAccount(machine).catch(() => undefined),
+            new Promise<undefined>((resolve) => setTimeout(resolve, FIX_LOOKUP_MS, undefined)),
+          ])
         : undefined
     ctx.ui.toast({
       title: `${what} failed`,
