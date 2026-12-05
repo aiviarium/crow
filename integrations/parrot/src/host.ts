@@ -79,7 +79,7 @@ export interface WireCall {
 
 /**
  * The Rookery host node a Parrot facet runs under: `host.web-1` for `host.web-1.parrot` and for the facets of its
- * features (`host.web-1.f.<plugin>.<feature>`), with a linked hub's peer prefix kept.
+ * features (`host.web-1.f.<plugin>.<feature>`, or `f2` on newer hubs), with a linked hub's peer prefix kept.
  */
 export function hostNodeOf(facet: string): string | undefined {
   const m = /^((?:[^/]+\/)?host\.[^./]+)(?:\.|$)/.exec(facet)

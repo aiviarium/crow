@@ -30,6 +30,7 @@ import type {
   Value,
   vcs,
 } from "@rookery/api"
+import { descriptors } from "@rookery/api"
 import type { Call, Rpc } from "./rpc"
 import { toValueMap } from "./value"
 
@@ -233,6 +234,18 @@ export type In<I extends Iface, M extends MethodOf<I>> = Interfaces[I][M] extend
 /** A method's output: a unary method's result, or one item of a stream. */
 export type Out<I extends Iface, M extends MethodOf<I>> = Interfaces[I][M] extends { output: infer X } ? X : never
 
+/** The interface hash a feature's facet implements, as bytes. */
+export const featureHash = Uint8Array.from(descriptors["rookery.feature"].hash.match(/../g) ?? [], (h) => Number.parseInt(h, 16))
+
+/** Whether a facet implements rookery.feature. */
+function isFeature(facet: { implements: Uint8Array | null } | undefined): boolean {
+  const h = facet?.implements
+  return !!h && h.length === featureHash.length && h.every((b, i) => b === featureHash[i])
+}
+
+/** "docker/engine" from "f2.docker.engine": the name under a host, without the segment that marks the feature's place. */
+const featureOf = (rest: string) => rest.slice(rest.indexOf(".") + 1).replace(".", "/")
+
 export const hostFacet = (id: string) => `host.${id.replace(/-/g, "")}`
 
 /** Whether a file call names an account other than the agent, which the methods ending in As take. */
@@ -366,13 +379,16 @@ export class Api {
     return {
       facet: f,
       reachable: () => this.rpc.has(f),
-      /** The host's applied features: its facets host.<id>.f.<plugin>.<feature>. */
+      /**
+       * The host's applied features: the host's facets that implement rookery.feature, named host.<id>.f.<plugin>.<feature>
+       * or, on newer hubs, host.<id>.f2.<plugin>.<feature>. The interface tells them apart, not the name's shape.
+       */
       features: () =>
         this.rpc
           .facets()
-          .filter((n) => n.startsWith(`${f}.f.`))
+          .filter((n) => n.startsWith(`${f}.`) && isFeature(this.rpc.schema(n)))
           .sort()
-          .map((n) => ({ facet: n, feature: n.slice(f.length + 3).replace(".", "/") })),
+          .map((n) => ({ facet: n, feature: featureOf(n.slice(f.length + 1)) })),
       status: () => c("Host.status", null),
       stats: () => c("Host.stats", null),
       update: () => c("Host.update", null),
