@@ -1,7 +1,7 @@
 // Facet documents for the tests: struct types with rookery.ui.* annotations and an Actions service.
 
 import { schema } from "@aiviarium/sparrow"
-import { featureHash } from "../src/api"
+import { hashOf } from "../src/api"
 
 const { T } = schema
 
@@ -62,7 +62,7 @@ export function facetOf(name: string, structs: Record<string, FieldIn[]>, method
 
 /** A facet that implements rookery.feature, as every feature's facet does. */
 export function asFeature(f: schema.Facet): schema.Facet {
-  return { ...f, implements: featureHash }
+  return { ...f, implements: hashOf("rookery.feature") }
 }
 
 export const facetBytes = (f: schema.Facet) => schema.encodeFacet(f)

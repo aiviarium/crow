@@ -1,7 +1,7 @@
 // A host's features are the facets under it that implement rookery.feature, whatever their names say.
 
 import { expect, describe as group, test } from "bun:test"
-import { Api, featureHash } from "../src/api"
+import { Api, hashOf } from "../src/api"
 import { dockerEngine, incusServer } from "./facets"
 import { FakeRpc, HOST_HEX, HOST_ID, world } from "./fake"
 
@@ -35,7 +35,7 @@ group("host features", () => {
   test("a facet implementing another interface is not a feature", () => {
     const f = under("f2.incus.server")
     const fake = new FakeRpc(world(), [f])
-    fake.w.schemas[f] = { ...incusServer, implements: Uint8Array.from(featureHash, (b) => b ^ 1) }
+    fake.w.schemas[f] = { ...incusServer, implements: Uint8Array.from(hashOf("rookery.feature"), (b) => b ^ 1) }
     expect(new Api(fake).host(HOST_ID).features()).toEqual([])
   })
 })
