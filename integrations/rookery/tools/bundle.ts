@@ -1,5 +1,5 @@
 // Builds dist/: console.js, and the lazy editor.js, collab.js (Yjs, on editor.js's ProseMirror) and code.js (Monaco).
-// React, Base UI, @crow/kit and the Sparrow client stay imports, since the page serves one copy of each.
+// React, Base UI, @crow/kit, @crow/ui and the Sparrow client stay imports, since the page serves one copy of each.
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -20,6 +20,8 @@ const external = [
   "react-resizable-panels",
   "@crow/kit",
   "@crow/kit/*",
+  "@crow/ui",
+  "@crow/ui/*",
   "@aiviarium/sparrow*",
 ]
 

@@ -21,6 +21,7 @@
     "@crow/kit": "workspace:*",
     "@crow/parrot": "workspace:*",
     "@crow/rookery": "workspace:*",
+    "@crow/ui": "workspace:*",
     "@crow/shell": "workspace:*"
   },
   "devDependencies": {

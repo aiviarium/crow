@@ -297,6 +297,7 @@
         "@crow/parrot": "workspace:*",
         "@crow/rookery": "workspace:*",
         "@crow/shell": "workspace:*",
+        "@crow/ui": "workspace:*",
       },
       "devDependencies": {
         "@aiviarium/parrot-api": "workspace:*",

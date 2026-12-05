@@ -1,5 +1,5 @@
-// Builds dist/agents.js and dist/index.js, the module the page mounts. React, Base UI, @crow/kit and the Sparrow
-// client stay imports, since the page serves one copy of each; @crow/ui's parts are bundled, as the page serves none.
+// Builds dist/agents.js and dist/index.js, the module the page mounts. React, Base UI, @crow/kit, @crow/ui and the
+// Sparrow client stay imports, since the page serves one copy of each.
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
@@ -20,6 +20,8 @@ const external = [
   "react-resizable-panels",
   "@crow/kit",
   "@crow/kit/*",
+  "@crow/ui",
+  "@crow/ui/*",
   "@aiviarium/sparrow",
   "@aiviarium/sparrow/*",
   "@aiviarium/sparrow-client",

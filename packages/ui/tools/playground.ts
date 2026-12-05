@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, statSync, watch } from "node:fs"
 import { extname, join, normalize, sep } from "node:path"
 import { importMap, libTree, withImportMap } from "../../web/lib.mjs"
-import { bundle, bundleProsemirror, pkgDir, prosemirrorImports } from "./bundle"
+import { bundle, bundleLib, bundleProsemirror, pkgDir, prosemirrorImports } from "./bundle"
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -50,6 +50,8 @@ export async function startPlayground(opts: { port?: number; watch?: boolean } =
   await ensureBuilt()
   const tree = libTree() as [string, string][]
   await bundle({ minify: false })
+  // The page's import map names @crow/ui's entries from dist/lib.
+  await bundleLib()
   await bundleProsemirror()
   const crowDist = join(pkgDir, "dist")
   const clients = new Set<ReadableStreamDefaultController<Uint8Array>>()
