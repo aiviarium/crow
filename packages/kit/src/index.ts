@@ -186,15 +186,16 @@ export const namespaceOf = (facet: string): string => facet.replace(/^[^/]*\//, 
 
 /**
  * The UI handle for a module. Everything it registers is removed when the module is disposed. It has shell rank
- * when the schema's top-level `web.ui.shell` names the module.
+ * when the schema's top-level `web.ui.shell` names the module. Its namespace is its facet's, unless it names another, as
+ * a module that mounts on one facet of a system names the system's.
  */
-export function uiFor(host: ModuleHost): Ui {
+export function uiFor(host: ModuleHost, namespace = namespaceOf(host.module.facet)): Ui {
   const known = byHost.get(host);
   if (known) return known;
   const shell = host.schema.annotations['web.ui.shell'];
   const id = host.module.id;
   const isShell = typeof shell === 'string' && (shell === id || shell === namespaceOf(id));
-  const h = withKit(new UiHandle(root, { owner: id, namespace: namespaceOf(host.module.facet), shell: isShell }));
+  const h = withKit(new UiHandle(root, { owner: id, namespace, shell: isShell }));
   host.onDispose(() => h.dispose());
   byHost.set(host, h);
   return h;

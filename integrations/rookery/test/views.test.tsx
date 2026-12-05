@@ -66,7 +66,7 @@ group("registration", () => {
     const nodes = root.contributions.nodes.list().filter((n) => n.id.startsWith(`${NS}.`))
     const ids = nodes.map((n) => n.id)
     expect(ids).toEqual(
-      expect.arrayContaining(["overview", "hosts", "machines", "projects", "people", "jobs", "plugins"].map((x) => `${NS}.${x}`)),
+      expect.arrayContaining(["overview", "hosts", "machines", "jobs", "audit", "plugins"].map((x) => `${NS}.${x}`)),
     )
     expect(ids).toContain(`${NS}.host.sessions`)
     expect(ids).toContain(`${NS}.session.terminal`)
@@ -90,11 +90,10 @@ group("registration", () => {
       nodes()
         .filter((n) => n.group === g && !n.for)
         .map((n) => n.label)
-    // Who may use the hub, and what happened on it, are sections.
-    expect(inGroup("Team")[0]).toBe("People")
+    // What happened on the hub is a section.
     expect(inGroup("Activity")[0]).toBe("Jobs")
-    // Hosts, machines and projects are collections whose items are things to be in.
-    for (const id of ["hosts", "machines", "projects"]) {
+    // Hosts and machines are collections whose items are things to be in.
+    for (const id of ["hosts", "machines"]) {
       const n = nodes().find((x) => x.id === `${NS}.${id}`)!
       expect(n.kind).toBe("collection")
     }

@@ -1,6 +1,7 @@
 // A project's sources end to end: Crow's page in headless Chromium against Magpie's dev host on Postgres, a hub without
 // version control (Rookery's hosts hold that). A repository registered from a session of the owner's is listed in the
-// project's Sources; a change request opened on it from that session takes a comment, a check set on it from the
+// project's Sources, whose page says its provider can't be reached; a change request opened on it from that session
+// opens from the notification that links to it and takes a comment, a check set on it from the
 // session (the namespace of a person, as a plugin's is its id) is listed with where it stands and moves with it, and
 // the dev host's demo plugin's action is run on it, passing and failing. The change request on a phone.
 //
@@ -74,7 +75,7 @@ const sources = (s: Session, method: string, input: unknown) => s.call("magpie.s
 
 /** Registers the repository in the project and opens the change request on it, as a client of the hub's would. */
 async function seed(s: Session) {
-  const spaces = (await s.call("magpie.spaces", "Spaces.list", { limit: 100 })) as { id: string; name: string }[]
+  const spaces = (await s.call("magpie.spaces", "Spaces.list", null)) as { id: string; name: string }[]
   const space = spaces.find((x) => x.name === PROJECT)
   if (!space) throw new Error(`the hub has no project ${PROJECT}`)
   // No provider answers for it: Magpie keeps the facet's name and never calls it.
@@ -93,6 +94,17 @@ async function seed(s: Session) {
     reviewers: [],
     draft: false,
   })) as { id: string }
+  // The page opens it from a notification that links to it, as Magpie tells a reviewer: the repository's own page
+  // needs its provider, which a hub without Rookery lacks.
+  await s.call("magpie.notify", "Notify.send", {
+    to: "user:ada",
+    kind: "review",
+    title: `Review ${REPO}`,
+    body: "Plan the orchard",
+    link: `change://${change.id.replace(/-/g, "")}`,
+    data: {},
+    actions: [],
+  })
   return { repository: repo.id, kind: "change", change: change.id }
 }
 
@@ -123,11 +135,19 @@ async function run(browser: Browser, info: Info) {
   try {
     const target = await seed(ada)
 
-    await step(page, "the project's Sources list the repository, and its change request opens", async () => {
+    await step(page, "the project's Sources list the repository, and say when its provider can't be reached", async () => {
+      // Registered from a session, the repository is read with the project's sources when the page opens them.
+      await page.reload()
       await page.locator('.sp-bench__activity [aria-label="Sources"]').click()
       await page.getByText(REPO).first().click()
-      await tab(page, /^(Requests|Change requests)/).click()
-      await page.getByText("Plan the orchard").first().click()
+      await page.getByText("The repository's provider can't be reached").first().waitFor()
+    })
+
+    await step(page, "the change request opens from the notification that links to it", async () => {
+      await palette(page, "Inbox")
+      await page.getByRole("option", { name: /^Inbox/ }).first().click()
+      await page.getByText(`Review ${REPO}`).first().click()
+      await page.getByRole("button", { name: "Open the change request" }).last().click()
       await page.getByText("Plant two pear trees.").first().waitFor()
     })
 
@@ -168,8 +188,8 @@ async function run(browser: Browser, info: Info) {
   // The dev hub's demo plugin offers an action on change requests and answers its runs: passing or failing as the
   // form asks, with the note as its output.
   const runDemo = async (outcome: "pass" | "fail", note: string) => {
+    // The plugin's actions are a submenu of the change request's menu.
     await page.getByRole("button", { name: "Change request actions" }).click()
-    // The action's group is a submenu of the menu.
     await page.getByRole("menuitem", { name: "Demo" }).click()
     await page.getByRole("menuitem", { name: "Run the demo check" }).click()
     const dialog = page.locator(".sp-dialog")
@@ -209,8 +229,9 @@ async function phone(browser: Browser, info: Info) {
     page.setDefaultTimeout(STEP_MS)
     await step(page, `a change request on a phone (${scheme})`, async () => {
       await page.goto(info.url)
-      await palette(page, "Plan the orchard")
-      await page.getByRole("option", { name: /Plan the orchard/ }).first().click()
+      await page.getByText("Inbox", { exact: true }).first().click()
+      await page.getByText(`Review ${REPO}`).first().click()
+      await page.getByRole("button", { name: "Open the change request" }).last().click()
       await page.getByText("Plant two pear trees.").first().waitFor()
       await overflows(page)
     })

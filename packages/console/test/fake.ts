@@ -669,6 +669,15 @@ export class FakeRpc implements Rpc {
     })
     this.on("magpie.users", "Users.me", () => ({ user: w.users[0]!, admin: true, personalSpace: "sp-ada" }))
     this.on("magpie.users", "Users.list", () => ({ users: w.users }))
+    this.on("magpie.users", "Users.ensure", (r) => {
+      let u = w.users.find((x) => x.principal === r.principal)
+      if (!u) {
+        u = { id: `u-${w.users.length + 1}`, principal: r.principal, name: r.name ?? "", disabled: false, groups: [], createdAt: t0 }
+        if (r.email) u.email = r.email
+        w.users.push(u)
+      }
+      return u
+    })
     this.on("magpie.users", "Users.setDisabled", (r) => {
       const u = w.users.find((x) => x.id === r.id)!
       u.disabled = r.disabled

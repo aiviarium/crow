@@ -51,8 +51,7 @@ const conversation = (id: string, members: string[]): Conversation =>
 group("names of things opened by a link", () => {
   test("each kind has a noun until it has a name", () => {
     const { nameOf } = setup()
-    expect(nameOf({ kind: k.host, id: "h2" })).toBe("Host")
-    expect(nameOf({ kind: k.job, id: "j" })).toBe("Job")
+    expect(nameOf({ kind: k.message, id: "m" })).toBe("Message")
     expect(nameOf({ kind: k.change, id: "c" })).toBe("Change request")
   })
 

@@ -430,6 +430,9 @@ describe('actions', () => {
     expect(ids(splitActions([a('edit'), a('copy')]))).toEqual([['edit', 'copy'], []]);
     expect(ids(splitActions([a('edit'), a('remove', { danger: true })]))).toEqual([['edit'], ['remove']]);
     expect(ids(splitActions([a('edit'), a('copy')], 1))).toEqual([['edit'], ['copy']]);
+    // A submenu opens its items, so it stays in the menu, alone or not.
+    const group = { id: 'demo', label: 'demo', items: [a('run')] };
+    expect(ids(splitActions([a('close'), group]))).toEqual([['close'], ['demo']]);
   });
 
   it('draws the buttons and an overflow menu named after the record', () => {

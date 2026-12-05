@@ -14,7 +14,7 @@ const shots = process.argv.includes("--shots")
 
 // The module as the client's host registers it, bundled on its own: the stack has no imports the page would have to serve.
 const built = await Bun.build({
-  entrypoints: [join(webDir, "src", "code", "module.ts")],
+  entrypoints: [join(webDir, "..", "..", "packages", "console", "src", "code-module.ts")],
   target: "browser",
   format: "esm",
   plugins: [

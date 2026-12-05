@@ -33,7 +33,7 @@ export default function register(host: ModuleHost): void {
   // The collab module uses the editor module's ProseMirror, so the editor's loads first.
   const loadCollab = lazyModule<CollabModule>(host, collabModuleId(id), collabKey(facet), loadEditor)
   const loadCode = lazyModule<CodeModule>(host, codeModuleId(id), codeKey(facet))
-  const stop = registerMagpie(uiFor(host), new Api(hostRpc(host)), MAGPIE_NS, nameHub, caps, loadEditor, loadCollab, loadCode)
+  const stop = registerMagpie(uiFor(host, MAGPIE_NS), new Api(hostRpc(host)), MAGPIE_NS, nameHub, caps, loadEditor, loadCollab, loadCode)
   host.onDispose(() => {
     named?.()
     stop()

@@ -24,7 +24,6 @@ group("names of things opened by a link", () => {
     const { nameOf } = setup()
     expect(nameOf({ kind: k.host, id: "h2" })).toBe("Host")
     expect(nameOf({ kind: k.job, id: "j" })).toBe("Job")
-    expect(nameOf({ kind: k.change, id: "c" })).toBe("Change request")
   })
 
   test("a host is named by its record", () => {

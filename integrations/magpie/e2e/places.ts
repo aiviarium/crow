@@ -25,13 +25,14 @@ const t0 = Date.now()
 const server = await start(await build(out, console.log), pg)
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined })
 let code = 0
+const errors: string[] = []
+let page: import("playwright-core").Page | undefined
 try {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   await hostFor(ctx, server.info)
   await ctx.addInitScript(() => localStorage.setItem("sparrow.ui.mode", "console"))
-  const page = await ctx.newPage()
+  page = await ctx.newPage()
   page.setDefaultTimeout(15_000)
-  const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => m.type() === "error" && !m.location().url.endsWith("/codicon.ttf") && errors.push(`console: ${m.text().slice(0, 300)}`))
   await page.goto(server.info.url)
@@ -48,7 +49,8 @@ try {
   console.log(`ok   places: Magpie's offered, Rookery's not, no errors (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
 } catch (e) {
   code = 1
-  console.log(`FAIL ${e}\ndevhub's log:\n${server.stderr().slice(-3000)}`)
+  await page?.screenshot({ path: join(out, "places-failed.png") }).catch(() => {})
+  console.log(`FAIL ${e}\npage errors:\n${errors.join("\n")}\ndevhub's log:\n${server.stderr().slice(-3000)}`)
 } finally {
   await browser.close()
   await server.stop()
