@@ -100,6 +100,11 @@ const css = `
   .pa-md th[data-align="center"], .pa-md td[data-align="center"] { text-align: center; }
   .pa-md th[data-align="right"], .pa-md td[data-align="right"] { text-align: right; }
 
+  /* A host's Agents page (setup/). */
+  .pa-agent-detail { display: block; font-weight: 400; white-space: normal; }
+  .pa-inline { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pa-inline--tight { gap: 6px; }
+
   :root[data-phone] .pa-chat__side { display: none; }
   :root[data-phone] .pa-chat__column { padding-left: 12px; padding-right: 12px; }
   :root[data-phone] .pa-where__part:last-child { display: none; }

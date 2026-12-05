@@ -10,7 +10,6 @@ const css = `
   .rk-row--top { align-items: flex-start; }
   .rk-row--end { justify-content: flex-end; }
   .rk-row--center { justify-content: center; }
-  .rk-agent-detail { display: block; font-weight: 400; white-space: normal; }
   .rk-stack { display: flex; flex-direction: column; gap: 8px; }
   .rk-stack--tight { gap: 4px; }
   .rk-stack--snug { gap: 6px; }

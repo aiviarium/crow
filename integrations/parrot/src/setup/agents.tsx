@@ -3,17 +3,31 @@
 // actions; the profile's feature config and the apply behind it stay out of sight but for the apply's progress.
 
 import { type ActionItem, Actions, Callout, Empty, Icon, Menu, State, Table, type Tone } from "@crow/kit"
+import {
+  ApplyDialog,
+  atLeast,
+  type Catalogue,
+  type Ctx,
+  type FeatureUse,
+  type FormSchema,
+  featureDraft,
+  featureForm,
+  fromValueMap,
+  type HostInfo,
+  hostFacet,
+  Loading,
+  Missing,
+  Page,
+  type PluginInfo,
+  type Profile,
+  pluginsIfAny,
+  Section,
+  useAction,
+  useLoad,
+  usePeople,
+} from "@crow/rookery/console"
 import { useEffect, useState } from "react"
-import { START_SESSION, type StartSession } from "../agentcaps"
-import type { Catalogue, FeatureUse, HostInfo, PluginInfo, Profile } from "../api"
-import { hostFacet } from "../api"
-import { atLeast } from "../format"
-import { useLoad } from "../load"
-import type { FormSchema } from "../schema"
-import { fromValueMap } from "../value"
-import { type Ctx, Loading, Missing, Page, pluginsIfAny, Section, useAction, usePeople } from "./common"
-import { featureDraft, featureForm } from "./features"
-import { ApplyDialog } from "./profile"
+import { START_SESSION, type StartSession } from "../caps"
 import { SignInDialog } from "./signin"
 
 /** The feature whose config says which agent CLIs a host has. */
@@ -308,7 +322,7 @@ function AgentsList(p: {
                 <span>
                   {r.title}
                   {r.status?.detail && r.status.status !== "ready" ? (
-                    <span className="sp-muted rk-agent-detail">{r.status.detail}</span>
+                    <span className="sp-muted pa-agent-detail">{r.status.detail}</span>
                   ) : null}
                 </span>
               ),
@@ -318,7 +332,7 @@ function AgentsList(p: {
               title: "Status",
               render: (r) =>
                 r.status ? (
-                  <span className="rk-row rk-row--tight">
+                  <span className="pa-inline pa-inline--tight">
                     <State tone={statusOf(r.status.status).tone}>{statusOf(r.status.status).text}</State>
                     {r.status.status === "ready" && r.status.credential === "apiKey" ? (
                       <span className="sp-muted">API key</span>

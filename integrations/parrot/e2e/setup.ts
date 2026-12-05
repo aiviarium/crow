@@ -5,17 +5,16 @@
 // paste back), then again with an API key, which is taken in a password input and shown nowhere; a session is started
 // on it from the page and runs in the chat. The same pages on a phone.
 //
-// bun e2e/agents.ts [--keep] [--shots], after bun run build at the root, with Bun 1.4.3 on the PATH (webdev's plugin
+// bun e2e/setup.ts [--keep] [--shots], after bun run build at the root, with Bun 1.4.3 on the PATH (webdev's plugin
 // sandbox).
 
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import type { Session } from "@aiviarium/sparrow"
 import { type Browser, chromium, type Page } from "playwright-core"
-import { webDir } from "../tools/shared"
-import { build, connect, hostFor, type Info, repo, start } from "./devhub"
+import { build, connect, hostFor, type Info, repo, start } from "../../rookery/e2e/devhub"
 
-const out = join(webDir, "e2e", "out")
+const out = join(import.meta.dir, "out")
 mkdirSync(out, { recursive: true })
 const STEP_MS = 20_000
 /** A made-up key. */

@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { schema } from "@aiviarium/sparrow"
+import { hostHexOf } from "@crow/rookery/caps"
+import { Api, Code, type FeatureUse, featureForm, toValueMap } from "@crow/rookery/console"
 import { act } from "react"
-import { hostHexOf, OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "../src/agentcaps"
-import { Api, type FeatureUse } from "../src/api"
-import { registerConsole } from "../src/app"
-import type { Call } from "../src/rpc"
-import { Code, RpcError } from "../src/rpc"
-import { toValueMap } from "../src/value"
-import { AGENTS_FEATURE, agentRows, agentsView, enabledIn, installables, withAgents } from "../src/views/agents"
-import { featureForm } from "../src/views/features"
-import { safeUrl, signInReduce } from "../src/views/signin"
-import { facetBytes, parrotAgents, parrotService, parrotServiceWithSignIn } from "./facets"
-import { FakeRpc, HOST_HEX, HOST_ID } from "./fake"
-import { button, type Drawn, draw, fill, flush, menuItem, NS, press, testUi, text, until } from "./render"
+import type { Call } from "../../rookery/src/rpc"
+import { RpcError } from "../../rookery/src/rpc"
+// The Rookery console's test doubles: its fake hub and how its pages are drawn.
+import { type Facet, facetBytes, facetOf } from "../../rookery/test/facets"
+import { FakeRpc, HOST_HEX, HOST_ID } from "../../rookery/test/fake"
+import { button, type Drawn, draw, fill, flush, menuItem, NS, press, testUi, text, until } from "../../rookery/test/render"
+import { OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "../src/caps"
+import { AGENTS_FEATURE, agentRows, agentsView, enabledIn, installables, withAgents } from "../src/setup/agents"
+import { registerSetup } from "../src/setup/app"
+import { safeUrl, signInReduce } from "../src/setup/signin"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -23,6 +24,39 @@ afterEach(() => {
   drawn = []
   document.body.innerHTML = ""
 })
+
+const { T } = schema
+
+/** parrot/agents' facet: one switch per agent CLI. */
+const parrotAgents = facetOf("parrot.agents", {
+  Config: [
+    { name: "claude", type: T.bool, ann: { "rookery.ui.label": "Claude Code", "rookery.ui.default": true } },
+    { name: "codex", type: T.bool, ann: { "rookery.ui.label": "Codex", "rookery.ui.default": true } },
+    { name: "opencode", type: T.bool, ann: { "rookery.ui.label": "opencode", "rookery.ui.default": false } },
+    { name: "pi", type: T.bool, ann: { "rookery.ui.label": "Pi", "rookery.ui.default": false } },
+    { name: "gemini", type: T.bool, ann: { "rookery.ui.label": "Gemini CLI", "rookery.ui.default": false } },
+  ],
+})
+
+function providers(...names: string[]): Facet {
+  return {
+    ...facetOf("parrot.agents", {}),
+    services: [
+      {
+        id: 0,
+        name: "Providers",
+        annotations: {},
+        methods: names.map((name, id) => ({ id, name, input: T.unit, output: T.string, errors: [], flags: 0, annotations: {} })),
+      },
+    ],
+  }
+}
+
+/** The part of Parrot's service these tests read: its Providers service, as a service before sign-in has it. */
+const parrotService: Facet = providers("list")
+
+/** The same service with the sign-in methods of parrot.agents 1.1. */
+const parrotServiceWithSignIn: Facet = providers("list", "signIn", "answerSignIn", "signOut")
 
 const SERVICE = `host.${HOST_HEX}.svc.parrot.service.parrot`
 const target = { target: { kind: "rookery.console.host", id: HOST_ID, label: "web-1" } }
@@ -644,7 +678,7 @@ describe("using an agent that is ready", () => {
     expect(button(d.el, "Start a session")).toBeDefined()
     expect(() => button(d.el, "Sign out")).toThrow()
   })
-  test("the console offers its Agents page to Parrot's dialog", async () => {
+  test("the setup offers a host's Agents page to the start dialog", async () => {
     const t = testUi()
     const opened: unknown[] = []
     // The navigation is shared by the tests: its open is put back at the end.
@@ -652,7 +686,7 @@ describe("using an agent that is ready", () => {
     const original = nav.open
     nav.open = (...a) => opened.push(a)
     const b = bus()
-    const stop = registerConsole(t.ui, new Api(new FakeRpc()), NS, undefined, b.caps)
+    const stop = registerSetup(t.ui, new Api(new FakeRpc()), NS, b.caps)
     ;(b.have.get(OPEN_AGENTS) as OpenAgents)(HOST_HEX)
     expect(opened).toEqual([
       [
