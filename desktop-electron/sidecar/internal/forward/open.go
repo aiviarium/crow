@@ -60,8 +60,24 @@ func checkURL(raw string) error {
 	if (scheme == "http" || scheme == "https") && u.Hostname() == "" {
 		return errors.New("forward: the URL has no host")
 	}
+	if scheme == "mailto" {
+		// Some mail clients honour fields such as attach= and attach a local file, so only the ones a link writes
+		// for a person to read and send are allowed.
+		q, err := url.ParseQuery(u.RawQuery)
+		if err != nil {
+			return fmt.Errorf("forward: the mailto URL is not valid: %w", err)
+		}
+		for k := range q {
+			if !mailtoFields[strings.ToLower(k)] {
+				return fmt.Errorf("forward: mailto URLs may set only to, cc, bcc, subject and body, not %q", k)
+			}
+		}
+	}
 	return nil
 }
+
+// mailtoFields are the header fields a mailto URL that Desktop.forward opens may set (RFC 6068).
+var mailtoFields = map[string]bool{"to": true, "cc": true, "bcc": true, "subject": true, "body": true}
 
 // safeFileName is the name a forward's file is written under: plain characters, an allowed extension, and no
 // directory, so that the system takes it for the type it is and not another. An empty name is "forward.txt".

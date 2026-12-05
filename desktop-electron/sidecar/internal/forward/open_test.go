@@ -9,7 +9,7 @@ import (
 
 func TestOpenedURLs(t *testing.T) {
 	for _, u := range []string{
-		"http://{address}/", "https://{host}:{port}/path?q=1", "https://hub.example.com", "mailto:a@example.com", "HTTPS://hub.example.com/",
+		"http://{address}/", "https://{host}:{port}/path?q=1", "https://hub.example.com", "mailto:a@example.com", "mailto:a@example.com?subject=hi&CC=b@example.com&body=x", "HTTPS://hub.example.com/",
 	} {
 		if err := checkOpen(Request{OpenURL: u}); err != nil {
 			t.Errorf("%s: %v", u, err)
@@ -18,7 +18,8 @@ func TestOpenedURLs(t *testing.T) {
 	for _, u := range []string{
 		"file:///etc/passwd", "smb://host/share", "ms-msdt:/id", "javascript:alert(1)", "data:text/html,x", "rdp://{address}",
 		"vnc://{address}", "ssh://host", "{address}", "/etc/passwd", "-o /bin/sh", "http://", "https:///path",
-		"https://hub.example.com/ with space", "https://hub.example.com/\nfile:///x", "http://a\x00b/",
+		"https://hub.example.com/ with space", "https://hub.example.com/\nfile:///x", "http://a\x00b/", "mailto:a@example.com?attach=/etc/passwd",
+		"mailto:a@example.com?subject=x&Attachment=file:///etc/passwd", "mailto:a@example.com?x=%zz",
 	} {
 		if err := checkOpen(Request{OpenURL: u}); err == nil {
 			t.Errorf("%q was accepted", u)
