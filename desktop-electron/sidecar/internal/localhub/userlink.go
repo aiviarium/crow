@@ -78,8 +78,9 @@ type UserLink struct {
 	pin  []byte // SPKI SHA-256 of the loopback certificate
 	cred string // the link credential the local hub presents
 
-	kick chan struct{}
-	done chan struct{}
+	kick      chan struct{}
+	done      chan struct{} // closed when the link has stopped
+	startOnce sync.Once     // the first of start and Close decides whether runUp ever runs
 
 	mu       sync.Mutex
 	state    string
@@ -97,6 +98,18 @@ type UserLink struct {
 
 // StartUserLink starts the loopback endpoint and the connection to the remote hub.
 func StartUserLink(cfg UserLinkConfig) (*UserLink, error) {
+	l, err := newUserLink(cfg)
+	if err != nil {
+		return nil, err
+	}
+	l.start()
+	return l, nil
+}
+
+// newUserLink makes the loopback endpoint and its credential, which the local hub's config needs, but does not
+// connect to the remote hub yet: its OnState may call back into the Instance, so the caller starts it once it holds
+// no lock that the callback takes (AddUserLink).
+func newUserLink(cfg UserLinkConfig) (*UserLink, error) {
 	if cfg.ID == "" || cfg.BaseURL == "" || cfg.Token == nil {
 		return nil, errors.New("localhub: user link needs an id, a base url and a token source")
 	}
@@ -146,8 +159,12 @@ func StartUserLink(cfg UserLinkConfig) (*UserLink, error) {
 	}
 	l.srv = &http.Server{Handler: http.HandlerFunc(l.serveDown), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = l.srv.Serve(ln) }()
-	go l.runUp()
 	return l, nil
+}
+
+// start connects to the remote hub. A link that is closed before it starts never does.
+func (l *UserLink) start() {
+	l.startOnce.Do(func() { go l.runUp() })
 }
 
 // URL is the loopback endpoint the local hub dials.
@@ -212,6 +229,8 @@ func (l *UserLink) Close() {
 	if down != nil {
 		down.Close(status.GoingAway, "user link closed")
 	}
+	// A link that never started has no runUp to wait for.
+	l.startOnce.Do(func() { close(l.done) })
 	<-l.done
 }
 
@@ -542,7 +561,7 @@ func (i *Instance) AddUserLink(ctx context.Context, cfg UserLinkConfig) (*UserLi
 	if cfg.Interfaces == nil {
 		cfg.Interfaces = i.ifaceSet
 	}
-	l, err := StartUserLink(cfg)
+	l, err := newUserLink(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -577,6 +596,10 @@ func (i *Instance) AddUserLink(ctx context.Context, cfg UserLinkConfig) (*UserLi
 		go old.Close()
 	}
 	i.userLinks[cfg.ID] = l
+	// Only now does the link reach the remote hub. Its OnState may ask the Instance for the link (which takes
+	// i.mu), so on the error paths above, which close the link while holding i.mu, nothing is running that
+	// could wait for the lock. Once running, the callbacks wait for the lock and find the link in place.
+	l.start()
 	return l, nil
 }
 
