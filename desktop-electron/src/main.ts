@@ -411,7 +411,6 @@ function run(): void {
       console.info(`sparrow:// links: ${did}`);
       writeJSON(stateFile, { ...readJSON<ElectronState>(stateFile, {}), protocolFor: stamp });
     }
-    startUpdates({ app, env: process.env, platform: process.platform, enabled: settings.autoUpdate });
 
     const flags = parseCLIFlags(process.argv.slice(1), pendingOpenURL);
     desktopApp = new DesktopApp(flags, { secrets: safeStorageBox(safeStorage) });
@@ -470,6 +469,13 @@ function run(): void {
         publish: !flags.noPublish,
       });
       desktopApp.setLocalHubInfo(local);
+      startUpdates({
+        app,
+        env: process.env,
+        platform: process.platform,
+        enabled: settings.autoUpdate,
+        checker: () => (sidecar && !sidecar.exited ? sidecar : null),
+      });
     } catch (err) {
       dialog.showErrorBox('Crow could not start', String(err instanceof Error ? err.message : err));
       quitting = true;
