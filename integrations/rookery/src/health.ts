@@ -3,7 +3,7 @@
 // jobs and the warnings and errors the server logged. Older servers lack Server.problems and plugin restarts: the
 // page shows what the server has.
 
-import type { Api } from "./api"
+import type { Api } from "@crow/console/api"
 
 interface Finding {
   level: "error" | "warn"

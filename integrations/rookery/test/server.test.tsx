@@ -1,9 +1,9 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
-import type { ServerInfo, WebInfo } from "../src/api"
+import type { ServerInfo, WebInfo } from "@crow/console/api"
+import { FakeRpc } from "@crow/console/test/fake"
+import { button, collected, type Drawn, draw, fill, fire, text, toggle, until } from "@crow/console/test/render"
 import { newSource, pluginsPlace, sourceFields } from "../src/views/plugins"
 import { blockedTitle, crowOf, crowWebUrl, serverPage } from "../src/views/server"
-import { FakeRpc } from "./fake"
-import { button, collected, type Drawn, draw, fill, fire, text, toggle, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {

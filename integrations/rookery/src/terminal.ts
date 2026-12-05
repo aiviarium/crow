@@ -1,8 +1,8 @@
 // A session's attach as sparrow.terminal@1's stream: output on the output token, typing on the input token, and
 // resizes, focus and emulator replies as control frames (one byte kind, a 16-bit little-endian length, the payload).
 
+import type { Call } from "@crow/console/rpc"
 import type { TerminalStream } from "@crow/kit"
-import type { Call } from "./rpc"
 
 /** The token rookeryd writes an attach's output on (Attached.output). */
 export const OUTPUT = 1

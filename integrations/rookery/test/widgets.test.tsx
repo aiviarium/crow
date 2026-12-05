@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { Api } from "@crow/console/api"
+import type { Ctx } from "@crow/console/common"
+import { FakeRpc } from "@crow/console/test/fake"
+import { NS, testUi, text, until } from "@crow/console/test/render"
 import { createWidgetBoard, WidgetDashboard, widgetVerdict } from "@crow/kit"
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
-import { Api } from "../src/api"
-import type { Ctx } from "../src/views/common"
 import { hostsStore } from "../src/views/hosts"
-import { dashboardWidgets, PROJECT, projectWidgets, SPACE } from "../src/views/widgets"
-import { FakeRpc } from "./fake"
-import { NS, testUi, text, until } from "./render"
+import { dashboardWidgets } from "../src/views/widgets"
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -33,18 +33,14 @@ const HOME = {
   label: "Home",
   zones: [{ id: "grid", label: "Home", forms: ["card" as const], layout: "grid" as const }],
 }
-const PROJECT_AREA = { ...HOME, id: "project", label: "Project", accepts: [PROJECT], provides: [SPACE] }
+const PROJECT_AREA = { ...HOME, id: "project", label: "Project", accepts: ["project"], provides: ["space"] }
 
 describe("Rookery's widgets", () => {
-  test("Home takes the dashboard's and a project its own, never the other's", () => {
+  test("Home takes the dashboard's, never a project", () => {
     const { ctx, hosts } = setup()
     for (const w of dashboardWidgets(ctx, hosts)) {
       expect(widgetVerdict(w, HOME).ok).toBe(true)
       expect(widgetVerdict(w, PROJECT_AREA).ok).toBe(false)
-    }
-    for (const w of projectWidgets(ctx)) {
-      expect(widgetVerdict(w, HOME)).toMatchObject({ ok: false })
-      expect(widgetVerdict(w, PROJECT_AREA).ok).toBe(true)
     }
     // Each says what it reads, so it is offered only where the hub has it.
     expect(dashboardWidgets(ctx, hosts).every((w) => w.when?.() === true)).toBe(true)

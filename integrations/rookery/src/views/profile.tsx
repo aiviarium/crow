@@ -1,13 +1,24 @@
 // A host's profile: its type and features. Save checks the draft with rookery.profiles, stores a new revision, then
 // offers to apply it.
 
+import type { Catalogue, HostType, JobRef, PluginInfo, Problem, Profile, ProfileDraft } from "@crow/console/api"
+import {
+  type Ctx,
+  kinds,
+  Lines,
+  Loading,
+  Missing,
+  Page,
+  pluginsIfAny,
+  Section,
+  jobStarted as started,
+  useAction,
+} from "@crow/console/common"
+import { atLeast, jobDone } from "@crow/console/format"
+import { useLoad } from "@crow/console/load"
 import type { FieldSpec } from "@crow/kit"
 import { Actions, Button, Callout, Control, Dialog, Field, useVersion } from "@crow/kit"
 import { useEffect, useState } from "react"
-import type { Catalogue, HostType, JobRef, PluginInfo, Problem, Profile, ProfileDraft } from "../api"
-import { atLeast, jobDone } from "../format"
-import { useLoad } from "../load"
-import { type Ctx, kinds, Lines, Loading, Missing, Page, pluginsIfAny, Section, jobStarted as started, useAction } from "./common"
 import { FeaturePicker, featureDraft } from "./features"
 import { JobProgress, useFollowJob } from "./flows"
 import { HOST_TYPE_LABEL, HOST_TYPES } from "./hosttypes"
@@ -29,7 +40,7 @@ export function ApplyDialog(p: {
   onDone?: () => void
   onClose: () => void
 }) {
-  const k = kinds(p.ctx.ns)
+  const k = kinds
   const act = useAction(p.ctx)
   const job = useFollowJob(p.ctx)
   const [startedRef, setStarted] = useState<JobRef | undefined>()

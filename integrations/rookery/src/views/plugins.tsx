@@ -1,5 +1,10 @@
 // Plugins: their sources, the installed plugins and their settings.
 
+import type { JobRef, NewSource, PluginDefinition, PluginInfo, PluginReview, PluginSource } from "@crow/console/api"
+import { type Ctx, createAction, kinds, Loading, Page, Section, useNotifyCollection } from "@crow/console/common"
+import { ago, jobDone, when } from "@crow/console/format"
+import { load, useLoad } from "@crow/console/load"
+import { describe } from "@crow/console/rpc"
 import type { Column, FieldSpec, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {
   Badge,
@@ -18,11 +23,6 @@ import {
   useVersion,
 } from "@crow/kit"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
-import type { JobRef, NewSource, PluginDefinition, PluginInfo, PluginReview, PluginSource } from "../api"
-import { ago, jobDone, when } from "../format"
-import { load, useLoad } from "../load"
-import { describe } from "../rpc"
-import { type Ctx, createAction, kinds, Loading, Page, Section, useNotifyCollection } from "./common"
 import { Definition, Permissions } from "./definition"
 import { JobProgress, useFollowJob } from "./flows"
 import { redrawHead, thingCell } from "./head"
@@ -159,7 +159,7 @@ export interface InstallTarget {
  * and brings (the review Rookery accepts by digest), then the job.
  */
 export function InstallFlow(p: { ctx: Ctx; target: InstallTarget; onClose: () => void; onDone: () => void }) {
-  const k = kinds(p.ctx.ns)
+  const k = kinds
   const accepting = !!p.target.commit
   const [chosen, setChosen] = useState<string[] | undefined>()
   const [reviews, setReviews] = useState<PluginReview[] | undefined>()
@@ -314,7 +314,7 @@ export function InstallFlow(p: { ctx: Ctx; target: InstallTarget; onClose: () =>
 
 /** Starts a job and says so, with a way to follow it. */
 function startedJob(ctx: Ctx, what: string, j: JobRef) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   ctx.ui.toast({
     title: what,
     tone: "info",
@@ -354,7 +354,7 @@ function setEnabled(ctx: Ctx, act: ReturnType<typeof createAction>, p: PluginInf
  * layers.
  */
 export function pluginsPlace(ctx: Ctx) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const has = () => ctx.api.has("rookery.plugins")
   const sources = load(() => (has() ? ctx.api.plugins.sources() : Promise.resolve([] as PluginSource[])))
   const plugins = load(() => (has() ? ctx.api.plugins.list() : Promise.resolve([] as PluginInfo[])))

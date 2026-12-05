@@ -2,8 +2,8 @@
 // agent signs in as a person, so the owner, the refusals and the choices are the service's own.
 
 import { afterEach, describe, expect, it } from "bun:test"
+import { PERSON_NAME } from "@crow/console/caps"
 import type { Ref } from "@crow/kit"
-import { PERSON_NAME } from "@crow/rookery/caps"
 import { act } from "react"
 import { registerAgents } from "../src/app"
 import { MANAGES_HOST, OPEN_AGENTS } from "../src/caps"

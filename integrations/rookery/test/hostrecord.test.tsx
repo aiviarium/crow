@@ -1,10 +1,10 @@
 // A host's record: what follows its actions happens only when the action worked.
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { Code, RpcError } from "../src/rpc"
+import { Code, RpcError } from "@crow/console/rpc"
+import { FakeRpc } from "@crow/console/test/fake"
+import { type Drawn, draw, flush, menuItem } from "@crow/console/test/render"
 import { HostRecord } from "../src/views/hosts"
-import { FakeRpc } from "./fake"
-import { type Drawn, draw, flush, menuItem } from "./render"
 
 let drawn: Drawn[] = []
 afterEach(() => {

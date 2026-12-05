@@ -1,11 +1,11 @@
 // A service's spec as the console edits it: a draft of plain strings, its checks, and the editors of its parts. The
 // draft becomes a ServiceSpec only on save, so a half-typed port or path doesn't reach the server.
 
+import type { MountKind, PortBind, RestartPolicy, ServiceSpec, Volume } from "@crow/console/api"
 import type { FieldOption, FieldSpec } from "@crow/kit"
 import { Button, Callout, Control, Field, IconButton, RowEditor, TextArea } from "@crow/kit"
 import type { Protocol } from "@rookery/api"
 import { type ReactNode, useId } from "react"
-import type { MountKind, PortBind, RestartPolicy, ServiceSpec, Volume } from "../api"
 
 export interface PortRow {
   key: number

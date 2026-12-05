@@ -1,7 +1,7 @@
 // A VNC client (noVNC's RFB) on a Network.connect byte stream through the hub, so it needs no local port or native
 // client.
 
-import { describe } from "./rpc"
+import { describe } from "@crow/console/rpc"
 
 /** The part of a call the channel uses: Network.connect's output is byte token 0, the input token 1. */
 export interface ByteCall {

@@ -81,6 +81,49 @@
         "ws": "^8.23.1",
       },
     },
+    "integrations/magpie": {
+      "name": "@crow/magpie",
+      "version": "0.1.0",
+      "dependencies": {
+        "@aiviarium/magpie-api": "workspace:*",
+        "@aiviarium/sparrow": "workspace:*",
+        "@aiviarium/sparrow-client": "workspace:*",
+        "@base-ui/react": "1.9.0",
+        "@crow/console": "workspace:*",
+        "@crow/kit": "workspace:*",
+        "@crow/ui": "workspace:*",
+        "@rookery/api": "workspace:*",
+        "markdown-it": "15.0.3",
+        "prosemirror-commands": "1.7.2",
+        "prosemirror-gapcursor": "1.3.2",
+        "prosemirror-history": "1.5.2",
+        "prosemirror-inputrules": "1.7.0",
+        "prosemirror-keymap": "1.2.3",
+        "prosemirror-markdown": "1.14.0",
+        "prosemirror-model": "1.25.13",
+        "prosemirror-schema-list": "1.6.1",
+        "prosemirror-state": "1.4.4",
+        "prosemirror-tables": "1.8.5",
+        "prosemirror-transform": "1.12.7",
+        "prosemirror-view": "1.44.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "y-prosemirror": "1.3.7",
+        "y-protocols": "1.0.6",
+        "yjs": "13.6.27",
+      },
+      "devDependencies": {
+        "@happy-dom/global-registrator": "21.0.4",
+        "@types/bun": "1.3.14",
+        "@types/markdown-it": "14.2.0",
+        "@types/node": "^20.19.43",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "happy-dom": "21.0.4",
+        "playwright-core": "1.65.1",
+        "typescript": "5.9.3",
+      },
+    },
     "integrations/parrot": {
       "name": "@crow/parrot",
       "version": "0.1.0",
@@ -89,6 +132,7 @@
         "@aiviarium/sparrow": "workspace:*",
         "@aiviarium/sparrow-client": "workspace:*",
         "@base-ui/react": "1.9.0",
+        "@crow/console": "workspace:*",
         "@crow/kit": "workspace:*",
         "@crow/rookery": "workspace:*",
         "@crow/ui": "workspace:*",
@@ -117,6 +161,7 @@
         "@aiviarium/sparrow": "workspace:*",
         "@aiviarium/sparrow-client": "workspace:*",
         "@base-ui/react": "1.9.0",
+        "@crow/console": "workspace:*",
         "@crow/kit": "workspace:*",
         "@crow/ui": "workspace:*",
         "@novnc/novnc": "1.4.0",
@@ -126,24 +171,8 @@
         "@xterm/addon-unicode-graphemes": "0.4.0",
         "@xterm/addon-webgl": "0.19.0",
         "@xterm/xterm": "6.0.0",
-        "markdown-it": "15.0.3",
-        "prosemirror-commands": "1.7.2",
-        "prosemirror-gapcursor": "1.3.2",
-        "prosemirror-history": "1.5.2",
-        "prosemirror-inputrules": "1.7.0",
-        "prosemirror-keymap": "1.2.3",
-        "prosemirror-markdown": "1.14.0",
-        "prosemirror-model": "1.25.13",
-        "prosemirror-schema-list": "1.6.1",
-        "prosemirror-state": "1.4.4",
-        "prosemirror-tables": "1.8.5",
-        "prosemirror-transform": "1.12.7",
-        "prosemirror-view": "1.44.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "y-prosemirror": "1.3.7",
-        "y-protocols": "1.0.6",
-        "yjs": "13.6.27",
       },
       "devDependencies": {
         "@happy-dom/global-registrator": "21.0.4",
@@ -159,6 +188,28 @@
         "@xterm/xterm": "6.0.0",
         "happy-dom": "21.0.4",
         "playwright-core": "1.65.1",
+        "typescript": "5.9.3",
+      },
+    },
+    "packages/console": {
+      "name": "@crow/console",
+      "version": "0.1.0",
+      "dependencies": {
+        "@aiviarium/magpie-api": "workspace:*",
+        "@aiviarium/sparrow": "workspace:*",
+        "@aiviarium/sparrow-client": "workspace:*",
+        "@crow/kit": "workspace:*",
+        "@crow/ui": "workspace:*",
+        "@rookery/api": "workspace:*",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+      },
+      "devDependencies": {
+        "@happy-dom/global-registrator": "21.0.4",
+        "@types/bun": "1.3.14",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "happy-dom": "21.0.4",
         "typescript": "5.9.3",
       },
     },
@@ -279,12 +330,14 @@
         "@aiviarium/sparrow": "workspace:*",
         "@aiviarium/sparrow-client": "workspace:*",
         "@crow/kit": "workspace:*",
+        "@crow/magpie": "workspace:*",
         "@crow/parrot": "workspace:*",
         "@crow/rookery": "workspace:*",
         "@crow/shell": "workspace:*",
         "@crow/ui": "workspace:*",
       },
       "devDependencies": {
+        "@aiviarium/magpie-api": "workspace:*",
         "@aiviarium/parrot-api": "workspace:*",
         "@rookery/api": "workspace:*",
         "@types/bun": "1.3.14",
@@ -394,7 +447,11 @@
 
     "@codemirror/view": ["@codemirror/view@6.44.2", "", { "dependencies": { "@codemirror/state": "^6.7.0", "crelt": "^1.0.6", "style-mod": "^4.1.0", "w3c-keyname": "^2.2.4" } }, "sha512-7yxTh7+iCbxIV9QCJAVlkYjWV/TCHD0zmLIaIR3NOb47YpCWwVUuFUnHwkRC3z+8cXNgeJzrCy4QtlR3fVt5kg=="],
 
+    "@crow/console": ["@crow/console@workspace:packages/console"],
+
     "@crow/kit": ["@crow/kit@workspace:packages/kit"],
+
+    "@crow/magpie": ["@crow/magpie@workspace:integrations/magpie"],
 
     "@crow/parrot": ["@crow/parrot@workspace:integrations/parrot"],
 
@@ -890,6 +947,10 @@
 
     "@aiviarium/parrot-service/typescript": ["typescript@7.0.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.0.2", "@typescript/typescript-darwin-arm64": "7.0.2", "@typescript/typescript-darwin-x64": "7.0.2", "@typescript/typescript-freebsd-arm64": "7.0.2", "@typescript/typescript-freebsd-x64": "7.0.2", "@typescript/typescript-linux-arm": "7.0.2", "@typescript/typescript-linux-arm64": "7.0.2", "@typescript/typescript-linux-loong64": "7.0.2", "@typescript/typescript-linux-mips64el": "7.0.2", "@typescript/typescript-linux-ppc64": "7.0.2", "@typescript/typescript-linux-riscv64": "7.0.2", "@typescript/typescript-linux-s390x": "7.0.2", "@typescript/typescript-linux-x64": "7.0.2", "@typescript/typescript-netbsd-arm64": "7.0.2", "@typescript/typescript-netbsd-x64": "7.0.2", "@typescript/typescript-openbsd-arm64": "7.0.2", "@typescript/typescript-openbsd-x64": "7.0.2", "@typescript/typescript-sunos-x64": "7.0.2", "@typescript/typescript-win32-arm64": "7.0.2", "@typescript/typescript-win32-x64": "7.0.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="],
 
+    "@crow/console/@types/bun": ["@types/bun@1.3.14", "", { "dependencies": { "bun-types": "1.3.14" } }, "sha512-h1hFqFVcvAvD9j9K7ZW7vd82aSA+rTdznZa+5bwvCwqSB1jmmfLcbIWhOLx1/+boy/xmjgCs/OMUL8hRJSmnPw=="],
+
+    "@crow/magpie/@types/bun": ["@types/bun@1.3.14", "", { "dependencies": { "bun-types": "1.3.14" } }, "sha512-h1hFqFVcvAvD9j9K7ZW7vd82aSA+rTdznZa+5bwvCwqSB1jmmfLcbIWhOLx1/+boy/xmjgCs/OMUL8hRJSmnPw=="],
+
     "@crow/parrot/@types/bun": ["@types/bun@1.3.14", "", { "dependencies": { "bun-types": "1.3.14" } }, "sha512-h1hFqFVcvAvD9j9K7ZW7vd82aSA+rTdznZa+5bwvCwqSB1jmmfLcbIWhOLx1/+boy/xmjgCs/OMUL8hRJSmnPw=="],
 
     "@crow/rookery/@types/bun": ["@types/bun@1.3.14", "", { "dependencies": { "bun-types": "1.3.14" } }, "sha512-h1hFqFVcvAvD9j9K7ZW7vd82aSA+rTdznZa+5bwvCwqSB1jmmfLcbIWhOLx1/+boy/xmjgCs/OMUL8hRJSmnPw=="],
@@ -901,6 +962,10 @@
     "markdown-it/entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
 
     "playwright/playwright-core": ["playwright-core@1.63.0", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg=="],
+
+    "@crow/console/@types/bun/bun-types": ["bun-types@1.3.14", "", { "dependencies": { "@types/node": "*" } }, "sha512-4N0ig0fEomHt5R0KCFWjovxow98rIoRwKolrYdCcknNwMekCXRnWEUvgu5soYV8QXtVsrUD8B95MBOZGPvr6KQ=="],
+
+    "@crow/magpie/@types/bun/bun-types": ["bun-types@1.3.14", "", { "dependencies": { "@types/node": "*" } }, "sha512-4N0ig0fEomHt5R0KCFWjovxow98rIoRwKolrYdCcknNwMekCXRnWEUvgu5soYV8QXtVsrUD8B95MBOZGPvr6KQ=="],
 
     "@crow/parrot/@types/bun/bun-types": ["bun-types@1.3.14", "", { "dependencies": { "@types/node": "*" } }, "sha512-4N0ig0fEomHt5R0KCFWjovxow98rIoRwKolrYdCcknNwMekCXRnWEUvgu5soYV8QXtVsrUD8B95MBOZGPvr6KQ=="],
 

@@ -1,15 +1,15 @@
 // A host's text file in the code editor. Saves carry the SHA-256 it was read at, so a change on the host is a
 // conflict rather than an overwrite. A file bigger than one read opens read-only rather than cut.
 
+import type { FileInfo } from "@crow/console/api"
+import { copyText } from "@crow/console/clipboard"
+import type { Ctx } from "@crow/console/common"
+import { Code, describe } from "@crow/console/rpc"
 import type { ActionItem } from "@crow/kit"
 import { Badge, Button, Callout, PageHead } from "@crow/kit"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
-import type { FileInfo } from "../api"
 import { attachFor, type LspHost, type LspStatus } from "../lsp"
-import { Code, describe } from "../rpc"
-import { copyText } from "./clipboard"
 import { CodeEditor } from "./code"
-import type { Ctx } from "./common"
 
 /** The calls a file editor makes, bound to one path and account. */
 export interface FileStore {

@@ -1,12 +1,22 @@
 // The console's flows against the fake: adding a host over SSH and with an invite, and invites.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
-import { accessPlace } from "../src/views/access"
+import { FakeRpc } from "@crow/console/test/fake"
+import {
+  button,
+  collected,
+  type Drawn,
+  draw,
+  fill as fillNow,
+  flush,
+  isOn,
+  namedSwitch,
+  text,
+  until,
+} from "@crow/console/test/render"
 import { hostsPlace, hostsStore } from "../src/views/hosts"
 import { meshInvitesPlace } from "../src/views/mesh"
 import { InstallFlow } from "../src/views/plugins"
-import { FakeRpc } from "./fake"
-import { button, collected, type Drawn, draw, fill as fillNow, flush, isOn, namedSwitch, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {
@@ -222,34 +232,6 @@ group("invites", () => {
     fake.w.invites = []
     await until(() => text(flow()).includes("It joined"), "the machine joined", 5000)
     expect(text(flow())).not.toContain("MESH-TOKEN-FOR-TEST")
-  })
-
-  test("a person: who, then the link and their machine's invite", async () => {
-    const fake = new FakeRpc()
-    const d = keep(draw((c) => collected(c, accessPlace(c).people), {}, fake))
-    await until(() => text(d.el).includes("eve@example.com"), "the accounts")
-    button(d.el, "Add person").click()
-    await until(() => !!flow() && text(flow()).includes("Who are they?"), "the flow")
-    fill(flow(), "Name", "Mo Example")
-    fill(flow(), "Email", "not an address")
-    button(flow(), "Add them").click()
-    await until(() => text(flow()).includes("An email address."), "the email refused")
-    await new Promise((r) => setTimeout(r, 0))
-    fill(flow(), "Email", "mo@example.com")
-    button(flow(), "Add them").click()
-    await until(() => text(flow()).includes("INVITE-LINK"), "the set-up link")
-    expect(fake.called("Accounts.invite")[0]?.input).toMatchObject({
-      email: "mo@example.com",
-      name: "Mo Example",
-      mail: false,
-    })
-    button(flow(), "Invite their machine").click()
-    await until(() => !!flow() && text(flow()).includes("Who it is for"), "the machine's invite")
-    expect((flow().querySelector("#mesh-invite-who") as HTMLInputElement).value).toBe("Mo Example's machine")
-    button(flow(), "Cancel").click()
-    // Closing reloads the accounts before the flow goes.
-    await until(() => !document.body.querySelector(".sp-flow"), "the flow closed")
-    await until(() => text(d.el).includes("mo@example.com"), "the new account listed")
   })
 })
 

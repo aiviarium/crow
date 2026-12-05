@@ -22,6 +22,7 @@
     "@aiviarium/sparrow": "workspace:*",
     "@aiviarium/sparrow-client": "workspace:*",
     "@base-ui/react": "1.9.0",
+    "@crow/console": "workspace:*",
     "@crow/kit": "workspace:*",
     "@crow/rookery": "workspace:*",
     "@crow/ui": "workspace:*",

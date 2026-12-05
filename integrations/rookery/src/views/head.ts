@@ -1,8 +1,8 @@
 // A thing's last-loaded value by id, so a node's `actions(target)` can read it, and a way to redraw those actions.
 
+import type { Ctx } from "@crow/console/common"
 import { cell } from "@crow/kit"
 import { useSyncExternalStore } from "react"
-import type { Ctx } from "./common"
 
 /** Things by id, as the page last loaded them. */
 export function thingCell<T>() {

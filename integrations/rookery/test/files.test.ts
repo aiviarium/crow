@@ -1,7 +1,7 @@
 // What the Files view works out from a listing: icons, permission bits, row order, which files are only shown.
 
 import { expect, describe as group, test } from "bun:test"
-import type { FileInfo } from "../src/api"
+import type { FileInfo } from "@crow/console/api"
 import { extOf, iconFor, isImage, looksLikeLog, nameOf, perms, sortFiles } from "../src/views/files"
 
 const f = (path: string, kind: FileInfo["kind"] = "file", size = 1, at = 1, mode = 0o644): FileInfo => ({

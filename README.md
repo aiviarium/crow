@@ -16,14 +16,19 @@ packages/kit/          @crow/kit: the UI kit (parts, nav model, tokens, icons), 
 packages/shell/        @crow/shell: the stock shell (the workbench, and immersive for phones), sign-in, settings, the playground
 packages/ui/           @crow/ui: Crow's own parts (chat, composer, dictation, diffs, board, widgets)
 packages/web/          The page: runs Sparrow's hull, the shell and the integrations; built into dist/
-integrations/rookery/  @crow/rookery: the Rookery console, mounted for every rookery.console facet
+packages/console/      @crow/console: what the hub integrations share (typed calls on Rookery's and Magpie's facets, the
+                       views' context, loading, formatting, layout classes), as source they bundle
+integrations/rookery/  @crow/rookery: the Rookery console (hosts, machines, services, mesh, plugins, jobs, the server),
+                       mounted for every rookery.console facet
+integrations/magpie/   @crow/magpie: Magpie's views (people, projects, documents, issues, messages, notifications,
+                       sources, settings), mounted for every magpie.settings facet, with or without Rookery
 integrations/parrot/   @crow/parrot: coding agents, their sessions and chats, mounted while any facet implements
                        parrot.agents (one per machine)
 desktop-electron/      The desktop app: Electron with a TypeScript main process and a slim Go hub sidecar
 docs/                  ui.md: the host API modules draw with (names, types, props); the behaviour is Crow's spec
                        in aiviarium/specs (crow/spec)
 deps/                  Submodules: Sparrow (its JS packages are workspace members, built by bun install), Rookery and Magpie
-                       (@rookery/api, @aiviarium/magpie-api, and the dev hub the console's browser tests run against) and Parrot
+                       (@rookery/api, @aiviarium/magpie-api, and the dev hubs the integrations' browser tests run against) and Parrot
                        (@aiviarium/parrot-api, and the service the agents' browser tests run on its fake agent)
 ```
 
@@ -52,9 +57,9 @@ bun run lint
 bun run playground   # Crow's parts on port 7947; the kit's own is in packages/shell (7944)
 ```
 
-To build against another Sparrow, Rookery or Parrot commit, check it out in `deps/sparrow`, `deps/rookery` or `deps/parrot`, run
-`bun install`, and commit the submodule. `ROOKERY_DIR` points the integration's browser tests at another Rookery
-checkout.
+To build against another Sparrow, Rookery, Magpie or Parrot commit, check it out in `deps/sparrow`, `deps/rookery`,
+`deps/magpie` or `deps/parrot`, run `bun install`, and commit the submodule. `ROOKERY_DIR` and `MAGPIE_DIR` point the
+integrations' browser tests at another checkout; Magpie's need `MAGPIE_TEST_POSTGRES` (`make pg-up` in Magpie).
 
 Agent skills are in `.claude/skills`: `crow-kit` (the kit and shells), `crow-ui` (Crow's parts), `rookery-ui`
-(the Rookery console) and `parrot-ui` (the agents).
+(the Rookery and Magpie integrations and what they share) and `parrot-ui` (the agents).

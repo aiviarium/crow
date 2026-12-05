@@ -2,9 +2,9 @@
 // workspace, and sharing one server per workspace. Only types come from the code module, so the editor stack stays out of
 // the console's bundle.
 
-import type { FileInfo, LspServer } from "./api"
-import type { CodeModule, LanguageServer, LspChannel } from "./code/api"
-import type { Call } from "./rpc"
+import type { FileInfo, LspServer } from "@crow/console/api"
+import type { CodeModule, LanguageServer, LspChannel } from "@crow/console/code"
+import type { Call } from "@crow/console/rpc"
 
 const dec = new TextDecoder()
 const enc = new TextEncoder()

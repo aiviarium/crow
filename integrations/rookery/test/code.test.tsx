@@ -1,11 +1,11 @@
 // The code editor in a view, against a fake code module; the editor stack itself is tested in @crow/ui.
 
 import { expect, describe as group, test } from "bun:test"
+import type { CodeOptions, DiffEditor, DiffOptions, CodeEditor as Editor } from "@crow/console/code"
+import { draw, flush, setValue, until } from "@crow/console/test/render"
 import { cell, useCell } from "@crow/kit"
 import { act } from "react"
-import type { CodeOptions, DiffEditor, DiffOptions, CodeEditor as Editor } from "../src/code/api"
 import { CodeDiff, CodeEditor } from "../src/views/code"
-import { draw, flush, setValue, until } from "./render"
 
 group("CodeEditor in a view", () => {
   test("keeps a working text area when the module can't load", async () => {

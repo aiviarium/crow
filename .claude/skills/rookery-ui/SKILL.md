@@ -1,9 +1,11 @@
 ---
 name: rookery-ui
-description: "Use when building or changing Crow's Rookery integration (integrations/rookery): the console's navigation nodes, pages and flows on the kit, and the mid-level parts it holds, such as the rich-text editor. Covers uiFor and Ctx, where each part lives, lazy modules, and how the console is tested in happy-dom and in real browsers."
+description: "Use when building or changing Crow's hub integrations: Rookery's (integrations/rookery), Magpie's (integrations/magpie) and what they share (packages/console): navigation nodes, pages and flows on the kit, and the mid-level parts they hold, such as the rich-text editor. Covers uiFor and Ctx, where each part lives, lazy modules, and how the console is tested in happy-dom and in real browsers."
 ---
 
 # Rookery's UI
+
+Crow draws a hub's Rookery and Magpie with two integrations that share one foundation. `@crow/rookery` (`integrations/rookery`) is the Rookery console: hosts, machines, services, mesh, plugins, jobs and audit, the server. `@crow/magpie` (`integrations/magpie`) holds Magpie's views: people, groups and grants, projects, documents, issues, messages, notifications, sources and the settings pages; it mounts for every `magpie.settings` facet, with or without Rookery, under the namespace `magpie`, and provides the hub's name, the person and the shell's preferences. `@crow/console` (`packages/console`, source the integrations bundle) has what both use: the typed `Api` on both systems' facets (`src/api.ts`), `rpc.ts`, `load.ts`, `format.ts`, `value.ts`, the `Ctx` and frame in `common.tsx`, the `kinds` of things each opens (Rookery's under `rookery.console`, Magpie's under `magpie`, so one opens the other's), the layout classes (`style.ts`), the lazy code module and the test harness (`test/fake.ts`, `test/render.ts`, `test/devhost.ts`). Paths below without a package are in whichever integration holds the area.
 
 The Rookery console is Crow's Rookery integration, `@crow/rookery` in `integrations/rookery`. Rookery itself has no UI: the page mounts the integration with `hull.mountLocal` for every `rookery.console` facet the hub offers (`packages/web/page/integrations.js`). It draws everything with the kit and adds the platform's pages and collections to the navigation tree: hosts, machines, mesh, services, projects, people, plugins and settings. It also holds the mid-level parts that sit between the kit and Crow's feature packages.
 
@@ -42,9 +44,9 @@ Use the kit first. Before you write a widget, look for it in the kit (`@crow/kit
 | A collection or page and the pages of its things | `src/views/<area>.tsx` |
 | What a link's tab is called before its page is known (`ui.refLabel` for each kind: a noun, and a name where the module has the thing or reads it once) | `src/views/names.ts` |
 | Widgets for dashboards (hosts, machines, jobs) and for a project's overview (people, projects inside) | `src/views/widgets.tsx`, registered with `ui.widget`; the project's area and boards in `src/views/project-dashboard.tsx` |
-| The rich-text editor | `src/editor/` (lazy module `rookery.console.editor`) |
+| The rich-text editor | `src/editor/` (in `integrations/magpie`, lazy module `magpie.editor`) |
 | The editor in a view | `src/views/richtext.tsx` (`RichText`) |
-| The code editor | `src/code/` (lazy module `rookery.console.code`) |
+| The code editor | `src/code/` (`@crow/console/code-module`, lazy module `<integration>.code`) |
 | The code editor in a view | `src/views/code.tsx` (`CodeEditor`) |
 
 ## The rich-text editor
@@ -62,11 +64,11 @@ A text field first: typing, selection, undo, paste, composition and the caret be
 | `suggest.ts` | The picker a trigger character opens: keys, taps, and a bottom sheet on a phone |
 | `mentions.ts` | `@` mentions from a `MentionSource` (`mentions`); `views/people.ts` makes one from `Users.search` |
 | `blocks.ts`, `markdown-blocks.ts` | Callouts, to-dos, tables and images (`blocks`), and their Markdown as GitHub writes it |
-| `slash.ts` | The `/` menu of blocks (`slash`); Image only with an `ImageSource` (`views/images.ts` uploads to `rookery.blobs` (`/blobs/<id>`), or takes an address) |
+| `slash.ts` | The `/` menu of blocks (`slash`); Image only with an `ImageSource` (`views/images.ts` uploads to `magpie.blobs` (`/blobs/<id>`), or takes an address) |
 | `drag.ts` | A handle to drag blocks by mouse or finger, and Mod-Shift-Up/Down to move them (`drag`) |
 | `tables.ts` | Tables in `blocks`: Tab through cells (past the last adds a row), column resizing, a line kept below a final table, deleting a whole selected table, and the row and column commands |
 | `menu.ts` | The field's menu (`Field.menu(at)`): clipboard, select all, formatting, "Turn into", table commands; `RichText` draws it with the kit's `PointMenu` on a right-click or long press |
-| `collab.ts`, `collab-module.ts`, `shared.ts` | Optional shared editing on a Yjs fragment, in the lazy `rookery.console.collab` module, which uses the editor module's ProseMirror; `CollabModule.bind` makes a field's `collab` option, `ctx.collab()` loads it |
+| `collab.ts`, `collab-module.ts`, `shared.ts` | Optional shared editing on a Yjs fragment, in the lazy `magpie.collab` module, which uses the editor module's ProseMirror; `CollabModule.bind` makes a field's `collab` option, `ctx.collab()` loads it |
 | `provider.ts` | `DocProvider` (in the collab module, `CollabModule.provider`): y-protocols sync and presence over a `SyncConnection`, reconnecting with backoff, edits counted unsaved until the replica's step 2 confirms them, and kept in IndexedDB meanwhile |
 | `docs.ts` | What pages add: `[[` links to pages (`links`, kept as mentions of `document://` URIs, opened by a click or Mod-Enter), code colours (`code`, the kit's tokenizer, only touched blocks again), the outline (`headingsOf`), and file blocks through blobs |
 | `placeholder.ts`, `style.ts` | The placeholder, and the look in the kit's tokens |
@@ -88,11 +90,11 @@ Rules for the editor:
 
 ## The code editor
 
-CodeMirror 6, in `@crow/ui/code` (`packages/ui/src/code/cm/`): one editor, diff and language-server client for the files page and for Crow's own `CodeEditor` and `DiffView`. The console's lazy module `rookery.console.code` (`src/code/module.ts`) only provides it under the facet's key; the console's bundle must not import from `src/code/` except `api.ts` (types, ids).
+CodeMirror 6, in `@crow/ui/code` (`packages/ui/src/code/cm/`): one editor, diff and language-server client for the files page and for Crow's own `CodeEditor` and `DiffView`. Each integration's lazy module `<id>.code` (`@crow/console/code-module`) only provides it under the facet's key; an integration's bundle must not import from `@crow/ui/code` except through `@crow/console/code` (types, ids).
 
 | File | What it is |
 | --- | --- |
-| `src/code/api.ts` | The types from `@crow/ui/code` (`CodeModule`, `CodeEditor`, `DiffEditor`, `LspChannel`...) and the ids; all the console knows of the module |
+| `@crow/console/code` | The types from `@crow/ui/code` (`CodeModule`, `CodeEditor`, `DiffEditor`, `LspChannel`...) and the ids; all the console knows of the module |
 | `packages/ui/src/code/cm/editor.ts` | `createEditor` / `openEditor`: language, read-only, wrapping, line numbers and the language server are compartments; `menu()` for the context menu |
 | `.../cm/theme.ts` | The look: `var(--sp-*)` and the code colours `--sp-syn-*` on the highlight tags, so light, dark and a hub's changes follow with no script. No literal colours |
 | `.../cm/keys.ts` | The keys the editor gives up to the shell |

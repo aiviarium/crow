@@ -1,10 +1,10 @@
 // Shared by the console's flows: following a job, waiting for a host to come online, and the progress step.
 
+import type { HostInfo, Job, JobEvent, LogItem } from "@crow/console/api"
+import type { Ctx } from "@crow/console/common"
+import { jobDone, jobTone } from "@crow/console/format"
 import { Callout, LogViewer, State } from "@crow/kit"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
-import type { HostInfo, Job, JobEvent, LogItem } from "../api"
-import { jobDone, jobTone } from "../format"
-import type { Ctx } from "./common"
 
 /** How long a flow waits for a host to come online once it should. */
 export const ONLINE_WAIT_MS = 120_000

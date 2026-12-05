@@ -2,8 +2,9 @@
 // console's namespace, so its page is one of the console's hosts'.
 
 import type { ModuleHost } from "@aiviarium/sparrow-client"
+import { Api } from "@crow/console/api"
+import { hostRpc } from "@crow/console/rpc"
 import { namespaceOf, uiFor } from "@crow/kit"
-import { Api, hostRpc } from "@crow/rookery/console"
 import { installStyle } from "../style"
 import { registerSetup } from "./app"
 

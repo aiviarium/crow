@@ -1,5 +1,37 @@
 // Docker services: the list, the new-service flow, and a service's overview, settings, revisions, logs and shell.
 
+import type {
+  Container,
+  HostInfo,
+  JobRef,
+  LogItem,
+  Revision,
+  Service,
+  ServiceSpec,
+  ServiceState,
+  ServiceStatus,
+  Tone,
+  Volume,
+} from "@crow/console/api"
+import {
+  type Ctx,
+  createAction,
+  kinds,
+  Lines,
+  Loading,
+  Missing,
+  Page,
+  peopleOf,
+  Section,
+  jobStarted as started,
+  useAction,
+  useNotifyCollection,
+  usePeople,
+} from "@crow/console/common"
+import { ago, atLeast, jobDone, when } from "@crow/console/format"
+import { type Loaded, load, useLoad } from "@crow/console/load"
+import { Code, describe, RpcError } from "@crow/console/rpc"
+import { fromValue } from "@crow/console/value"
 import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {
   Actions,
@@ -26,38 +58,6 @@ import {
   useVersion,
 } from "@crow/kit"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import type {
-  Container,
-  HostInfo,
-  JobRef,
-  LogItem,
-  Revision,
-  Service,
-  ServiceSpec,
-  ServiceState,
-  ServiceStatus,
-  Tone,
-  Volume,
-} from "../api"
-import { ago, atLeast, jobDone, when } from "../format"
-import { type Loaded, load, useLoad } from "../load"
-import { Code, describe, RpcError } from "../rpc"
-import { fromValue } from "../value"
-import {
-  type Ctx,
-  createAction,
-  kinds,
-  Lines,
-  Loading,
-  Missing,
-  Page,
-  peopleOf,
-  Section,
-  jobStarted as started,
-  useAction,
-  useNotifyCollection,
-  usePeople,
-} from "./common"
 import { Choice, JobProgress, useFollowJob } from "./flows"
 import { redrawHead, thingCell } from "./head"
 import {
@@ -245,7 +245,7 @@ const STEPS: Step[] = ["basics", "image", "ports", "volumes", "env", "review", "
 
 /** Making a service as a flow (sparrow.flow@1): basics, image, ports, volumes, environment, review, then its deploy. */
 export function NewServiceFlow(p: { ctx: Ctx; open: boolean; host?: string; onClose: () => void; onMade?: () => void }) {
-  const k = kinds(p.ctx.ns)
+  const k = kinds
   const hosts = useLoad(() => dockerHosts(p.ctx))
   const secrets = useSecrets(p.ctx)
   const [name, setName] = useState(() => generatedName())
@@ -492,7 +492,7 @@ type DeployMode = "saved" | "deploy" | "rollback"
 
 /** Deploying a revision: first the offer, then the job, followed until it ends. */
 function DeployDialog(p: { ctx: Ctx; service: Service; revision: number; mode: DeployMode; onClose: () => void }) {
-  const k = kinds(p.ctx.ns)
+  const k = kinds
   const act = useAction(p.ctx)
   const job = useFollowJob(p.ctx)
   const [ref, setRef] = useState<JobRef>()
@@ -708,7 +708,7 @@ export function perThing<T>(fetch: (id: string) => Promise<T>) {
 
 /** The services of a store as a collection's items and columns, opened by id, each with its menu. */
 function serviceList(ctx: Ctx, store: ReturnType<typeof servicesStore>, deploy: ReturnType<typeof deployState>, act: Act) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const byId = () => new Map((store.list() ?? []).map((v) => [v.id, v]))
   const svc = (it: Item) => byId().get(it.id)
   const items = (list: readonly Service[], hostName?: (id: string) => string): Item[] =>
@@ -910,7 +910,7 @@ export function hostServicesPlace(ctx: Ctx, store: ReturnType<typeof servicesSto
 type Target = { target: Ref }
 
 export function serviceViews(ctx: Ctx, places: { services: string }) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const volumesView = `${ctx.ns}.host.volumes`
   const openVolumes = (host: string, label?: string) =>
     ctx.ui.nav.open({ kind: k.host, id: host, label: label ?? "Host" }, { from: `${ctx.ns}.hosts`, page: volumesView })

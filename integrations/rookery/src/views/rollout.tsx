@@ -1,11 +1,11 @@
 // A roll-out as a flow: which hosts, how many at a time, a review, then the job.
 
+import type { HostInfo, HostType, JobRef } from "@crow/console/api"
+import { type Ctx, kinds } from "@crow/console/common"
+import { jobDone } from "@crow/console/format"
+import { describe } from "@crow/console/rpc"
 import { Button, Callout, Control, Field, Flow, Props, useSteps } from "@crow/kit"
 import { useMemo, useState } from "react"
-import type { HostInfo, HostType, JobRef } from "../api"
-import { jobDone } from "../format"
-import { describe } from "../rpc"
-import { type Ctx, kinds } from "./common"
 import { JobProgress, useFollowJob } from "./flows"
 
 type Step = "which" | "review" | "progress"
@@ -13,7 +13,7 @@ type Step = "which" | "review" | "progress"
 const APPLIED: HostType[] = ["nest", "workstation"]
 
 export function RolloutFlow(p: { ctx: Ctx; open: boolean; hosts: HostInfo[]; onClose: () => void }) {
-  const k = kinds(p.ctx.ns)
+  const k = kinds
   const [types, setTypes] = useState<HostType[]>(() => [...APPLIED])
   const [only, setOnly] = useState<string[]>([])
   const [batch, setBatch] = useState(1)

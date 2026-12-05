@@ -1,14 +1,14 @@
 // A host's sessions: terminals, coding agents started with a task, and a process's output.
 
+import type { Api, Session, SessionEvent, TerminalTemplate } from "@crow/console/api"
+import { type Ctx, createAction, Page, type useAction } from "@crow/console/common"
+import { useLoad } from "@crow/console/load"
+import { type Call, Code, describe } from "@crow/console/rpc"
 import type { ActionItem, MenuItem, Ref, TerminalStream, Tone } from "@crow/kit"
 import { Callout, Dialog, Form, Terminal as KitTerminal, LogViewer, State, StoreHub, useVersion } from "@crow/kit"
 import type { host } from "@rookery/api"
 import { useEffect, useState } from "react"
-import type { Api, Session, SessionEvent, TerminalTemplate } from "../api"
-import { useLoad } from "../load"
-import { type Call, Code, describe } from "../rpc"
 import { sessionStream } from "../terminal"
-import { type Ctx, createAction, Page, type useAction } from "./common"
 
 type Attached = host.Attached
 type Host = ReturnType<Ctx["api"]["host"]>

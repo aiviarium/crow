@@ -1,9 +1,9 @@
 // A code editor: the kit's text area until the editor loads, and if it can't. The context menu is the kit's.
 
+import type { CodeMenuItem, CodeModule, CodeSettings, DiffEditor, CodeEditor as Editor } from "@crow/console/code"
+import type { Ctx } from "@crow/console/common"
 import { CodeBlock, ContextMenu, TextArea } from "@crow/kit"
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
-import type { CodeMenuItem, CodeModule, CodeSettings, DiffEditor, CodeEditor as Editor } from "../code/api"
-import type { Ctx } from "./common"
 
 export interface CodeEditorProps {
   ctx: Ctx

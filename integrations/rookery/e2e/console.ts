@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { type Browser, chromium, type Page } from "playwright-core"
 import { webDir } from "../tools/shared"
-import { build, hostFor, type Info, offeredPlaces, PLATFORM_PLACES, start } from "./devhub"
+import { build, hostFor, type Info, offeredPlaces, MAGPIE_PLACES, start } from "./devhub"
 
 const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })
@@ -335,7 +335,7 @@ async function run(browser: Browser, info: Info) {
   await step(page, "the platform's views are not offered: no nav entry, no error", async () => {
     await reveal(page, "Machines")
     const places = await offeredPlaces(page)
-    const shown = PLATFORM_PLACES.filter((p) => places.includes(p))
+    const shown = MAGPIE_PLACES.filter((p) => places.includes(p))
     if (shown.length) throw new Error(`views of facets the hub lacks are offered: ${shown}; the console offers ${places}`)
     await page.screenshot({ path: join(out, "nav.png") })
   })

@@ -1,13 +1,23 @@
 // Jobs and the audit record: what Rookery is doing and has done, and who did what.
 
+import type { AuditEntry, Job, JobEvent, LogItem } from "@crow/console/api"
+import {
+  type Ctx,
+  createAction,
+  kinds,
+  Loading,
+  Page,
+  peopleOf,
+  Section,
+  useNotifyCollection,
+  usePeople,
+} from "@crow/console/common"
+import { ago, jobDone, jobTone, when } from "@crow/console/format"
+import { load, useLoad } from "@crow/console/load"
+import { fromValue, fromValueMap, show } from "@crow/console/value"
 import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import { Badge, Callout, LogViewer, Props, useVersion } from "@crow/kit"
 import { useEffect, useState } from "react"
-import type { AuditEntry, Job, JobEvent, LogItem } from "../api"
-import { ago, jobDone, jobTone, when } from "../format"
-import { load, useLoad } from "../load"
-import { fromValue, fromValueMap, show } from "../value"
-import { type Ctx, createAction, kinds, Loading, Page, peopleOf, Section, useNotifyCollection, usePeople } from "./common"
 import { redrawHead, thingCell } from "./head"
 
 /** How often the jobs are read again while they are shown. */
@@ -17,7 +27,7 @@ const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
 
 /** The jobs as a navigation collection: running and failed as folders, each opening its job. */
 export function jobsPlace(ctx: Ctx) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const has = () => ctx.api.has("rookery.jobs") || ctx.api.has("magpie.jobs")
   const jobs = load(() => (has() ? ctx.api.jobs.list({ states: [], limit: 200 }) : Promise.resolve([] as Job[])))
   const items = (): Item[] => {

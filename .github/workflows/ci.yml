@@ -42,6 +42,7 @@ jobs:
     outputs:
       web: ${{ github.event_name != 'pull_request' || steps.f.outputs.web == 'true' }}
       rookery: ${{ github.event_name != 'pull_request' || steps.f.outputs.rookery == 'true' }}
+      magpie: ${{ github.event_name != 'pull_request' || steps.f.outputs.magpie == 'true' }}
       parrot: ${{ github.event_name != 'pull_request' || steps.f.outputs.parrot == 'true' }}
       electron: ${{ github.event_name != 'pull_request' || steps.f.outputs.electron == 'true' }}
     steps:
@@ -79,6 +80,9 @@ jobs:
               - 'integrations/rookery/**'
               - 'integrations/parrot/src/setup/**'
               - 'integrations/parrot/e2e/setup.ts'
+            magpie:
+              - *common
+              - 'integrations/magpie/**'
             parrot:
               - *common
               - 'integrations/parrot/**'
@@ -164,21 +168,6 @@ jobs:
       - name: The code editor
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:code
-      - name: Notifications
-        working-directory: integrations/rookery
-        run: timeout 300 bun run e2e:notify
-      - name: Documents
-        working-directory: integrations/rookery
-        run: timeout 300 bun run e2e:documents
-      - name: Issues
-        working-directory: integrations/rookery
-        run: timeout 300 bun run e2e:issues
-      - name: Sources
-        working-directory: integrations/rookery
-        run: timeout 300 bun run e2e:sources
-      - name: Messages
-        working-directory: integrations/rookery
-        run: timeout 300 bun run e2e:messages
       # The Parrot integration's Agents page on a host: it needs this job's dev hub, with the Parrot plugin.
       - name: Agents on a host
         working-directory: integrations/parrot
@@ -187,6 +176,62 @@ jobs:
       - name: The server page
         working-directory: integrations/rookery
         run: timeout 300 bun run e2e:server
+
+  # The Magpie integration against Magpie's dev host (cmd/devhub from the deps/magpie submodule: Sparrow and Magpie, no
+  # Rookery) on Postgres; the live documents' replica runs on the Bun the web action installs.
+  magpie:
+    name: magpie (Magpie's views against Magpie's dev host)
+    needs: changes
+    if: needs.changes.outputs.magpie == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: magpie
+          POSTGRES_PASSWORD: magpie-test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U magpie" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      MAGPIE_TEST_POSTGRES: postgres://magpie:magpie-test@127.0.0.1:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: deps/magpie/go.mod
+          cache-dependency-path: deps/magpie/go.sum
+      - uses: ./.github/actions/web
+      - name: Chromium
+        timeout-minutes: 6
+        run: |
+          .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
+          .github/scripts/chromium-deps bunx playwright-core
+      # One devhub build for every suite.
+      - name: The dev host
+        working-directory: deps/magpie
+        run: go build -o "$RUNNER_TEMP/devhub" ./cmd/devhub && echo "DEVHUB=$RUNNER_TEMP/devhub" >> "$GITHUB_ENV"
+      - name: Magpie's places on a hub without Rookery
+        working-directory: integrations/magpie
+        run: timeout 300 bun run e2e
+      - name: Notifications
+        working-directory: integrations/magpie
+        run: timeout 300 bun run e2e:notify
+      - name: Documents
+        working-directory: integrations/magpie
+        run: timeout 300 bun run e2e:documents
+      - name: Issues
+        working-directory: integrations/magpie
+        run: timeout 300 bun run e2e:issues
+      - name: Sources
+        working-directory: integrations/magpie
+        run: timeout 300 bun run e2e:sources
+      - name: Messages
+        working-directory: integrations/magpie
+        run: timeout 300 bun run e2e:messages
 
   # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
   parrot:
@@ -295,7 +340,7 @@ jobs:
   # One status to require: it fails when a job that ran failed, and passes when the paths skipped them.
   ci:
     if: always()
-    needs: [changes, packages, playground, rookery, parrot, electron]
+    needs: [changes, packages, playground, rookery, magpie, parrot, electron]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

@@ -1,33 +1,22 @@
 // The console's start page: hosts with problems first, then running and failed jobs.
 
+import type { HostSummary, JobRef } from "@crow/console/api"
+import { CompatNotes, type Ctx, kinds, Loading, Missing, Page, Section } from "@crow/console/common"
+import { ago, hostTone } from "@crow/console/format"
+import { useLoad } from "@crow/console/load"
 import { Badge, Empty, Rows, Stat, State } from "@crow/kit"
-import { useEffect, useSyncExternalStore } from "react"
-import type { HostSummary, JobRef } from "../api"
-import { ago, hostTone } from "../format"
-import { useLoad } from "../load"
-import { CompatNotes, type Ctx, kinds, Loading, Missing, Page, Section } from "./common"
-import type { hubName } from "./hubname"
+import { useEffect } from "react"
 
 /** How often the start page reads the overview again. */
 export const OVERVIEW_EVERY_MS = 10_000
 
-function HubNameSection(p: { hub: ReturnType<typeof hubName> }) {
-  const name = useSyncExternalStore(p.hub.subscribe, p.hub.peek, p.hub.peek)
-  return (
-    <Section title="Name">
-      <div className={name ? undefined : "sp-muted"}>{name || "Not named"}</div>
-    </Section>
-  )
-}
-
-export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string }, hub?: ReturnType<typeof hubName>) {
-  const k = kinds(ctx.ns)
+export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string }) {
+  const k = kinds
   const openHost = (h: HostSummary) => ctx.ui.nav.open({ kind: k.host, id: h.id, label: h.name }, { from: places.hosts })
   const openJob = (j: JobRef) => ctx.ui.nav.open({ kind: k.job, id: j.id, label: j.kind }, { from: places.jobs })
   function OverviewInner() {
     const data = useLoad(() => ctx.api.console.overview(), [])
     useEffect(() => {
-      hub?.refresh()
       const timer = setInterval(() => void data.reload(), OVERVIEW_EVERY_MS)
       return () => clearInterval(timer)
     }, [data])
@@ -76,7 +65,6 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
             </>
           )}
         </Loading>
-        {hub && ctx.api.has("magpie.settings") ? <HubNameSection hub={hub} /> : null}
       </Page>
     )
   }

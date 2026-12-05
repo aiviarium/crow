@@ -1,10 +1,10 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
-import type { Call } from "../src/rpc"
-import { Code, RpcError } from "../src/rpc"
+import type { Call } from "@crow/console/rpc"
+import { Code, RpcError } from "@crow/console/rpc"
+import { FakeRpc, HOST_HEX, HOST_ID } from "@crow/console/test/fake"
+import { button, type Drawn, draw, menuItem, NS, text, until } from "@crow/console/test/render"
 import { DESKTOP_FEATURE, parseCredential, remoteDesktopView } from "../src/views/remotedesktop"
 import { type ByteCall, DesktopViewer, INPUT_TOKEN, type RfbFactory, type RfbLike, StreamChannel } from "../src/vnc"
-import { FakeRpc, HOST_HEX, HOST_ID } from "./fake"
-import { button, type Drawn, draw, menuItem, NS, text, until } from "./render"
 
 let drawn: Drawn[] = []
 afterEach(() => {

@@ -2,13 +2,13 @@
 // A host's actions page uses it for its features' facets.
 
 import { schema } from "@aiviarium/sparrow"
+import type { Ctx } from "@crow/console/common"
+import { atLeast } from "@crow/console/format"
+import { describe } from "@crow/console/rpc"
+import { show } from "@crow/console/value"
 import { Button, Callout, CodeBlock, Dialog, Empty, Rows } from "@crow/kit"
 import { useEffect, useRef, useState } from "react"
-import { atLeast } from "../format"
-import { describe } from "../rpc"
 import { type Facet, type FormSchema, formOf, withChoices } from "../schema"
-import { show } from "../value"
-import type { Ctx } from "./common"
 import { SchemaForm } from "./schemaform"
 
 /** A method as the panel lists it. */
