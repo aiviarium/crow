@@ -62,7 +62,7 @@ func TestLaunchWritesAPlainFile(t *testing.T) {
 	if fi.Mode().Perm()&0o111 != 0 || fi.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("the file is %v, want private and not executable", fi.Mode())
 	}
-	if b, _ := os.ReadFile(got[0]); string(b) != "full address:s:127.0.0.1:4000\r\n" {
+	if b, _ := os.ReadFile(got[0]); !strings.HasPrefix(string(b), "full address:s:127.0.0.1:4000\n") {
 		t.Fatalf("the file holds %q", b)
 	}
 	// What launch refuses is not opened, whatever Serve checked before.

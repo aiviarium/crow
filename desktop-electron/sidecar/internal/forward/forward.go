@@ -48,7 +48,8 @@ type Request struct {
 	Listen string
 	// OpenURL is opened once the forward listens, OpenFile written to a
 	// private folder as OpenFileName and opened, with {address}, {host}
-	// and {port} replaced in either. Only http, https and mailto URLs are
+	// and {port} replaced in either (.rdp and .vnc files are built by the
+	// sidecar from the address, see connectionFile). Only http, https and mailto URLs are
 	// opened, and only files of the types in fileTypes (open.go).
 	OpenURL, OpenFile, OpenFileName string
 }
@@ -244,7 +245,11 @@ func launch(req Request, addr string, open Opener) error {
 			return err
 		}
 		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(r.Replace(req.OpenFile)), 0o600); err != nil {
+		content := r.Replace(req.OpenFile)
+		if c, ok := connectionFile(strings.ToLower(filepath.Ext(name)), req.OpenFile, addr); ok {
+			content = c
+		}
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
 			return err
 		}
 		// The handler reads it after a moment; it goes with the folder
