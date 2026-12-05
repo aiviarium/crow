@@ -3,6 +3,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { descriptors } from "@rookery/api"
 import { buildWorker, codeExtensionFiles, codePatches, codeStyles, codeWasm, codeWorkers } from "./code"
 import { nodeModule, sharedProsemirror, webDir } from "./shared"
 
@@ -63,6 +64,12 @@ await build("code/module.ts", "code.js", undefined, [
   codeExtensionFiles(),
   codePatches(),
 ])
+// What the console needs of a hub, for Crow's release manifest: each interface it is built against, from that
+// version up to the end of its major version.
+writeFileSync(
+  join(out, "requires.json"),
+  `${JSON.stringify(Object.fromEntries(Object.values(descriptors).map((d) => [d.name, `^${d.version}`])), null, 2)}\n`,
+)
 // The console derives its lazy modules' ids (.editor, .collab, .code) from rookery.console.web.
 writeFileSync(
   join(out, "index.js"),

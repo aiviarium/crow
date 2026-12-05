@@ -24,6 +24,8 @@
     "@crow/shell": "workspace:*"
   },
   "devDependencies": {
+    "@aiviarium/parrot-api": "workspace:*",
+    "@rookery/api": "workspace:*",
     "@types/bun": "1.3.14"
   }
 }

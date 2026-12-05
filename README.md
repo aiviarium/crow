@@ -33,8 +33,11 @@ not installed is not mounted.
 
 A tag `vX.Y.Z` publishes the desktop apps and the web page by itself as `crow-web-X.Y.Z.tar.gz`, with the file's
 checksum beside it as `crow-web-X.Y.Z.tar.gz.sha256` and in `SHA256SUMS`. The archive holds the page's files at its
-root, so a Rookery hub can name it as its web source: the URL of the archive and its checksum. Every build says its
-version in `version.json`, which a hub shows and a client compares with the page it ships.
+root, so a Rookery hub can name it as its web source: the URL of the archive and its checksum. A tag `vX.Y.Z-rc.N`
+publishes a pre-release. The release also carries `release.json`, the manifest in the format of Sparrow's compat: the
+host API the page provides and the interface ranges the integrations require. Every build serves the same manifest as
+`version.json`, with the version the release stamps in, or `0.0.0-dev+<commit>` for a build that is no release. Run
+the release workflow by hand for a rehearsal that builds everything and publishes nothing.
 
 ## Working on it
 

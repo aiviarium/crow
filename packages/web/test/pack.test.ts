@@ -14,7 +14,7 @@ function build(version: string) {
   const dir = mkdtempSync(join(tmpdir(), "crow-web-"))
   mkdirSync(join(dir, "dist", "lib", "crow"), { recursive: true })
   writeFileSync(join(dir, "dist", "index.html"), "<!doctype html>\n")
-  writeFileSync(join(dir, "dist", "version.json"), `${JSON.stringify({ name: "crow-web", version })}\n`)
+  writeFileSync(join(dir, "dist", "version.json"), `${JSON.stringify({ schema: 1, component: "crow", version })}\n`)
   writeFileSync(join(dir, "dist", "lib", "crow", "app.js"), "export {}\n")
   return { dir, dist: join(dir, "dist"), out: dir }
 }
