@@ -134,10 +134,8 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 		t.Fatal(err)
 	}
 	doc := &admin.Config{
-		Nodes: map[string]*admin.NodeConfig{"echo": {Link: admin.DialIn("echo-cred")}},
-		Extensions: map[string][]byte{
-			hub.PolicyExtension: hub.EncodeGrants([]hub.Grant{{Principal: "user:alice", Facet: "*", Level: hub.LevelManage}}),
-		},
+		Nodes:  map[string]*admin.NodeConfig{"echo": {Link: admin.DialIn("echo-cred")}},
+		Grants: []admin.Grant{{Principal: "user:alice", Target: "*", Level: admin.LevelManage}},
 	}
 	fb := nd.NewFacet("echo", "1.0.0")
 	fb.Service("Echo").Method("ping", nd.String, nd.String, func(ctx context.Context, c *session.ServerCall) (any, error) {
@@ -159,7 +157,7 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 			t.Fatal(err)
 		}
 		ef.Def.Implements = r.ifaceHash
-		doc.Extensions[hub.InterfacesExtension] = cbor.AppendBytes(cbor.AppendArrayHead(nil, 1), r.ifaceDoc)
+		doc.Interfaces = [][]byte{r.ifaceDoc}
 	}
 	if _, err := adminCli.Commit(ctx, 0, doc, 0); err != nil {
 		t.Fatal(err)

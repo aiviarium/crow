@@ -3,7 +3,6 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Actions, Button, Callout, Empty, LogViewer, PageHead, Props, RailButton, Rows, Segmented, State, TextField, ViewRail, WidgetCard, cell, root, shellUi, useCell, type ActionItem, type Item, type Ref, type Tone } from '@crow/kit';
-import { cbor } from '@aiviarium/sparrow';
 import type { Connections, HubContext, HubFacet, HubSession, SavedHub } from '../hub-ui.js';
 import type { AdminConfig } from '../settings.js';
 import { MACHINES } from './pages.js';
@@ -22,7 +21,7 @@ let config: AdminConfig = {
     'acme.charts': { link: { variant: 'credential', value: 'charts-link' }, peer: true },
     'lab.gpu': { link: { variant: 'dial', value: { url: 'https://gpu.lab.example:4450/sparrow/wt', pin: new Uint8Array(32).fill(7), credential: 'gpu-link' } }, enabled: false },
   },
-  extensions: { 'ref.policy': cbor.encode([['user:ada', '*', 'manage'], ['group:ops', 'playground.*', 'use']]) },
+  grants: [{ principal: 'user:ada@login.example.test', target: '*', level: 'manage' }, { principal: 'group:ops@login.example.test', target: 'playground.*', level: 'use' }],
 };
 const secrets = new Set(['charts-link', 'gpu-link', 'spare-key']);
 

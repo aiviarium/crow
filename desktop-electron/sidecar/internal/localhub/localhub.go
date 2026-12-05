@@ -118,7 +118,7 @@ type Instance struct {
 	closed    bool
 	userLinks map[string]*UserLink
 	callers   []string        // local nodes that may call the hub's facets
-	ifaces    [][]byte        // encoded interface documents, in ref.interfaces
+	ifaces    [][]byte        // encoded interface documents, in the hub document
 	ifaceSet  map[string]bool // their hashes
 }
 
@@ -676,16 +676,8 @@ func (i *Instance) Close() {
 
 func (i *Instance) commitLocked(ctx context.Context) error {
 	doc := i.doc
-	doc.Extensions = map[string][]byte{
-		hub.PolicyExtension: hub.EncodeGrants(i.grantsLocked()),
-	}
-	if len(i.ifaces) > 0 {
-		b := cbor.AppendArrayHead(nil, len(i.ifaces))
-		for _, d := range i.ifaces {
-			b = cbor.AppendBytes(b, d)
-		}
-		doc.Extensions[hub.InterfacesExtension] = b
-	}
+	doc.Grants = i.grantsLocked()
+	doc.Interfaces = i.ifaces
 	gen, err := i.adminCli.Commit(ctx, i.gen, &doc, 0)
 	if err != nil {
 		return err
@@ -697,10 +689,10 @@ func (i *Instance) commitLocked(ctx context.Context) error {
 // grantsLocked are the local hub's grants. The person at this computer manages everything on it: methods a facet
 // marks "manage" must work through it, and a hub linked in still checks the person's own rights at its end. Programs
 // that call in only use.
-func (i *Instance) grantsLocked() []hub.Grant {
-	gs := []hub.Grant{{Principal: i.Info.Principal, Facet: "*", Level: hub.LevelManage}}
+func (i *Instance) grantsLocked() []admin.Grant {
+	gs := []admin.Grant{{Principal: i.Info.Principal, Target: "*", Level: admin.LevelManage}}
 	for _, c := range i.callers {
-		gs = append(gs, hub.Grant{Principal: "node:" + c, Facet: "*", Level: hub.LevelUse})
+		gs = append(gs, admin.Grant{Principal: "node:" + c, Target: "*", Level: admin.LevelUse})
 	}
 	return gs
 }

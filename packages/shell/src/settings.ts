@@ -1,8 +1,7 @@
 /// <reference lib="dom" />
-// Editable settings: the hub's configuration through sparrow.hub.admin (nodes, access policy, secrets) and this
+// Editable settings: the hub's configuration through sparrow.hub.admin (nodes, grants, secrets) and this
 // app's own connection settings through Connections.
 
-import { cbor } from '@aiviarium/sparrow';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureStyles, errText, esc, icon, note, q, qa } from '@crow/kit/common.js';
@@ -14,7 +13,6 @@ import type { HubContext, HubSession } from './hub-ui.js';
 export { editNode } from './settings-screens.js';
 
 const ADMIN = 'sparrow.hub.admin';
-const POLICY = 'ref.policy';
 /** How long the hub waits for a commit to be confirmed before it undoes it by itself. */
 const CONFIRM_MS = 30_000;
 const LEVELS = ['view', 'use', 'manage'] as const;
@@ -28,10 +26,13 @@ export interface AdminNode {
   enabled?: boolean | null;
   extensions?: Record<string, Uint8Array> | null;
 }
+/** A grant as the hub document holds it (admin 1.2.0, Config field 3). */
+export interface AdminGrant { principal: string; target: string; level: Level }
 export interface AdminConfig {
   nodes: Record<string, AdminNode>;
   defaults?: Map<Uint8Array, string> | null;
   extensions?: Record<string, Uint8Array> | null;
+  grants?: AdminGrant[] | null;
 }
 export interface AdminSnapshot {
   revision: number | bigint;
@@ -58,18 +59,15 @@ async function adminReadable(sess: HubSession | null): Promise<AdminSnapshot | n
   }
 }
 
-/** The grants of the reference hub's ref.policy extension. */
+/** The grants of the hub document (Config.grants). */
 export function readGrants(cfg: AdminConfig): Grant[] {
-  const raw = cfg.extensions?.[POLICY];
-  if (!raw) return [];
-  const v = cbor.decode(raw);
-  return Array.isArray(v) ? v.filter((g): g is Grant => Array.isArray(g) && g.length === 3).map((g) => [String(g[0]), String(g[1]), g[2] as Level]) : [];
+  return (cfg.grants ?? []).map((g) => [String(g.principal), String(g.target), g.level]);
 }
 
-/** cfg with its ref.policy replaced by grants. */
+/** cfg with its grants replaced by grants. An empty list is absent from the document. */
 export function withGrants(cfg: AdminConfig, grants: Grant[]): AdminConfig {
   const next = structuredClone(cfg);
-  next.extensions = { ...(next.extensions ?? {}), [POLICY]: cbor.encode(grants) };
+  next.grants = grants.length ? grants.map(([principal, target, level]) => ({ principal, target, level })) : null;
   return next;
 }
 

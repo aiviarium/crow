@@ -40,8 +40,8 @@ import { openSignIn } from './sign-in.js';
 const ADMIN = 'sparrow.hub.admin';
 const LEVELS = ['view', 'use', 'manage'] as const;
 const NODE_ID = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
-const PRINCIPAL = /^(\*|(peer:[a-z0-9.-]+\/)?(user|group|node):[A-Za-z0-9._@-]+)$/;
-const FACET_PATTERN = /^(\*|[A-Za-z0-9._/-]+(\.\*)?)$/;
+const PRINCIPAL = /^(\*|(peer:[a-z0-9.-]+\/)?(user|group|node|key):[A-Za-z0-9._@%-]+)$/;
+const FACET_PATTERN = /^(\*|[A-Za-z0-9._-]+\/\*|([A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+(\.\*)?)$/;
 
 /** What went wrong, with the hub's own list when it refused a change. */
 export function Problems(p: { error: unknown }): ReactNode {
@@ -335,7 +335,7 @@ interface GrantRow {
   level: Grant[2];
 }
 
-/** The access policy (ref.policy) as rules edited in place and saved as a whole, and the hub's secrets. */
+/** The hub's grants (Config.grants) as rules edited in place and saved as a whole, and the hub's secrets. */
 export function AccessScreen(props: ScreenProps): ReactNode {
   const [bump, setBump] = useState(0);
   const reload = () => setBump((n) => n + 1);
@@ -405,7 +405,7 @@ function Rules(p: { sess: HubSession; snap: AdminSnapshot; grants: Grant[]; poli
     }
     setBad(wrong);
     if (wrong.size) {
-      setError(new Error('Who is user:<id>, group:<name>, node:<id> or * for everyone. Facets is a facet name, a prefix like acme.* or * for all.'));
+      setError(new Error('Who is user:<id>, group:<name>, node:<id>, key:<id> or * for everyone. Facets is a facet name, a prefix like acme.* or * for all.'));
       return;
     }
     setError(undefined);
