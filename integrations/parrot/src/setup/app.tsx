@@ -1,9 +1,11 @@
 // The agents' setup on the Rookery console's hosts: a host's Agents page, where its agent CLIs are installed through
 // its profile and signed in, and the capabilities the agents' module uses to send people there.
 
+import type { Api } from "@crow/console/api"
+import { hostIdOf } from "@crow/console/caps"
+import { type Caps, type Ctx, kinds } from "@crow/console/common"
+import { atLeast } from "@crow/console/format"
 import type { Ui } from "@crow/kit"
-import { hostIdOf } from "@crow/rookery/caps"
-import { type Api, atLeast, type Caps, type Ctx, kinds } from "@crow/rookery/console"
 import { MANAGES_HOST, type ManagesHost, OPEN_AGENTS, type OpenAgents } from "../caps"
 import { agentsView } from "./agents"
 
@@ -16,7 +18,7 @@ export const agentsPageId = (ns: string) => `${ns}.host.agents`
  */
 export function registerSetup(ui: Ui, api: Api, ns: string, caps?: Caps): () => void {
   const ctx: Ctx = { api, ui, ns, caps }
-  const k = kinds(ns)
+  const k = kinds
   const page = agentsPageId(ns)
   // A page of every host, with what is used on it, after its files and its desktop.
   ui.node({

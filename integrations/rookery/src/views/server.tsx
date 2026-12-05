@@ -1,14 +1,14 @@
 // The server: the version of Rookery it runs, the newest release and what would stop an upgrade to it, the upgrade
 // itself with its log and how it came out, and the web build the hub serves.
 
+import type { ReleaseBlocker, ServerInfo, ServerUpgrade, WebInfo } from "@crow/console/api"
+import { CompatNotes, type Ctx, crow, Lines, Loading, Missing, Page, Section, useAction } from "@crow/console/common"
+import { ago, bytes, when } from "@crow/console/format"
+import { useLoad } from "@crow/console/load"
+import { asRpcError, Code } from "@crow/console/rpc"
 import type { ActionItem, Tone } from "@crow/kit"
 import { Actions, Badge, Button, Callout, Empty, LogViewer, Props, Rows, Switch } from "@crow/kit"
 import { useEffect, useRef } from "react"
-import type { ReleaseBlocker, ServerInfo, ServerUpgrade, WebInfo } from "../api"
-import { ago, bytes, when } from "../format"
-import { useLoad } from "../load"
-import { asRpcError, Code } from "../rpc"
-import { CompatNotes, type Ctx, crow, Lines, Loading, Missing, Page, Section, useAction } from "./common"
 import { useFollowJob } from "./flows"
 
 /** How often the page reads the server again while an upgrade runs: the server restarts, and the hub comes back. */

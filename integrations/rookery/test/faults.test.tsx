@@ -2,11 +2,11 @@
 // with a retry that works, and the rest of the view stays.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
+import { type CallOptions, Code, RpcError } from "@crow/console/rpc"
+import { FakeRpc } from "@crow/console/test/fake"
+import { button, type Drawn, draw, text, until } from "@crow/console/test/render"
 import { act } from "react"
-import { type CallOptions, Code, RpcError } from "../src/rpc"
 import { meshPlace } from "../src/views/mesh"
-import { FakeRpc } from "./fake"
-import { button, type Drawn, draw, text, until } from "./render"
 
 /** A fake whose next calls of a method hang until released, or fail. */
 class Faulty extends FakeRpc {

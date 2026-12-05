@@ -1,13 +1,25 @@
 // Services against a fake services facet: the list, the new-service flow, deploys, rollbacks and a host's volumes.
 
 import { afterEach, expect, describe as group, test } from "bun:test"
-import type { Revision, Service, ServiceSpec, Volume } from "../src/api"
+import type { Revision, Service, ServiceSpec, Volume } from "@crow/console/api"
+import { FakeRpc, HOST_ID } from "@crow/console/test/fake"
+import {
+  button,
+  collected,
+  type Drawn,
+  draw,
+  fill as fillNow,
+  fire,
+  flush,
+  NS,
+  press,
+  text,
+  until,
+} from "@crow/console/test/render"
 import { placeIds } from "../src/app"
 import { hostServicesPlace, serviceRevisionsPlace, servicesPlace, servicesStore, serviceViews } from "../src/views/services"
 import { formatArgs, generatedName, parseArgs, specChanges } from "../src/views/servicespec"
 import { hostVolumesPlace } from "../src/views/volumes"
-import { FakeRpc, HOST_ID } from "./fake"
-import { button, collected, type Drawn, draw, fill as fillNow, fire, flush, NS, press, text, until } from "./render"
 
 let drawn: Drawn[] = []
 const keep = (d: Drawn) => {

@@ -3,8 +3,11 @@
 // status. Nothing the person pastes or types is kept, shown again or logged, and it goes to the service in the answer
 // alone. A key is taken in a password input.
 
+import { copyText } from "@crow/console/clipboard"
+import { type Ctx, useAction, usePeople } from "@crow/console/common"
+import { asRpcError, Code, describe } from "@crow/console/rpc"
 import { Button, Callout, Control, Dialog, Field, Icon } from "@crow/kit"
-import { asRpcError, Choice, Code, type Ctx, copyText, describe, useAction, usePeople } from "@crow/rookery/console"
+import { Choice } from "@crow/rookery/console"
 import { useEffect, useRef, useState } from "react"
 
 /** A step of a sign-in, as Parrot sends it. */

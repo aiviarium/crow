@@ -1,0 +1,177 @@
+// Inviting a person's machine to the mesh as a flow, and the fields the invite flows share.
+
+import { Button, Callout, Control, CopyBlock, Field, Flow, Props, State, useSteps } from "@crow/kit"
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { Invite } from "./api"
+import type { Ctx } from "./common"
+import { meshJoinCommand } from "./format"
+import { describe } from "./rpc"
+
+/** How often a flow asks whether an invite was used. */
+export const INVITE_POLL_MS = 3_000
+
+/** A text field of an invite flow. */
+export function Text(p: {
+  id: string
+  label: string
+  value: string
+  onChange: (v: string) => void
+  help?: string
+  error?: string
+  required?: boolean
+  kind?: "text" | "number"
+  placeholder?: string
+}) {
+  return (
+    <Field label={p.label} required={p.required} error={p.error} help={p.help} for={p.id}>
+      <Control
+        id={p.id}
+        spec={{ key: p.id, kind: p.kind ?? "text", title: p.label, required: p.required, placeholder: p.placeholder }}
+        value={p.kind === "number" ? (p.value === "" ? undefined : Number(p.value)) : p.value}
+        invalid={!!p.error}
+        onChange={(v) => p.onChange(v === undefined || v === null ? "" : String(v))}
+      />
+    </Field>
+  )
+}
+
+/** A switch of an invite flow. */
+export function Switchy(p: { id: string; label: string; help?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Field label={p.label} help={p.help} for={p.id} inline>
+      <Control
+        id={p.id}
+        spec={{ key: p.id, kind: "boolean", title: p.label }}
+        value={p.value}
+        onChange={(v) => p.onChange(v === true)}
+      />
+    </Field>
+  )
+}
+
+type MeshStep = "who" | "join"
+
+/** Inviting a person's machine to the mesh, then waiting until it joins. */
+export function MeshInviteFlow(p: { ctx: Ctx; open: boolean; onClose: () => void; onMade?: () => void; name?: string }) {
+  const [typed, setWho] = useState<string | undefined>()
+  const who = typed ?? p.name ?? ""
+  const [hours, setHours] = useState("24")
+  const [uses, setUses] = useState("1")
+  const [errors, setErrors] = useState<{ hours?: string; uses?: string }>({})
+  const [made, setMade] = useState<Invite | undefined>()
+  const [joined, setJoined] = useState(0)
+  const [expired, setExpired] = useState(false)
+  const s = useSteps<MeshStep>({
+    steps: () => ["who", "join"],
+    label: (x) => (x === "who" ? "Who" : "Join"),
+    final: ["join"],
+    describe,
+  })
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const stop = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = undefined
+  }, [])
+  useEffect(() => stop, [stop])
+
+  const watch = (inv: Invite) => {
+    const end = new Date(inv.expiresAt).getTime()
+    const poll = async () => {
+      timerRef.current = undefined
+      try {
+        const open = (await p.ctx.api.mesh.invites()).find((x) => x.id === inv.id)
+        const used = open ? inv.uses - open.uses : inv.uses
+        setJoined(used)
+        if (used >= inv.uses) return
+      } catch {
+        // Asked again below.
+      }
+      if (Date.now() < end) timerRef.current = setTimeout(() => void poll(), INVITE_POLL_MS)
+      else setExpired(true)
+    }
+    timerRef.current = setTimeout(() => void poll(), INVITE_POLL_MS)
+  }
+  const reset = () => {
+    stop()
+    setWho(undefined)
+    setHours("24")
+    setUses("1")
+    setErrors({})
+    setMade(undefined)
+    setJoined(0)
+    setExpired(false)
+    s.reset()
+  }
+  const close = () => {
+    reset()
+    p.onClose()
+  }
+  const make = () =>
+    s.run(async () => {
+      const h = Number(hours)
+      const u = Number(uses)
+      const errs: { hours?: string; uses?: string } = {}
+      if (!Number.isInteger(h) || h < 1 || h > 24) errs.hours = "1 to 24 hours."
+      if (!Number.isInteger(u) || u < 1 || u > 20) errs.uses = "1 to 20 machines."
+      setErrors(errs)
+      if (Object.keys(errs).length) return
+      const inv = await p.ctx.api.mesh.invite({ name: who.trim() || undefined, expiresInMs: h * 3600_000, uses: u })
+      setMade(inv)
+      p.onMade?.()
+      s.go("join")
+      watch(inv)
+    })
+  const all = !!made && joined >= made.uses
+  const heading = (() => {
+    if (s.is("who")) return "Invite a person's machine"
+    if (all) return made!.uses === 1 ? "It joined" : "They all joined"
+    return "Run this on the machine"
+  })()
+  return (
+    <Flow
+      open={p.open}
+      onClose={close}
+      title="Invite a machine"
+      steps={s.flowSteps()}
+      step={s.step()}
+      heading={heading}
+      onBack={s.onBack()}
+      closeLabel={s.closeLabel()}
+      size="sm"
+      footer={
+        s.is("who") ? (
+          <Button variant="primary" busy={s.busy()} onClick={() => void make()}>
+            Make the invite
+          </Button>
+        ) : undefined
+      }
+    >
+      {s.error() ? <Callout tone="danger">{s.error()}</Callout> : null}
+      {s.is("who") ? (
+        <>
+          <Text id="mesh-invite-who" label="Who it is for" value={who} onChange={setWho} placeholder="Ada's laptop" />
+          <Text
+            id="mesh-invite-hours"
+            label="Works for (hours)"
+            kind="number"
+            value={hours}
+            onChange={setHours}
+            error={errors.hours}
+          />
+          <Text id="mesh-invite-uses" label="Machines" kind="number" value={uses} onChange={setUses} error={errors.uses} />
+        </>
+      ) : null}
+      {s.is("join") && made ? (
+        <>
+          {!all ? <CopyBlock text={meshJoinCommand(made)} label="Join command" /> : null}
+          <div className="rk-row">
+            <State tone={all ? "ok" : "info"}>
+              {all ? "joined" : made.uses > 1 ? `${joined} of ${made.uses} joined` : "waiting"}
+            </State>
+            {expired && !all ? <span className="sp-muted">Expired</span> : null}
+          </div>
+        </>
+      ) : null}
+    </Flow>
+  )
+}

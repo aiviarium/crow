@@ -3,11 +3,11 @@
 
 import { afterEach, beforeEach, expect, describe as group, jest, test } from "bun:test"
 import { createHash } from "node:crypto"
+import type { FileInfo } from "@crow/console/api"
+import { RpcError } from "@crow/console/rpc"
+import { draw, setValue, until } from "@crow/console/test/render"
 import { act } from "react"
-import type { FileInfo } from "../src/api"
-import { RpcError } from "../src/rpc"
 import { FileEditor, type FileStore, sha256 } from "../src/views/fileeditor"
-import { draw, setValue, until } from "./render"
 
 const enc = new TextEncoder()
 /** The host's own digest of a file: it has one whether or not this page can hash. */

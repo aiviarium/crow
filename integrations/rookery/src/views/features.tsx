@@ -1,10 +1,10 @@
 // Picking a host's plugin features, for a profile or a new machine, with each feature's config as a SchemaForm.
 
+import type { Catalogue, FeatureUse, HostType, PluginInfo, Problem } from "@crow/console/api"
+import { fromValueMap, toValueMap } from "@crow/console/value"
 import { Badge, Callout, Control, Empty, problemsAt, StoreHub, Switch, Table, useVersion } from "@crow/kit"
 import { useMemo, useRef, useState } from "react"
-import type { Catalogue, FeatureUse, HostType, PluginInfo, Problem } from "../api"
 import { decodeFacet, type FormSchema, formOf } from "../schema"
-import { fromValueMap, toValueMap } from "../value"
 import { SchemaForm } from "./schemaform"
 
 export type FeatureInfo = Catalogue["features"][number]

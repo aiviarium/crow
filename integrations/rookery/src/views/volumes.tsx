@@ -1,11 +1,11 @@
 // A host's Docker volumes: listing, making, removing and pruning orphans.
 
+import type { Service, Volume } from "@crow/console/api"
+import { type Ctx, createAction, kinds, useNotifyCollection } from "@crow/console/common"
+import { bytes } from "@crow/console/format"
 import type { Column, Item, Ref } from "@crow/kit"
 import { Badge, cell, Dialog, Form, useCell, useVersion } from "@crow/kit"
 import { useEffect } from "react"
-import type { Service, Volume } from "../api"
-import { bytes } from "../format"
-import { type Ctx, createAction, kinds, useNotifyCollection } from "./common"
 import { hasDocker, perThing } from "./services"
 
 /** Whether something mounts a volume now or its service's deployed revision names it. */
@@ -16,7 +16,7 @@ export const mounted = (v: Volume) => v.services.length > 0 || v.containers.leng
  * it and whether it is kept; making one, measuring their sizes and pruning the orphans are the collection's actions.
  */
 export function hostVolumesPlace(ctx: Ctx) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const has = () => ctx.api.has("rookery.services")
   const act = createAction(ctx)
   // Hosts whose volumes are listed with their sizes, which takes longer.

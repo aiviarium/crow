@@ -1,93 +1,55 @@
 // Registers the console's pages, collections and panels in the hub's navigation tree, under its facet's namespace.
 
+import type { Api } from "@crow/console/api"
+import type { CodeModule } from "@crow/console/code"
+import { type Caps, type Ctx, kinds } from "@crow/console/common"
 import type { CollectionNode, Purpose, Ui } from "@crow/kit"
-import type { Api } from "./api"
-import { avatarUrl } from "./avatar"
-import { PERSON_NAME, type PersonName } from "./caps"
-import type { CodeModule } from "./code/api"
-import type { CollabModule, EditorModule } from "./editor/api"
-import { accessPlace } from "./views/access"
-import { type Caps, type Ctx, kinds, peopleOf } from "./views/common"
-import { documentsPlace, documentsStore } from "./views/documents"
 import { hostViews } from "./views/host"
 import { hostsPlace, hostsStore } from "./views/hosts"
-import { hubName } from "./views/hubname"
-import { issuesPlace } from "./views/issues"
-import { issuesStore } from "./views/issues-store"
 import { auditPlace, jobsPlace, jobView } from "./views/jobs"
 import { machinesPlace, provisionersPlace } from "./views/machines"
-import { MeView, meActions } from "./views/me"
 import { meshInvitesPlace, meshMembersPlace, meshPlace } from "./views/mesh"
-import { messagesPlace } from "./views/messages"
-import { messagesStore } from "./views/messages-store"
 import { refLabels } from "./views/names"
-import { notifyPlace, notifyStore } from "./views/notify"
 import { overviewPlace } from "./views/overview"
 import { pluginsPlace, pluginView } from "./views/plugins"
-import { provideHubPrefs } from "./views/prefs"
 import { profileView } from "./views/profile"
-import { projectsPlace } from "./views/projects"
 import { remoteDesktopView } from "./views/remotedesktop"
 import { serverPage } from "./views/server"
 import { hostServicesPlace, serviceRevisionsPlace, servicesPlace, servicesStore, serviceViews } from "./views/services"
 import { sessionPage } from "./views/session"
-import { settingsPages, settingsPlace } from "./views/settings"
-import { sourcesPlace } from "./views/sources"
-import { sourcesStore } from "./views/sources-store"
 import { hostVolumesPlace } from "./views/volumes"
-import { dashboardWidgets, projectWidgets } from "./views/widgets"
+import { dashboardWidgets } from "./views/widgets"
 
 /** The ids of the console's places under a namespace. */
 export const placeIds = (ns: string) => ({
   overview: `${ns}.overview`,
   hosts: `${ns}.hosts`,
   machines: `${ns}.machines`,
-  projects: `${ns}.projects`,
   services: `${ns}.services`,
   provisioners: `${ns}.provisioners`,
   mesh: `${ns}.mesh`,
-  people: `${ns}.people`,
-  groups: `${ns}.groups`,
-  grants: `${ns}.grants`,
-  me: `${ns}.me`,
   jobs: `${ns}.jobs`,
   audit: `${ns}.audit`,
   plugins: `${ns}.plugins`,
   server: `${ns}.server`,
-  inbox: `${ns}.inbox`,
-  messages: `${ns}.messages`,
-  thread: `${ns}.thread`,
-  notifications: `${ns}.notifications`,
   // Older ids, which links may still name.
   infrastructure: `${ns}.services`,
-  access: `${ns}.people`,
   activity: `${ns}.jobs`,
 })
 
-export const TEAM = "Team"
 /** The heading of the hub's pages in Settings (the shell's), after the app's own. */
 export const HUB = "Hub"
 export const ACTIVITY = "Activity"
 
 /** Registers the console on a UI handle. Everything goes when the handle is disposed; the result stops the watches. */
-export function registerConsole(
-  ui: Ui,
-  api: Api,
-  ns: string,
-  nameHub?: (name: string) => void,
-  caps?: Caps,
-  editor?: () => Promise<EditorModule>,
-  collab?: () => Promise<CollabModule>,
-  code?: () => Promise<CodeModule>,
-): () => void {
-  const ctx: Ctx = { api, ui, ns, caps, editor, collab, code }
+export function registerConsole(ui: Ui, api: Api, ns: string, caps?: Caps, code?: () => Promise<CodeModule>): () => void {
+  const ctx: Ctx = { api, ui, ns, caps, code }
   const ids = placeIds(ns)
-  const k = kinds(ns)
+  const k = kinds
   const hosts = hostsStore(ctx)
 
-  const name = hubName(ctx, nameHub)
-  // Rookery's overview is a page of the hub's Settings, beside its settings and the hub's details, under the hub's
-  // heading after the app's own pages.
+  // Rookery's overview is a page of the hub's Settings, beside the hub's details, under the hub's heading after the
+  // app's own pages.
   ui.node({
     kind: "page",
     id: ids.overview,
@@ -96,9 +58,8 @@ export function registerConsole(
     in: "settings",
     group: HUB,
     order: 80,
-    keywords: ["overview", "hosts online", "hub name"],
-    render: overviewPlace(ctx, ids, name),
-    actions: () => (api.has("magpie.settings") ? [{ label: "Name this hub", run: () => void name.rename() }] : []),
+    keywords: ["overview", "hosts online"],
+    render: overviewPlace(ctx, ids),
   })
   // Machines, hosts and the infrastructure they run are in Mesh, beside the hub's own peers, with no heading of the
   // module's own: nodes are grouped by what they are, never by who adds them. Each list is a collection: the shell
@@ -220,8 +181,7 @@ export function registerConsole(
     loading: pv.loading,
     error: pv.error,
   })
-  // Machines lead Mesh; Projects are a top-level place of their own, first, not under a "Rookery" heading: much of
-  // what the hub is lives in Rookery, so its name says nothing about where a thing is. A project is a workspace.
+  // Machines lead Mesh, not under a "Rookery" heading: nodes are grouped by what they are.
   const mp = machinesPlace(ctx)
   ui.node({
     kind: "collection",
@@ -242,363 +202,7 @@ export function registerConsole(
     loading: mp.loading,
     error: mp.error,
   })
-  // The person's notifications: the inbox leads the views, its icon counting the unread ones.
-  const notes = notifyStore(ctx)
-  const np = notifyPlace(ctx, notes, ids.inbox)
-  ui.node({
-    kind: "collection",
-    id: ids.inbox,
-    label: "Inbox",
-    icon: "inbox",
-    order: -2,
-    noun: "notification",
-    show: "own",
-    // A list on every screen: each notification's title and text, newest first.
-    layout: "list",
-    search: { placeholder: "Find a notification" },
-    when: np.collection.has,
-    items: np.collection.items,
-    filters: np.collection.filters,
-    actions: np.collection.actions,
-    loading: np.collection.loading,
-    error: np.collection.error,
-    badge: np.collection.badge,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.notification.page`,
-    for: k.notification,
-    label: "Notification",
-    icon: "bell",
-    render: np.View,
-    actions: np.actions,
-  })
-  ui.node({
-    kind: "page",
-    id: ids.notifications,
-    label: "Notifications",
-    icon: "bell",
-    in: "settings",
-    group: HUB,
-    order: 13,
-    keywords: ["mute", "notifications", "inbox", "system notifications"],
-    when: np.collection.has,
-    render: np.Settings,
-  })
-  // The collection reads the store, and the shell reads the badge and the names when it redraws.
-  const stopNotes = notes.onChange(() => {
-    ui.nav.collection(ids.inbox)?.refresh()
-    ui.nav.refresh()
-  })
-  const pp = projectsPlace(ctx)
-  ui.node({
-    kind: "collection",
-    id: ids.projects,
-    label: "Projects",
-    icon: "folder-kanban",
-    order: -1,
-    noun: "project",
-    show: "own",
-    search: { placeholder: "Find a team or project" },
-    when: pp.has,
-    items: pp.items,
-    columns: pp.columns,
-    filters: pp.filters,
-    actions: pp.actions,
-    layer: pp.layer,
-    loading: pp.loading,
-    error: pp.error,
-  })
-  // Pages people write together: the person's own (and their favourites) as a place of their own after Projects, and
-  // each space's as a tree of its pages in the space.
-  const docs = documentsStore(ctx)
-  const dp = documentsPlace(ctx, docs)
-  const docIds = { own: `${ns}.documents`, space: `${ns}.space.documents` }
-  ui.node({
-    kind: "collection",
-    id: docIds.own,
-    label: "Documents",
-    icon: "file-text",
-    order: -0.5,
-    noun: "page",
-    show: "own",
-    keywords: ["pages", "notes", "wiki", "favourites"],
-    search: { placeholder: "Search pages" },
-    remote: true,
-    when: dp.ownCollection.has,
-    items: dp.ownCollection.items,
-    loading: dp.ownCollection.loading,
-    actions: dp.ownCollection.actions,
-    ops: dp.ownCollection.ops,
-    page: dp.ownCollection.page,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.document.page`,
-    for: k.document,
-    label: "Page",
-    icon: "file-text",
-    fill: true,
-    render: dp.page.render,
-    actions: dp.page.actions,
-  })
-  const unwatchDocs = docs.onChange(() => {
-    ui.nav.collection(docIds.own)?.refresh()
-    for (const t of dp.targets()) ui.nav.collection(docIds.space, t)?.refresh()
-    // A page given its title: the trail and its tabs take it.
-    ui.nav.refresh()
-  })
-  // Issues: each project's (with a key) as a list or a board, the person's own as a place of their own, and each
-  // issue's page.
-  const issues = issuesStore(ctx)
-  const ip = issuesPlace(ctx, issues)
-  const issueIds = { mine: `${ns}.issues`, space: `${ns}.space.issues` }
-  ui.node({
-    kind: "collection",
-    id: issueIds.mine,
-    label: "My issues",
-    icon: "ticket",
-    order: -0.4,
-    noun: "issue",
-    show: "own",
-    forms: ["list", "board"],
-    keywords: ["issues", "tasks", "tickets", "assigned", "board"],
-    search: { placeholder: "Find an issue" },
-    when: ip.has,
-    items: ip.mineCollection.items,
-    loading: ip.mineCollection.loading,
-    error: ip.mineCollection.error,
-    empty: ip.mineCollection.empty,
-    groupBy: ip.mineCollection.groupBy,
-    filters: ip.mineCollection.filters,
-    sort: ip.mineCollection.sort,
-    ops: ip.mineCollection.ops,
-    layer: ip.Layer,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.issue.page`,
-    for: k.issue,
-    label: "Issue",
-    icon: "ticket",
-    render: ip.page.render,
-    actions: ip.page.actions,
-    layer: ip.Layer,
-  })
-  const unwatchIssues = issues.onChange(() => {
-    ui.nav.collection(issueIds.mine)?.refresh()
-    for (const t of ip.targets()) ui.nav.collection(issueIds.space, t)?.refresh()
-    ui.nav.refresh()
-  })
-  // Messages: the person's direct and group conversations as a place of their own, each space's channels under it, a
-  // conversation's page, and its threads in a panel.
-  const messages = messagesStore(ctx)
-  const msg = messagesPlace(ctx, messages, { thread: ids.thread })
-  const messageIds = { own: ids.messages, space: `${ns}.space.channels` }
-  ui.node({
-    kind: "collection",
-    id: messageIds.own,
-    label: "Messages",
-    icon: "messages-square",
-    order: -0.45,
-    noun: "conversation",
-    show: "own",
-    layout: "list",
-    keywords: ["messages", "chat", "direct", "groups", "dm"],
-    search: { placeholder: "Find a conversation" },
-    when: msg.has,
-    items: msg.ownCollection.items,
-    loading: msg.ownCollection.loading,
-    error: msg.ownCollection.error,
-    empty: msg.ownCollection.empty,
-    filters: msg.ownCollection.filters,
-    actions: msg.ownCollection.actions,
-    ops: msg.ownCollection.ops,
-    badge: msg.ownCollection.badge,
-    layer: msg.Layer,
-  })
-  ui.node({
-    kind: "collection",
-    id: messageIds.space,
-    for: k.space,
-    label: "Channels",
-    icon: "hash",
-    purpose: "browse",
-    order: 0.65,
-    noun: "channel",
-    show: "own",
-    layout: "list",
-    keywords: ["messages", "chat", "channels"],
-    search: { placeholder: "Find a channel" },
-    when: msg.has,
-    items: msg.spaceCollection.items,
-    loading: msg.spaceCollection.loading,
-    error: msg.spaceCollection.error,
-    empty: msg.spaceCollection.empty,
-    filters: msg.spaceCollection.filters,
-    actions: msg.spaceCollection.actions,
-    ops: msg.spaceCollection.ops,
-    layer: msg.Layer,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.conversation.page`,
-    for: k.conversation,
-    label: "Conversation",
-    icon: "messages-square",
-    fill: true,
-    render: msg.page.render,
-    actions: msg.page.actions,
-    layer: msg.Layer,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.message.page`,
-    for: k.message,
-    label: "Message",
-    icon: "messages-square",
-    render: msg.MessageLink,
-  })
-  ui.panel({ id: ids.thread, label: "Thread", icon: "messages-square", render: msg.ThreadView })
-  const unwatchMessages = messages.onChange(() => {
-    ui.nav.collection(messageIds.own)?.refresh()
-    for (const t of msg.targets()) ui.nav.collection(messageIds.space, t)?.refresh()
-    ui.nav.refresh()
-  })
-  // A notification may be about a message in a conversation the list doesn't hold yet.
-  const stopNoteMessages = notes.onNew(() => void messages.refresh())
-  // Sources: what each project works from, as its list; and a repository's pages, whichever version control system
-  // holds it, with its change requests and revisions.
-  const sources = sourcesStore(ctx)
-  const srcs = sourcesPlace(ctx, sources)
-  const sourceIds = { space: `${ns}.space.sources` }
-  ui.node({
-    kind: "collection",
-    id: sourceIds.space,
-    for: k.space,
-    label: "Sources",
-    icon: "layers",
-    purpose: "browse",
-    order: 0.55,
-    noun: "source",
-    show: "own",
-    layout: "table",
-    keywords: ["sources", "repositories", "code", "files", "folders", "version control"],
-    when: srcs.has,
-    items: srcs.spaceCollection.items,
-    columns: srcs.spaceCollection.columns,
-    loading: srcs.spaceCollection.loading,
-    error: srcs.spaceCollection.error,
-    empty: srcs.spaceCollection.empty,
-    actions: srcs.spaceCollection.actions,
-    ops: srcs.spaceCollection.ops,
-    layer: srcs.Layer,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.repository.page`,
-    for: k.repository,
-    label: "Repository",
-    icon: "layers",
-    render: srcs.repository.render,
-    actions: srcs.repository.actions,
-    layer: srcs.Layer,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.change.page`,
-    for: k.change,
-    label: "Change request",
-    icon: "git-pull-request",
-    render: srcs.change.render,
-    actions: srcs.change.actions,
-    layer: srcs.Layer,
-  })
-  ui.node({
-    kind: "page",
-    id: `${ns}.revision.page`,
-    for: k.revision,
-    label: "Revision",
-    icon: "history",
-    render: srcs.revision.render,
-    actions: srcs.revision.actions,
-    layer: srcs.Layer,
-  })
-  const unwatchSources = sources.onChange(() => {
-    for (const t of srcs.targets()) ui.nav.collection(sourceIds.space, t)?.refresh()
-    ui.nav.refresh()
-  })
-  // Who may use the hub, and what happened on it: each a section of pages, which the shells list under its name.
-  const users = () => api.has("magpie.users")
-  const acc = accessPlace(ctx)
-  ui.node({
-    kind: "collection",
-    id: ids.people,
-    label: "People",
-    icon: "users",
-    group: TEAM,
-    order: 5,
-    noun: "person",
-    when: acc.people.has,
-    show: "own",
-    layout: "table",
-    search: { placeholder: "Find someone" },
-    items: acc.people.items,
-    columns: acc.people.columns,
-    filters: acc.people.filters,
-    actions: acc.people.actions,
-    layer: acc.people.layer,
-    loading: acc.people.loading,
-    error: acc.people.error,
-  })
-  ui.node({
-    kind: "collection",
-    id: ids.groups,
-    label: "Groups",
-    icon: "contact",
-    group: TEAM,
-    order: 5.1,
-    noun: "group",
-    show: "own",
-    search: { placeholder: "Find a group" },
-    when: () => users() && acc.groups.admin(),
-    items: acc.groups.items,
-    columns: acc.groups.columns,
-    ops: acc.groups.ops,
-    layer: acc.groups.layer,
-    loading: acc.groups.loading,
-    error: acc.groups.error,
-  })
-  ui.node({
-    kind: "collection",
-    id: ids.grants,
-    label: "Grants",
-    icon: "key",
-    group: TEAM,
-    order: 5.2,
-    noun: "grant",
-    show: "own",
-    layout: "table",
-    when: () => users() && acc.groups.admin(),
-    items: acc.grants.items,
-    columns: acc.grants.columns,
-    filters: acc.grants.filters,
-    actions: acc.grants.actions,
-    layer: acc.grants.layer,
-    loading: acc.grants.loading,
-    error: acc.grants.error,
-  })
-  ui.node({
-    kind: "page",
-    id: ids.me,
-    label: "You",
-    icon: "user",
-    group: TEAM,
-    order: 5.3,
-    when: users,
-    render: () => <MeView ctx={ctx} />,
-    actions: () => meActions(ctx),
-  })
+
   const jp = jobsPlace(ctx)
   ui.node({
     kind: "collection",
@@ -639,21 +243,6 @@ export function registerConsole(
     loading: ap.loading,
     error: ap.error,
   })
-  // The hub's settings and plugins are under the hub's heading in Settings, after the app's own pages: a page for each
-  // category of settings, then the plugins.
-  const settings = settingsPages(ctx, HUB, 10)
-  void settings.sync()
-  // Settings opens at the project the person is in: the workspace they were in before opening it. The
-  // workbench shows Settings over the workspace, which stays the location; a layout that goes to Settings leaves the
-  // place as it was.
-  const followPlace = () => {
-    if (ui.nav.location().stack[0]?.node === "settings") return
-    const ws = ui.nav.workspace()
-    const ref = ws?.ref
-    const label = ws?.title || ref?.label || ref?.id || ""
-    settingsPlace(ref?.kind === k.space ? { space: { id: ref.id, label } } : {})
-  }
-  const stopFollowing = ui.nav.subscribe(followPlace)
   // Plugins open as things of their own; the sources they come from are a list beside them.
   const plp = pluginsPlace(ctx)
   ui.node({
@@ -714,55 +303,9 @@ export function registerConsole(
     render: serverPage(ctx),
   })
 
-  // The shell shows the person by name. Only the hub's own Rookery describes them: one linked in through a peer serves
-  // people of its own.
-  let described: (() => void) | undefined
-  let asked = 0
-  const describeMe =
-    nameHub && caps && api.has("magpie.users")
-      ? () => {
-          const n = ++asked
-          api.users
-            .me()
-            .then(async ({ user: u }) => {
-              const avatar = u.avatar ? await avatarUrl(api, u.avatar) : undefined
-              if (n !== asked) return
-              described?.()
-              described = caps.provide("sparrow.hub.user", {
-                principal: u.principal,
-                name: u.name || undefined,
-                handle: u.handle || undefined,
-                avatar,
-              })
-            })
-            .catch(() => {})
-        }
-      : undefined
-  ctx.describeMe = describeMe
-  describeMe?.()
-  // The console can start before the hub answers, so it asks again when the connection comes back.
-  const unwatchMe = describeMe ? api.rpc.onChange(describeMe) : undefined
-  // The shell keeps the person's arrangement of the navigation (and the like) in their settings on this hub, where it
-  // declares them. As with the person's name, only the hub's own Rookery does.
-  const prefs = nameHub && caps ? provideHubPrefs(ctx, (p) => caps.provide("sparrow.hub.prefs", p)) : undefined
-  const unwatchPrefs = prefs ? api.rpc.onChange(prefs.refresh) : undefined
-  // Other modules name people with it.
-  const stopPersonName = caps?.provide<PersonName>(PERSON_NAME, peopleOf(ctx))
-
-  // What a link's tab is called before its page is known: a notification opening a conversation or a host.
-  for (const r of refLabels({
-    api,
-    ns,
-    person: peopleOf(ctx),
-    hosts,
-    messages,
-    sources,
-    changed: () => ui.nav.refresh(),
-  }))
-    ui.refLabel(r)
-
-  // Rookery's widgets, for Home and the dashboards of other areas, and for a project's overview.
-  for (const w of [...dashboardWidgets(ctx, hosts), ...projectWidgets(ctx)]) ui.widget(w)
+  // What a link's tab is called before its page is known: a notification opening a host.
+  for (const r of refLabels(hosts)) ui.refLabel(r)
+  for (const w of dashboardWidgets(ctx, hosts)) ui.widget(w)
 
   const hv = hostViews(ctx, ids)
   // A host's ten pages in three groups: using it, running what is on it, and setting it up. Its lists are
@@ -930,23 +473,6 @@ export function registerConsole(
   })
   const jv = jobView(ctx)
   ui.node({ kind: "page", id: `${ns}.job.detail`, for: k.job, label: "Job", icon: "zap", render: jv.render, actions: jv.actions })
-  ui.node({
-    kind: "collection",
-    id: `${ns}.group.members`,
-    for: k.group,
-    label: "Members",
-    icon: "users",
-    noun: "member",
-    show: "own",
-    layout: "table",
-    search: { placeholder: "Find a member" },
-    items: acc.members.items,
-    columns: acc.members.columns,
-    actions: acc.members.actions,
-    layer: acc.members.layer,
-    loading: acc.members.loading,
-    error: acc.members.error,
-  })
   const plv = pluginView(ctx)
   ui.node({
     kind: "page",
@@ -957,114 +483,11 @@ export function registerConsole(
     render: plv.render,
     actions: plv.actions,
   })
-  // A space's pages: its overview, its home, and its members (the grants on it), what there is to browse in it, so a
-  // project is a workspace. Its settings are in Settings, at its level.
-  ui.node({
-    kind: "page",
-    id: `${ns}.space.overview`,
-    for: k.space,
-    label: "Overview",
-    icon: "activity",
-    purpose: "home",
-    order: 0,
-    render: pp.views.SpaceOverview,
-    actions: pp.overview.actions,
-    layer: pp.overview.layer,
-  })
-  ui.node({
-    kind: "collection",
-    id: docIds.space,
-    for: k.space,
-    label: "Documents",
-    icon: "file-text",
-    purpose: "browse",
-    order: 0.5,
-    noun: "page",
-    show: "inline",
-    limit: 12,
-    search: { placeholder: "Search pages" },
-    remote: true,
-    when: dp.spaceCollection.has,
-    items: dp.spaceCollection.items,
-    loading: dp.spaceCollection.loading,
-    error: dp.spaceCollection.error,
-    actions: dp.spaceCollection.actions,
-    ops: dp.spaceCollection.ops,
-    page: dp.spaceCollection.page,
-  })
-  ui.node({
-    kind: "collection",
-    id: issueIds.space,
-    for: k.space,
-    label: "Issues",
-    icon: "ticket",
-    purpose: "browse",
-    order: 0.6,
-    noun: "issue",
-    show: "own",
-    forms: ["list", "board"],
-    search: { placeholder: "Find an issue" },
-    when: ip.has,
-    items: ip.spaceCollection.items,
-    loading: ip.spaceCollection.loading,
-    error: ip.spaceCollection.error,
-    empty: ip.spaceCollection.empty,
-    groupBy: ip.spaceCollection.groupBy,
-    filters: ip.spaceCollection.filters,
-    sort: ip.spaceCollection.sort,
-    actions: ip.spaceCollection.actions,
-    groupActions: ip.spaceCollection.groupActions,
-    ops: ip.spaceCollection.ops,
-    layer: ip.Layer,
-  })
-  ui.node({
-    kind: "collection",
-    id: `${ns}.space.members`,
-    for: k.space,
-    label: "Members",
-    icon: "users",
-    purpose: "browse",
-    order: 1,
-    noun: "member",
-    show: "own",
-    layout: "table",
-    search: { placeholder: "Find a member" },
-    items: pp.members.items,
-    columns: pp.members.columns,
-    filters: pp.members.filters,
-    actions: pp.members.actions,
-    layer: pp.members.layer,
-    loading: pp.members.loading,
-    error: pp.members.error,
-  })
 
   // The lists feed the collections' items even before they are opened.
   if (api.has("rookery.hosts")) void hosts.reload()
-  if (api.has("magpie.spaces")) pp.reload()
   if (api.has("rookery.services")) void services.reload()
   return () => {
-    stopPersonName?.()
-    stopFollowing()
-    unwatchDocs()
-    unwatchIssues()
-    unwatchMessages()
-    unwatchSources()
-    sources.stop()
-    stopNoteMessages()
-    messages.stop()
-    issues.stop()
-    docs.stop()
-    dp.stop()
-    stopNotes()
-    np.stop()
-    notes.stop()
     hosts.stop()
-    pp.stop()
-    settings.dispose()
-    unwatchMe?.()
-    unwatchPrefs?.()
-    prefs?.dispose()
-    asked++
-    described?.()
   }
 }

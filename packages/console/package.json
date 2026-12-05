@@ -1,0 +1,49 @@
+{
+  "name": "@crow/console",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "description": "What Crow's hub integrations share: typed calls on Rookery's and Magpie's facets, the views' context, loading, formatting and the console's layout classes, as source the integrations bundle",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./caps": "./src/caps.ts",
+    "./clipboard": "./src/clipboard.ts",
+    "./code": "./src/code.ts",
+    "./code-module": "./src/code-module.ts",
+    "./common": "./src/common.tsx",
+    "./format": "./src/format.ts",
+    "./invites": "./src/invites.tsx",
+    "./lazy": "./src/lazy.ts",
+    "./load": "./src/load.ts",
+    "./rpc": "./src/rpc.ts",
+    "./style": "./src/style.ts",
+    "./value": "./src/value.ts",
+    "./test/*": "./test/*.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "bun --conditions=browser test",
+    "typecheck": "tsc --noEmit -p .",
+    "lint:tokens": "node ../kit/scripts/lint-tokens.mjs src"
+  },
+  "dependencies": {
+    "@aiviarium/magpie-api": "workspace:*",
+    "@aiviarium/sparrow": "workspace:*",
+    "@aiviarium/sparrow-client": "workspace:*",
+    "@crow/kit": "workspace:*",
+    "@crow/ui": "workspace:*",
+    "@rookery/api": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
+    "@types/bun": "1.3.14",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4",
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}

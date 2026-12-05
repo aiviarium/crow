@@ -347,6 +347,7 @@
         // from before the start, so they mount with the first schema the hull applies.
         if (!recovery()) {
           stopIntegrations = followIntegrations(hull, integrations, (err) => {
+            console.error(`${err.id} ${err.reason}:`, err.error);
             moduleErrors.push(err);
             workspace?.refresh({ data: true });
           });

@@ -1,5 +1,10 @@
 // Hosts: the list, adding one (the flow in addhost.tsx), and a host's record (rename, labels, apply, remove).
 
+import type { HostEvent, HostInfo, Release } from "@crow/console/api"
+import { type Ctx, createAction, jobStarted, kinds, Section, useAction, useNotifyCollection } from "@crow/console/common"
+import { ago, atLeast, byProblems, hostTone, labelsText, parseLabels, when } from "@crow/console/format"
+import type { Loaded } from "@crow/console/load"
+import { type Call, describe } from "@crow/console/rpc"
 import {
   type ActionItem,
   Actions,
@@ -16,12 +21,7 @@ import {
   useVersion,
 } from "@crow/kit"
 import { useEffect, useState } from "react"
-import type { HostEvent, HostInfo, Release } from "../api"
-import { ago, atLeast, byProblems, hostTone, labelsText, parseLabels, when } from "../format"
-import type { Loaded } from "../load"
-import { type Call, describe } from "../rpc"
 import { AddHostFlow } from "./addhost"
-import { type Ctx, createAction, jobStarted, kinds, Section, useAction, useNotifyCollection } from "./common"
 import { RolloutFlow } from "./rollout"
 
 /** How long the watch waits before it starts again after it ended or failed. */
@@ -119,7 +119,7 @@ export function updateRookeryd(ctx: Ctx, act: ReturnType<typeof createAction>, h
  * dialogs live in.
  */
 export function hostsPlace(ctx: Ctx, store: ReturnType<typeof hostsStore>) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const addingCell = cell(false)
   const rollingOutCell = cell(false)
   const releaseCell = cell<Release | undefined>(undefined)

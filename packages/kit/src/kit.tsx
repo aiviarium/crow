@@ -199,18 +199,20 @@ export const Menu = def('sparrow.menu@1', (p) => {
 
 /**
  * Which of a record's or page's actions show as buttons and which go in its overflow menu: the ones marked
- * `primary` (else the first that is not `danger`), up to `max`; danger actions go in the menu. A menu that
- * would hold a single action that is not dangerous shows it as a button instead.
+ * `primary` (else the first that is not `danger`), up to `max`; danger actions and submenus go in the menu. A menu that
+ * would hold a single plain action shows it as a button instead.
  */
-export function splitActions<T extends { primary?: boolean; danger?: boolean; place?: Placement }>(items: readonly T[], max = 2): { buttons: T[]; menu: T[] } {
+export function splitActions<T extends { primary?: boolean; danger?: boolean; place?: Placement; items?: readonly unknown[] }>(items: readonly T[], max = 2): { buttons: T[]; menu: T[] } {
+  // A submenu has nothing to run: it opens its items, which only a menu does.
+  const plain = (a: T) => !a.danger && !a.items?.length;
   // The primary ones that keep a button longest are the highest `priority`, then the lowest `order`; they show in their `order`.
   const rank = (a: T) => a.place?.priority ?? 0;
   const order = (a: T) => a.place?.order ?? 0;
-  const marked = items.filter((a) => a.primary && !a.danger).sort((a, b) => rank(b) - rank(a) || order(a) - order(b));
-  let buttons = (marked.length ? marked : items.filter((a) => !a.danger).slice(0, 1)).slice(0, max).sort((a, b) => order(a) - order(b) || items.indexOf(a) - items.indexOf(b));
+  const marked = items.filter((a) => a.primary && plain(a)).sort((a, b) => rank(b) - rank(a) || order(a) - order(b));
+  let buttons = (marked.length ? marked : items.filter(plain).slice(0, 1)).slice(0, max).sort((a, b) => order(a) - order(b) || items.indexOf(a) - items.indexOf(b));
   let menu = items.filter((a) => !buttons.includes(a));
-  if (menu.length === 1 && !menu[0]!.danger && buttons.length < max) {
-    buttons = items.filter((a) => !a.danger);
+  if (menu.length === 1 && plain(menu[0]!) && buttons.length < max) {
+    buttons = items.filter(plain);
     menu = [];
   }
   return { buttons, menu };

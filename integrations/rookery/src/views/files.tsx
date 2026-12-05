@@ -1,15 +1,15 @@
 // A host's files: the browser, a file as a segment of its own with the editor, and a panel for a quick look.
 
+import type { FileInfo, FileRoot, HostInfo, LocalAccount } from "@crow/console/api"
+import { copyText } from "@crow/console/clipboard"
+import { type Ctx, kinds, Loading, Page, useAction } from "@crow/console/common"
+import { atLeast, bytes, cleanPath, joinPath, looksLikeText, parentPath, rootOf, when } from "@crow/console/format"
+import { useLoad } from "@crow/console/load"
+import { asRpcError, Code, describe, RpcError } from "@crow/console/rpc"
 import type { ActionItem, Ref, TreeNode } from "@crow/kit"
 import { Badge, Button, Empty, Icon, IconButton, PageHead, Popover, RadioGroup, Tree, useNav } from "@crow/kit"
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import type { FileInfo, FileRoot, HostInfo, LocalAccount } from "../api"
-import { atLeast, bytes, cleanPath, joinPath, looksLikeText, parentPath, rootOf, when } from "../format"
-import { useLoad } from "../load"
-import { asRpcError, Code, describe, RpcError } from "../rpc"
-import { copyText } from "./clipboard"
 import { CodeEditor } from "./code"
-import { type Ctx, kinds, Loading, Page, useAction } from "./common"
 import { FileEditor } from "./fileeditor"
 
 // ---------- what a row shows ----------
@@ -189,7 +189,7 @@ export interface FilesDeps {
 }
 
 export function filesViews(ctx: Ctx, deps: FilesDeps) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const { useHost, WhenReachable } = deps
 
   /** A folder of a host, as a segment under the host: an older link to a folder, shown as that folder's tree. */

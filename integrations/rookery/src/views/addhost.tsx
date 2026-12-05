@@ -1,14 +1,14 @@
 // Adding a host as a flow: over SSH from the server, by an invite command, or by cloud-init. An SSH password goes to
 // the server in the one Hosts.add call and isn't kept.
 
+import type { Catalogue, HostAdded, HostInfo, HostInvited, HostType, Problem, SshHostKey } from "@crow/console/api"
+import { type Ctx, kinds, Lines, Loading, pluginsIfAny } from "@crow/console/common"
+import { hostTone, jobDone, joinCommands, labelsText, parseLabels, validHostName } from "@crow/console/format"
+import { useLoad } from "@crow/console/load"
+import { describe } from "@crow/console/rpc"
 import { Badge, Button, Callout, Control, CopyBlock, Field, Flow, Props, State, useSteps } from "@crow/kit"
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { Catalogue, HostAdded, HostInfo, HostInvited, HostType, Problem, SshHostKey } from "../api"
-import { hostTone, jobDone, joinCommands, labelsText, parseLabels, validHostName } from "../format"
-import { useLoad } from "../load"
 import { newHostName } from "../names"
-import { describe } from "../rpc"
-import { type Ctx, kinds, Lines, Loading, pluginsIfAny } from "./common"
 import { type FeatureDraft, FeaturePicker, featureDraft } from "./features"
 import { Choice, JobProgress, useFollowJob, useWaitOnline } from "./flows"
 import { HOST_TYPE_LABEL, HOST_TYPES } from "./hosttypes"
@@ -92,7 +92,7 @@ export function AddHostFlow(p: {
   /** The names hosts have, which a generated name avoids. */
   taken?: () => readonly string[]
 }) {
-  const k = kinds(p.ctx.ns)
+  const k = kinds
   const api = p.ctx.api
   const hasProfiles = api.has("rookery.profiles")
   const [route, setRoute] = useState<Route | undefined>()

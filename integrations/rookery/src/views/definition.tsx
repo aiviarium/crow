@@ -1,9 +1,9 @@
 // What a plugin is allowed and contributes, for the plugin view and the install review.
 
+import type { FeatureDefinition, PluginDefinition } from "@crow/console/api"
+import { permissionText } from "@crow/console/format"
 import { Badge, Props } from "@crow/kit"
 import { Fragment } from "react"
-import type { FeatureDefinition, PluginDefinition } from "../api"
-import { permissionText } from "../format"
 import { decodeFacet, type Facet, formOf } from "../schema"
 
 /** A feature's facet document, decoded, or undefined when it does not decode. */

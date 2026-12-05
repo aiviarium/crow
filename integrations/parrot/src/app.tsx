@@ -1,8 +1,8 @@
 // What the integration adds to the navigation: the Agents view of every machine's sessions, the agents of a project in
 // its workbench, and a session's chat.
 
+import { hostHexOf, PERSON_NAME, type PersonName } from "@crow/console/caps"
 import type { CollectionNode, HubPrefs, Item, Ref, Ui } from "@crow/kit"
-import { hostHexOf, PERSON_NAME, type PersonName } from "@crow/rookery/caps"
 import { accountOf, ownerOf, principalLabel } from "./accounts"
 import { MANAGES_HOST, type ManagesHost, OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSession } from "./caps"
 import { Checkouts } from "./checkout"

@@ -1,5 +1,30 @@
 // A host's views. All but the overview talk to the host's own facet, host.<id>, through the hub, not through Rookery.
 
+import type { GrantList, HostInfo, JournalEntry, Level, Session, SystemUnit, TerminalsStatus, UnitVerb } from "@crow/console/api"
+import {
+  type Ctx,
+  createAction,
+  kinds,
+  Loading,
+  Page,
+  peopleOf,
+  refreshCollections,
+  Section,
+  usePeople,
+} from "@crow/console/common"
+import {
+  actionBlocked,
+  ago,
+  atLeast,
+  bytes,
+  duration,
+  parsePrincipal,
+  priorityLevel,
+  priorityName,
+  unitTone,
+  when,
+} from "@crow/console/format"
+import { type Loaded, load, useLoad } from "@crow/console/load"
 import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {
   Badge,
@@ -18,21 +43,6 @@ import {
   useNav,
 } from "@crow/kit"
 import { type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
-import type { GrantList, HostInfo, JournalEntry, Level, Session, SystemUnit, TerminalsStatus, UnitVerb } from "../api"
-import {
-  actionBlocked,
-  ago,
-  atLeast,
-  bytes,
-  duration,
-  parsePrincipal,
-  priorityLevel,
-  priorityName,
-  unitTone,
-  when,
-} from "../format"
-import { type Loaded, load, useLoad } from "../load"
-import { type Ctx, createAction, kinds, Loading, Page, peopleOf, refreshCollections, Section, usePeople } from "./common"
 import { filesViews } from "./files"
 import { HostRecord } from "./hosts"
 import { type MethodInfo, methodsOf, RunMethod } from "./methods"
@@ -129,7 +139,7 @@ function useFeed(ctx: Ctx, layer: ComponentType<{ target?: Ref }>, target: Ref |
 }
 
 export function hostViews(ctx: Ctx, places: { hosts: string }) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const sessionsId = `${ctx.ns}.host.sessions`
   const sessionRef = (host: string, s: Session): Ref => ({ kind: k.session, id: s.id, label: sessionTitle(s), params: { host } })
   const openSession = (host: string, s: Session, as: "push" | "side" = "push") =>

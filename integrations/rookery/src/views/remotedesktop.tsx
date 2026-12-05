@@ -1,6 +1,9 @@
 // A host's remote desktop: workstation/desktop's VNC through Network.connect in noVNC (vnc.ts), then the RDP login
 // for native clients and the ports the host's features declare.
 
+import type { ForwardPort } from "@crow/console/api"
+import { type Ctx, kinds, Loading, Page, Section, useAction, useImmersive } from "@crow/console/common"
+import { useLoad } from "@crow/console/load"
 import type { ActionItem, FieldSpec, Ref } from "@crow/kit"
 import {
   Button,
@@ -19,10 +22,7 @@ import {
   ViewRail,
 } from "@crow/kit"
 import { useEffect, useRef, useState } from "react"
-import type { ForwardPort } from "../api"
-import { useLoad } from "../load"
 import { DesktopViewer, type FitMode, loadNovnc, type RfbFactory, type ViewerState } from "../vnc"
-import { type Ctx, kinds, Loading, Page, Section, useAction, useImmersive } from "./common"
 
 /** Where workstation/remote-desktop keeps its username and password, below the agent's home. */
 export const DESKTOP_CREDENTIAL = ".config/rookery/remote-desktop"
@@ -364,7 +364,7 @@ export function remoteDesktopView(ctx: Ctx, opts: { rfb?: () => Promise<RfbFacto
         ctx.ui.toast({
           title: "Applying the profile",
           tone: "info",
-          action: { label: "Follow", run: () => ctx.ui.nav.open({ kind: kinds(ctx.ns).job, id: j.id, label: j.kind }) },
+          action: { label: "Follow", run: () => ctx.ui.nav.open({ kind: kinds.job, id: j.id, label: j.kind }) },
         })
       })
 

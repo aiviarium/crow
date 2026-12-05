@@ -1,6 +1,32 @@
 // Machines and the provisioners that make them. A provisioner is a facet a nest publishes; a machine's arguments are
 // its createMachine method's input, read from the schema.
 
+import type {
+  Catalogue,
+  Created,
+  HostInfo,
+  HostType,
+  Machine,
+  MachineState,
+  Problem,
+  ProvisionerInfo,
+  ProvisionerState,
+  Tone,
+} from "@crow/console/api"
+import {
+  type Ctx,
+  createAction,
+  kinds,
+  Lines,
+  Loading,
+  pluginsIfAny,
+  jobStarted as started,
+  useNotifyCollection,
+} from "@crow/console/common"
+import { ago, atLeast, jobDone, validHostName } from "@crow/console/format"
+import { load, useLoad } from "@crow/console/load"
+import { describe } from "@crow/console/rpc"
+import { show } from "@crow/console/value"
 import {
   Badge,
   Button,
@@ -24,25 +50,8 @@ import {
   validate,
 } from "@crow/kit"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import type {
-  Catalogue,
-  Created,
-  HostInfo,
-  HostType,
-  Machine,
-  MachineState,
-  Problem,
-  ProvisionerInfo,
-  ProvisionerState,
-  Tone,
-} from "../api"
-import { ago, atLeast, jobDone, validHostName } from "../format"
-import { load, useLoad } from "../load"
 import { newHostName } from "../names"
-import { describe } from "../rpc"
 import { createForm, parseSize, startValues, structValue } from "../schema"
-import { show } from "../value"
-import { type Ctx, createAction, kinds, Lines, Loading, pluginsIfAny, jobStarted as started, useNotifyCollection } from "./common"
 import { type FeatureDraft, FeaturePicker, featureDraft } from "./features"
 import { Choice, JobProgress, useFollowJob, useWaitOnline } from "./flows"
 import { HOST_TYPE_LABEL, NESTING_PROVISIONERS } from "./hosttypes"
@@ -113,7 +122,7 @@ function MakeMachine(p: {
   onClose: () => void
   onMade: () => void
 }) {
-  const k = kinds(p.ctx.ns)
+  const k = kinds
   // The name is generated until someone types one.
   const named = useRef(false)
   const [name, setName] = useState("")
@@ -524,7 +533,7 @@ function MakeMachine(p: {
  * is read again every few seconds while the place is shown in either renderer.
  */
 export function machinesPlace(ctx: Ctx) {
-  const k = kinds(ctx.ns)
+  const k = kinds
   const has = () => ctx.api.has("rookery.machines")
   const machines = load(() => (has() ? ctx.api.machines.list() : Promise.resolve([] as Machine[])))
   const provs = load(() => (ctx.api.has("rookery.provisioners") ? ctx.api.provisioners.list() : Promise.resolve([])))

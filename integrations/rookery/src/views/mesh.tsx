@@ -1,14 +1,24 @@
 // The mesh: its certificate authority, the machines that hold certificates, invites for people's machines, and
 // revocation. The mesh itself is a page; its members and its invites are collections of their own.
 
+import type { CertificateInfo, InviteInfo } from "@crow/console/api"
+import {
+  type Ctx,
+  createAction,
+  Loading,
+  Missing,
+  Page,
+  peopleOf,
+  Section,
+  useNotifyCollection,
+  usePeople,
+} from "@crow/console/common"
+import { ago, shortHex, when } from "@crow/console/format"
+import { MeshInviteFlow } from "@crow/console/invites"
+import { load, useLoad } from "@crow/console/load"
 import type { Column, Filter, Item } from "@crow/kit"
 import { Badge, cell, Stat, Table, useCell, useVersion } from "@crow/kit"
 import { useEffect } from "react"
-import type { CertificateInfo, InviteInfo } from "../api"
-import { ago, shortHex, when } from "../format"
-import { load, useLoad } from "../load"
-import { type Ctx, createAction, Loading, Missing, Page, peopleOf, Section, useNotifyCollection, usePeople } from "./common"
-import { MeshInviteFlow } from "./invites"
 
 const field = (it: Item, key: string) => String(it.fields?.[key] ?? "")
 

@@ -2,30 +2,13 @@
 // Parrot's service on the host reports. People add an agent from those not installed and remove one from its own
 // actions; the profile's feature config and the apply behind it stay out of sight but for the apply's progress.
 
+import { type Catalogue, type FeatureUse, type HostInfo, hostFacet, type PluginInfo, type Profile } from "@crow/console/api"
+import { type Ctx, Loading, Missing, Page, pluginsIfAny, Section, useAction, usePeople } from "@crow/console/common"
+import { atLeast } from "@crow/console/format"
+import { useLoad } from "@crow/console/load"
+import { fromValueMap } from "@crow/console/value"
 import { type ActionItem, Actions, Callout, Empty, Icon, Menu, State, Table, type Tone } from "@crow/kit"
-import {
-  ApplyDialog,
-  atLeast,
-  type Catalogue,
-  type Ctx,
-  type FeatureUse,
-  type FormSchema,
-  featureDraft,
-  featureForm,
-  fromValueMap,
-  type HostInfo,
-  hostFacet,
-  Loading,
-  Missing,
-  Page,
-  type PluginInfo,
-  type Profile,
-  pluginsIfAny,
-  Section,
-  useAction,
-  useLoad,
-  usePeople,
-} from "@crow/rookery/console"
+import { ApplyDialog, type FormSchema, featureDraft, featureForm } from "@crow/rookery/console"
 import { useEffect, useState } from "react"
 import { START_SESSION, type StartSession } from "../caps"
 import { SignInDialog } from "./signin"

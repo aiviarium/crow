@@ -1,10 +1,10 @@
 // The console's side of language servers. The editor end is in e2e/code.ts, a real gopls in e2e/console.ts.
 
 import { expect, describe as group, test } from "bun:test"
-import type { LspServer } from "../src/api"
-import type { LanguageServer } from "../src/code/api"
+import type { LspServer } from "@crow/console/api"
+import type { LanguageServer } from "@crow/console/code"
+import type { Call } from "@crow/console/rpc"
 import { FrameReader, frame, lspChannel, serverFor, shareServer, workspaceOf } from "../src/lsp"
-import type { Call } from "../src/rpc"
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()

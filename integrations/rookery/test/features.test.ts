@@ -1,9 +1,9 @@
 // A host's features are the facets under it that implement rookery.feature, whatever their names say.
 
 import { expect, describe as group, test } from "bun:test"
-import { Api, hashOf } from "../src/api"
-import { dockerEngine, incusServer } from "./facets"
-import { FakeRpc, HOST_HEX, HOST_ID, world } from "./fake"
+import { Api, hashOf } from "@crow/console/api"
+import { dockerEngine, incusServer } from "@crow/console/test/facets"
+import { FakeRpc, HOST_HEX, HOST_ID, world } from "@crow/console/test/fake"
 
 const under = (node: string) => `host.${HOST_HEX}.${node}`
 
