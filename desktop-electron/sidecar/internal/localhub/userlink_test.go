@@ -6,10 +6,12 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,9 +20,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/aiviarium/sparrow/go/admin"
 	"github.com/aiviarium/sparrow/go/adminiface"
 	"github.com/aiviarium/sparrow/go/cbor"
+	"github.com/aiviarium/sparrow/go/client"
 	"github.com/aiviarium/sparrow/go/hub"
 	nd "github.com/aiviarium/sparrow/go/node"
 	"github.com/aiviarium/sparrow/go/schema"
@@ -346,7 +351,7 @@ func TestUserLinkSignedOutUntilReauthorized(t *testing.T) {
 			if good.Load() {
 				return remote.userTok, nil
 			}
-			return "", errors.New("no refresh token")
+			return "", fmt.Errorf("the sign-in has ended: %w", client.ErrSignedOut)
 		},
 		OnState: func(s string, err error) {
 			if s == UserLinkSignedOut {
@@ -374,6 +379,158 @@ func TestUserLinkSignedOutUntilReauthorized(t *testing.T) {
 	}
 	if l.State() != UserLinkConnected {
 		t.Fatalf("state %q after Reauthorize", l.State())
+	}
+}
+
+// waitState waits until the link reports state, from a channel OnState feeds.
+func waitState(t *testing.T, ctx context.Context, states <-chan string, want string) {
+	t.Helper()
+	for {
+		select {
+		case s := <-states:
+			if s == want {
+				return
+			}
+		case <-ctx.Done():
+			t.Fatalf("the link never reported %q", want)
+		}
+	}
+}
+
+// A token source that fails for a reason that is not the end of the sign-in (the identity provider is down, this
+// computer is offline) leaves the link signed in: it goes offline, and connects when the source works again.
+func TestUserLinkTransientTokenFailureStaysSignedIn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	remote := startRemoteHub(t, ctx, time.Hour)
+	defer remote.close()
+
+	var failing atomic.Bool
+	failing.Store(true)
+	var seen sync.Map // states reported, to see that signed-out never was
+	states := make(chan string, 32)
+	l, err := StartUserLink(UserLinkConfig{
+		ID:      "acme",
+		BaseURL: remote.httpBase,
+		Token: func(context.Context, bool) (string, error) {
+			if failing.Load() {
+				return "", &net.OpError{Op: "dial", Err: errors.New("network is unreachable")}
+			}
+			return remote.userTok, nil
+		},
+		OnState: func(s string, _ error) { seen.Store(s, true); states <- s },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	waitState(t, ctx, states, UserLinkOffline)
+	// A second failure, as after a longer outage, and still not signed out.
+	l.Reauthorize()
+	time.Sleep(50 * time.Millisecond)
+	failing.Store(false)
+	l.Reauthorize()
+	waitState(t, ctx, states, UserLinkConnected)
+	if _, out := seen.Load(UserLinkSignedOut); out {
+		t.Fatal("a transient failure signed the link out")
+	}
+}
+
+// A token request that never answers is cut off, and the link retries rather than hanging.
+func TestUserLinkTokenRequestHasADeadline(t *testing.T) {
+	old := tokenTimeout
+	tokenTimeout = 100 * time.Millisecond
+	defer func() { tokenTimeout = old }()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	remote := startRemoteHub(t, ctx, time.Hour)
+	defer remote.close()
+
+	var hang atomic.Bool
+	hang.Store(true)
+	states := make(chan string, 32)
+	var gotErr atomic.Value
+	l, err := StartUserLink(UserLinkConfig{
+		ID:      "acme",
+		BaseURL: remote.httpBase,
+		Token: func(ctx context.Context, _ bool) (string, error) {
+			if hang.Load() {
+				<-ctx.Done()
+				return "", ctx.Err()
+			}
+			return remote.userTok, nil
+		},
+		OnState: func(s string, err error) {
+			if s == UserLinkOffline && err != nil {
+				gotErr.Store(err)
+			}
+			states <- s
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	waitState(t, ctx, states, UserLinkOffline)
+	if err, _ := gotErr.Load().(error); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrUserLinkAuth) {
+		t.Fatalf("offline with %v, want the token deadline, not an auth error", err)
+	}
+	hang.Store(false)
+	l.Reauthorize()
+	waitState(t, ctx, states, UserLinkConnected)
+}
+
+// A hub that takes the connection and never welcomes the session is given up on after the deadline, and its
+// connection is closed rather than kept.
+func TestUserLinkWelcomeHasADeadline(t *testing.T) {
+	old := welcomeTimeout
+	welcomeTimeout = 200 * time.Millisecond
+	defer func() { welcomeTimeout = old }()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	released := make(chan struct{}, 4)
+	idle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		for { // reads, and says nothing: the client's side ends when it closes
+			if _, _, err := c.Read(r.Context()); err != nil {
+				released <- struct{}{}
+				return
+			}
+		}
+	}))
+	defer idle.Close()
+	mux := http.NewServeMux()
+	hubSrv := httptest.NewServer(mux)
+	defer hubSrv.Close()
+	mux.HandleFunc(web.ConnectPath, func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(web.ConnectResponse{
+			Ticket:           "t",
+			SessionExpiresAt: time.Now().Add(time.Hour).Format(time.RFC3339),
+			Endpoints:        web.Endpoints{WebSocket: "ws" + strings.TrimPrefix(idle.URL, "http")},
+		})
+	})
+
+	states := make(chan string, 32)
+	l, err := StartUserLink(UserLinkConfig{
+		ID:      "acme",
+		BaseURL: hubSrv.URL,
+		Token:   func(context.Context, bool) (string, error) { return "alice-token", nil },
+		OnState: func(s string, _ error) { states <- s },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	waitState(t, ctx, states, UserLinkOffline)
+	select {
+	case <-released:
+	case <-ctx.Done():
+		t.Fatal("the connection to the silent hub was never closed")
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/aiviarium/crow/desktop-electron/sidecar/internal/forward"
 	"github.com/aiviarium/crow/desktop-electron/sidecar/internal/localhub"
 	"github.com/aiviarium/sparrow/go/cbor"
+	"github.com/aiviarium/sparrow/go/client"
 	nd "github.com/aiviarium/sparrow/go/node"
 	"github.com/aiviarium/sparrow/go/session"
 )
@@ -39,11 +40,19 @@ type inMsg struct {
 	PeerID     string                `json:"peerId,omitempty"`
 	Token      string                `json:"token,omitempty"`
 	Error      string                `json:"error,omitempty"`
+	// SignedOut says that a token request failed because the sign-in is over, not because it could not be
+	// renewed right now.
+	SignedOut bool `json:"signedOut,omitempty"`
 }
 
 type tokenReply struct {
 	token string
 	err   error
+}
+
+// errSignedOut is what a token request answers when the app says the sign-in is over.
+func errSignedOut(msg string) error {
+	return fmt.Errorf("%w: %s", client.ErrSignedOut, msg)
 }
 
 type wire struct {
@@ -180,7 +189,10 @@ func (d *daemon) handleTokenResponse(m inMsg) {
 		return
 	}
 	var err error
-	if m.Error != "" {
+	switch {
+	case m.Error != "" && m.SignedOut:
+		err = errSignedOut(m.Error)
+	case m.Error != "":
 		err = errors.New(m.Error)
 	}
 	select {

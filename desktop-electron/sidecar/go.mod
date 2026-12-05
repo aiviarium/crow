@@ -2,10 +2,12 @@ module github.com/aiviarium/crow/desktop-electron/sidecar
 
 go 1.26.0
 
-require github.com/aiviarium/sparrow/go v0.0.0-20261201061456-1aa898f43541
+require (
+	github.com/aiviarium/sparrow/go v0.0.0-20261205043650-26d7cd42a8af
+	github.com/coder/websocket v1.8.14
+)
 
 require (
-	github.com/coder/websocket v1.8.14 // indirect
 	github.com/dunglas/httpsfv v1.1.0 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.59.0 // indirect
