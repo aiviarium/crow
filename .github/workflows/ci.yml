@@ -62,17 +62,6 @@ jobs:
     name: rookery (the console against Rookery's dev hub)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Documents and issues live on Postgres; documents (an issue's description too) are edited through the extension
-    # host webdev runs with the Bun the web action installs.
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: rookery
-          POSTGRES_PASSWORD: rookery-test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U rookery" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,23 +87,15 @@ jobs:
         run: timeout 300 bun run e2e:notify
       - name: Documents
         working-directory: integrations/rookery
-        env:
-          ROOKERY_TEST_POSTGRES: postgres://rookery:rookery-test@127.0.0.1:5432/postgres?sslmode=disable
         run: timeout 300 bun run e2e:documents
       - name: Issues
         working-directory: integrations/rookery
-        env:
-          ROOKERY_TEST_POSTGRES: postgres://rookery:rookery-test@127.0.0.1:5432/postgres?sslmode=disable
         run: timeout 300 bun run e2e:issues
       - name: Sources
         working-directory: integrations/rookery
-        env:
-          ROOKERY_TEST_POSTGRES: postgres://rookery:rookery-test@127.0.0.1:5432/postgres?sslmode=disable
         run: timeout 300 bun run e2e:sources
       - name: Messages
         working-directory: integrations/rookery
-        env:
-          ROOKERY_TEST_POSTGRES: postgres://rookery:rookery-test@127.0.0.1:5432/postgres?sslmode=disable
         run: timeout 300 bun run e2e:messages
       - name: Agents
         working-directory: integrations/rookery
