@@ -1,6 +1,6 @@
 // Plugins: their sources, the installed plugins and their settings.
 
-import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
+import type { Column, FieldSpec, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {
   Badge,
   Button,
@@ -18,7 +18,7 @@ import {
   useVersion,
 } from "@crow/kit"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
-import type { JobRef, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting } from "../api"
+import type { JobRef, NewSource, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting } from "../api"
 import { ago, jobDone, when } from "../format"
 import { load, useLoad } from "../load"
 import { describe, orNone } from "../rpc"
@@ -79,6 +79,82 @@ export function settingsForm(d: PluginDefinition): FormSchema | undefined {
   } catch {
     return undefined
   }
+}
+
+/** Where a source is: the release it is at when it follows releases, else its commit. */
+const at = (s: PluginSource) => s.version || (s.commit ? s.commit.slice(0, 12) : "")
+
+/**
+ * The fields of the source dialog for what it adds so far: a git repository follows its releases by default, with an
+ * optional mirror of the release files, or else a branch or tag.
+ */
+export function sourceFields(kind: string, releases: boolean): FieldSpec[] {
+  return [
+    {
+      key: "kind",
+      kind: "enum",
+      title: "Kind",
+      required: true,
+      segmented: true,
+      options: [
+        { value: "git", label: "Git repository" },
+        { value: "folder", label: "Folder on the server" },
+      ],
+    },
+    {
+      key: "location",
+      kind: "text",
+      title: "Where",
+      required: true,
+      mono: true,
+      placeholder: kind === "git" ? "https://github.com/owner/name" : "/srv/plugins",
+    },
+    ...(kind === "git"
+      ? [
+          {
+            key: "releases",
+            kind: "boolean",
+            title: "Follow releases",
+          },
+          releases
+            ? {
+                key: "releaseUrl",
+                kind: "text",
+                title: "Release mirror",
+                mono: true,
+                placeholder: "Default: the repository's GitHub releases",
+              }
+            : { key: "ref", kind: "text", title: "Branch or tag", mono: true, placeholder: "Default: its default branch" },
+        ]
+      : []),
+  ]
+}
+
+/** What the source dialog's value adds: only the fields of the kind it ends at. */
+export function newSource(v: Record<string, unknown>): NewSource {
+  const text = (x: unknown) => (typeof x === "string" ? x.trim() : "")
+  const kind = v.kind === "folder" ? "folder" : "git"
+  const location = text(v.location)
+  if (kind === "folder") return { kind, location }
+  return v.releases === false
+    ? { kind, location, ref: text(v.ref) || undefined }
+    : { kind, location, releases: true, releaseUrl: text(v.releaseUrl) || undefined }
+}
+
+function AddSource(p: { onAdd: (s: NewSource) => Promise<void> }) {
+  const [shape, setShape] = useState({ kind: "git", releases: true })
+  return (
+    <Form
+      fields={sourceFields(shape.kind, shape.releases)}
+      value={{ kind: "git", releases: true }}
+      submit="Add"
+      onChange={(v) => {
+        const next = { kind: String(v.kind ?? "git"), releases: v.releases !== false }
+        if (next.kind !== shape.kind || next.releases !== shape.releases) setShape(next)
+      }}
+      onSubmit={(v) => p.onAdd(newSource(v))}
+    />
+  )
 }
 
 type InstallStep = "plugins" | "review" | "progress"
@@ -422,11 +498,11 @@ export function pluginsPlace(ctx: Ctx) {
       id: s.id,
       label: s.location,
       icon: s.kind === "git" ? "download" : "folder",
-      meta: [s.kind, s.commit ? s.commit.slice(0, 12) : ""].filter(Boolean).join(" · "),
+      meta: [s.kind, at(s)].filter(Boolean).join(" · "),
       ...(s.problem
         ? { status: { tone: "danger" as const, label: s.problem.message } }
         : newer(s)
-          ? { status: { tone: "info" as const, label: "newer commit" } }
+          ? { status: { tone: "info" as const, label: s.latestVersion ? `${s.latestVersion} is out` : "newer commit" } }
           : {}),
       menu: [
         { label: "Install plugins", disabled: !s.plugins.length, run: () => installing.set({ source: s }) },
@@ -436,7 +512,11 @@ export function pluginsPlace(ctx: Ctx) {
             void act.run("Checking", async () => startedJob(ctx, `Checking ${s.location}`, await ctx.api.plugins.check(s.id))),
         },
         {
-          label: "Accept the newer commit",
+          label: s.releases
+            ? s.latestVersion
+              ? `Accept ${s.latestVersion}`
+              : "Accept the newer release"
+            : "Accept the newer commit",
           disabled: !newer(s),
           run: () =>
             installing.set({
@@ -450,8 +530,9 @@ export function pluginsPlace(ctx: Ctx) {
       ],
       fields: {
         kind: s.kind,
-        commit: s.commit ? s.commit.slice(0, 12) : "",
-        latest: newer(s) ? (s.latest ?? "").slice(0, 12) : "",
+        follows: s.kind === "git" ? (s.releases ? "releases" : s.ref || "default branch") : "",
+        commit: at(s),
+        latest: newer(s) ? s.latestVersion || (s.latest ?? "").slice(0, 12) : "",
         plugins: s.plugins.join(", "),
         problem: s.problem?.message ?? "",
       },
@@ -464,6 +545,7 @@ export function pluginsPlace(ctx: Ctx) {
       render: (it) => <span className="sp-mono">{it.label}</span>,
     },
     { key: "kind", title: "Kind", value: (it) => field(it, "kind") },
+    { key: "follows", title: "Follows", value: (it) => field(it, "follows") },
     { key: "commit", title: "At", value: (it) => field(it, "commit") },
     {
       key: "latest",
@@ -479,7 +561,10 @@ export function pluginsPlace(ctx: Ctx) {
       render: (it) => (it.fields?.problem ? <Badge tone="danger">{field(it, "problem")}</Badge> : <span />),
     },
   ]
-  const sourceFilters: Filter[] = [{ kind: "facet", id: "kind", label: "Kind", field: "kind" }]
+  const sourceFilters: Filter[] = [
+    { kind: "facet", id: "kind", label: "Kind", field: "kind" },
+    { kind: "facet", id: "follows", label: "Follows", field: "follows" },
+  ]
 
   const errorOf = (data: typeof plugins | typeof sources, what: string) => () => {
     const e = data.error()
@@ -490,40 +575,18 @@ export function pluginsPlace(ctx: Ctx) {
   function Dialogs() {
     const isAdding = useCell(adding)
     const target = useCell(installing)
+    // Each opening of the source dialog starts from an empty form; the closing one keeps what it showed.
+    const [openings, setOpenings] = useState(0)
+    useEffect(() => {
+      if (isAdding) setOpenings((n) => n + 1)
+    }, [isAdding])
     return (
       <>
         <Dialog open={isAdding} onClose={() => adding.set(false)} title="Add a source">
-          <Form
-            fields={[
-              {
-                key: "kind",
-                kind: "enum",
-                title: "Kind",
-                required: true,
-                segmented: true,
-                options: [
-                  { value: "git", label: "Git repository" },
-                  { value: "folder", label: "Folder on the server" },
-                ],
-              },
-              {
-                key: "location",
-                kind: "text",
-                title: "Where",
-                required: true,
-                mono: true,
-                placeholder: "https://… or /srv/plugins",
-              },
-              { key: "ref", kind: "text", title: "Branch or tag (git)", mono: true },
-            ]}
-            value={{ kind: "git" }}
-            submit="Add"
-            onSubmit={async (v) => {
-              const r = await ctx.api.plugins.addSource(
-                v.kind as "git" | "folder",
-                String(v.location).trim(),
-                v.ref ? String(v.ref).trim() : undefined,
-              )
+          <AddSource
+            key={openings}
+            onAdd={async (src) => {
+              const r = await ctx.api.plugins.addSource(src)
               adding.set(false)
               startedJob(ctx, "Reading the source", r.job)
               await sources.reload()

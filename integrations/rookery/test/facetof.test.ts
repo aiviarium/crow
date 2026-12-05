@@ -2,6 +2,7 @@
 
 import { expect, describe as group, test } from "bun:test"
 import { compat } from "@aiviarium/sparrow"
+import { descriptors } from "@rookery/api"
 import { Api, hashOf } from "../src/api"
 import { crow } from "../src/views/common"
 import { facetOf as facetDoc } from "./facets"
@@ -69,8 +70,10 @@ group("facets found by interface", () => {
 })
 
 group("facets found by the interface's name and range", () => {
-  // rookery.hosts as Crow is built with it: 1.4.0. The facet's hash is one Crow does not ship, so only what the hub
+  // rookery.hosts as Crow is built with it, 1.x. The facet's hash is one Crow does not ship, so only what the hub
   // verified of it says which interface and version it is.
+  const built = descriptors["rookery.hosts"].version
+  const minor = Number(built.split(".")[1])
   function hosts(version?: string) {
     const fake = new FakeRpc(world(), ["aaa.hosts"])
     fake.w.schemas["aaa.hosts"] = { ...facetDoc("aaa.hosts", {}), implements: Uint8Array.of(0x0c, 0x0c) }
@@ -88,18 +91,18 @@ group("facets found by the interface's name and range", () => {
   })
 
   test("a newer minor version the hub verified: found, nothing to say", () => {
-    const api = hosts("1.5.0")
+    const api = hosts(`1.${minor + 1}.0`)
     expect(api.facetOf("rookery.hosts")).toBe("aaa.hosts")
     expect(said(api)).toEqual([])
   })
 
   test("an older minor version: found, with a warning", () => {
-    const api = hosts("1.3.0")
+    const api = hosts(`1.${minor - 1}.0`)
     expect(api.facetOf("rookery.hosts")).toBe("aaa.hosts")
     expect(said(api)).toEqual([
       [
         "warning",
-        `Rookery serves rookery.hosts 1.3.0, older than the 1.4.0 Crow ${crow.version} is built for, so some actions are unavailable. Upgrade Rookery.`,
+        `Rookery serves rookery.hosts 1.${minor - 1}.0, older than the ${built} Crow ${crow.version} is built for, so some actions are unavailable. Upgrade Rookery.`,
       ],
     ])
   })
@@ -108,7 +111,7 @@ group("facets found by the interface's name and range", () => {
     const api = hosts("2.0.0")
     expect(api.has("rookery.hosts")).toBe(false)
     expect(said(api)).toEqual([
-      ["error", `Rookery serves rookery.hosts 2.0.0, and Crow ${crow.version} needs ^1.4.0. Update Crow.`],
+      ["error", `Rookery serves rookery.hosts 2.0.0, and Crow ${crow.version} needs ^${built}. Update Crow.`],
     ])
   })
 
@@ -116,7 +119,7 @@ group("facets found by the interface's name and range", () => {
     const api = hosts("0.9.0")
     expect(api.has("rookery.hosts")).toBe(false)
     expect(said(api)).toEqual([
-      ["error", `Rookery serves rookery.hosts 0.9.0, and Crow ${crow.version} needs ^1.4.0. Upgrade Rookery.`],
+      ["error", `Rookery serves rookery.hosts 0.9.0, and Crow ${crow.version} needs ^${built}. Upgrade Rookery.`],
     ])
   })
 

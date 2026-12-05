@@ -361,6 +361,7 @@ async function run(browser: Browser, info: Info) {
     await place(page, "Plugin sources")
     await page.locator(".sp-settings-win__head").getByRole("button", { name: "Add a source" }).click()
     const dlg = page.getByRole("dialog").last()
+    await dlg.getByText("Folder on the server", { exact: true }).click()
     await dlg.getByLabel("Where").fill("/srv/rk6-plugins")
     await dlg.getByRole("button", { name: "Add", exact: true }).click()
     await sees(page, area, info.plugins, "/srv/rk6-plugins")

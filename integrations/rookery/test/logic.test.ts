@@ -412,8 +412,8 @@ group("the fake", () => {
 group("permissions", () => {
   // Rookery's words, from its checkout when there is one (ROOKERY_DIR or deps/rookery).
   const rookery = rookeryDir()
-  test.skipIf(!rookery)("the plain words are Rookery's (platform/api/plugindef)", () => {
-    const go = readFileSync(join(rookery!, "platform", "api", "plugindef", "manifest.go"), "utf8")
+  test.skipIf(!rookery)("the plain words are Rookery's (rookery/plugindef)", () => {
+    const go = readFileSync(join(rookery!, "rookery", "plugindef", "manifest.go"), "utf8")
     const block = go.slice(go.indexOf("var Permissions = map[string]string{"))
     const want: Record<string, string> = {}
     for (const m of block.slice(0, block.indexOf("\n}")).matchAll(/"([^"]+)":\s*"([^"]+)"/g)) want[m[1]!] = m[2]!

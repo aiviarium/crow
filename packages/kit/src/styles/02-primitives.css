@@ -67,6 +67,11 @@
   :where(.sp-ui) :where(.sp-note__body) { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
   :where(.sp-ui) :where(.sp-note__title) { display: block; font-weight: 600; }
   :where(.sp-ui) :where(.sp-note__actions) { display: flex; flex: none; gap: 6px; }
+  /* On a phone the actions go under the text, in line with it, so the text keeps the width. */
+  @media (max-width: 560px) {
+    :where(.sp-ui) :where(.sp-note) { flex-wrap: wrap; }
+    :where(.sp-ui) :where(.sp-note__actions) { flex-basis: 100%; padding-left: 26px; }
+  }
 
   :where(.sp-ui) :where(.sp-spinner) { width: 36px; height: 36px; border: 3px solid var(--sp-line-strong); border-top-color: var(--sp-accent); border-radius: var(--sp-radius-full); animation: sp-spin 800ms linear infinite; }
   :where(.sp-ui) :where(.sp-spinner--sm) { width: 12px; height: 12px; border-width: 2px; }

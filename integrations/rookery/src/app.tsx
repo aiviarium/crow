@@ -30,6 +30,7 @@ import { provideHubPrefs } from "./views/prefs"
 import { profileView } from "./views/profile"
 import { projectsPlace } from "./views/projects"
 import { remoteDesktopView } from "./views/remotedesktop"
+import { serverPage } from "./views/server"
 import { hostServicesPlace, serviceRevisionsPlace, servicesPlace, servicesStore, serviceViews } from "./views/services"
 import { sessionPage } from "./views/session"
 import { settingsPages, settingsPlace } from "./views/settings"
@@ -54,6 +55,7 @@ export const placeIds = (ns: string) => ({
   jobs: `${ns}.jobs`,
   audit: `${ns}.audit`,
   plugins: `${ns}.plugins`,
+  server: `${ns}.server`,
   inbox: `${ns}.inbox`,
   messages: `${ns}.messages`,
   thread: `${ns}.thread`,
@@ -704,6 +706,20 @@ export function registerConsole(
     layer: plp.sources.layer,
     loading: plp.sources.loading,
     error: plp.sources.error,
+  })
+
+  // The server: its version, upgrading it and the web build the hub serves, after the plugins.
+  ui.node({
+    kind: "page",
+    id: ids.server,
+    label: "Server",
+    icon: "server",
+    in: "settings",
+    group: HUB,
+    order: 13,
+    keywords: ["upgrade", "update", "version", "release", "web build"],
+    when: () => api.has("rookery.server"),
+    render: serverPage(ctx),
   })
 
   // The shell shows the person by name. Only the hub's own Rookery describes them: one linked in through a peer serves
