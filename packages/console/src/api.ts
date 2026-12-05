@@ -493,6 +493,8 @@ export class Api {
     status: () => this.call("rookery.server", "Server.status", null),
     /** Reads the release source now. */
     checkRelease: () => this.call("rookery.server", "Server.checkRelease", null),
+    /** The last warnings and errors the server logged, newest first. */
+    problems: () => this.call("rookery.server", "Server.problems", null),
     setAutoUpgrade: (on: boolean) => this.call("rookery.server", "Server.setAutoUpgrade", on),
     /** Upgrades to a release (the newest without a version), as a job; `force` goes ahead despite its blockers. */
     upgrade: (o: { version?: string; force?: boolean } = {}) =>

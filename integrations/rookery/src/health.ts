@@ -22,11 +22,7 @@ export function rookeryHealth(api: Api) {
       const add = (level: Finding["level"], subject: string, message: string) => findings.push({ level, subject, message })
       const [server, problems, hosts, plugins, jobs] = await Promise.all([
         settled(api.server.status()),
-        settled(
-          api.rpc.call("rookery.server", "Server.problems", null) as Promise<
-            { at: Date; level: string; message: string; attrs: Record<string, string> }[]
-          >,
-        ),
+        settled(api.server.problems()),
         settled(api.hosts.list()),
         settled(api.plugins.list()),
         settled(api.jobs.list({ states: ["failed"], limit: 10 })),
@@ -74,7 +70,7 @@ export function rookeryHealth(api: Api) {
       else
         for (const p of plugins) {
           if (p.state === "failed") add("error", `plugin ${p.id}`, p.problem?.message ?? "it failed")
-          const r = (p as { restarts?: number }).restarts
+          const r = p.restarts
           if (r) add("warn", `plugin ${p.id}`, `its server half restarted ${r} times in the last ten minutes`)
         }
 
@@ -100,7 +96,7 @@ export function rookeryHealth(api: Api) {
         tables.push({
           title: "Plugins",
           columns: ["Plugin", "Version", "State", "Restarts"],
-          rows: plugins.map((p) => [p.id, p.version, p.state, String((p as { restarts?: number }).restarts ?? 0)]),
+          rows: plugins.map((p) => [p.id, p.version, p.state, String(p.restarts ?? 0)]),
         })
       if (!(problems instanceof Error) && problems.length)
         tables.push({
