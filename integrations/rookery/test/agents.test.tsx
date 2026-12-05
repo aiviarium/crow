@@ -94,6 +94,16 @@ describe("the agents of a profile", () => {
       ["gemini", "Gemini CLI", false],
     ])
   })
+  test("a grouped switch is an option, not an agent", () => {
+    const withOption = {
+      fields: [
+        { key: "claude", kind: "boolean", title: "Claude Code", default: true },
+        { key: "statusHooks", kind: "boolean", title: "Agent status in terminals", default: true, group: "Options" },
+      ],
+      defaults: {},
+    } as unknown as Parameters<typeof installables>[0]
+    expect(installables(withOption).map((a) => a.key)).toEqual(["claude"])
+  })
   test("a profile without the feature installs none; with it, what it sets over the defaults", () => {
     expect([...enabledIn(all, [])]).toEqual([])
     expect([...enabledIn(all, [use({})])].sort()).toEqual(["claude", "codex"])

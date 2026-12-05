@@ -29,10 +29,10 @@ export interface Installable {
   default: boolean
 }
 
-/** The agent CLIs a feature's config form offers: its switches. */
+/** The agent CLIs a feature's config form offers: its ungrouped switches. A grouped switch is an option, not an agent. */
 export function installables(form: FormSchema | undefined): Installable[] {
   return (form?.fields ?? [])
-    .filter((f) => f.kind === "boolean")
+    .filter((f) => f.kind === "boolean" && f.group === undefined)
     .map((f) => ({ key: f.key, title: f.title ?? f.key, help: f.help, default: f.default === true }))
 }
 
