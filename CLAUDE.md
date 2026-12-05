@@ -52,3 +52,7 @@ bun run build && bun run test && bun run typecheck && bun run lint
 ```
 
 Look at UI changes in a browser at desktop width and at 375x812, in dark and light (`bun run playground`).
+
+CI (`.github/workflows/ci.yml`) keeps a pull request under 5 minutes from push to result: each job runs only for
+the paths it covers, and the jobs run side by side. A new job keeps to that budget, or runs nightly and on main instead,
+as the macOS and Windows builds do (the `platforms` label asks for them on a pull request).
