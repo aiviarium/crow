@@ -30,6 +30,19 @@ const banner = `// Includes noVNC ${novnc.version} (lib/rfb and what it imports)
 const pkg = (await Bun.file(join(webDir, "package.json")).json()) as { version: string }
 mkdirSync(out, { recursive: true })
 
+// Crow's version, for the compatibility messages: the release's ($CROW_VERSION), else 0.0.0-dev+<commit>, as Crow's
+// release manifest says it (packages/web/manifest.mjs).
+function crowVersion(): string {
+  if (process.env.CROW_VERSION) return process.env.CROW_VERSION
+  const commit =
+    process.env.CROW_COMMIT ||
+    Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: import.meta.dir })
+      .stdout.toString()
+      .trim()
+  return `0.0.0-dev+${(commit || "0".repeat(40)).slice(0, 12)}`
+}
+const stamp = { "process.env.NODE_ENV": '"production"', "process.env.CROW_VERSION": JSON.stringify(crowVersion()) }
+
 async function build(entry: string, file: string, banner?: string, more: import("bun").BunPlugin[] = []) {
   const res = await Bun.build({
     entrypoints: [join(webDir, "src", entry)],
@@ -38,7 +51,7 @@ async function build(entry: string, file: string, banner?: string, more: import(
     minify: true,
     // The page's import map serves react/jsx-runtime, not the development runtime Bun picks by default.
     jsx: { runtime: "automatic", importSource: "react", development: false },
-    define: { "process.env.NODE_ENV": '"production"' },
+    define: stamp,
     external,
     banner,
     plugins: more,

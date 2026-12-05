@@ -1,20 +1,27 @@
 import { describe, expect, it } from "bun:test"
 // @ts-expect-error: the page's plain module
-import { followIntegrations, implementsHex, matches } from "../page/integrations.js"
+import { followIntegrations, hasInterface, matches } from "../page/integrations.js"
 
-type Facet = { name: string; implements?: Uint8Array | null }
+type Facet = { id: number; name: string; implements: Uint8Array | null }
 
 /** A facet by its name, and by the interface it implements after a colon: "host.a.parrot:0a0b". */
-const facetOf = (spec: string): Facet => {
+const bytes = (hex: string) => Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)))
+const facetOf = (spec: string, id = 0): Facet => {
   const [name, hex] = spec.split(":")
-  return { name: name!, implements: hex ? Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16))) : null }
+  return { id, name: name!, implements: hex ? bytes(hex) : null }
 }
 
-function fakeHull(facets: string[]) {
+/** A schema of facets, and what the hub verified of the hashes it does not know: hex to [name, version]. */
+const schemaOf = (names: string[], verified: Record<string, [string, string]> = {}) => ({
+  facets: names.map((n, i) => facetOf(n, i + 1)),
+  annotations: { "sparrow.interfaces": new Map(Object.entries(verified).map(([h, nv]) => [bytes(h), nv])) },
+})
+
+function fakeHull(facets: string[], verified: Record<string, [string, string]> = {}) {
   const listeners = new Set<() => void>()
   const log: string[] = []
   const hull = {
-    schema: { facets: facets.map(facetOf) as Facet[] },
+    schema: schemaOf(facets, verified),
     onSchemaChange(cb: () => void) {
       listeners.add(cb)
       return () => listeners.delete(cb)
@@ -26,8 +33,8 @@ function fakeHull(facets: string[]) {
         log.push(`unmount ${m.id} ${m.facet}`)
       }
     },
-    set(names: string[]) {
-      hull.schema = { facets: names.map(facetOf) }
+    set(names: string[], v: Record<string, [string, string]> = verified) {
+      hull.schema = schemaOf(names, v)
       for (const cb of listeners) cb()
     },
     listeners,
@@ -79,16 +86,29 @@ describe("integrations", () => {
     await stop()
   })
 
+  // parrot.agents as an integration names it: the range it needs, and the one version it ships, whose hash is 0a0b.
+  const agents = { name: "parrot.agents", range: "^1.7.0", known: [{ hash: "0a0b", name: "parrot.agents", version: "1.7.0" }] }
+
+  it("finds an interface's facets by name and range, in any version the hub vouches for", () => {
+    // The version it ships, by its hash.
+    expect(hasInterface(schemaOf(["host.a.parrot:0a0b"]), agents)).toBe(true)
+    // A newer minor version, by what the hub verified of a hash it does not know.
+    expect(hasInterface(schemaOf(["host.a.parrot:0c0c"], { "0c0c": ["parrot.agents", "1.8.0"] }), agents)).toBe(true)
+    // An older minor version, and another major one: mounted, so that the agents can say what is wrong.
+    expect(hasInterface(schemaOf(["host.a.parrot:0c0c"], { "0c0c": ["parrot.agents", "1.6.0"] }), agents)).toBe(true)
+    expect(hasInterface(schemaOf(["host.a.parrot:0c0c"], { "0c0c": ["parrot.agents", "2.0.0"] }), agents)).toBe(true)
+    // A hash nobody vouches for, another interface, and a facet that only has the name: nothing.
+    expect(hasInterface(schemaOf(["host.a.parrot:0c0c"]), agents)).toBe(false)
+    expect(hasInterface(schemaOf(["host.a.parrot:0c0c"], { "0c0c": ["rookery.hosts", "1.7.0"] }), agents)).toBe(false)
+    expect(hasInterface(schemaOf(["parrot.agents"]), agents)).toBe(false)
+  })
+
   it("mounts one for an interface while any facet implements it", async () => {
-    const parrot = { id: "parrot.agents.web", version: "1", facet: "parrot.agents", interface: "0a0b", register: () => {} }
-    expect(implementsHex(facetOf("a:0a0b"), "0a0b")).toBe(true)
-    expect(implementsHex(facetOf("a:0a0c"), "0a0b")).toBe(false)
-    expect(implementsHex(facetOf("a:0a"), "0a0b")).toBe(false)
-    expect(implementsHex(facetOf("a"), "0a0b")).toBe(false)
+    const parrot = { id: "parrot.agents.web", version: "1", facet: "parrot.agents", interface: agents, register: () => {} }
     const hull = fakeHull(["sparrow.web", "parrot.agents:0a0b"])
     const stop = followIntegrations(hull, [parrot, rookery])
     await stop.ready
-    hull.set(["host.a.parrot:0a0b", "lab/host.b.parrot:0a0b", "rookery.console"])
+    hull.set(["host.a.parrot:0a0b", "lab/host.b.parrot:0d0d", "rookery.console"], { "0d0d": ["parrot.agents", "1.9.0"] })
     await tick()
     hull.set(["rookery.console", "host.c:0c0c"])
     await tick()

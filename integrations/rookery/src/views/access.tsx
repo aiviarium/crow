@@ -273,7 +273,7 @@ function GrantsEditorInner(p: { ctx: Ctx; resource: string; title?: string }) {
 
 /** The grants on one resource, with adding and taking away, as a section of a page. */
 export function GrantsEditor(p: { ctx: Ctx; resource: string; title?: string }) {
-  if (!p.ctx.api.has("rookery.access")) return <Missing facet="rookery.access" what="Grants" />
+  if (!p.ctx.api.has("rookery.access")) return <Missing api={p.ctx.api} facet="rookery.access" what="Grants" />
   return <GrantsEditorInner ctx={p.ctx} resource={p.resource} title={p.title} />
 }
 

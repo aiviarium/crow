@@ -52,7 +52,7 @@ export function meshPlace(ctx: Ctx) {
     )
   }
   return function Mesh() {
-    if (!ctx.api.has("rookery.mesh")) return <Missing facet="rookery.mesh" what="The mesh" />
+    if (!ctx.api.has("rookery.mesh")) return <Missing api={ctx.api} facet="rookery.mesh" what="The mesh" />
     return <MeshInner />
   }
 }

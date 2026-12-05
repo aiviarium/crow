@@ -46,6 +46,8 @@ export interface Rpc {
   facets(): string[]
   /** A facet's schema as the hub gave it, or undefined. */
   schema(facet: string): Facet | undefined
+  /** The hub schema's annotations, among them what the hub verified of each interface (sparrow.interfaces). */
+  annotations?(): Record<string, unknown>
   /** Calls cb when the facets change or the connection comes back. */
   onChange(cb: () => void): () => void
   /**
@@ -227,6 +229,9 @@ export function hostRpc(host: ModuleHost): Rpc {
     },
     schema(facet) {
       return host.facet(prefix + facet)
+    },
+    annotations() {
+      return host.schema.annotations
     },
     facets() {
       return host

@@ -1,5 +1,6 @@
 // Typed calls on Rookery's facets, using the types generated from its interfaces, so a changed interface fails here.
 
+import { compat } from "@aiviarium/sparrow"
 import type {
   access,
   audit,
@@ -245,12 +246,22 @@ export function hashOf(iface: Iface): Uint8Array {
   return h
 }
 
-/** Whether a facet's schema says it implements the interface. */
+/** Whether a facet's schema says it implements the interface, by the exact hash of the version Crow ships. */
 export function implementsIface(schema: { implements: Uint8Array | null } | undefined, iface: Iface): boolean {
   const h = schema?.implements
   const want = hashOf(iface)
   return !!h && h.length === want.length && h.every((b, i) => b === want[i])
 }
+
+/** The interface documents Crow is built with, for finding facets by name and range. */
+const known: compat.KnownDocument[] = (Object.keys(descriptors) as Iface[]).map((i) => ({
+  hash: hashOf(i),
+  name: descriptors[i].name,
+  version: descriptors[i].version,
+}))
+
+/** The range of an interface Crow needs: the version it is built with, up to the end of that major version. */
+export const rangeOf = (iface: Iface) => `^${descriptors[iface].version}`
 
 const isIface = (name: string): name is Iface => Object.hasOwn(descriptors, name)
 
@@ -280,11 +291,43 @@ const issueFilter = (f: Partial<issues.IssueFilter>): issues.IssueFilter => ({
 
 /** Rookery's facets, typed by their interfaces. Each group checks nothing itself: errors come back as RpcError. */
 export class Api {
-  private readonly resolved = new Map<string, string>()
+  private readonly resolved = new Map<string, { name: string; problems: compat.Problem[] }>()
 
   constructor(readonly rpc: Rpc) {
     // The facets a name resolves to change with the hub's facets.
     rpc.onChange(() => this.resolved.clear())
+  }
+
+  /**
+   * The facets that implement an interface, by its name and the range Crow needs (Sparrow's compat): a version Crow
+   * ships by its hash, and a newer minor version by what the hub verified of it (the sparrow.interfaces annotation).
+   * A facet of another major version is not taken, and is a problem.
+   */
+  private resolve(iface: Iface): { name: string; problems: compat.Problem[] } {
+    const done = this.resolved.get(iface)
+    if (done) return done
+    const names = this.rpc.facets()
+    const found = compat.facetsImplementing(
+      {
+        facets: names.map((n, id) => ({ id, implements: this.rpc.schema(n)?.implements ?? null })),
+        annotations: this.rpc.annotations?.() ?? {},
+      },
+      iface,
+      rangeOf(iface),
+      known,
+    )
+    const name =
+      found.matches
+        .map((m) => names[m.id]!)
+        .sort(
+          (a, b) =>
+            Number(a !== iface) - Number(b !== iface) ||
+            Number(a.includes("/")) - Number(b.includes("/")) ||
+            (a < b ? -1 : a > b ? 1 : 0),
+        )[0] ?? iface
+    const r = { name, problems: found.problems }
+    this.resolved.set(iface, r)
+    return r
   }
 
   /**
@@ -293,20 +336,16 @@ export class Api {
    * a call fails as it would on a hub without it.
    */
   facetOf(iface: Iface): string {
-    const known = this.resolved.get(iface)
-    if (known !== undefined) return known
-    const found = this.rpc
-      .facets()
-      .filter((n) => implementsIface(this.rpc.schema(n), iface))
-      .sort(
-        (a, b) =>
-          Number(a !== iface) - Number(b !== iface) ||
-          Number(a.includes("/")) - Number(b.includes("/")) ||
-          (a < b ? -1 : a > b ? 1 : 0),
-      )
-    const name = found[0] ?? iface
-    this.resolved.set(iface, name)
-    return name
+    return this.resolve(iface).name
+  }
+
+  /**
+   * What is wrong with the hub's facets for the interfaces Crow uses, or for some of them: a facet of another major
+   * version (an error), or only older minor versions (a warning, as some calls fail). A hub without an interface is
+   * no problem here, since many are optional: the views that need one say it is not available.
+   */
+  problems(ifaces: readonly Iface[] = Object.keys(descriptors) as Iface[]): compat.Problem[] {
+    return ifaces.flatMap((i) => this.resolve(i).problems.filter((p) => p.kind !== "missing"))
   }
 
   /** Whether the hub offers a facet; an interface's name stands for the facet that implements it. */

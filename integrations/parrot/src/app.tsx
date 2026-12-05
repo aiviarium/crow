@@ -16,7 +16,7 @@ import {
 import { accountOf, ownerOf, principalLabel } from "./accounts"
 import { Checkouts } from "./checkout"
 import { hostNodeOf } from "./host"
-import type { Hub } from "./hub"
+import { compatNote, type Hub } from "./hub"
 import { kinds, nodeIds, PROJECT_KIND, sessionItemId } from "./names"
 import { Providers } from "./providers"
 import { Directory, type Listed } from "./sessions"
@@ -110,6 +110,12 @@ export function registerAgents(
   // The machines that could not be listed, named with why.
   const unreachable = () => directory.errors().map((e) => `${e.machine.label}: ${e.error}`)
   const error = () => {
+    // A hub whose only Parrot services are of a version Crow cannot use has no machines: say why, in Sparrow's words.
+    const wrong = directory.problems().filter((p) => p.severity === "error")
+    if (!directory.machines().length && wrong.length) {
+      const [first, ...rest] = wrong.map((p) => compatNote(p).text)
+      return { title: first!, detail: rest.join("\n") || undefined }
+    }
     const errs = directory.errors()
     // Some machines failing while others list their sessions is not a failed list. With nothing to show, though, "No
     // agent sessions" would be false: say which machines could not be reached.
@@ -150,7 +156,10 @@ export function registerAgents(
   // New session asks the list's layer for the start dialog; inside a project it starts there.
   const ops = (from: string): CollectionNode["ops"] => ({
     create: (target) => {
+      const wrong = directory.problems().find((p) => p.severity === "error")
       if (directory.machines().length) ctx.starting.set({ from, project: target })
+      else if (wrong)
+        ui.toast({ title: "No machine runs a Parrot Crow can use", description: compatNote(wrong).text, tone: "danger" })
       else
         ui.toast({
           title: "No machine runs Parrot",

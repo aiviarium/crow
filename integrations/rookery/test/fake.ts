@@ -525,6 +525,14 @@ export class FakeRpc implements Rpc {
     return this.w.schemas[facet] ?? this.w.liveFacets.find((f) => f.name === facet)
   }
 
+  /** What the hub verified of the interfaces of hashes Crow does not ship: hex to [name, version]. */
+  verified: Record<string, [string, string]> = {}
+
+  annotations(): Record<string, unknown> {
+    const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (x) => Number.parseInt(x, 16))
+    return { "sparrow.interfaces": new Map(Object.entries(this.verified).map(([h, nv]) => [bytes(h), nv])) }
+  }
+
   onChange(cb: () => void): () => void {
     this.listeners.add(cb)
     return () => this.listeners.delete(cb)

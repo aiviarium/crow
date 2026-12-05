@@ -20,6 +20,7 @@ import { profileView } from "../src/views/profile"
 import { projectsPlace, spaceResource } from "../src/views/projects"
 import { ProcessOutput, sessionPage } from "../src/views/session"
 import { SettingsPage, settingsCategories, settingsPages, settingsPlace } from "../src/views/settings"
+import { facetOf as facetDoc } from "./facets"
 import { FakeRpc, HOST_HEX, HOST_ID, hostFilesAsSchema, PROV_FACET } from "./fake"
 import {
   button,
@@ -131,6 +132,32 @@ group("overview", () => {
   test("says so without rookery.console", async () => {
     const d = keep(draw((c) => overviewPlace(c, places), {}, new FakeRpc(undefined, ["rookery.hosts"])))
     expect(text(d.el)).toContain("not available")
+  })
+  test("says what is wrong with the hub's interfaces: an error as danger, a warning quietly", async () => {
+    const fake = new FakeRpc()
+    fake.w.schemas["rookery.hosts"] = { ...facetDoc("rookery.hosts", {}), implements: Uint8Array.of(0x0c, 0x0c) }
+    fake.w.schemas["rookery.jobs"] = { ...facetDoc("rookery.jobs", {}), implements: Uint8Array.of(0x0d, 0x0d) }
+    fake.verified = { "0c0c": ["rookery.hosts", "1.3.0"], "0d0d": ["rookery.jobs", "2.0.0"] }
+    const d = keep(draw((c) => overviewPlace(c, places), {}, fake))
+    await until(() => text(d.el).includes("web-1"), "the host")
+    const notes = [...d.el.querySelectorAll('[data-part="callout"]')].map((n) => [n.getAttribute("data-tone"), n.textContent])
+    expect(notes).toEqual([
+      ["neutral", expect.stringContaining("Rookery serves rookery.hosts 1.3.0, older than the 1.4.0 Crow")],
+      [
+        "danger",
+        expect.stringMatching(/^Rookery serves rookery\.jobs 2\.0\.0, and Crow .* needs \^1\.\d+\.\d+\. Update Crow\.$/),
+      ],
+    ])
+  })
+  test("a view whose interface is of another major version says so instead of not available", async () => {
+    const fake = new FakeRpc(undefined, ["aaa.console"])
+    fake.w.schemas["aaa.console"] = { ...facetDoc("aaa.console", {}), implements: Uint8Array.of(0x0e, 0x0e) }
+    fake.verified = { "0e0e": ["rookery.console", "0.1.0"] }
+    const d = keep(draw((c) => overviewPlace(c, places), {}, fake))
+    expect(text(d.el)).not.toContain("not available")
+    expect(d.el.querySelector('[data-part="callout"][data-tone="danger"]')?.textContent).toMatch(
+      /^Rookery serves rookery\.console 0\.1\.0, and Crow .* needs \^1\.\d+\.\d+\. Upgrade Rookery\.$/,
+    )
   })
 })
 

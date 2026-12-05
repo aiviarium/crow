@@ -24,7 +24,7 @@ export function openSignInView(ctx: HubContext, opts: SignInOptions): () => void
   closeOpen = close;
   void showDialog<void>((done) => {
     const [open, setOpen] = useState(!closedBeforeMount);
-    const [step, setStep] = useState<Step>({ kind: 'address' });
+    const [step, setStep] = useState<Step>(opts.problem ? { kind: 'address', error: opts.problem } : { kind: 'address' });
     const closedRef = useRef(closedBeforeMount);
     const leave = useCallback(() => {
       if (closedRef.current) return;

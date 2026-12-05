@@ -414,7 +414,7 @@ const noVersion = () => 0
 export function SettingsPage(p: SettingsProps) {
   const onShow = p.onShow
   useEffect(() => onShow?.(), [onShow])
-  if (!p.ctx.api.has("rookery.settings")) return <Missing facet="rookery.settings" what="Settings" />
+  if (!p.ctx.api.has("rookery.settings")) return <Missing api={p.ctx.api} facet="rookery.settings" what="Settings" />
   return <SettingsInner {...p} />
 }
 

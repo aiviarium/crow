@@ -918,7 +918,7 @@ export function serviceViews(ctx: Ctx, places: { services: string }) {
   /** A service view's frame: Missing without rookery.services, else the view, drawn afresh for each service. */
   function guarded(Inner: (p: { id: string }) => ReactNode) {
     return function Guarded(p: Target) {
-      if (!ctx.api.has("rookery.services")) return <Missing facet="rookery.services" what="Services" />
+      if (!ctx.api.has("rookery.services")) return <Missing api={ctx.api} facet="rookery.services" what="Services" />
       return <Inner key={p.target.id} id={p.target.id} />
     }
   }

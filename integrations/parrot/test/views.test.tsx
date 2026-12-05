@@ -2,10 +2,12 @@
 
 import { afterEach, describe, expect, it } from "bun:test"
 import { FakeProvider } from "@aiviarium/parrot-service"
+import { compat } from "@aiviarium/sparrow"
 import type { Ref } from "@crow/kit"
 import { OPEN_AGENTS, START_SESSION, type StartSession } from "@crow/rookery/agents"
 import { act } from "react"
 import { registerAgents } from "../src/app"
+import { compatNote, crow } from "../src/hub"
 import { nodeIds, PROJECT_KIND, sessionRef } from "../src/names"
 import { machine, TestHub, unready } from "./machines"
 import { button, choose, collectionOf, draw, flush, NS, pageOf, send, testBus, testUi, text, type, until } from "./render"
@@ -480,5 +482,50 @@ describe("what the agent asks", () => {
     await until(() => !button(form, "Answer").disabled, "an answer written")
     act(() => button(form, "Answer").click())
     await until(() => text(view.el).includes("You answered: teal"), "the answer")
+  })
+})
+
+describe("a Parrot that Crow cannot use, or only in part", () => {
+  const problem = (have: string, kind: compat.Kind): compat.Problem => ({
+    contract: "parrot.agents",
+    have,
+    want: "^1.7.1",
+    kind,
+    severity: compat.severityOf(kind),
+  })
+
+  it("says why there are no machines, as the list's error and when a session is asked for", async () => {
+    localStorage.clear()
+    const hub = new TestHub([])
+    hub.wrong = [problem("2.0.0", "newer-major")]
+    const t = testUi()
+    const stop = registerAgents(t.ui, hub, NS)
+    cleanup.push(t.dispose, stop)
+    const all = collectionOf(t.ui, ids.sessions)
+    const said = compatNote(hub.wrong[0]!).text
+    expect(said).toBe(`Parrot serves parrot.agents 2.0.0, and Crow ${crow.version} needs ^1.7.1. Update Crow.`)
+    expect(all.error?.()).toEqual({ title: said, detail: undefined })
+    all.ops!.create!()
+    expect(t.toasts.at(-1)).toMatchObject({ description: said, tone: "danger" })
+  })
+
+  it("shows a warning quietly in the start dialog, and still starts sessions", async () => {
+    localStorage.clear()
+    const a = await machine("alpha")
+    const hub = new TestHub([a])
+    hub.wrong = [problem("1.6.0", "older-minor")]
+    const t = testUi()
+    const stop = registerAgents(t.ui, hub, NS)
+    cleanup.push(t.dispose, stop)
+    const all = collectionOf(t.ui, ids.sessions)
+    expect(all.error?.()).toBeUndefined()
+    const layer = draw(all.layer!, {})
+    cleanup.push(layer.dispose)
+    all.ops!.create!()
+    await until(() => !!dialog()?.querySelector("textarea"), "the start dialog")
+    const note = dialog()!.querySelector("[data-part=callout]")!
+    expect(note.getAttribute("data-tone")).toBe("neutral")
+    expect(note.textContent).toBe(compatNote(hub.wrong[0]!).text)
+    expect(note.textContent).toContain("so some actions are unavailable. Upgrade Parrot.")
   })
 })

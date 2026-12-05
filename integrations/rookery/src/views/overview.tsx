@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react"
 import type { HostSummary, JobRef } from "../api"
 import { ago, hostTone } from "../format"
 import { useLoad } from "../load"
-import { type Ctx, kinds, Loading, Missing, Page, Section } from "./common"
+import { CompatNotes, type Ctx, kinds, Loading, Missing, Page, Section } from "./common"
 import type { hubName } from "./hubname"
 
 /** How often the start page reads the overview again. */
@@ -33,6 +33,7 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
     }, [data])
     return (
       <Page label="Rookery overview">
+        <CompatNotes api={ctx.api} />
         <Loading data={data} what="the overview">
           {(o) => (
             <>
@@ -80,7 +81,16 @@ export function overviewPlace(ctx: Ctx, places: { hosts: string; jobs: string },
     )
   }
   return function Overview() {
-    if (!ctx.api.has("rookery.console")) return <Missing facet="rookery.console" what="Rookery's views" />
+    // The start page says what is wrong with the hub's interfaces, all of them, before anything else.
+    if (!ctx.api.has("rookery.console"))
+      return (
+        <Page label="Rookery overview">
+          <CompatNotes api={ctx.api} />
+          {ctx.api.problems(["rookery.console"]).length ? null : (
+            <Missing api={ctx.api} facet="rookery.console" what="Rookery's views" />
+          )}
+        </Page>
+      )
     return <OverviewInner />
   }
 }
