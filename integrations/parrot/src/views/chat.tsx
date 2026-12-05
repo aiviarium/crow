@@ -7,6 +7,7 @@ import {
   createWidgetBoard,
   Empty,
   Icon,
+  IconButton,
   keepWidgetLayout,
   type MenuItem,
   PageHead,
@@ -312,9 +313,20 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
   }
 
   if (!session && conv.error) {
+    // A session that is not there is told apart from one that could not be reached: the second can be tried again.
     return (
       <div className="pa-chat pa-chat--empty">
-        <Empty title="Session not found" icon="message-square" />
+        {conv.errorCode === "not_found" ? (
+          <Empty title="Session not found" icon="message-square" />
+        ) : (
+          <Callout
+            tone="danger"
+            title="The session could not be loaded"
+            actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => conv.retry()} />}
+          >
+            {conv.error}
+          </Callout>
+        )}
       </div>
     )
   }

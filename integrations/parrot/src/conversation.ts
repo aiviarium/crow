@@ -15,8 +15,8 @@ import type {
   Turn,
 } from "@aiviarium/parrot-api"
 import { StoreHub } from "@crow/kit"
-import { Follow, RETRY_MS } from "./follow"
-import { describe } from "./hub"
+import { type Ended, Follow, isTerminal, RETRY_MS } from "./follow"
+import { asParrotError, describe } from "./hub"
 
 export class Conversation {
   private readonly hub = new StoreHub()
@@ -30,7 +30,14 @@ export class Conversation {
   synced = false
   /** Why the watch failed, while it waits to start again. */
   error: string | undefined
+  /** The status of that failure, as `asParrotError` names it: "not_found" for a session that is not there. */
+  errorCode: string | undefined
   private lastSeq = 0
+  /**
+   * What a `reset` starts: the transcript is replayed, and until the replay is in the one on screen stays. A watch that
+   * ends in the middle drops it and asks again from where it was.
+   */
+  private replay: { items: Map<string, Item>; turns: Map<string, Turn>; requests: Map<string, Request>; was: number } | undefined
 
   constructor(
     readonly client: AgentsClient,
@@ -51,9 +58,14 @@ export class Conversation {
     this.follow.stop()
   }
 
-  /** Starts again now if it waits to. */
+  /** Starts again now if it waits to, also a watch the service refused. */
   retry() {
-    this.follow.kick()
+    this.follow.retry()
+  }
+
+  /** Whether the service refused the watch for good, as for a session that is not there. */
+  get refused(): boolean {
+    return this.follow.gaveUp
   }
 
   /** The items, in order. */
@@ -107,44 +119,49 @@ export class Conversation {
 
   /** Applies one event as the watch delivers it. */
   apply(ev: Event) {
+    const seen = this.lastSeq
     if (ev.seq > this.lastSeq) this.lastSeq = ev.seq
     const b = ev.body
+    if (b.variant === "reset") {
+      // The service replays from the start. What is on screen stays until the replay has arrived.
+      this.replay = { items: new Map(), turns: new Map(), requests: new Map(), was: this.replay?.was ?? seen }
+      this.lastSeq = 0
+      return
+    }
+    // Into the replay while there is one, else into the transcript.
+    const into = this.replay ?? this
     switch (b.variant) {
       case "session":
         this.session = b.value
         break
       case "item":
-        this.items.set(b.value.id, b.value)
+        into.items.set(b.value.id, b.value)
         break
       case "delta": {
-        const it = this.items.get(b.value.item)
+        const it = into.items.get(b.value.item)
         if (!it) return
         const value = it.body.value as Record<string, unknown>
         const before = typeof value[b.value.field] === "string" ? (value[b.value.field] as string) : ""
-        this.items.set(it.id, {
+        into.items.set(it.id, {
           ...it,
           body: { ...it.body, value: { ...value, [b.value.field]: before + b.value.text } } as Item["body"],
         })
         break
       }
       case "removed":
-        this.items.delete(b.value)
+        into.items.delete(b.value)
         break
       case "turn":
-        this.turns.set(b.value.id, b.value)
+        into.turns.set(b.value.id, b.value)
         break
       case "request":
-        this.requests.set(b.value.id, b.value)
+        into.requests.set(b.value.id, b.value)
         break
       case "synced":
+        if (this.replay) this.landReplay()
         this.synced = true
         this.error = undefined
-        break
-      case "reset":
-        this.items.clear()
-        this.turns.clear()
-        this.requests.clear()
-        this.lastSeq = 0
+        this.errorCode = undefined
         break
       default:
         // An event a newer service sends and this client doesn't know.
@@ -153,17 +170,46 @@ export class Conversation {
     this.hub.notify()
   }
 
-  private async run(signal: AbortSignal) {
+  /** Puts a finished replay in the transcript's place. */
+  private landReplay() {
+    const r = this.replay
+    if (!r) return
+    this.replay = undefined
+    this.items.clear()
+    this.turns.clear()
+    this.requests.clear()
+    for (const [k, v] of r.items) this.items.set(k, v)
+    for (const [k, v] of r.turns) this.turns.set(k, v)
+    for (const [k, v] of r.requests) this.requests.set(k, v)
+  }
+
+  private async run(signal: AbortSignal): Promise<Ended> {
+    let progressed = false
+    this.dropReplay()
     try {
       const input = this.lastSeq ? { session: this.id, after: this.lastSeq } : { session: this.id }
       for await (const ev of this.client.stream("Sessions.watch", input, { signal })) {
-        if (signal.aborted) return
+        if (signal.aborted) return "progress"
+        progressed = true
         this.apply(ev)
       }
+      this.dropReplay()
+      return progressed ? "progress" : "failed"
     } catch (e) {
-      if (signal.aborted) return
+      if (signal.aborted) return "progress"
+      this.dropReplay()
       this.error = describe(e)
+      this.errorCode = asParrotError(e).code
       this.hub.notify()
+      if (isTerminal(this.errorCode)) return "terminal"
+      return progressed ? "progress" : "failed"
     }
+  }
+
+  /** A watch ended before its replay did: the replay is no use, and the next one starts from where the screen is. */
+  private dropReplay() {
+    if (!this.replay) return
+    this.lastSeq = this.replay.was
+    this.replay = undefined
   }
 }

@@ -4,6 +4,7 @@ import { hostHexOf, OPEN_AGENTS, type OpenAgents, START_SESSION, type StartSessi
 import { Api, type FeatureUse } from "../src/api"
 import { registerConsole } from "../src/app"
 import type { Call } from "../src/rpc"
+import { Code, RpcError } from "../src/rpc"
 import { toValueMap } from "../src/value"
 import { AGENTS_FEATURE, agentRows, agentsView, enabledIn, installables, withAgents } from "../src/views/agents"
 import { featureForm } from "../src/views/features"
@@ -131,6 +132,17 @@ describe("a host's agents page", () => {
     expect(text(d.el)).toContain("2.1.0")
     expect(text(d.el)).toContain("codex is not installed.")
     expect(fake.called("Providers.list")[0]?.facet).toBe(SERVICE)
+  })
+  test("a plugin list that fails does not fail the page: the agents still list", async () => {
+    const fake = world()
+    fake.facetNames.push("rookery.plugins")
+    fake.on("rookery.plugins", "Plugins.list", () => {
+      throw new RpcError(Code.unavailable, "the plugin host is restarting")
+    })
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Claude Code"), "the agents")
+    expect(text(d.el)).not.toContain("Could not load")
+    expect(text(d.el)).not.toContain("restarting")
   })
   test("adds an agent from those not installed, saves the profile and applies it", async () => {
     const fake = world()

@@ -2,7 +2,7 @@
 
 import { type Cell, cell, cx, Empty, type Ref, type Ui, useCell, useRenderer } from "@crow/kit"
 import { type ComponentType, createElement, type ReactNode, useEffect, useRef, useState } from "react"
-import type { Api, JobRef } from "../api"
+import type { Api, JobRef, PluginInfo } from "../api"
 import type { CodeModule } from "../code/api"
 import type { CollabModule, EditorModule } from "../editor/api"
 import { principalLabel } from "../format"
@@ -10,6 +10,19 @@ import { describe } from "../rpc"
 
 /** Loading, empty, failed with a retry, or the content: the kit's one pattern for what a view fetches. */
 export { Loading } from "@crow/kit"
+
+/**
+ * The plugins, for a view that only decorates what it draws with them (their names and what they bring): a hub
+ * without the facet, or one that fails to answer, gives none, and the view draws without.
+ */
+export async function pluginsIfAny(api: Api): Promise<PluginInfo[]> {
+  if (!api.has("rookery.plugins")) return []
+  try {
+    return await api.plugins.list()
+  } catch {
+    return []
+  }
+}
 
 /** What the console's screens work with. */
 export interface Ctx {

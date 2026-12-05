@@ -7,7 +7,7 @@ import { Badge, Button, Checkbox, Control, cell, Empty, Icon, Menu, PageHead, Se
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import type { HostInfo, Setting, SettingLayer, SettingLayerRef, SettingPlace, SettingScope, Space } from "../api"
 import { type Loaded, useLoad } from "../load"
-import { orNone } from "../rpc"
+import { describe, orNone } from "../rpc"
 import { fromValue, show, toValue } from "../value"
 import { copyText } from "./clipboard"
 import { type Ctx, Loading, Missing, useAction } from "./common"
@@ -449,12 +449,14 @@ const slug = (s: string) =>
 /** The pages the settings make: one for each namespace's category, the namespace named unless it is Rookery's own. */
 export function settingsCategories(
   ns: string,
-  groups: readonly { namespace: string; settings: readonly Setting[] }[],
+  groups: readonly { namespace: string; settings: readonly Setting[]; failed?: boolean }[],
 ): SettingsCategory[] {
   const out: SettingsCategory[] = []
   for (const g of groups) {
     const cats = new Map<string, Setting[]>()
     for (const s of g.settings) if (listedSetting(s)) cats.set(categoryOf(s), [...(cats.get(categoryOf(s)) ?? []), s])
+    // A namespace whose settings could not be read still has its page, which says why, with a retry.
+    if (g.failed) cats.set("General", [])
     for (const [category, settings] of cats) {
       const own = g.namespace === "rookery"
       out.push({
@@ -483,16 +485,26 @@ export function settingsPages(ctx: Ctx, hosts: Loaded<HostInfo[]>, group: string
   let ids: string[] = []
   let seq = 0
   let synced = 0
+  // The toast for an unreadable list comes once until a read works.
+  let told = false
   const sync = async () => {
     if (!ctx.api.has("rookery.settings")) return
     synced = Date.now()
     const n = ++seq
     try {
       const names = (await ctx.api.settings.namespaces()).map((x) => x.namespace)
-      const groups = await Promise.all(
-        names.map(async (namespace) => ({ namespace, settings: await ctx.api.settings.list(namespace) })),
-      )
+      // Each namespace on its own: one that fails does not hide the others' pages. A namespace that declares nothing
+      // is just empty.
+      const groups = (
+        await Promise.allSettled(
+          names.map(async (namespace) => ({
+            namespace,
+            settings: await orNone(ctx.api.settings.list(namespace), [] as Setting[]),
+          })),
+        )
+      ).map((r, i) => (r.status === "fulfilled" ? r.value : { namespace: names[i]!, settings: [] as Setting[], failed: true }))
       if (n !== seq) return
+      told = false
       const cats = settingsCategories(ctx.ns, groups)
       ids = cats.map((c) => c.id)
       for (const [id, drop] of shown)
@@ -519,8 +531,12 @@ export function settingsPages(ctx: Ctx, hosts: Loaded<HostInfo[]>, group: string
           }),
         )
       })
-    } catch {
-      // Settings that can't be read add no pages; the next sync tries again.
+    } catch (e) {
+      // The list of namespaces itself could not be read: there are no pages to say it on. The next sync tries again.
+      if (n === seq && !told) {
+        told = true
+        ctx.ui.toast({ title: "Settings could not be read", description: describe(e), tone: "warn" })
+      }
     }
   }
   // A plugin may have brought settings since they were last read: a page that shows reads them again, now and then.

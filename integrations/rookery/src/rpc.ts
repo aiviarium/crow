@@ -4,6 +4,8 @@
 import type { Facet } from "@aiviarium/sparrow"
 import type { ModuleHost } from "@aiviarium/sparrow-client"
 
+type Session = NonNullable<ModuleHost["session"]>
+
 /** Core status codes the console tells apart. */
 export const Code = {
   cancelled: 1,
@@ -124,13 +126,59 @@ export function prefixOf(facet: string): string {
   return i < 0 ? "" : facet.slice(0, i + 1)
 }
 
+/**
+ * A call that waits for the session: what `open` returns while the link is coming up. It starts once the session is
+ * ready, and fails like any call if that doesn't happen in time. Cancelling it first stops the wait.
+ */
+function callWhenReady(ready: Promise<Session>, begin: (s: Session) => Call, stop: () => void): Call {
+  const inner = ready.then((s) => begin(s))
+  // A call nobody reads (cancelled while it waited) must not leave an unhandled rejection behind.
+  inner.catch(() => {})
+  const through = async <T>(use: (c: Call) => Promise<T>): Promise<T> => {
+    try {
+      return await use(await inner)
+    } catch (e) {
+      throw asRpcError(e)
+    }
+  }
+  return {
+    result: () => through((c) => c.result()),
+    bytes: (token) => through((c) => c.bytes(token)),
+    sendBytes: (token, data, fin) => through((c) => c.sendBytes(token, data, fin)),
+    async *byteChunks(token) {
+      const c = await through(async (c) => c)
+      yield* c.byteChunks(token)
+    },
+    async *[Symbol.asyncIterator]() {
+      const c = await through(async (c) => c)
+      yield* c
+    },
+    cancel() {
+      stop()
+      void inner.then(
+        (c) => c.cancel(),
+        () => {},
+      )
+    },
+  }
+}
+
+/** What a set of facets is, for telling a changed set from a schema that only moved. */
+const facetKey = (host: ModuleHost) =>
+  host
+    .facets()
+    .map((f) => f.name)
+    .sort()
+    .join("\n")
+
 /** An Rpc on the client host's session, for the module whose facet is `host.module.facet`. */
 export function hostRpc(host: ModuleHost): Rpc {
   const prefix = prefixOf(host.module.facet)
-  const session = () => {
-    const s = host.session
-    if (!s) throw new RpcError(Code.unavailable, "not connected to the hub")
-    return s
+  // Calls wait for the connection and its schema instead of failing while a link comes up: the session is there
+  // already in the common case, so nothing waits then.
+  const ready = (opts?: { signal?: AbortSignal; timeoutMs?: number }): Promise<Session> => {
+    if (host.session) return Promise.resolve(host.session)
+    return host.waitReady({ signal: opts?.signal, timeoutMs: opts?.timeoutMs })
   }
   // The latest page of a space to open wins; leaving an older one keeps it.
   let space: { id: string } | undefined
@@ -143,18 +191,29 @@ export function hostRpc(host: ModuleHost): Rpc {
   return {
     async call(facet, method, input, opts) {
       try {
-        return await session().call(prefix + facet, method, input, withDefaults(facet, opts))
+        const o = withDefaults(facet, opts)
+        // The deadline is the caller's total: the wait for the session spends from it, and the call gets the rest.
+        const began = Date.now()
+        const session = await ready({ signal: o.signal, timeoutMs: o.timeoutMs })
+        const left = o.timeoutMs - (Date.now() - began)
+        if (left <= 0)
+          throw new RpcError(
+            Code.deadlineExceeded,
+            `the ${o.timeoutMs} ms of the call went on waiting for the session; it was not sent`,
+          )
+        return await session.call(prefix + facet, method, input, { ...o, timeoutMs: left })
       } catch (e) {
         throw asRpcError(e)
       }
     },
     open(facet, method, input, opts) {
       // Streams run as long as the caller reads them; only a deadline the caller asks for applies.
-      return session().open(prefix + facet, method, input, {
-        signal: opts?.signal,
-        timeoutMs: opts?.timeoutMs,
-        metadata: metadata(facet),
-      }) as Call
+      const o = { signal: opts?.signal, timeoutMs: opts?.timeoutMs, metadata: metadata(facet) }
+      const begin = (s: Session) => s.open(prefix + facet, method, input, o) as Call
+      if (host.session) return begin(host.session)
+      const waiting = new AbortController()
+      opts?.signal?.addEventListener("abort", () => waiting.abort(), { once: true })
+      return callWhenReady(ready({ signal: waiting.signal, timeoutMs: DEFAULT_TIMEOUT_MS }), begin, () => waiting.abort())
     },
     enterSpace(id) {
       const mine = { id }
@@ -177,8 +236,21 @@ export function hostRpc(host: ModuleHost): Rpc {
         .map((n) => n.slice(prefix.length))
     },
     onChange(cb) {
-      const a = host.onSchemaChange(() => cb())
-      const b = host.onConnectionChange(() => cb())
+      // Not on every step of a reconnect: a store that reloads while the link is down only gets an error. It hears
+      // of a connection once it is ready (schema included), and of a schema that changed which facets exist.
+      let key = facetKey(host)
+      const a = host.onSchemaChange(() => {
+        const now = facetKey(host)
+        if (now === key) return
+        key = now
+        cb()
+      })
+      const b = host.onConnectionChange((st) => {
+        if (st.status === "connected") {
+          key = facetKey(host)
+          cb()
+        }
+      })
       return () => {
         a()
         b()

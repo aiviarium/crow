@@ -45,28 +45,75 @@ export function machinesOf(facets: { name: string }[]): Machine[] {
   return facets.map((f) => ({ facet: f.name, label: machineLabel(f.name) })).sort((a, b) => a.label.localeCompare(b.label))
 }
 
-/** A Caller on whatever session the page has now: a reconnect gives it another. */
-export function sessionCaller(session: () => Caller | undefined): Caller {
-  const current = () => {
+/** What `sessionCaller` waits under for a session that is not there yet. */
+export interface ReadyOptions {
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+/**
+ * A Caller on whatever session the page has now: a reconnect gives it another. With `ready`, a call or stream that
+ * starts while the link is coming up waits for it instead of failing, up to its deadline; without, it fails at once.
+ * Nothing is retried here: a call that was sent and failed is the caller's to decide.
+ */
+export function sessionCaller(session: () => Caller | undefined, ready?: (opts: ReadyOptions) => Promise<Caller>): Caller {
+  const current = async (opts: ReadyOptions): Promise<Caller> => {
     const s = session()
-    if (!s) throw new ParrotError("unavailable", "Not connected to the hub")
-    return s
+    if (s) return s
+    if (!ready) throw new ParrotError("unavailable", "Not connected to the hub")
+    try {
+      return await ready(opts)
+    } catch (e) {
+      throw asParrotError(e)
+    }
   }
   return {
-    call: (facet, method, input, opts) =>
-      current()
-        .call(facet, method, input, { timeoutMs: opts?.timeoutMs ?? CALL_TIMEOUT_MS, signal: opts?.signal })
-        .catch((e: unknown) => {
+    call: async (facet, method, input, opts) => {
+      const timeoutMs = opts?.timeoutMs ?? CALL_TIMEOUT_MS
+      // The deadline is the caller's total: the wait for the session spends from it, and the call gets the rest.
+      const began = Date.now()
+      const s = await current({ signal: opts?.signal, timeoutMs })
+      const left = timeoutMs - (Date.now() - began)
+      if (left <= 0)
+        throw new ParrotError(
+          "deadline_exceeded",
+          `The ${timeoutMs} ms of the call went on waiting for the session; it was not sent`,
+        )
+      try {
+        return await s.call(facet, method, input, { timeoutMs: left, signal: opts?.signal })
+      } catch (e) {
+        throw asParrotError(e)
+      }
+    },
+    // A stream runs as long as it is read; only a deadline the caller asks for applies, and a wait for the link
+    // ends with the readiness deadline.
+    stream: (facet, method, input, opts) => ({
+      async *[Symbol.asyncIterator]() {
+        const s = await current({ signal: opts?.signal })
+        try {
+          yield* s.stream(facet, method, input, opts)
+        } catch (e) {
           throw asParrotError(e)
-        }),
-    // A stream runs as long as it is read; only a deadline the caller asks for applies.
-    stream: (facet, method, input, opts) => current().stream(facet, method, input, opts),
+        }
+      },
+    }),
   }
 }
 
+/** What a hub's facets are, for telling a changed set from a schema that only moved. */
+const facetKey = (host: ModuleHost) =>
+  host
+    .facets()
+    .map((f) => f.name)
+    .sort()
+    .join("\n")
+
 /** The page's hub, through the module's host. */
 export function hostHub(host: ModuleHost): Hub {
-  const caller = sessionCaller(() => host.session)
+  const caller = sessionCaller(
+    () => host.session,
+    (o) => host.waitReady(o),
+  )
   const wire = sessionWire(host)
   // What a machine's host offers follows the schema the hub gave, so it is kept until the schema changes.
   const access = new Map<string, HostAccess>()
@@ -83,8 +130,21 @@ export function hostHub(host: ModuleHost): Hub {
       return a
     },
     onChange(cb) {
-      const a = host.onSchemaChange(() => cb())
-      const b = host.onConnectionChange(() => cb())
+      // Not on every step of a reconnect: a watch that starts while the link is down only gets an error. It hears of
+      // a connection once it is ready (schema included), and of a schema that changed which facets exist.
+      let key = facetKey(host)
+      const a = host.onSchemaChange(() => {
+        const now = facetKey(host)
+        if (now === key) return
+        key = now
+        cb()
+      })
+      const b = host.onConnectionChange((st) => {
+        if (st.status === "connected") {
+          key = facetKey(host)
+          cb()
+        }
+      })
       return () => {
         a()
         b()

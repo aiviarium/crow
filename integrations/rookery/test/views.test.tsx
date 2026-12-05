@@ -1,9 +1,10 @@
 import { afterEach, expect, describe as group, test } from "bun:test"
 import { root } from "@crow/kit"
 import { act } from "react"
-import { Api } from "../src/api"
+import { Api, type HostInfo } from "../src/api"
 import { registerConsole } from "../src/app"
 import { principalLabel } from "../src/format"
+import { load } from "../src/load"
 import { Code, RpcError } from "../src/rpc"
 import { accessPlace, GrantsEditor } from "../src/views/access"
 import { Definition, Permissions } from "../src/views/definition"
@@ -18,7 +19,7 @@ import { pluginsPlace, pluginView } from "../src/views/plugins"
 import { profileView } from "../src/views/profile"
 import { projectsPlace, spaceResource } from "../src/views/projects"
 import { ProcessOutput, sessionPage } from "../src/views/session"
-import { SettingsPage, settingsCategories, settingsPlace } from "../src/views/settings"
+import { SettingsPage, settingsCategories, settingsPages, settingsPlace } from "../src/views/settings"
 import { FakeRpc, HOST_HEX, HOST_ID, hostFilesAsSchema, PROV_FACET } from "./fake"
 import {
   button,
@@ -897,6 +898,51 @@ group("streams", () => {
     store?.stop()
     expect(fake.watches.every((w) => w.cancelled())).toBe(true)
   })
+  test("a hosts list waits for the schema instead of showing none, then lists them", async () => {
+    const fake = new FakeRpc()
+    const names = fake.facetNames
+    fake.facetNames = [] // the schema has not arrived
+    let store: ReturnType<typeof hostsStore> | undefined
+    const d = keep(
+      draw(
+        (c) => {
+          store = hostsStore(c)
+          return collected(c, hostsPlace(c, store))
+        },
+        {},
+        fake,
+      ),
+    )
+    await flush()
+    expect(store!.loading()).toBe(true)
+    expect(store!.value()).toBeUndefined()
+    expect(fake.called("Hosts.watch").length).toBe(0)
+    fake.facetNames = names
+    act(() => fake.changed())
+    await until(() => text(d.el).includes("web-1"), "the hosts")
+    expect(store!.loading()).toBe(false)
+    store?.stop()
+  })
+  test("a connection that comes back cancels the hosts watch left on the one that ended", async () => {
+    const fake = new FakeRpc()
+    let store: ReturnType<typeof hostsStore> | undefined
+    keep(
+      draw(
+        (c) => {
+          store = hostsStore(c)
+          return collected(c, hostsPlace(c, store))
+        },
+        {},
+        fake,
+      ),
+    )
+    await until(() => fake.watches.length === 1 && store!.value() !== undefined, "the first watch")
+    act(() => fake.changed())
+    await until(() => fake.watches.length === 2, "the watch on the new session")
+    expect(fake.watches[0]!.cancelled()).toBe(true)
+    expect(fake.watches[1]!.cancelled()).toBe(false)
+    store?.stop()
+  })
   test("a process's output streams from Sessions.attach", async () => {
     const fake = new FakeRpc()
     const s = {
@@ -986,6 +1032,62 @@ group("settings", () => {
     expect(cats[0]!.keywords).toEqual(expect.arrayContaining(["Time zone", "tz", "Language"]))
     expect(cats[0]!.icon).toBe("globe")
     expect(new Set(cats.map((c) => c.id)).size).toBe(3)
+  })
+
+  test("a namespace that fails to list keeps its page, which says why; the others are not hidden", async () => {
+    const fake = new FakeRpc()
+    fake.on(
+      "rookery.settings",
+      "Settings.namespaces",
+      () => [{ namespace: "rookery" }, { namespace: "backup" }, { namespace: "incus" }] as never,
+    )
+    fake.on("rookery.settings", "Settings.list", ((r: { namespace: string }) => {
+      if (r.namespace === "backup") throw new RpcError(Code.unavailable, "the plugin is restarting")
+      if (r.namespace === "incus") throw new RpcError(Code.notFound, "incus declares no settings")
+      return settingsAt()
+    }) as never)
+    const { ui, toasts, dispose } = testUi()
+    const ctx = { api: new Api(fake), ui, ns: NS }
+    const pages = settingsPages(
+      ctx,
+      load(async () => [] as HostInfo[]),
+      "hub",
+      10,
+    )
+    await pages.sync()
+    const ids = root.contributions.nodes.list().map((n) => n.id)
+    expect(ids).toEqual(expect.arrayContaining([`${NS}.settings.rookery.region`, `${NS}.settings.backup.general`]))
+    // A namespace that declares nothing has nothing to show a page for.
+    expect(ids.some((i) => i.includes(".settings.incus."))).toBe(false)
+    expect(toasts).toEqual([])
+    pages.dispose()
+    dispose()
+  })
+
+  test("a list of namespaces that can't be read is said once, and the next read tries again", async () => {
+    const fake = new FakeRpc()
+    let failing = true
+    fake.on("rookery.settings", "Settings.namespaces", (() => {
+      if (failing) throw new RpcError(Code.unavailable, "the hub is restarting")
+      return [{ namespace: "rookery" }]
+    }) as never)
+    fake.on("rookery.settings", "Settings.list", (() => settingsAt()) as never)
+    const { ui, toasts, dispose } = testUi()
+    const ctx = { api: new Api(fake), ui, ns: NS }
+    const pages = settingsPages(
+      ctx,
+      load(async () => [] as HostInfo[]),
+      "hub",
+      10,
+    )
+    await pages.sync()
+    await pages.sync()
+    expect(toasts.map((t) => t.title)).toEqual(["Settings could not be read"])
+    failing = false
+    await pages.sync()
+    expect(pages.first()).toBeDefined()
+    pages.dispose()
+    dispose()
   })
 
   test("a category at the person's level: what it can set there, a bar on what is set", async () => {

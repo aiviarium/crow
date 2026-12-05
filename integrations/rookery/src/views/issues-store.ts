@@ -207,9 +207,17 @@ export function issuesStore(ctx: Ctx, o: { retryMs?: number } = {}) {
     return withMoves([...f.issues.values()].sort(byRank), moves, stateCategory)
   }
 
-  // The watches start again when the connection comes back; the workflows are read again too.
+  // The watches start again when the connection comes back, and a watch left on the session that ended is cancelled
+  // first: it would wait on that session for ever. The workflows are read again too.
   const off = ctx.api.rpc.onChange(() => {
-    for (const key of follows.keys()) void run(key)
+    for (const [key, f] of follows) {
+      clearTimeout(f.retry)
+      f.retry = undefined
+      const old = f.call
+      f.call = undefined
+      old?.cancel()
+      void run(key)
+    }
     for (const id of spaces.keys()) void loadSpace(id)
   })
 

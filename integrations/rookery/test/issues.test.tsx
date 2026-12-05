@@ -242,6 +242,20 @@ group("the store", () => {
     await until(() => fake.feeds.length === 2 && store.issues(`space:${SPACE}`).length === 2, "the second watch")
   })
 
+  test("a connection that comes back cancels the watch left on the one that ended, and watches on the new one", async () => {
+    const fake = new IssuesRpc()
+    fake.issues = [issue("A")]
+    const { store } = setup(fake)
+    store.ensureSpace(SPACE)
+    await until(() => store.loaded(`space:${SPACE}`), "the first watch")
+    // The first session ended without its stream ever failing: it would wait for ever.
+    fake.issues.push(issue("B"))
+    fake.changed()
+    await until(() => fake.feeds.length === 2 && store.issues(`space:${SPACE}`).length === 2, "the watch on the new session")
+    expect(fake.feeds[0]!.cancelled).toBe(true)
+    expect(fake.feeds[1]!.cancelled).toBe(false)
+  })
+
   test("a move shows at once, goes to the hub with its neighbours and state, and is put back when refused", async () => {
     const fake = new IssuesRpc()
     const [a, b, c] = [issue("A"), issue("B"), issue("C")]

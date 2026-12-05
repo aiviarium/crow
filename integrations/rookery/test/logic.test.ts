@@ -195,9 +195,16 @@ group("rpc", () => {
     expect(rpc.has("rookery.mesh")).toBe(false)
     expect(rpc.facets()).toEqual(["rookery.hosts"])
   })
-  test("a missing session is unavailable", async () => {
-    const rpc = hostRpc({ module: { facet: "rookery.console" }, session: undefined } as never)
-    await expect(rpc.call("rookery.hosts", "Hosts.get")).rejects.toMatchObject({ code: Code.unavailable })
+  test("a session that does not come in time is unavailable, and says what it waited for", async () => {
+    const rpc = hostRpc({
+      module: { facet: "rookery.console" },
+      session: undefined,
+      waitReady: () => Promise.reject({ status: 14, rawMessage: "timed out after 20000 ms waiting for the hub (connecting)" }),
+    } as never)
+    await expect(rpc.call("rookery.hosts", "Hosts.get")).rejects.toMatchObject({
+      code: Code.unavailable,
+      message: expect.stringContaining("waiting for the hub"),
+    })
   })
 })
 

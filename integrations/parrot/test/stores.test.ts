@@ -42,7 +42,7 @@ describe("the directory", () => {
     const b = await machine("beta")
     await b.client.call("Sessions.start", { provider: "fake", cwd: b.cwd })
     const hub = new TestHub([a])
-    const dir = new Directory(hub, 50)
+    const dir = new Directory(hub, 50, 20)
     dir.start()
     await until(() => !dir.loading(), "alpha's list")
     expect(dir.machines().map((m) => m.label)).toEqual(["alpha"])
@@ -50,6 +50,72 @@ describe("the directory", () => {
     await until(() => dir.all().length === 1, "beta's session")
     hub.set([a])
     await until(() => dir.all().length === 0, "beta gone")
+    dir.stop()
+  })
+
+  it("keeps a machine's watch and sessions across a list that is briefly empty", async () => {
+    const a = await machine("alpha")
+    await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd, title: "Kept" })
+    const hub = new TestHub([a])
+    const dir = new Directory(hub, 50, 60_000)
+    dir.start()
+    await until(() => dir.all().length === 1, "alpha's session")
+    // A hub restarting lists no machine for a moment, and then the machine again.
+    hub.set([])
+    expect(dir.machines()).toEqual([])
+    expect(dir.all().map((l) => l.session.title)).toEqual(["Kept"])
+    expect(dir.loading()).toBe(false)
+    hub.set([a])
+    expect(dir.all().map((l) => l.session.title)).toEqual(["Kept"])
+    expect(dir.loading()).toBe(false)
+    // Its watch runs again: a new session comes through it.
+    await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd, title: "After" })
+    await until(() => dir.all().length === 2, "the session started after")
+    dir.stop()
+  })
+
+  it("does not call a machine that is gone, and forgets it after the grace", async () => {
+    const a = await machine("alpha")
+    await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd })
+    const hub = new TestHub([a])
+    const dir = new Directory(hub, 50, 30)
+    dir.start()
+    await until(() => dir.all().length === 1, "the session")
+    hub.set([])
+    // Gone, its failures would not be news: it has no error and is not loading.
+    expect(dir.errors()).toEqual([])
+    await until(() => dir.all().length === 0, "the grace to pass")
+    dir.stop()
+  })
+
+  it("stops following a machine whose list the service refuses, and follows it again when told to retry", async () => {
+    const a = await machine("alpha")
+    await a.client.call("Sessions.start", { provider: "fake", cwd: a.cwd })
+    const hub = new TestHub([a])
+    let streams = 0
+    let refusing = true
+    const client = hub.client.bind(hub)
+    hub.client = (facet) => {
+      const c = client(facet)
+      if (!refusing) return c
+      return Object.assign(Object.create(c), {
+        // biome-ignore lint/correctness/useYield: a watch the service refuses
+        stream: async function* () {
+          streams++
+          throw { status: 7, rawMessage: "not yours" }
+        },
+      })
+    }
+    const dir = new Directory(hub, 5)
+    dir.start()
+    await until(() => dir.errors().length === 1, "the refusal")
+    expect(dir.errors()[0]!.error).toBe("You may not do this: not yours")
+    // Several retry periods pass: it is not asked again.
+    await new Promise((r) => setTimeout(r, 60))
+    expect(streams).toBe(1)
+    refusing = false
+    dir.retry()
+    await until(() => dir.all().length === 1 && dir.errors().length === 0, "the list")
     dir.stop()
   })
 
@@ -226,5 +292,81 @@ describe("where a new session starts", () => {
     // A machine that is gone gives way to the first there is.
     expect(startDefaults(ctx, { from: "x" }, { machine: "host.gone.parrot" }).machine).toBe(a.facet)
     directory.stop()
+  })
+})
+
+describe("the conversation's transcript", () => {
+  const ev = (seq: number, body: unknown) => ({ seq, body }) as never
+  const item = (id: string, text: string) => ({ id, body: { variant: "assistant", value: { text } } })
+  const texts2 = (c: Conversation) => c.list().map((it) => (it.body.value as { text: string }).text)
+
+  it("keeps the transcript on screen after a reset until the replay has arrived", async () => {
+    const a = await machine("alpha")
+    const c = new Conversation(a.client, "s1")
+    c.apply(ev(1, { variant: "item", value: item("i1", "old one") }))
+    c.apply(ev(2, { variant: "item", value: item("i2", "old two") }))
+    c.apply(ev(0, { variant: "synced", value: null }))
+    expect(texts2(c)).toEqual(["old one", "old two"])
+
+    c.apply(ev(0, { variant: "reset", value: null }))
+    expect(texts2(c)).toEqual(["old one", "old two"]) // nothing flashes away
+    c.apply(ev(1, { variant: "item", value: item("n1", "new one") }))
+    expect(texts2(c)).toEqual(["old one", "old two"])
+    c.apply(ev(0, { variant: "synced", value: null }))
+    expect(texts2(c)).toEqual(["new one"])
+  })
+
+  it("drops a replay its watch ended in the middle of, and asks again from where it was", async () => {
+    const a = await machine("alpha")
+    const asked: unknown[] = []
+    let round = 0
+    const client = Object.assign(Object.create(a.client), {
+      stream(_m: string, input: unknown) {
+        asked.push(input)
+        const n = round++
+        return (async function* () {
+          if (n === 0) {
+            yield ev(5, { variant: "item", value: item("i1", "old") })
+            yield ev(0, { variant: "synced", value: null })
+            yield ev(0, { variant: "reset", value: null })
+            yield ev(1, { variant: "item", value: item("n1", "half a replay") })
+            throw { status: 14, rawMessage: "the link dropped" }
+          }
+          yield ev(0, { variant: "synced", value: null })
+        })()
+      },
+    })
+    const c = new Conversation(client, "s1", 5)
+    c.start()
+    await until(() => asked.length === 2, "the second watch")
+    expect(texts2(c)).toEqual(["old"])
+    expect(asked[1]).toEqual({ session: "s1", after: 5 })
+    c.stop()
+  })
+
+  it("tells a session that is not there from one that could not be reached, and stops asking for the first", async () => {
+    const a = await machine("alpha")
+    let streams = 0
+    const failing = (status: number) =>
+      Object.assign(Object.create(a.client), {
+        // biome-ignore lint/correctness/useYield: a watch that fails at once
+        stream: async function* () {
+          streams++
+          throw { status, rawMessage: "no" }
+        },
+      })
+    const gone = new Conversation(failing(5), "s1", 5)
+    gone.start()
+    await until(() => gone.error !== undefined, "the error")
+    expect(gone.errorCode).toBe("not_found")
+    await new Promise((r) => setTimeout(r, 40))
+    expect(streams).toBe(1)
+    gone.stop()
+
+    const down = new Conversation(failing(14), "s1", 5)
+    down.start()
+    await until(() => down.error !== undefined, "the error")
+    expect(down.errorCode).toBe("unavailable")
+    down.stop()
   })
 })

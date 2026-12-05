@@ -7,7 +7,7 @@ import { useEffect, useState } from "react"
 import type { Catalogue, HostType, JobRef, PluginInfo, Problem, Profile, ProfileDraft } from "../api"
 import { atLeast, jobDone } from "../format"
 import { useLoad } from "../load"
-import { type Ctx, kinds, Lines, Loading, Missing, Page, Section, jobStarted as started, useAction } from "./common"
+import { type Ctx, kinds, Lines, Loading, Missing, Page, pluginsIfAny, Section, jobStarted as started, useAction } from "./common"
 import { FeaturePicker, featureDraft } from "./features"
 import { JobProgress, useFollowJob } from "./flows"
 import { HOST_TYPE_LABEL, HOST_TYPES } from "./hosttypes"
@@ -193,7 +193,7 @@ export function profileView(ctx: Ctx) {
       const [profile, catalogue, plugins, host] = await Promise.all([
         ctx.api.profiles.get(id),
         ctx.api.profiles.catalogue(),
-        ctx.api.has("rookery.plugins") ? ctx.api.plugins.list() : Promise.resolve([] as PluginInfo[]),
+        pluginsIfAny(ctx.api),
         ctx.api.hosts.get(id),
       ])
       return { profile, catalogue, plugins, level: host.level }

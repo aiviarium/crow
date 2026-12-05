@@ -3,12 +3,12 @@
 
 import { Badge, Button, Callout, Control, CopyBlock, Field, Flow, Props, State, useSteps } from "@crow/kit"
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { Catalogue, HostAdded, HostInfo, HostInvited, HostType, PluginInfo, Problem, SshHostKey } from "../api"
+import type { Catalogue, HostAdded, HostInfo, HostInvited, HostType, Problem, SshHostKey } from "../api"
 import { hostTone, jobDone, joinCommands, labelsText, parseLabels, validHostName } from "../format"
 import { useLoad } from "../load"
 import { newHostName } from "../names"
 import { describe } from "../rpc"
-import { type Ctx, kinds, Lines } from "./common"
+import { type Ctx, kinds, Lines, pluginsIfAny } from "./common"
 import { type FeatureDraft, FeaturePicker, featureDraft } from "./features"
 import { Choice, JobProgress, useFollowJob, useWaitOnline } from "./flows"
 import { HOST_TYPE_LABEL, HOST_TYPES } from "./hosttypes"
@@ -138,10 +138,7 @@ export function AddHostFlow(p: {
 
   const catalogue = useLoad(async () => {
     if (!hasProfiles) return undefined
-    const [c, plugins] = await Promise.all([
-      api.profiles.catalogue(),
-      api.has("rookery.plugins") ? api.plugins.list() : Promise.resolve([] as PluginInfo[]),
-    ])
+    const [c, plugins] = await Promise.all([api.profiles.catalogue(), pluginsIfAny(api)])
     setFeatures(freshDraft(c))
     return { catalogue: c, plugins }
   }, [])
