@@ -48,7 +48,7 @@
       import crow from '/crow.gen.js';
       import { versionMessage } from '/compat.js';
       import integrations from '/integrations.gen.js';
-      import { followIntegrations } from '/integrations.js';
+      import { followIntegrations, listModules } from '/integrations.js';
       import * as react from 'react';
       import * as reactDom from 'react-dom';
       import * as reactDomClient from 'react-dom/client';
@@ -189,7 +189,8 @@
         },
         get local() { return activeCfg?.browser ? undefined : activeCfg?.local; },
         get configPath() { return activeCfg?.configPath || '(in memory)'; },
-        get modules() { return { loaded: activeHull?.loadedModules?.() || [], errors: moduleErrors }; },
+        // Every module the page runs, the hub's and Crow's integrations', with where each came from.
+        get modules() { return { loaded: listModules(activeHull?.loadedModules?.() || [], integrations), errors: moduleErrors }; },
         connections,
         // A hub's own settings view, when one of its web modules offers it (sparrow.app.settings.view).
         get appSettingsView() {
@@ -337,6 +338,15 @@
         hull.capabilities.on('sparrow.hub.name', () => workspace?.refresh());
         hull.capabilities.on('sparrow.hub.user', () => workspace?.refresh());
         hull.capabilities.on('sparrow.hub.prefs', () => workspace?.refresh());
+        hull.onModulesChange(() => workspace?.refresh({ data: true }));
+        // Crow's integrations for the facets this hub offers (integrations.js); none in recovery. They follow the schema
+        // from before the start, so they mount with the first schema the hull applies, an offline snapshot's too.
+        if (!recovery()) {
+          stopIntegrations = followIntegrations(hull, integrations, (err) => {
+            moduleErrors.push(err);
+            workspace?.refresh({ data: true });
+          });
+        }
 
         let startError = null;
         try {
@@ -346,14 +356,8 @@
           lastError = versionMessage(e, crow, crow.hostApi) ?? String(e?.message || e);
         }
         transport = transportLabel(hull.state?.binding, bridged);
-        // Crow's integrations for the facets this hub offers (integrations.js); none in recovery.
-        if (!recovery()) {
-          stopIntegrations = followIntegrations(hull, integrations, (err) => {
-            moduleErrors.push(err);
-            workspace?.refresh({ data: true });
-          });
-          await stopIntegrations.ready;
-        }
+        // The integrations of the schema the start applied are mounted before the UI is drawn.
+        await stopIntegrations?.idle();
 
         // A signed shell module that mounted into #sparrow-root owns the window. Otherwise show the built-in
         // UI (immersive, or the console with Ctrl+B), which shows the places feature modules register. Either way Ctrl+Shift+K opens the sign-in

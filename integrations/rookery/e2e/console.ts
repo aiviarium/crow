@@ -426,7 +426,9 @@ async function otherRoot(browser: Browser, info: Info) {
     await page.locator('.sp-bench__activity [aria-label="Mesh"]').waitFor()
     await reveal(page, "Mesh")
     await sideRow(page, "Machines").waitFor()
-    const loaded = await page.evaluate(() => (window as any).__sparrowHull.loadedModules().length)
+    const loaded = await page.evaluate(
+      () => (window as any).__sparrowHull.loadedModules().filter((m: { source: string }) => m.source === "hub").length,
+    )
     if (loaded !== 0) throw new Error(`${loaded} hub modules loaded under a root the page doesn't trust`)
   })
   await ctx.close()

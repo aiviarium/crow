@@ -81,6 +81,12 @@ export interface HubUser {
   readonly avatar?: string;
 }
 
+/**
+ * A module the page runs: the hub's (source "hub") or one of the page's own integrations ("local"). `mounts` names
+ * the interface it mounts on, when the page knows it (an integration for an interface); otherwise the facet says.
+ */
+export type ModuleInfo = LoadedModuleInfo & { readonly mounts?: string };
+
 export interface HubContext {
   /** The live session, or null while offline. */
   readonly session: HubSession | null;
@@ -94,7 +100,7 @@ export interface HubContext {
   /** An embedded local hub, when there is one (the desktop app). */
   readonly local?: { baseUrl?: string; webtransport?: string; websocket?: string };
   readonly configPath?: string;
-  readonly modules?: { loaded: ReadonlyArray<LoadedModuleInfo>; errors: ReadonlyArray<ModuleRejection> };
+  readonly modules?: { loaded: ReadonlyArray<ModuleInfo>; errors: ReadonlyArray<ModuleRejection> };
   /** Saved hubs and how to switch them. Without it the connect dialog and the hub list are not offered. */
   readonly connections?: Connections;
   /** Opens the hub's own settings view, where a hub's web module shows this app's settings too. */

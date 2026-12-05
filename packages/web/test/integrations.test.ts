@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
+import { createHull } from "@aiviarium/sparrow-client"
 // @ts-expect-error: the page's plain module
-import { followIntegrations, hasInterface, matches } from "../page/integrations.js"
+import { followIntegrations, hasInterface, listModules, matches } from "../page/integrations.js"
 
 type Facet = { id: number; name: string; implements: Uint8Array | null }
 
@@ -129,5 +130,28 @@ describe("integrations", () => {
     expect(errors).toMatchObject([{ id: "bad", reason: "mount_failed" }])
     expect(hull.log).toEqual(["mount rookery.console.web rookery.console"])
     await stop()
+  })
+
+  it("lists the integrations it mounted with the hub's modules, each with what it mounts on", async () => {
+    // A real hull, not started: its modules are the page's. The schema the integrations follow is the fake's.
+    const hull = createHull({ baseUrl: "https://hub.example.test", hostApi: "3.2.0", rootKeys: [], reconnect: false })
+    const seen: number[] = []
+    hull.onModulesChange((ms) => seen.push(ms.length))
+    const fake = fakeHull(["rookery.console", "host.a.parrot:0a0b"])
+    const parrot = { id: "parrot.agents.web", version: "1.2.0", facet: "parrot.agents", interface: agents, register: () => {} }
+    const integrations = [rookery, parrot]
+    const stop = followIntegrations({ ...fake, onSchemaChange: fake.onSchemaChange, mountLocal: (m: Parameters<typeof hull.mountLocal>[0]) => hull.mountLocal(m) }, integrations)
+    await stop.ready
+    const rows = listModules(hull.loadedModules(), integrations).map(
+      (m: { id: string; version: string; source: string; facet: string; mounts?: string }) => [m.id, m.version, m.source, m.mounts ?? m.facet],
+    )
+    expect(rows).toEqual([
+      ["rookery.console.web", "1", "local", "rookery.console"],
+      ["parrot.agents.web", "1.2.0", "local", "parrot.agents ^1.7.0"],
+    ])
+    expect(seen).toEqual([1, 2])
+    await stop()
+    expect(hull.loadedModules()).toEqual([])
+    await hull.stop()
   })
 })
