@@ -14,8 +14,9 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 
 - `CLAUDE.md` at the repo root: the design philosophy and how to treat docs and comments. This skill adds the
   kit's specifics; where it and the code disagree, check which is right and fix the other.
-- `docs/ui.md` describes the module contract: section 2 for parts and layers, section 4 for fields, section 5 for
-  the navigation tree. Part props are in `packages/kit/src/types.ts`.
+- Crow's spec (aiviarium/specs, `crow/spec`: principles, navigation, customisation, widgets) states how the shells,
+  lists, menus, keys and arrangement behave. `docs/ui.md` is the host API that goes with it: section 2 for parts and
+  layers, section 4 for fields, section 5 for the navigation tree. Part props are in `packages/kit/src/types.ts`.
 - `packages/kit/src/`: `parts.ts` (the registry), `kit.tsx` (the default for every part), `types.ts` (their props),
   `nav.ts` (contributions and navigation), `fields.ts` (field kinds), `area.tsx` (the stage), `nav-parts.tsx` (the navigation parts), `menus.tsx` (context menus), `root.ts` (the
   page's one root and the handles), `cell.ts`.
