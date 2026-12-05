@@ -258,6 +258,48 @@ func TestUserLinkCallsRemoteAsTheUser(t *testing.T) {
 	}
 }
 
+// A link that fails to be added is closed while AddUserLink holds the instance's lock. Its OnState asks the
+// instance for the link, which takes that lock, so a link that already ran would deadlock the two. It must not
+// connect, nor report a state, before it is in place.
+func TestAddUserLinkFailureDoesNotHang(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	inst, err := Start(ctx, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	for n := range 20 {
+		var reported atomic.Int32
+		failed, stop := context.WithCancel(ctx)
+		stop() // writing the credential fails
+		done := make(chan error, 1)
+		go func() {
+			_, err := inst.AddUserLink(failed, UserLinkConfig{
+				ID:      "acme",
+				BaseURL: "http://127.0.0.1:1",
+				Token:   func(context.Context, bool) (string, error) { return "alice-token", nil },
+				OnState: func(string, error) { reported.Add(1); _ = inst.UserLink("acme") },
+			})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatalf("attempt %d: AddUserLink succeeded with a canceled context", n)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("attempt %d: AddUserLink hangs after a failure", n)
+		}
+		if got := reported.Load(); got != 0 {
+			t.Fatalf("attempt %d: a link that was never added reported %d states", n, got)
+		}
+		if inst.UserLink("acme") != nil {
+			t.Fatalf("attempt %d: the failed link is registered", n)
+		}
+	}
+}
+
 func TestUserLinkRenewsRefusedToken(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
