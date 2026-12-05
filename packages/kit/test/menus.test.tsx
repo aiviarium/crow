@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ListRow, LONG_PRESS_MS, NavEntry, SettingRow, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, submenu, textMenuEntries, type MenuItem } from '../src/index.js';
+import { ListRow, LONG_PRESS_MS, NavEntry, SettingRow, Tree, Tabs, WithMenu, bindContextMenus, closeMenu, editableAt, itemMenu, openMenu, setSpellChecker, submenu, textMenuEntries, wordAt, type MenuItem, type SpellChecker } from '../src/index.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -447,5 +447,113 @@ describe('text menu', () => {
     expect(editableAt(box.querySelector('[type="search"]'))?.tagName).toBe('INPUT');
     expect(editableAt(box.querySelector('b'))).toBe(box.querySelector('[contenteditable]'));
     expect(editableAt(box.querySelector('p'))).toBeUndefined();
+  });
+});
+
+describe('spelling', () => {
+  const fake = (): SpellChecker & { added: string[] } => {
+    const added: string[] = [];
+    return {
+      added,
+      misspelled: (w) => ['helo', 'wrld'].includes(w),
+      suggest: (w) => (w === 'helo' ? ['hello', 'help', 'halo', 'hero', 'held', 'helot'] : []),
+      add: (w) => void added.push(w),
+    };
+  };
+  const withChecker = (c: SpellChecker) => cleanups.push(setSpellChecker(c));
+  const field = (value: string, caret: number, end = caret, type: 'text' | 'password' = 'text') => {
+    const el = document.createElement('input');
+    el.type = type;
+    el.value = value;
+    document.body.append(el);
+    cleanups.push(() => el.remove());
+    el.setSelectionRange(caret, end);
+    return el;
+  };
+
+  it('finds the word at an offset', () => {
+    expect(wordAt('hello wrld', 0)).toEqual({ start: 0, end: 5 });
+    expect(wordAt('hello wrld', 5)).toEqual({ start: 0, end: 5 });
+    expect(wordAt('hello  wrld', 6)).toBeUndefined();
+    expect(wordAt("it's “fine”", 3)).toEqual({ start: 0, end: 4 });
+    expect(wordAt('(naïve)', 3)).toEqual({ start: 1, end: 6 });
+    expect(wordAt('', 0)).toBeUndefined();
+  });
+
+  it('offers corrections and Add to dictionary on a misspelt word in a field', async () => {
+    shell();
+    const c = fake();
+    withChecker(c);
+    const el = field('helo wrld', 2);
+    rightClick(el);
+    await tick();
+    expect(labels().slice(0, 6)).toEqual(['hello', 'help', 'halo', 'hero', 'held', 'Add to dictionary']);
+    act(() => entries()[1]!.click());
+    await tick();
+    expect(el.value).toBe('help wrld');
+  });
+
+  it('adds the word to the dictionary', async () => {
+    shell();
+    const c = fake();
+    withChecker(c);
+    rightClick(field('helo wrld', 7));
+    await tick();
+    expect(labels().slice(0, 2)).toEqual(['No suggestions', 'Add to dictionary']);
+    expect(entries()[0]!.getAttribute('aria-disabled')).toBe('true');
+    act(() => entries()[1]!.click());
+    await tick();
+    expect(c.added).toEqual(['wrld']);
+  });
+
+  it('takes a selected word, but not a selection that is more', async () => {
+    shell();
+    withChecker(fake());
+    rightClick(field('helo wrld', 0, 4));
+    await tick();
+    expect(labels()[0]).toBe('hello');
+    act(() => closeMenu());
+    await tick();
+    rightClick(field('helo wrld', 0, 9));
+    await tick();
+    expect(labels()[0]).toBe('Cut');
+  });
+
+  it('stays quiet for a correct word, a password, a read-only field and no checker', async () => {
+    shell();
+    const off = setSpellChecker(fake());
+    cleanups.push(off);
+    for (const el of [field('hello helo', 2), field('helo', 2, 2, 'password'), Object.assign(field('helo', 2), { readOnly: true })]) {
+      rightClick(el);
+      await tick();
+      expect(labels()).toEqual(el.type === 'password' ? ['Paste', 'Select all'] : el.readOnly ? ['Copy', 'Select all'] : expect.arrayContaining(['Cut']));
+      expect(labels()).not.toContain('Add to dictionary');
+      act(() => closeMenu());
+      await tick();
+    }
+    off();
+    rightClick(field('helo', 2));
+    await tick();
+    expect(labels()).not.toContain('Add to dictionary');
+  });
+
+  it('corrects a word in an editable', async () => {
+    shell();
+    withChecker(fake());
+    const div = document.createElement('div');
+    div.contentEditable = 'true';
+    div.textContent = 'say helo now';
+    document.body.append(div);
+    cleanups.push(() => div.remove());
+    const text = div.firstChild!;
+    const r = document.createRange();
+    r.setStart(text, 6);
+    r.collapse(true);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(r);
+    rightClick(div);
+    await tick();
+    expect(labels()[0]).toBe('hello');
+    expect(labels()).toContain('Add to dictionary');
   });
 });

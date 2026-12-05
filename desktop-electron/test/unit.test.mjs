@@ -79,3 +79,65 @@ test('the updater checks at start and installs on quit, and the setting turns it
   assert.equal(updater.autoInstallOnAppQuit, true);
   assert.equal(startUpdates({ app: fakeApp(), env: {}, platform: 'win32', enabled: true, load: () => { throw new Error('missing'); }, log: quiet }), null);
 });
+
+const { createSpelling } = require('../build/app/spelling.js');
+
+const spellSession = (over = {}) => ({
+  available: ['en-US', 'en-GB', 'de', 'fr'],
+  system: ['en-US'],
+  log: [],
+  words: [],
+  get availableSpellCheckerLanguages() { return this.available; },
+  getSpellCheckerLanguages() { return this.system; },
+  setSpellCheckerLanguages(l) { this.log.push(['languages', l]); },
+  setSpellCheckerEnabled(e) { this.log.push(['enabled', e]); },
+  addWordToSpellCheckerDictionary(w) { this.words.push(w); return true; },
+  ...over,
+});
+
+test('spelling follows the system until languages are chosen, and applies what was kept', () => {
+  const session = spellSession();
+  const kept = [];
+  const sp = createSpelling({ session, save: (s) => kept.push(s) });
+  assert.deepEqual(sp.state(), { enabled: true, languages: ['en-US'], custom: false, system: ['en-US'], available: session.available });
+  sp.apply();
+  assert.deepEqual(session.log, [['enabled', true], ['languages', ['en-US']]]);
+  const s = sp.set({ languages: ['de', 'fr'] });
+  assert.deepEqual([s.languages, s.custom], [['de', 'fr'], true]);
+  assert.deepEqual(kept.at(-1), { enabled: true, languages: ['de', 'fr'] });
+  assert.deepEqual(session.log.at(-1), ['languages', ['de', 'fr']]);
+  const back = sp.set({ languages: [] });
+  assert.deepEqual([back.languages, back.custom], [['en-US'], false]);
+  assert.deepEqual(kept.at(-1), { enabled: true, languages: null });
+});
+
+test('spelling starts from what was kept, and switches off', () => {
+  const session = spellSession();
+  const kept = [];
+  const sp = createSpelling({ session, saved: { enabled: false, languages: ['fr', 'xx-XX'] }, save: (s) => kept.push(s) });
+  sp.apply();
+  assert.deepEqual(session.log, [['enabled', false], ['languages', ['fr']]]);
+  assert.equal(sp.set({ enabled: true }).enabled, true);
+  assert.deepEqual(kept.at(-1), { enabled: true, languages: ['fr'] });
+});
+
+test('spelling drops what it cannot check, and leaves a system that checks itself alone', () => {
+  const session = spellSession();
+  const sp = createSpelling({ session, save: () => {} });
+  assert.deepEqual(sp.set({ languages: ['xx', 7, 'de', 'de'] }).languages, ['de']);
+  assert.deepEqual(sp.set({ languages: ['xx'] }).custom, false);
+  assert.equal(sp.set({ enabled: 'no', languages: 'de' }).enabled, true);
+  assert.equal(sp.set(null).enabled, true);
+  assert.equal(sp.set({ languages: ['en-US', 'en-GB', 'de', 'fr', 'en-US'] }).languages.length, 4);
+  const mac = spellSession({ available: [], system: [] });
+  createSpelling({ session: mac, save: () => {} }).apply();
+  assert.deepEqual(mac.log, [['enabled', true]]);
+});
+
+test('spelling keeps only a sane word in the dictionary', () => {
+  const session = spellSession();
+  const sp = createSpelling({ session, save: () => {} });
+  assert.equal(sp.add('Aiviarium'), true);
+  for (const bad of ['', '  ', 'two words', 'x'.repeat(101), 4, null]) assert.equal(sp.add(bad), false);
+  assert.deepEqual(session.words, ['Aiviarium']);
+});

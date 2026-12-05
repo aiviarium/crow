@@ -14,6 +14,7 @@ import { holdEscape } from './overlays.js';
 import { root } from './root.js';
 import { liftOverModal } from './tips.js';
 import { positionerStyle, usePhone } from './phone.js';
+import { spellChecker, wordAt } from './spelling.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // The page's one point menu
@@ -320,6 +321,53 @@ function insertInto(el: Field, text: string, start: number, end: number): void {
   el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: text ? 'insertFromPaste' : 'deleteByCut', data: text || null }));
 }
 
+/** The most corrections a menu lists. */
+const SUGGESTIONS = 5;
+
+/** The entries for a misspelt word: corrections, then keeping the word. Nothing where no checker is registered or the word is fine. */
+function spellingEntries(word: string, replace: (to: string) => void): MenuItem[] {
+  const sp = spellChecker();
+  if (!sp || !sp.misspelled(word)) return [];
+  const fixes = sp.suggest(word).slice(0, SUGGESTIONS);
+  return [
+    ...(fixes.length ? fixes.map((to) => ({ label: to, group: 'spelling', run: () => replace(to) })) : [{ label: 'No suggestions', disabled: true, group: 'spelling', run: () => {} }]),
+    { label: 'Add to dictionary', group: 'spelling', run: () => sp.add(word) },
+  ];
+}
+
+/** The word a field's selection is, or that its caret is in. */
+function fieldWord(el: Field, start: number, end: number): { start: number; end: number } | undefined {
+  const w = wordAt(el.value, start);
+  if (!w) return undefined;
+  return end === start || (w.start === start && w.end === end) ? w : undefined;
+}
+
+/** The range of the word at a point of an editable, else at its selection. */
+function editableWord(scope: HTMLElement, sel: Range | undefined, at?: { x: number; y: number }): Range | undefined {
+  let node: Node | null | undefined;
+  let offset = 0;
+  if (at) {
+    const d = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null; caretRangeFromPoint?: (x: number, y: number) => Range | null };
+    const pos = d.caretPositionFromPoint?.(at.x, at.y);
+    const r = pos ? undefined : d.caretRangeFromPoint?.(at.x, at.y);
+    node = pos?.offsetNode ?? r?.startContainer;
+    offset = pos?.offset ?? r?.startOffset ?? 0;
+  }
+  if (!node && sel) {
+    node = sel.startContainer;
+    offset = sel.startOffset;
+    if (!sel.collapsed && (sel.endContainer !== node || !(node instanceof Text))) return undefined;
+  }
+  if (!(node instanceof Text) || !scope.contains(node)) return undefined;
+  const w = wordAt(node.data, offset);
+  if (!w) return undefined;
+  if (sel && !sel.collapsed && !at && (sel.startOffset !== w.start || sel.endOffset !== w.end)) return undefined;
+  const r = document.createRange();
+  r.setStart(node, w.start);
+  r.setEnd(node, w.end);
+  return r;
+}
+
 /** The text menu for a field, at the selection it had when the menu opened. */
 function fieldMenu(el: Field): MenuItem[] {
   const start = el.selectionStart ?? 0;
@@ -359,16 +407,21 @@ function fieldMenu(el: Field): MenuItem[] {
       el.select();
     },
   };
-  return textMenuEntries({ editable: !ro, selected: end > start, text: el.value.length > 0, secret }).map((e) => ({
-    label: e.label,
-    disabled: e.disabled,
-    group: e.id === 'select-all' ? 'select' : 'edit',
-    run: () => void run[e.id](),
-  }));
+  const w = !ro && !secret ? fieldWord(el, start, end) : undefined;
+  const spelling = w ? spellingEntries(el.value.slice(w.start, w.end), (to) => insertInto(el, to, w.start, w.end)) : [];
+  return [
+    ...spelling,
+    ...textMenuEntries({ editable: !ro, selected: end > start, text: el.value.length > 0, secret }).map((e) => ({
+      label: e.label,
+      disabled: e.disabled,
+      group: e.id === 'select-all' ? 'select' : 'edit',
+      run: () => void run[e.id](),
+    })),
+  ];
 }
 
 /** The text menu for an editable or for selected text on the page, at the selection it had when it opened. */
-function rangeMenu(scope: HTMLElement, editable: boolean): MenuItem[] {
+function rangeMenu(scope: HTMLElement, editable: boolean, at?: { x: number; y: number }): MenuItem[] {
   const sel = document.getSelection();
   const range = sel && sel.rangeCount && scope.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : undefined;
   const restore = () => {
@@ -401,12 +454,24 @@ function rangeMenu(scope: HTMLElement, editable: boolean): MenuItem[] {
       sel?.selectAllChildren(scope);
     },
   };
-  return textMenuEntries({ editable, selected: !!range && !range.collapsed, text: (scope.textContent ?? '').trim().length > 0 }).map((e) => ({
-    label: e.label,
-    disabled: e.disabled,
-    group: e.id === 'select-all' ? 'select' : 'edit',
-    run: () => void run[e.id](),
-  }));
+  const word = editable ? editableWord(scope, range, at) : undefined;
+  const spelling = word
+    ? spellingEntries(word.toString(), (to) => {
+        scope.focus();
+        sel?.removeAllRanges();
+        sel?.addRange(word);
+        document.execCommand?.('insertText', false, to);
+      })
+    : [];
+  return [
+    ...spelling,
+    ...textMenuEntries({ editable, selected: !!range && !range.collapsed, text: (scope.textContent ?? '').trim().length > 0 }).map((e) => ({
+      label: e.label,
+      disabled: e.disabled,
+      group: e.id === 'select-all' ? 'select' : 'edit',
+      run: () => void run[e.id](),
+    })),
+  ];
 }
 
 /** Whether the point (or, without one, the element) is on the page's selected text. */
@@ -428,7 +493,7 @@ function selectScope(target: Element): HTMLElement {
 export function textMenuFor(target: Element | null, at?: { x: number; y: number }): MenuItem[] | undefined {
   if (!target) return undefined;
   const ed = editableAt(target);
-  if (ed) return isField(ed) ? fieldMenu(ed) : rangeMenu(ed, true);
+  if (ed) return isField(ed) ? fieldMenu(ed) : rangeMenu(ed, true, at);
   if (onSelection(target, at)) return rangeMenu(selectScope(target), false);
   return undefined;
 }

@@ -93,6 +93,8 @@ its menu button and its context menu (right-click, long press, Shift+F10, the me
 - Text fields, editables and selected text get the kit's Cut/Copy/Paste/Select all menu; on touch the OS keeps
   long presses on text. An editor that wants its own menu calls `preventDefault()` on `contextmenu` in its handler;
   a canvas that needs the browser's sets `data-browser-menu`.
+- A host that can check spelling registers a `SpellChecker` (`setSpellChecker`); a misspelt word in a field or editable
+  then gets corrections and "Add to dictionary" at the top of the text menu. Passwords and read-only fields get none.
 - Don't add `onContextMenu` handlers that open menus of their own, and don't call `longPress` for menus.
 - A new shell calls `bindContextMenus()` once and disposes it on unmount.
 

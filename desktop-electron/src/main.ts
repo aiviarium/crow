@@ -21,6 +21,7 @@ import { DesktopApp, HOST_METHODS, type HostMethod } from './app';
 import { registerProtocol } from './protocol';
 import { safeStorageBox } from './secrets';
 import { Sidecar } from './sidecar';
+import { createSpelling, type SpellingSettings } from './spelling';
 import type { CLIFlags } from './types';
 import { startUpdates } from './updates';
 import { startWebServer, type WebServer } from './web';
@@ -60,6 +61,7 @@ interface ElectronSettings {
   webgpu: boolean;
   disableGpuSandbox: boolean;
   autoUpdate: boolean;
+  spelling?: SpellingSettings;
 }
 
 interface ElectronState {
@@ -495,6 +497,21 @@ function run(): void {
         return { error: err instanceof Error ? err.message : String(err) };
       }
     });
+
+    const spelling = createSpelling({
+      session: session.defaultSession,
+      saved: settings.spelling,
+      // The file is read again so a setting an environment variable overrode isn't written as the person's.
+      save: (s) => writeJSON(settingsFile, { ...readJSON<Partial<ElectronSettings>>(settingsFile, {}), spelling: s }),
+    });
+    spelling.apply();
+    const fromPage = (event: Electron.IpcMainInvokeEvent): boolean => {
+      const frame = event.senderFrame;
+      return !!win && event.sender === win.webContents && !!frame && !frame.parent && isAppURL(frame.url);
+    };
+    ipcMain.handle('spelling:state', (event) => (fromPage(event) ? spelling.state() : null));
+    ipcMain.handle('spelling:set', (event, patch) => (fromPage(event) ? spelling.set(patch) : null));
+    ipcMain.handle('spelling:add', (event, word) => fromPage(event) && spelling.add(word));
 
     const allowed = new Set([
       'clipboard-sanitized-write',
