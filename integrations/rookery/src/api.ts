@@ -234,14 +234,26 @@ export type In<I extends Iface, M extends MethodOf<I>> = Interfaces[I][M] extend
 /** A method's output: a unary method's result, or one item of a stream. */
 export type Out<I extends Iface, M extends MethodOf<I>> = Interfaces[I][M] extends { output: infer X } ? X : never
 
-/** The interface hash a feature's facet implements, as bytes. */
-export const featureHash = Uint8Array.from(descriptors["rookery.feature"].hash.match(/../g) ?? [], (h) => Number.parseInt(h, 16))
+const hashes = new Map<string, Uint8Array>()
 
-/** Whether a facet implements rookery.feature. */
-function isFeature(facet: { implements: Uint8Array | null } | undefined): boolean {
-  const h = facet?.implements
-  return !!h && h.length === featureHash.length && h.every((b, i) => b === featureHash[i])
+/** An interface's hash, as the bytes a facet's schema carries in `implements`. */
+export function hashOf(iface: Iface): Uint8Array {
+  let h = hashes.get(iface)
+  if (!h) {
+    h = Uint8Array.from(descriptors[iface].hash.match(/../g) ?? [], (x) => Number.parseInt(x, 16))
+    hashes.set(iface, h)
+  }
+  return h
 }
+
+/** Whether a facet's schema says it implements the interface. */
+export function implementsIface(schema: { implements: Uint8Array | null } | undefined, iface: Iface): boolean {
+  const h = schema?.implements
+  const want = hashOf(iface)
+  return !!h && h.length === want.length && h.every((b, i) => b === want[i])
+}
+
+const isIface = (name: string): name is Iface => Object.hasOwn(descriptors, name)
 
 /** "docker/engine" from "f2.docker.engine": the name under a host, without the segment that marks the feature's place. */
 const featureOf = (rest: string) => rest.slice(rest.indexOf(".") + 1).replace(".", "/")
@@ -269,10 +281,38 @@ const issueFilter = (f: Partial<issues.IssueFilter>): issues.IssueFilter => ({
 
 /** Rookery's facets, typed by their interfaces. Each group checks nothing itself: errors come back as RpcError. */
 export class Api {
-  constructor(readonly rpc: Rpc) {}
+  private readonly resolved = new Map<string, string>()
 
-  has(facet: string): boolean {
-    return this.rpc.has(facet)
+  constructor(readonly rpc: Rpc) {
+    // The facets a name resolves to change with the hub's facets.
+    rpc.onChange(() => this.resolved.clear())
+  }
+
+  /**
+   * The name of the facet that implements an interface. Of several, the one named as the interface wins, then those
+   * not reached through a link or mount (no "/"), then the first by name. With none, the interface's own name, so
+   * a call fails as it would on a hub without it.
+   */
+  facetOf(iface: Iface): string {
+    const known = this.resolved.get(iface)
+    if (known !== undefined) return known
+    const found = this.rpc
+      .facets()
+      .filter((n) => implementsIface(this.rpc.schema(n), iface))
+      .sort(
+        (a, b) =>
+          Number(a !== iface) - Number(b !== iface) ||
+          Number(a.includes("/")) - Number(b.includes("/")) ||
+          (a < b ? -1 : a > b ? 1 : 0),
+      )
+    const name = found[0] ?? iface
+    this.resolved.set(iface, name)
+    return name
+  }
+
+  /** Whether the hub offers a facet; an interface's name stands for the facet that implements it. */
+  has(name: string): boolean {
+    return this.rpc.has(isIface(name) ? this.facetOf(name) : name)
   }
 
   /** Makes a space current while one of its pages is open, for the calls to plugins; the result leaves it. */
@@ -282,17 +322,17 @@ export class Api {
 
   /** A unary call on the facet named as its interface. */
   call<I extends Iface, M extends MethodOf<I>>(facet: I, method: M, input: In<I, M>): Promise<Out<I, M>> {
-    return this.rpc.call(facet, method, input) as Promise<Out<I, M>>
+    return this.rpc.call(this.facetOf(facet), method, input) as Promise<Out<I, M>>
   }
 
   /** A unary call on a facet that implements interface I under another name, such as host.<hex>. */
-  callAs<I extends Iface, M extends MethodOf<I>>(_iface: I, facet: string, method: M, input: In<I, M>): Promise<Out<I, M>> {
-    return this.rpc.call(facet, method, input) as Promise<Out<I, M>>
+  callAs<I extends Iface, M extends MethodOf<I>>(iface: I, facet: string, method: M, input: In<I, M>): Promise<Out<I, M>> {
+    return this.rpc.call(facet === iface ? this.facetOf(iface) : facet, method, input) as Promise<Out<I, M>>
   }
 
   /** A call left open, for a stream or byte tokens. */
-  open<I extends Iface, M extends MethodOf<I>>(_iface: I, facet: string, method: M, input: In<I, M>): Call {
-    return this.rpc.open(facet, method, input)
+  open<I extends Iface, M extends MethodOf<I>>(iface: I, facet: string, method: M, input: In<I, M>): Call {
+    return this.rpc.open(facet === iface ? this.facetOf(iface) : facet, method, input)
   }
 
   readonly console = {
@@ -386,7 +426,7 @@ export class Api {
       features: () =>
         this.rpc
           .facets()
-          .filter((n) => n.startsWith(`${f}.`) && isFeature(this.rpc.schema(n)))
+          .filter((n) => n.startsWith(`${f}.`) && implementsIface(this.rpc.schema(n), "rookery.feature"))
           .sort()
           .map((n) => ({ facet: n, feature: featureOf(n.slice(f.length + 1)) })),
       status: () => c("Host.status", null),

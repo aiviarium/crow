@@ -1,6 +1,7 @@
 // A fake of Rookery's facets: a small world the handlers read and change, and a record of every call.
 
 import type { TypeRef } from "@aiviarium/sparrow"
+import { descriptors } from "@rookery/api"
 import type {
   Account,
   AuditEntry,
@@ -28,9 +29,10 @@ import type {
   User,
   Webhook,
 } from "../src/api"
+import { hashOf, implementsIface } from "../src/api"
 import type { Call, CallOptions, Rpc } from "../src/rpc"
 import { Code, RpcError } from "../src/rpc"
-import { dockerEngine, type Facet, facetBytes, incusServer, incusTypes } from "./facets"
+import { dockerEngine, type Facet, facetBytes, facetOf as facetDoc, incusServer, incusTypes } from "./facets"
 
 export const HOST_ID = "0f7c2a9e-1b3d-4c5e-8f60-123456789abc"
 export const HOST_HEX = HOST_ID.replace(/-/g, "")
@@ -447,7 +449,7 @@ export class FakeRpc implements Rpc {
   async call(facet: string, method: string, input?: unknown, _opts?: CallOptions): Promise<unknown> {
     this.calls.push({ facet, method, input })
     if (!this.has(facet)) throw new RpcError(Code.unimplemented, `no facet ${facet}`)
-    const h = this.handlers.get(`${facet.startsWith("host.") ? "host" : facet} ${method}`)
+    const h = this.handlers.get(`${this.ifaceOf(facet)} ${method}`)
     if (!h) throw new RpcError(Code.unimplemented, `${facet} has no ${method}`)
     // Cloned, as a codec would, so a view doesn't see its own later changes to the world through a shared object.
     return structuredClone(await h(input))
@@ -510,8 +512,19 @@ export class FakeRpc implements Rpc {
     return [...this.facetNames]
   }
 
+  /** The name handlers are registered under: `host` for a host's facets, else the interface the facet implements. */
+  private ifaceOf(facet: string): string {
+    if (facet.startsWith("host.")) return "host"
+    const s = this.schema(facet)
+    return (Object.keys(descriptors) as Iface[]).find((i) => implementsIface(s, i)) ?? facet
+  }
+
   schema(facet: string): Facet | undefined {
     if (!this.has(facet)) return undefined
+    // A platform facet implements the interface it is named as, as Rookery's facets do.
+    if (!this.w.schemas[facet] && Object.hasOwn(descriptors, facet)) {
+      return { ...facetDoc(facet, {}), implements: hashOf(facet as Iface) }
+    }
     return this.w.schemas[facet] ?? this.w.liveFacets.find((f) => f.name === facet)
   }
 
