@@ -154,7 +154,7 @@ export function openEditor(mount: HTMLElement, options: CodeOptions): EditorHand
       options.placeholder ? placeholder(options.placeholder) : [],
       options.grow || options.maxHeight !== undefined
         ? EditorView.theme({
-            "&": {
+            "&.cm-editor": {
               height: "auto",
               ...(options.maxHeight !== undefined
                 ? { maxHeight: typeof options.maxHeight === "number" ? `${options.maxHeight}px` : options.maxHeight }

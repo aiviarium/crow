@@ -8,8 +8,9 @@ import { tags as t } from "@lezer/highlight"
 
 const mono = "var(--sp-mono)"
 
+// The tooltips' container carries the theme's classes too, so the editor's own box is addressed as .cm-editor.
 const view = EditorView.theme({
-  "&": {
+  "&.cm-editor": {
     color: "var(--sp-text)",
     backgroundColor: "var(--sp-layer-field)",
     fontFamily: mono,
@@ -122,7 +123,7 @@ const danger = "var(--sp-danger)"
 
 /** What @codemirror/merge draws: the changed lines and words, the folded stretches, and the gaps of a patch. */
 const diff = EditorView.theme({
-  "&": { height: "auto" },
+  "&.cm-editor": { height: "auto" },
   ".cm-scroller": { overflow: "visible" },
   "&.cm-merge-a .cm-changedLine, .cm-deletedChunk": { backgroundColor: "var(--sp-danger-soft)" },
   "&.cm-merge-b .cm-changedLine, .cm-inlineChangedLine, .cm-insertedLine": { backgroundColor: "var(--sp-ok-soft)" },
@@ -135,8 +136,7 @@ const diff = EditorView.theme({
     borderRadius: "var(--sp-radius-2xs)",
   },
   "&.cm-merge-b .cm-deletedText": { background: `color-mix(in srgb, ${danger} 30%, transparent)` },
-  ".cm-deletedChunk": { paddingLeft: "0" },
-  ".cm-deletedChunk .cm-line": { padding: "0 12px" },
+  ".cm-deletedChunk": { paddingLeft: "12px" },
   ".cm-changeGutter": { width: "3px", paddingLeft: "0" },
   "&.cm-merge-a .cm-changedLineGutter, .cm-deletedLineGutter": { background: danger },
   "&.cm-merge-b .cm-changedLineGutter, .cm-inlineChangedLineGutter": { background: ok },

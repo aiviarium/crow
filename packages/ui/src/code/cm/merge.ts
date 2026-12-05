@@ -171,7 +171,7 @@ export async function createDiffEditor(mount: HTMLElement, options: DiffOptions,
     extras.modified ?? [],
   ]
 
-  const fold = options.context !== undefined ? { margin: options.context, minSize: 4 } : undefined
+  const fold = options.context !== undefined ? { margin: options.context, minSize: 2 } : undefined
   const build = () => {
     wrap.textContent = ""
     merge?.destroy()
