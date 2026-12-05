@@ -195,6 +195,13 @@
         // Every module the page runs, the hub's and Crow's integrations', with where each came from.
         get modules() { return { loaded: listModules(activeHull?.loadedModules?.() || [], integrations), errors: moduleErrors }; },
         devtools,
+        // The health sources Crow's integrations offer for the facets they mount for (crow.health:<facet>).
+        health: () => {
+          const caps = activeHull?.capabilities;
+          if (!caps) return [];
+          const names = new Set([...(activeHull.schema?.facets || []).map((f) => f.name), ...integrations.map((m) => m.facet)]);
+          return [...names].map((n) => caps.get(ui.healthKey(n))).filter(Boolean);
+        },
         connections,
         // A hub's own settings view, when one of its web modules offers it (sparrow.app.settings.view).
         get appSettingsView() {
