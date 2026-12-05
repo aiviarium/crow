@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cbor } from '@aiviarium/sparrow';
 import * as client from '@aiviarium/sparrow-client';
-import { BRAND, STYLESHEET, annotationText, esc, friendlyError, hasAdminAccess, type HubSession } from '../src/hub-ui.js';
+import { BRAND, STYLESHEET, annotationText, esc, friendlyError, hasAdminAccess, type AdminSnapshot, type HubSession } from '../src/hub-ui.js';
 
 function session(facets: string[], get: () => Promise<unknown>): HubSession {
   return {
@@ -55,15 +55,16 @@ describe('hub UI', () => {
 });
 
 describe('hub settings', () => {
-  const snap = { revision: 3, state: 'confirmed', config: { nodes: {}, extensions: { 'ref.policy': cbor.encode([['user:alice', '*', 'use']]) } } };
+  const snap: AdminSnapshot = { revision: 3, state: 'confirmed', config: { nodes: {}, grants: [{ principal: 'user:alice', target: '*', level: 'use' }] } };
 
-  it('reads and replaces the access policy', async () => {
+  it('reads and replaces the grants', async () => {
     const { readGrants, withGrants } = await import('../src/hub-ui.js');
     expect(readGrants(snap.config)).toEqual([['user:alice', '*', 'use']]);
     const next = withGrants(snap.config, [['group:ops', 'acme.*', 'manage']]);
     expect(readGrants(next)).toEqual([['group:ops', 'acme.*', 'manage']]);
     expect(readGrants(snap.config)).toEqual([['user:alice', '*', 'use']]);
     expect(readGrants({ nodes: {} })).toEqual([]);
+    expect(withGrants(snap.config, []).grants).toBeNull();
   });
 
   it('validates, commits and confirms', async () => {

@@ -2,7 +2,6 @@
 // The settings editors: the nodes table, access rules and secrets, and this
 // app's settings, over a fake sparrow.hub.admin.
 import { describe, expect, it, vi } from 'vitest';
-import { cbor } from '@aiviarium/sparrow';
 import { run, settled, type, until } from './react.js';
 import { renderAccess, renderAppSettings, renderNodes, type Connections, type HubContext, type HubSession } from '../src/hub-ui.js';
 import { unmountScreen } from '../src/hub-screens.js';
@@ -52,7 +51,7 @@ describe('settings screens', () => {
       'acme.charts': { link: { variant: 'credential', value: 'charts-link' }, peer: true },
       'acme.db': { link: { variant: 'credential', value: 'db-link' }, enabled: false },
     },
-    extensions: { 'ref.policy': cbor.encode([['user:ada', '*', 'manage']]) },
+    grants: [{ principal: 'user:ada', target: '*', level: 'manage' }],
   });
 
   it('lists nodes and disables one through a commit', async () => {
@@ -89,9 +88,9 @@ describe('settings screens', () => {
     type(who, 'group:ops');
     run(() => button(el, 'Save changes')!.click());
     await until(() => expect(commits.length).toBe(1));
-    expect(cbor.decode(commits[0]!.extensions!['ref.policy']!)).toEqual([
-      ['user:ada', '*', 'manage'],
-      ['group:ops', '*', 'use'],
+    expect(commits[0]!.grants).toEqual([
+      { principal: 'user:ada', target: '*', level: 'manage' },
+      { principal: 'group:ops', target: '*', level: 'use' },
     ]);
     // A secret a node uses has no delete action.
     expect(button(el, 'Delete charts-link')).toBeFalsy();

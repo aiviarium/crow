@@ -198,12 +198,10 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 			"svc":         {Link: admin.DialIn("svc-sec")},
 			"desktop-hub": {Link: admin.DialIn("peer-sec"), Peer: &peerTrue},
 		},
-		Extensions: map[string][]byte{
-			hub.PolicyExtension: hub.EncodeGrants([]hub.Grant{
-				{Principal: "user:alice", Facet: "svc", Level: hub.LevelUse},
-				{Principal: "node:desktop-hub", Facet: "svc", Level: hub.LevelUse},
-				{Principal: "peer:desktop-hub/user:local", Facet: "svc", Level: hub.LevelUse},
-			}),
+		Grants: []admin.Grant{
+			{Principal: "user:alice", Target: "svc", Level: admin.LevelUse},
+			{Principal: "node:desktop-hub", Target: "svc", Level: admin.LevelUse},
+			{Principal: "peer:desktop-hub/user:local", Target: "svc", Level: admin.LevelUse},
 		},
 	}, 0); err != nil {
 		t.Fatal(err)

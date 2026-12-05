@@ -10,7 +10,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { AgentsClient, agentsDocument, agentsFacets } from "@aiviarium/parrot-api"
-import { cbor, connectWebSocket, Session } from "@aiviarium/sparrow"
+import { connectWebSocket, Session } from "@aiviarium/sparrow"
 import type { BrowserContext } from "playwright-core"
 import { buildIsStale } from "../../../packages/web/lib.mjs"
 
@@ -126,8 +126,8 @@ export async function start(bin: string): Promise<Hub> {
       join(dir, "doc.json"),
       JSON.stringify({
         nodes: { [NODE]: { link: { credential: "parrot-link" } } },
-        policy: [["user:ada", NODE, "use"]],
-        extensions: { "ref.interfaces": Buffer.from(cbor.encode([agentsDocument()])).toString("hex") },
+        grants: [{ principal: "user:ada", target: NODE, level: "use" }],
+        interfaces: [Buffer.from(agentsDocument()).toString("hex")],
       }),
     )
     await run([...admin, "commit", join(dir, "doc.json")])
