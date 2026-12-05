@@ -104,12 +104,17 @@ jobs:
       - run: bun run test
 
   # The kit's playground and @crow/ui's pages in headless Chromium, beside the packages job.
+  # The playground at each size is a job of its own, side by side, so the slowest suite stays within the budget.
   playground:
-    name: playground (the kit and Crow's parts in Chromium)
+    name: playground ${{ matrix.project }} (the kit and Crow's parts in Chromium)
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,10 +127,11 @@ jobs:
           .github/scripts/retry 100 npx -y playwright@1.63.0 install chromium
           .github/scripts/retry 100 bunx playwright-core install --only-shell chromium
           .github/scripts/chromium-deps npx -y playwright@1.63.0
-      - name: The kit's playground, at desktop and phone size
+      - name: The kit's playground, at ${{ matrix.project }} size
         working-directory: packages/shell
-        run: bun run e2e
+        run: bunx playwright test -c e2e/playwright.config.ts --project ${{ matrix.project }}
       - name: Crow's parts
+        if: matrix.project == 'desktop'
         working-directory: packages/ui
         run: bun run e2e
 
