@@ -4,8 +4,10 @@ import { appendUnique, formatConnectURI, isHex64, parseConnectURI, parseKeys } f
 import {
   discoverHubAuth,
   type OIDCAuthSession,
+  OIDCTokenError,
   RENEW_MARGIN_MS,
   refreshOIDCToken,
+  SignedOutError,
   startOIDCLogin,
 } from './oidc';
 import { openConfig, type SecretBox, sealConfig } from './secrets';
@@ -887,7 +889,7 @@ export class DesktopApp {
   handleTokenRequest(linkId: string, force: boolean): Promise<string> {
     const prof = (this.cfg.savedProfiles ?? []).find((p) => p.kind === 'user-link' && p.linkId === linkId);
     if (!prof) {
-      return Promise.reject(new Error('signed out'));
+      return Promise.reject(new SignedOutError('signed out'));
     }
     return this.profileToken(prof.id, force);
   }
@@ -895,11 +897,11 @@ export class DesktopApp {
   async profileToken(profID: string, force: boolean): Promise<string> {
     const prof = (this.cfg.savedProfiles ?? []).find((p) => p.id === profID);
     if (!prof || !prof.token) {
-      throw new Error('signed out');
+      throw new SignedOutError('signed out');
     }
     if (!prof.refreshToken || !prof.issuer || !prof.clientId) {
       if (force) {
-        throw new Error('the sign-in has ended and cannot be renewed here');
+        throw new SignedOutError('the sign-in has ended and cannot be renewed here');
       }
       return prof.token;
     }
@@ -915,7 +917,20 @@ export class DesktopApp {
 
     const p = (async () => {
       try {
-        const refreshed = await refreshOIDCToken(prof.issuer!, prof.clientId!, prof.refreshToken!, this.fetchFn);
+        let refreshed: OIDCTokens;
+        try {
+          refreshed = await refreshOIDCToken(prof.issuer!, prof.clientId!, prof.refreshToken!, this.fetchFn);
+        } catch (err) {
+          // Only a refusal that no retry changes ends the sign-in. The network or the provider being down does
+          // not: the access token in hand serves until it runs out, and a forced renewal fails, to be retried.
+          if (err instanceof OIDCTokenError && err.permanent) {
+            throw new SignedOutError(err.message);
+          }
+          if (!force && Number.isFinite(expiryMs) && Date.now() < expiryMs) {
+            return prof.token!;
+          }
+          throw err;
+        }
         const cur = (this.cfg.savedProfiles ?? []).find((q) => q.id === profID);
         if (cur) {
           cur.token = refreshed.accessToken;

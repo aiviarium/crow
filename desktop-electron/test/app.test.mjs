@@ -10,6 +10,8 @@ const require = createRequire(import.meta.url);
 const { parseConnectURI, formatConnectURI } = require('../build/app/connect-uri.js');
 const { keyID } = require('../build/app/trust.js');
 const { DesktopApp } = require('../build/app/app.js');
+const { Sidecar } = require('../build/app/sidecar.js');
+const { SignedOutError } = require('../build/app/oidc.js');
 
 const KEY_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const KEY_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -613,4 +615,130 @@ test('safeStorageBox seals through the keychain, and gives none where there is n
   assert.equal(safeStorageBox(ss({ getSelectedStorageBackend: () => 'basic_text' })), null, 'a fixed key is no keychain');
   assert.notEqual(safeStorageBox(ss({ getSelectedStorageBackend: () => 'gnome_libsecret' })), null);
   assert.equal(safeStorageBox(ss({ isEncryptionAvailable: () => { throw new Error('not ready'); } })), null);
+
+});
+
+// A provider that answers the token endpoint as asked, and a profile whose access token needs renewing.
+async function linkWithRefreshToken(t, tokenAnswer, expiresInMs) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push(String(url));
+    if (String(url).endsWith('/.well-known/openid-configuration')) {
+      return new Response(
+        JSON.stringify({
+          issuer: 'https://idp.example.com',
+          authorization_endpoint: 'https://idp.example.com/authorize',
+          token_endpoint: 'https://idp.example.com/token',
+        }),
+        { status: 200 },
+      );
+    }
+    return tokenAnswer(init);
+  };
+  const { app } = makeApp(t, {}, { fetch });
+  app.setLocalHubInfo({
+    baseUrl: 'http://127.0.0.1:1234',
+    webtransport: 'https://127.0.0.1:1235/sparrow/wt',
+    websocket: 'ws://127.0.0.1:1234/sparrow/ws',
+    certHash: '00'.repeat(32),
+    token: 'local-tok',
+    rootKeys: [],
+    principal: 'user:local',
+  });
+  app.setSidecar({
+    async init() {},
+    async addUserLink() {},
+    async removeUserLink() {},
+    async reauthorizeUserLink() {},
+    async removePeer() {},
+  });
+  const cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'old-access', '');
+  const prof = app.cfg.savedProfiles[0];
+  prof.refreshToken = 'refresh-1';
+  prof.issuer = 'https://idp.example.com';
+  prof.clientId = 'crow-desktop';
+  prof.tokenExpiry = new Date(Date.now() + expiresInMs).toISOString();
+  return { app, linkId: cfg.savedProfiles[0].linkId, calls };
+}
+
+const json = (status, body) => new Response(JSON.stringify(body), { status });
+
+test('a token request fails for good only when the provider refuses the refresh token', async (t) => {
+  for (const [name, answer] of [
+    ['invalid_grant', () => json(400, { error: 'invalid_grant' })],
+    ['invalid_client', () => json(401, { error: 'invalid_client' })],
+    ['a bare 400', () => new Response('no', { status: 400 })],
+    ['a bare 401', () => new Response('no', { status: 401 })],
+  ]) {
+    const { app, linkId } = await linkWithRefreshToken(t, answer, 60_000);
+    await assert.rejects(
+      () => app.handleTokenRequest(linkId, true),
+      (err) => err instanceof SignedOutError,
+      name,
+    );
+  }
+});
+
+test('a token request that fails for another reason keeps the sign-in', async (t) => {
+  for (const [name, answer] of [
+    ['a 503', () => new Response('down', { status: 503 })],
+    ['a 500', () => new Response('oops', { status: 500 })],
+    ['server_error', () => json(500, { error: 'server_error' })],
+    ['temporarily_unavailable', () => json(503, { error: 'temporarily_unavailable' })],
+    [
+      'the network',
+      () => {
+        throw new TypeError('fetch failed');
+      },
+    ],
+  ]) {
+    const { app, linkId } = await linkWithRefreshToken(t, answer, 60_000);
+    await assert.rejects(
+      () => app.handleTokenRequest(linkId, true),
+      (err) => err instanceof Error && !(err instanceof SignedOutError),
+      `${name}, forced`,
+    );
+    // The old access token has a minute left: it serves while the provider cannot be reached.
+    assert.equal(await app.handleTokenRequest(linkId, false), 'old-access', `${name}, not forced`);
+    // Once it has run out there is nothing to serve, and the sign-in is still not over.
+    const out = await linkWithRefreshToken(t, answer, -1000);
+    await assert.rejects(
+      () => out.app.handleTokenRequest(out.linkId, false),
+      (err) => err instanceof Error && !(err instanceof SignedOutError),
+      `${name}, expired`,
+    );
+  }
+});
+
+test('a token request renews the access token when the provider is back', async (t) => {
+  const { app, linkId } = await linkWithRefreshToken(
+    t,
+    () => json(200, { access_token: 'new-access', expires_in: 3600 }),
+    -1000,
+  );
+  assert.equal(await app.handleTokenRequest(linkId, false), 'new-access');
+  assert.equal(app.cfg.savedProfiles[0].refreshToken, 'refresh-1');
+});
+
+test('the sidecar is told whether a failed token request ended the sign-in', async () => {
+  const sent = [];
+  const sidecar = new Sidecar('unused', {
+    onTokenRequest: async (linkId) => {
+      throw linkId === 'gone' ? new SignedOutError('signed out') : new Error('the provider is down');
+    },
+  });
+  sidecar.send = (m) => {
+    sent.push(m);
+    return true;
+  };
+  sidecar.handleMessage({ type: 'tokenRequest', reqId: 1, linkId: 'gone', force: false });
+  sidecar.handleMessage({ type: 'tokenRequest', reqId: 2, linkId: 'there', force: true });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(
+    sent.map((m) => [m.reqId, m.signedOut]),
+    [
+      [1, true],
+      [2, false],
+    ],
+  );
 });

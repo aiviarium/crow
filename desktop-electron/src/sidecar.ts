@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import readline from 'node:readline';
+import { SignedOutError } from './oidc';
 import type { HubSidecar, HubSidecarInitConfig, LocalHubInfo } from './types';
 
 export type TokenRequestHandler = (linkId: string, force: boolean) => Promise<string>;
@@ -153,6 +154,8 @@ export class Sidecar extends EventEmitter implements HubSidecar {
               type: 'tokenResponse',
               reqId,
               error: err instanceof Error ? err.message : String(err),
+              // The app says when the sign-in is over; any other failure is retried by the link.
+              signedOut: err instanceof SignedOutError,
             }),
         );
         break;

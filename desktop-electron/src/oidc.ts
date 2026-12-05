@@ -7,6 +7,39 @@ export const ERR_SIGN_IN_CANCELLED = 'sign-in cancelled';
 export const ERR_SIGN_IN_TIMED_OUT = 'sign-in timed out';
 export const RENEW_MARGIN_MS = 180_000;
 
+// The sign-in is over: a person has to sign in again. Anything else that goes wrong with a token (the provider
+// or the network being down) leaves the sign-in as it was, to be retried.
+export class SignedOutError extends Error {
+  readonly signedOut = true;
+}
+
+// The provider's refusal of a token request. permanent means that no retry changes it: an OAuth error other than
+// the two RFC 6749 and 6750 mark as the provider failing or busy, or a bare 400 or 401. The Go client
+// (TokenError.Permanent, StatusError.Permanent) draws the same line.
+export class OIDCTokenError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+
+  get permanent(): boolean {
+    if (this.code) return this.code !== 'server_error' && this.code !== 'temporarily_unavailable';
+    return this.status === 400 || this.status === 401;
+  }
+}
+
+function oauthErrorCode(body: string): string {
+  try {
+    const e = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof e === 'string' ? e : '';
+  } catch {
+    return '';
+  }
+}
+
 export interface OIDCProviderMeta {
   issuer: string;
   authorization_endpoint: string;
@@ -151,7 +184,7 @@ async function postTokenForm(
   });
   const body = await res.text();
   if (!res.ok) {
-    throw new Error(`oidc token endpoint HTTP ${res.status}: ${body.trim()}`);
+    throw new OIDCTokenError(`oidc token endpoint HTTP ${res.status}: ${body.trim()}`, res.status, oauthErrorCode(body));
   }
   const wire = JSON.parse(body) as {
     access_token?: string;

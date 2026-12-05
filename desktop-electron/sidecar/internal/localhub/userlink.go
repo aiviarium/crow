@@ -297,7 +297,7 @@ func (l *UserLink) runUp() {
 		}
 		force = false
 		l.setState(UserLinkOffline, err)
-		wait := backoffFor(attempt)
+		wait := client.Backoff(attempt)
 		attempt++
 		t := time.NewTimer(wait)
 		select {
@@ -311,20 +311,26 @@ func (l *UserLink) runUp() {
 	}
 }
 
-func backoffFor(attempt int) time.Duration {
-	d := 500 * time.Millisecond << min(attempt, 6)
-	if d > 30*time.Second {
-		d = 30 * time.Second
-	}
-	return d
-}
+// How long the link waits for what it asks of others, so that a stuck token request or a half-open connection to
+// the remote hub fails, and is retried with backoff, rather than wedging the link.
+var (
+	tokenTimeout   = 30 * time.Second
+	welcomeTimeout = 20 * time.Second
+)
 
-// tokens is the link's token source; it remembers the token for AuthHeader.
+// tokens is the link's token source; it remembers the token for AuthHeader. Only a token source that says the
+// sign-in is over (client.IsAuth: signed out, or refused for good) is an auth error. Any other failure, such as
+// the identity provider or this computer's network being down, leaves the link signed in and offline, retried.
 func (l *UserLink) tokens() client.TokenSource {
 	return client.TokenFunc(func(ctx context.Context, force bool) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
+		defer cancel()
 		tok, err := l.cfg.Token(ctx, force)
 		if err != nil {
-			return "", fmt.Errorf("%w: %v", ErrUserLinkAuth, err)
+			if client.IsAuth(err) {
+				return "", fmt.Errorf("%w: %v", ErrUserLinkAuth, err)
+			}
+			return "", fmt.Errorf("fetching the token: %w", err)
 		}
 		l.mu.Lock()
 		l.token = tok
@@ -354,7 +360,10 @@ func (l *UserLink) connectUp(force bool) (connected bool, err error) {
 			},
 		},
 		OnAuthError: func(err error) {
-			l.log.Info("user link sign-in refresh failed", "id", l.cfg.ID, "err", err)
+			l.log.Info("user link sign-in refused", "id", l.cfg.ID, "err", err)
+		},
+		OnRefreshError: func(err error) {
+			l.log.Info("user link sign-in refresh failed; retrying", "id", l.cfg.ID, "err", err)
 		},
 	})
 	cancel()
@@ -364,13 +373,18 @@ func (l *UserLink) connectUp(force bool) (connected bool, err error) {
 		}
 		return false, err
 	}
+	// However the session ends, the connection and the goroutine that keeps its sign-in fresh end with it.
+	defer c.Close()
 	sess := c.Session
+	welcome := time.NewTimer(welcomeTimeout)
+	defer welcome.Stop()
 	select {
 	case <-sess.Welcomed():
 	case <-sess.Done():
 		return false, upEnd(sess)
+	case <-welcome.C:
+		return false, errors.New("the hub did not welcome the session")
 	case <-ctx.Done():
-		c.Close()
 		return false, ctx.Err()
 	}
 	l.mu.Lock()
