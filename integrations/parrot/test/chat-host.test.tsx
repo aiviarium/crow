@@ -332,6 +332,37 @@ describe("what the composer sends", () => {
     await until(() => !view.el.querySelector("[data-part=composer-attachments]"), "the attachment gone")
   })
 
+  it("keeps a file added while the prompt is on its way", async () => {
+    const { a, ui } = await setup({})
+    const sent = spy(a)
+    const client = a.client as unknown as { call: (m: string, i: unknown, o?: unknown) => Promise<unknown> }
+    const call = client.call.bind(client)
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    client.call = async (m, i, o) => {
+      if (m === "Sessions.prompt") await held
+      return call(m, i, o)
+    }
+    const { view } = await chat(a, ui)
+    await until(() => !!view.el.querySelector('[aria-label="Attach"]'), "the Attach button")
+    const input = view.el.querySelector<HTMLElement>("[data-part=composer-input]")!
+    paste(input, [new File([new Uint8Array([1])], "first.png", { type: "image/png" })])
+    await until(() => !!view.el.querySelector("[data-part=composer-attachments]"), "the attachment")
+    act(() => view.el.querySelector<HTMLButtonElement>("button[aria-label=Send]")!.click())
+    paste(input, [new File([new Uint8Array([2])], "second.png", { type: "image/png" })])
+    await until(
+      () => (view.el.querySelector("[data-part=composer-attachments]")?.innerHTML ?? "").includes("second.png"),
+      "the second file",
+    )
+    await act(async () => release())
+    await until(() => sent.length === 1, "the prompt")
+    await until(
+      () => !(view.el.querySelector("[data-part=composer-attachments]")?.innerHTML ?? "").includes("first.png"),
+      "the first gone",
+    )
+    expect(view.el.querySelector("[data-part=composer-attachments]")?.innerHTML).toContain("second.png")
+  })
+
   it("refuses files that are too much for one message", async () => {
     const { a, ui, toasts } = await setup({})
     const { view } = await chat(a, ui)

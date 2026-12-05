@@ -120,6 +120,8 @@ class MessagesRpc extends FakeRpc {
   /** What was posted, with the blobs each message carried. */
   posts: { body: string; attachments: string[] }[] = []
   puts = 0
+  /** While set, an upload doesn't finish: its blob id comes back once this resolves. */
+  hold: Promise<void> | undefined
   constructor() {
     super()
     this.facetNames.push("rookery.messages", "rookery.blobs")
@@ -182,7 +184,14 @@ class MessagesRpc extends FakeRpc {
       this.calls.push({ facet, method, input })
       const id = `blob-${++this.puts}`
       const info = { id, name: (input as { name: string }).name, contentType: "image/png", size: 3 }
-      return { result: async () => info, sendBytes: async () => {}, cancel() {} } as unknown as Call
+      return {
+        result: async () => {
+          await this.hold
+          return info
+        },
+        sendBytes: async () => {},
+        cancel() {},
+      } as unknown as Call
     }
     if (method !== "Messages.watch") return super.open(facet, method, input, opts)
     this.calls.push({ facet, method, input })
@@ -701,19 +710,31 @@ group("a conversation's page and its places", () => {
       el.remove()
     })
     await until(() => !!el.querySelector('[role="textbox"]'), "the composer")
-    const attach = async () => {
+    /** Chooses files in the picker (one image by default) and, unless told not to, waits for the first to show. */
+    const attach = async (count = 1, wait = true) => {
       const input = el.querySelector<HTMLInputElement>('input[aria-label="Attach files"]')!
       Object.defineProperty(input, "files", {
-        value: [new File([new Uint8Array([1, 2, 3])], "pic.png", { type: "image/png" })],
+        value: Array.from(
+          { length: count },
+          (_, i) => new File([new Uint8Array([1, 2, 3])], `pic${i}.png`, { type: "image/png" }),
+        ),
         configurable: true,
       })
       act(() => {
         input.dispatchEvent(new Event("change", { bubbles: true }))
       })
-      await until(() => !!el.querySelector("[data-part=composer-attachments]"), "the attachment")
+      if (wait) await until(() => !!el.querySelector("[data-part=composer-attachments]"), "the attachment")
+    }
+    const type = (text: string) => {
+      const box = el.querySelector<HTMLElement>('[role="textbox"]')!
+      act(() => {
+        box.focus()
+        box.textContent = text
+        box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }))
+      })
     }
     const sendButton = () => el.querySelector<HTMLButtonElement>("button[aria-label=Send]")!
-    return { fake, el, attach, sendButton }
+    return { fake, el, attach, type, sendButton }
   }
 
   test("an image alone is a message: Send is enabled without text, and the image leaves the composer once sent", async () => {
@@ -743,6 +764,96 @@ group("a conversation's page and its places", () => {
     expect(fake.posts[0]).toEqual({ body: "look at this", attachments: ["blob-1"] })
     await until(() => !el.querySelector("[data-part=composer-attachments]"), "the attachment gone")
     await until(() => (box.textContent ?? "") === "", "the text gone")
+  })
+
+  test("a message sent while a file is still uploading carries it, and the composer is empty after", async () => {
+    const { fake, el, attach, type, sendButton } = await composing()
+    let release!: () => void
+    fake.hold = new Promise<void>((r) => (release = r))
+    await attach(1, false)
+    type("here it comes")
+    await until(() => !sendButton().disabled, "Send")
+    act(() => sendButton().click())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(fake.posts).toEqual([])
+    await act(async () => release())
+    await until(() => fake.posts.length === 1, "the post")
+    expect(fake.posts[0]).toEqual({ body: "here it comes", attachments: ["blob-1"] })
+    await until(() => !el.querySelector("[data-part=composer-attachments]"), "the attachment gone")
+    await new Promise((r) => setTimeout(r, 20))
+    expect(el.querySelector("[data-part=composer-attachments]")).toBeNull()
+  })
+
+  test("two quick choices of files stop at the limit", async () => {
+    const { fake, el, attach } = await composing()
+    await attach(MAX_ATTACHMENTS - 2, false)
+    await attach(5, false)
+    await until(() => fake.puts === MAX_ATTACHMENTS, "the uploads")
+    await new Promise((r) => setTimeout(r, 30))
+    expect(fake.puts).toBe(MAX_ATTACHMENTS)
+    expect(el.querySelectorAll("[data-part=composer-attachments] [role=listitem]").length).toBe(MAX_ATTACHMENTS)
+  })
+
+  test("a preview is let go when its file is removed or sent", async () => {
+    const revoked: string[] = []
+    const real = URL.revokeObjectURL
+    URL.revokeObjectURL = (u: string) => void revoked.push(u)
+    try {
+      const { fake, el, attach, sendButton } = await composing()
+      await attach()
+      const first = el.querySelector<HTMLImageElement>("[data-part=composer-attachments] img")!.src
+      act(() => el.querySelector<HTMLButtonElement>("[data-part=composer-attachments] button")!.click())
+      await until(() => !el.querySelector("[data-part=composer-attachments]"), "the attachment removed")
+      expect(revoked).toContain(first)
+      await attach()
+      const second = el.querySelector<HTMLImageElement>("[data-part=composer-attachments] img")!.src
+      act(() => sendButton().click())
+      await until(() => fake.posts.length === 1, "the post")
+      expect(revoked).toContain(second)
+    } finally {
+      URL.revokeObjectURL = real
+    }
+  })
+
+  test("a file that finishes uploading after the composer is gone is not kept", async () => {
+    const { fake, attach, el } = await composing()
+    let release!: () => void
+    fake.hold = new Promise<void>((r) => (release = r))
+    await attach(1, false)
+    const errors: unknown[] = []
+    const log = console.error
+    console.error = (...a: unknown[]) => void errors.push(a)
+    try {
+      for (const f of live.splice(0)) f()
+      expect(el.isConnected).toBe(false)
+      await act(async () => release())
+      await new Promise((r) => setTimeout(r, 10))
+    } finally {
+      console.error = log
+    }
+    expect(errors).toEqual([])
+  })
+
+  test("clicking an image of a message opens it in the viewer", async () => {
+    const { fake, store, p } = place()
+    const c = conv("pics", { lastSeq: 1, readSeq: 1 })
+    fake.convs = [c]
+    fake.all = [msg(c, 1, "look", { attachments: [{ blob: "b1", name: "cat.png", contentType: "image/png", size: 3 }] })]
+    fake.on("rookery.blobs", "Blobs.get", async () => ({ id: "b1", name: "cat.png", contentType: "image/png", size: 3 }) as never)
+    fake.on("rookery.blobs", "Blobs.read", async () => new Uint8Array([1, 2, 3]) as never)
+    store.ensure()
+    await until(() => store.loaded(), "the list")
+    const el = document.createElement("div")
+    document.body.appendChild(el)
+    const r = createRoot(el)
+    act(() => r.render(createElement(p.page.render, { target: { kind: kinds(NS).conversation, id: c.id } })))
+    live.push(() => {
+      act(() => r.unmount())
+      el.remove()
+    })
+    await until(() => !!el.querySelector(".rk-chat__media img"), "the image")
+    act(() => (el.querySelector(".rk-chat__media img")!.closest("button, [role=button]") as HTMLElement).click())
+    await until(() => !!document.querySelector("[data-part=media-viewer]"), "the viewer")
   })
 
   test("an archived conversation is read only", async () => {

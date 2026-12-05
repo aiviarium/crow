@@ -607,7 +607,8 @@ function PromptBox(p: {
     )
     if (sent) {
       for (const a of files) if (a.preview) URL.revokeObjectURL(a.preview)
-      setAttached([])
+      // Only what went: a file added while the prompt was on its way is the next message's.
+      setAttached((now) => now.filter((a) => !files.includes(a)))
     }
   }
 
