@@ -57,6 +57,8 @@
       let activeHull = null;
       let activeCfg = null;
       let transport = 'OFFLINE';
+      // Set when the hub refused the connection's token; the next token the page asks for is then renewed, not reused.
+      let tokenRefused = false;
       let moduleErrors = [];
       let trustNotice = null;
       let lastError = '';
@@ -281,7 +283,10 @@
           authorize: useRemote && App()?.AccessToken
             ? async ({ headers }) => {
                 let t = token;
-                try { t = (await App().AccessToken(cfg.remote.baseUrl)) || token; } catch (e) { console.warn('token renewal failed:', e); }
+                // After the hub refused the token (401/403), ask for a renewal whatever its expiry says.
+                const force = tokenRefused;
+                tokenRefused = false;
+                try { t = (await App().AccessToken(cfg.remote.baseUrl, force)) || token; } catch (e) { console.warn('token renewal failed:', e); }
                 if (t) headers.Authorization = 'Bearer ' + t;
               }
             : token ? ({ headers }) => { headers.Authorization = 'Bearer ' + token; } : undefined,
@@ -291,6 +296,7 @@
           },
           onModulesRejected: () => trustNotice?.refresh(),
           onConnectionChange: (st) => {
+            if (isAuthError(st.error)) tokenRefused = true;
             transport = transportLabel(st.binding, bridged);
             workspace?.refresh();
           },

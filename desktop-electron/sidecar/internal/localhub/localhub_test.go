@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -308,5 +309,103 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 	resp2, got2 := fetchMod()
 	if resp2.StatusCode != http.StatusOK || !bytes.Equal(got2, modBytes) {
 		t.Fatalf("cached module offline mismatch: status=%d got=%q", resp2.StatusCode, got2)
+	}
+}
+
+// peerFile is a peer hub's module endpoint: it answers the file under one extension, and 404 for the others.
+func peerFile(t *testing.T, hash []byte, ext string, body []byte, calls *atomic.Int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != web.FileName(hash, ext) {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestPeerModuleStoreAsksEveryPeerAtOnce(t *testing.T) {
+	old1, old2 := peerRequestTimeout, peerLookupTimeout
+	peerRequestTimeout, peerLookupTimeout = 5*time.Second, 5*time.Second
+	defer func() { peerRequestTimeout, peerLookupTimeout = old1, old2 }()
+	body := []byte("file contents")
+	hash := websign.FileHash(body)
+	var stuckCalls, goodCalls atomic.Int32
+	release := make(chan struct{})
+	stuck := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stuckCalls.Add(1)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer stuck.Close()
+	defer close(release)
+	good := peerFile(t, hash, "woff2", body, &goodCalls)
+
+	s := &peerModuleStore{cacheDir: t.TempDir()}
+	// The stuck peer is first: asked one after another, the lookup would wait for it before the good one.
+	s.addPeer(peerWebTarget{id: "stuck", baseURL: stuck.URL, client: &http.Client{}})
+	s.addPeer(peerWebTarget{id: "good", baseURL: good.URL, client: &http.Client{}})
+	start := time.Now()
+	got, ok := s.Open(hash)
+	if !ok || !bytes.Equal(got, body) {
+		t.Fatalf("Open = %q, %v", got, ok)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("a peer that does not answer held the lookup for %v", time.Since(start))
+	}
+	// The file is cached: with no peer at all it still opens.
+	if b, ok := (&peerModuleStore{cacheDir: s.cacheDir}).Open(hash); !ok || !bytes.Equal(b, body) {
+		t.Fatal("the file was not cached")
+	}
+}
+
+func TestPeerModuleStoreGivesUpOnAPeerThatDoesNotAnswer(t *testing.T) {
+	old1, old2 := peerRequestTimeout, peerLookupTimeout
+	peerRequestTimeout, peerLookupTimeout = 100*time.Millisecond, time.Second
+	defer func() { peerRequestTimeout, peerLookupTimeout = old1, old2 }()
+	release := make(chan struct{})
+	var calls atomic.Int32
+	stuck := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer stuck.Close()
+	defer close(release)
+	s := &peerModuleStore{cacheDir: t.TempDir()}
+	s.addPeer(peerWebTarget{id: "stuck", baseURL: stuck.URL, client: &http.Client{}})
+	start := time.Now()
+	if _, ok := s.Open(websign.FileHash([]byte("x"))); ok {
+		t.Fatal("found a file nobody has")
+	}
+	// One request timed out; the peer was not asked again under each of the other extensions.
+	if n := calls.Load(); n != 1 || time.Since(start) > 900*time.Millisecond {
+		t.Fatalf("%d requests in %v", n, time.Since(start))
+	}
+}
+
+func TestPeerModuleStoreUsesTheExtensionTheSchemaNames(t *testing.T) {
+	body := []byte("a file of a type no list names")
+	hash := websign.FileHash(body)
+	var calls atomic.Int32
+	peer := peerFile(t, hash, "qoi", body, &calls)
+	s := &peerModuleStore{cacheDir: t.TempDir()}
+	s.addPeer(peerWebTarget{id: "p", baseURL: peer.URL, client: &http.Client{}})
+	if _, ok := s.Open(hash); ok {
+		t.Fatal("found a file under an extension nobody said")
+	}
+	s2 := &peerModuleStore{cacheDir: t.TempDir()}
+	calls.Store(0)
+	s2.addPeer(peerWebTarget{id: "p", baseURL: peer.URL, client: &http.Client{},
+		extFor: func(h []byte) (string, bool) { return "qoi", bytes.Equal(h, hash) }})
+	if b, ok := s2.Open(hash); !ok || !bytes.Equal(b, body) || calls.Load() != 1 {
+		t.Fatalf("Open = %q, %v after %d requests", b, ok, calls.Load())
 	}
 }

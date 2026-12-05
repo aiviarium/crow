@@ -11,7 +11,6 @@ const require = createRequire(import.meta.url);
 const {
   startOIDCLogin,
   refreshOIDCToken,
-  loadOIDCTokens,
   discoverHubAuth,
   movedBase,
   ERR_SIGN_IN_CANCELLED,
@@ -123,15 +122,12 @@ test('OIDC PKCE S256 system/local login, cancel, 0600 persistence, and refresh',
   t.after(() => srv.close());
   baseURL = `http://127.0.0.1:${srv.address().port}`;
 
-  const tokenFile = path.join(dir, 'oidc-tokens.json');
-
   // 1. System mode with openURL triggering /authorize -> /callback.
   let openedURL = '';
   const sess = await startOIDCLogin({
     issuer: baseURL,
     clientId: 'crow-desktop',
     mode: 'system',
-    tokenStorePath: tokenFile,
     openURL: (u) => {
       openedURL = u;
       fetch(u).catch(() => {});
@@ -142,11 +138,6 @@ test('OIDC PKCE S256 system/local login, cancel, 0600 persistence, and refresh',
   const toks = await sess.wait(10_000);
   assert.equal(toks.accessToken, 'access-tok-1');
   assert.equal(toks.refreshToken, expectedRefresh);
-
-  const st = fs.statSync(tokenFile);
-  assert.equal(st.mode & 0o777, 0o600);
-  const loaded = loadOIDCTokens(tokenFile);
-  assert.equal(loaded.accessToken, 'access-tok-1');
 
   // 2. Local mode with prompt=login.
   const localSess = await startOIDCLogin({

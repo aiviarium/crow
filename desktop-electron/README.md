@@ -80,9 +80,11 @@ page ── window.sparrowHost (/host.js served by src/web.ts)
 
   `"disableGpuSandbox": true` adds `--disable-gpu-sandbox` (off by default). Both settings are in `~/.config/crow-desktop-electron/electron-settings.json`; `CROW_ELECTRON_WEBGPU` and `CROW_ELECTRON_DISABLE_GPU_SANDBOX` (`0` or `1`) override them. `node test/gpu-check.mjs [--ozone-platform=x11]` prints the platform, switches, GPU status, and adapter.
 - **Context menu.** `src/main.ts` adds spelling suggestions, cut, copy, paste, select all, links, and Inspect in development builds.
-- **In-window sign-in** (`oidcBrowser: "local"`) opens the identity provider in a separate window without the preload and in its own session (`persist:signin`), closing when sign-in returns to the app.
+- **In-window sign-in** (`oidcBrowser: "local"`) opens the identity provider in a separate window without the preload and in its own session (`persist:signin`), closing when sign-in returns to the app. Closing it by hand cancels the sign-in and stops its callback server. Only the sign-in the app started opens there; any other link leaves for the system browser. A sign-in that fails stays on the callback page, which shows the error and a "Back to Crow" link, instead of reloading the app.
 - **Ctrl+Alt+Shift+R** is caught in `before-input-event` on both windows and calls `EscapeHotkey`.
-- **sparrow:// links.** A second launch with a link hands it to the running window (`second-instance`), emitting `sparrow:link`.
+- **sparrow:// links.** A second launch with a link hands it to the running window (`second-instance`), emitting `sparrow:link`. `PendingConnectURI` hands a link over once, so a reload does not run it again.
+- **Tokens at rest.** `config.json` holds the saved hubs' tokens, refresh tokens and peer credentials sealed with Electron `safeStorage` (the OS keychain), as `safe:v1:` values. A config from before this is sealed at the next start, and `oidc-tokens.json` of older versions is deleted. A value the keychain can no longer open is dropped, which signs that hub out. Where there is no keychain (a Linux without a Secret Service or kwallet, where `safeStorage` falls back to a fixed key), the file stays plaintext, readable by its owner only (mode 0600).
+- **Renewing a token.** `AccessToken(baseURL, force)` renews a direct hub's token before it expires. The page passes `force` after the hub answered 401 or 403, which renews it whatever its expiry says. A sign-in kept through an address redirect is saved under the address the hub redirected to.
 
 ## Security
 
@@ -96,6 +98,6 @@ page ── window.sparrowHost (/host.js served by src/web.ts)
 
 - `npm run typecheck`: TypeScript type-check of `src/`.
 - `npm run test:go`: Go vet/tests for `sidecar/`, `internal/localhub`, and `internal/forward`.
-- `npm run test:unit`: `test/unit.test.mjs` (protocol, updates), `test/app.test.mjs` (`DesktopApp`, connect URIs, trust, recovery, user links), `test/web.test.mjs` (CSP, static serving), `test/oidc.test.mjs` (PKCE, persistence, refresh).
+- `npm run test:unit`: `test/unit.test.mjs` (protocol, updates), `test/app.test.mjs` (`DesktopApp`, connect URIs, trust, recovery, user links), `test/web.test.mjs` (CSP, static serving), `test/oidc.test.mjs` (PKCE, refresh, the callback page).
 - `npm run test:smoke` (`test/smoke.test.mjs`, Playwright's `_electron`): starts the app in a temporary data directory under `xvfb-run` or `--ozone-platform=headless`. Checks no Node globals, `HubConfig` and error round trip, hub UI rendering without CSP violations, workspace connected over native WebTransport (`WT`), hub published for local programs, direct WebTransport session, and second-instance `sparrow://` link handoff. `CROW_SMOKE_APP=dist/linux-unpacked/crow-desktop-electron` runs a packaged build and checks devtools stay closed.
 - `node test/visible-shot.mjs out.png`: opens the window on the display, saves a screenshot and prints Chromium's GPU feature status.

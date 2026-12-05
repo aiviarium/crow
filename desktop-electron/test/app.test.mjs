@@ -14,11 +14,11 @@ const { DesktopApp } = require('../build/app/app.js');
 const KEY_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const KEY_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
-function makeApp(t, flags = {}) {
+function makeApp(t, flags = {}, opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crow-app-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const configPath = path.join(dir, 'config.json');
-  const app = new DesktopApp({ configPath, ...flags });
+  const app = new DesktopApp({ configPath, ...flags }, opts);
   app.prepareConfig();
   const events = [];
   let reloaded = 0;
@@ -165,18 +165,15 @@ test('CancelOIDCLogin and ReopenOIDCLogin without sign-in', (t) => {
   assert.throws(() => app.ReopenOIDCLogin(), /no sign-in is waiting/);
 });
 
-test('SignOut keeps hub, clears tokens, removes oidc-tokens.json, and marks signedOut', async (t) => {
-  const { app, dir } = makeApp(t);
+test('SignOut keeps hub, clears tokens, and marks signedOut', async (t) => {
+  const { app } = makeApp(t);
   app.SaveRemote('Prod', 'https://hub.example.com/', 'tok', '');
-  const tokensFile = path.join(dir, 'oidc-tokens.json');
-  fs.writeFileSync(tokensFile, '{}', { mode: 0o600 });
 
   const cfg = await app.SignOut('');
   assert.equal(cfg.remote, undefined);
   assert.equal(cfg.activeProfileId, undefined);
   assert.equal(cfg.savedProfiles.length, 1);
   assert.equal(cfg.savedProfiles[0].token, undefined);
-  assert.equal(fs.existsSync(tokensFile), false);
 
   await assert.rejects(() => app.SignOut('direct:https://nope.example'), /not found/);
 
@@ -318,4 +315,272 @@ test('AddUserLink at the address a hub moved to replaces the old link and keeps 
   assert.deepEqual(cfg.savedProfiles[0].rootKeys, [KEY_A]);
   assert.deepEqual(removed, [oldLink]);
   assert.equal(added.at(-1).baseUrl, 'https://hub.example.com:7443');
+});
+
+// ----- Sign-in tokens: keying, sealing, forced renewal, deep links, failures -----
+
+// A fake identity provider: discovery, an authorize step that sends the browser straight back, and a token endpoint.
+async function fakeIdP(t, { fail = false } = {}) {
+  const seen = { refreshGrants: [] };
+  const srv = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/.well-known/openid-configuration') {
+      const origin = `http://127.0.0.1:${srv.address().port}`;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token` }));
+    } else if (u.pathname === '/authorize') {
+      const back = new URL(u.searchParams.get('redirect_uri'));
+      if (fail) back.searchParams.set('error', 'access_denied');
+      else back.searchParams.set('code', 'code-1');
+      back.searchParams.set('state', u.searchParams.get('state'));
+      res.writeHead(302, { Location: back.toString() });
+      res.end();
+    } else if (u.pathname === '/token') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+      if (form.get('grant_type') === 'refresh_token') seen.refreshGrants.push(form.get('refresh_token'));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify(
+          form.get('grant_type') === 'refresh_token'
+            ? { access_token: 'access-renewed', refresh_token: 'refresh-2', expires_in: 3600 }
+            : { access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3600 },
+        ),
+      );
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => srv.close());
+  return { issuer: `http://127.0.0.1:${srv.address().port}`, seen };
+}
+
+// hubFetch answers a hub's /sparrow/auth as an OIDC hub, as one that redirected from `asked` to `landed` when given.
+function hubFetch(issuer, { asked = '', landed = '' } = {}) {
+  return async (url, init) => {
+    if (String(url).endsWith('/sparrow/auth')) {
+      const redirected = asked !== '' && String(url) === `${asked}/sparrow/auth`;
+      return {
+        ok: true,
+        status: 200,
+        redirected,
+        url: redirected ? `${landed}/sparrow/auth` : String(url),
+        json: async () => ({ modes: ['oidc'], oidc: { issuer, clientId: 'crow' } }),
+      };
+    }
+    return globalThis.fetch(url, init);
+  };
+}
+
+// followAuth plays the browser: the identity provider sends it to the callback, which answers.
+async function followAuth(authUrl) {
+  const r1 = await fetch(authUrl, { redirect: 'manual' });
+  return fetch(r1.headers.get('location'), { redirect: 'manual' });
+}
+
+// onDisk reads the config file back with every sealed value opened, as the app holds it.
+function onDisk(configPath) {
+  const open = (v) =>
+    typeof v === 'string' && v.startsWith('safe:v1:')
+      ? fakeBox.open(v)
+      : Array.isArray(v)
+        ? v.map(open)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, open(x)]))
+          : v;
+  return open(JSON.parse(fs.readFileSync(configPath, 'utf8')));
+}
+
+// fakeBox seals as base64, which is enough to tell sealed from plain.
+const fakeBox = {
+  seal: (plain) => 'safe:v1:' + Buffer.from(plain).toString('base64'),
+  open: (sealed) => Buffer.from(sealed.slice('safe:v1:'.length), 'base64').toString('utf8'),
+};
+
+test('a sign-in through a redirect is kept under the hub address it redirected to', async (t) => {
+  const idp = await fakeIdP(t);
+  const asked = 'https://hub.example.com';
+  const landed = 'https://hub.example.com:8443';
+  const { app, configPath } = makeApp(t, {}, { fetch: hubFetch(idp.issuer, { asked, landed }), secrets: fakeBox });
+  app.setShell({ openURL: (u) => void followAuth(u), emit() {}, reloadApp() {}, showWindow() {} });
+
+  const res = await app.StartOIDCLogin(asked, 'system');
+  assert.equal(res.tokens.accessToken, 'access-1');
+  // The page saves the hub under the address its discovery named, and may ask for the sign-in under either one.
+  const cfg = app.SaveRemote('Hub', landed, res.tokens.accessToken, '');
+  assert.ok(cfg.savedProfiles.some((p) => p.id === `direct:${landed}`));
+  const prof = onDisk(configPath).savedProfiles.find((p) => p.id === `direct:${landed}`);
+  assert.equal(prof.refreshToken, 'refresh-1');
+  assert.equal(prof.issuer, idp.issuer);
+  assert.equal(prof.clientId, 'crow');
+  assert.ok(app.ConsumeOIDCToken(asked), 'the sign-in is found under the address it was asked at');
+  assert.equal(app.ConsumeOIDCToken(landed), null, 'and is handed over once');
+});
+
+test('tokens and credentials are sealed in the config file, and read back', async (t) => {
+  const { app, configPath } = makeApp(t, {}, { secrets: fakeBox });
+  app.SaveRemote('Hub', 'https://hub.example.com', 'access-secret', '');
+  const text = fs.readFileSync(configPath, 'utf8');
+  assert.ok(!text.includes('access-secret'), 'no token in the clear on disk');
+  assert.ok(text.includes('safe:v1:'));
+  assert.equal(JSON.parse(text).remote.token, fakeBox.seal('access-secret'));
+
+  const again = new DesktopApp({ configPath }, { secrets: fakeBox });
+  again.prepareConfig();
+  assert.equal(again.HubConfig().remote.token, 'access-secret');
+  assert.equal(again.HubConfig().savedProfiles[0].token, 'access-secret');
+});
+
+test('a config written before sealing is sealed on start, and a sealed token the keychain cannot open is dropped', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crow-app-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const configPath = path.join(dir, 'config.json');
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      savedProfiles: [
+        { id: 'direct:https://a.example', name: 'A', kind: 'direct', baseUrl: 'https://a.example', token: 't-a', refreshToken: 'r-a' },
+        { id: 'direct:https://b.example', name: 'B', kind: 'direct', baseUrl: 'https://b.example', token: 'safe:v1:' + Buffer.from('gone').toString('base64') },
+      ],
+    }),
+  );
+  const brokenBox = { seal: fakeBox.seal, open: (s) => (s.includes('Z29uZQ') ? (() => { throw new Error('cannot decrypt'); })() : fakeBox.open(s)) };
+  const app = new DesktopApp({ configPath }, { secrets: brokenBox });
+  app.prepareConfig();
+  assert.equal(app.HubConfig().savedProfiles[0].token, 't-a');
+  const text = fs.readFileSync(configPath, 'utf8');
+  assert.ok(!text.includes('r-a') && !text.includes('"t-a"'), 'the old plaintext is gone from the file');
+  const [a, b] = onDisk(configPath).savedProfiles;
+  assert.equal(a.token, 't-a');
+  assert.equal(a.refreshToken, 'r-a');
+  assert.equal(b.token, undefined);
+});
+
+test('without a keychain the config stays readable to its owner only', (t) => {
+  const { app, configPath } = makeApp(t);
+  app.SaveRemote('Hub', 'https://hub.example.com', 'tok-plain', '');
+  assert.equal(fs.statSync(configPath).mode & 0o777, 0o600);
+  assert.ok(fs.readFileSync(configPath, 'utf8').includes('tok-plain'));
+});
+
+test('the old plaintext oidc-tokens.json is removed at start', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crow-app-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const legacy = path.join(dir, 'oidc-tokens.json');
+  fs.writeFileSync(legacy, '{"refreshToken":"old"}', { mode: 0o600 });
+  new DesktopApp({ configPath: path.join(dir, 'config.json') }).prepareConfig();
+  assert.equal(fs.existsSync(legacy), false);
+});
+
+test('AccessToken renews a token that has not expired only when forced', async (t) => {
+  const idp = await fakeIdP(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crow-app-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const configPath = path.join(dir, 'config.json');
+  const base = 'https://hub.example.com';
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      savedProfiles: [
+        {
+          id: `direct:${base}`,
+          name: 'Hub',
+          kind: 'direct',
+          baseUrl: base,
+          token: 'access-old',
+          refreshToken: 'refresh-1',
+          issuer: idp.issuer,
+          clientId: 'crow',
+          tokenExpiry: new Date(Date.now() + 3600_000).toISOString(),
+        },
+      ],
+    }),
+  );
+  const app = new DesktopApp({ configPath }, { secrets: fakeBox });
+  app.prepareConfig();
+  assert.equal(await app.AccessToken(base), 'access-old');
+  assert.equal(await app.AccessToken(base, false), 'access-old');
+  assert.deepEqual(idp.seen.refreshGrants, []);
+  assert.equal(await app.AccessToken(base, true), 'access-renewed');
+  assert.deepEqual(idp.seen.refreshGrants, ['refresh-1']);
+  assert.equal(await app.AccessToken(base), 'access-renewed', 'the renewed token is the one kept');
+  assert.ok(!fs.readFileSync(configPath, 'utf8').includes('refresh-2'), 'and is saved sealed');
+});
+
+test('a sparrow:// link is handed over once, whether it came on the command line or while running', (t) => {
+  const link = `sparrow://connect?url=${encodeURIComponent('https://hub.example.com')}`;
+  const first = makeApp(t, { connectUri: link });
+  assert.equal(first.app.PendingConnectURI(), link);
+  assert.equal(first.app.PendingConnectURI(), '', 'a reload does not run it again');
+
+  const { app, events, getShown } = makeApp(t);
+  app.openLink(link);
+  assert.equal(events.at(-1).name, 'sparrow:link');
+  assert.equal(getShown(), 1);
+  assert.equal(app.PendingConnectURI(), link);
+  assert.equal(app.PendingConnectURI(), '');
+  app.openLink('https://not-a-sparrow-link.example');
+  assert.equal(app.PendingConnectURI(), '', 'a link that is not valid is not kept');
+});
+
+test('a failed sign-in in the app window stays on its error page, a good one reloads the app', async (t) => {
+  const back = 'http://127.0.0.1:5999/';
+  for (const fail of [true, false]) {
+    const idp = await fakeIdP(t, { fail });
+    const { app, getReloaded } = makeApp(t, {}, { fetch: hubFetch(idp.issuer) });
+    const res = await app.StartOIDCLogin('https://hub.example.com', 'local', back);
+    assert.equal(res.pending, true);
+    const done = app.WaitOIDCLogin().then(
+      () => null,
+      (e) => e,
+    );
+    const page = await followAuth(res.authUrl);
+    const err = await done;
+    await new Promise((r) => setTimeout(r, 200));
+    if (fail) {
+      assert.equal(page.status, 400);
+      const html = await page.text();
+      assert.match(html, /Sign-in failed/);
+      assert.match(html, /access_denied/);
+      assert.match(html, /<a href="http:\/\/127\.0\.0\.1:5999\/">Back to Crow<\/a>/);
+      assert.match(String(err), /access_denied/);
+      assert.equal(getReloaded(), 0, 'the error is not wiped by a reload');
+    } else {
+      assert.equal(err, null);
+      assert.equal(page.status, 302);
+      assert.equal(getReloaded(), 1);
+    }
+  }
+});
+
+test('only the sign-in that is waiting counts as the sign-in page', async (t) => {
+  const idp = await fakeIdP(t);
+  const { app } = makeApp(t, {}, { fetch: hubFetch(idp.issuer) });
+  assert.equal(app.isOIDCAuthURL(`${idp.issuer}/authorize`), false);
+  const res = await app.StartOIDCLogin('https://hub.example.com', 'local', 'http://127.0.0.1:5999/');
+  assert.equal(app.isOIDCAuthURL(res.authUrl), true);
+  assert.equal(app.isOIDCAuthURL('https://evil.example/'), false);
+  app.CancelOIDCLogin();
+  assert.equal(app.isOIDCAuthURL(res.authUrl), false);
+});
+
+test('safeStorageBox seals through the keychain, and gives none where there is no real one', () => {
+  const { safeStorageBox } = require('../build/app/secrets.js');
+  const ss = (over) => ({
+    isEncryptionAvailable: () => true,
+    encryptString: (s) => Buffer.from(`enc(${s})`),
+    decryptString: (b) => b.toString().slice(4, -1),
+    ...over,
+  });
+  const box = safeStorageBox(ss());
+  const sealed = box.seal('secret');
+  assert.ok(sealed.startsWith('safe:v1:'));
+  assert.equal(box.open(sealed), 'secret');
+  assert.equal(safeStorageBox(ss({ isEncryptionAvailable: () => false })), null);
+  assert.equal(safeStorageBox(ss({ getSelectedStorageBackend: () => 'basic_text' })), null, 'a fixed key is no keychain');
+  assert.notEqual(safeStorageBox(ss({ getSelectedStorageBackend: () => 'gnome_libsecret' })), null);
+  assert.equal(safeStorageBox(ss({ isEncryptionAvailable: () => { throw new Error('not ready'); } })), null);
 });

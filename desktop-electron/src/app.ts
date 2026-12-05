@@ -8,6 +8,7 @@ import {
   refreshOIDCToken,
   startOIDCLogin,
 } from './oidc';
+import { openConfig, type SecretBox, sealConfig } from './secrets';
 import { keyID, sameKeys } from './trust';
 import type {
   AppSettings,
@@ -85,11 +86,14 @@ function profileBaseURL(p: SavedProfile): string {
   return p.baseUrl ?? '';
 }
 
-function loadDesktopConfig(configPath: string): DesktopConfig {
+function loadDesktopConfig(configPath: string, box: SecretBox | null): DesktopConfig {
   if (!configPath) return {};
   try {
     const raw = fs.readFileSync(configPath, 'utf8');
-    return JSON.parse(raw) as DesktopConfig;
+    const cfg = JSON.parse(raw) as DesktopConfig;
+    const lost = openConfig(cfg, box);
+    if (lost > 0) console.warn(`${lost} saved sign-in(s) could not be read from the keychain and were dropped; sign in again`);
+    return cfg;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
       console.warn(`ignoring malformed desktop config at ${configPath}:`, err);
@@ -98,10 +102,15 @@ function loadDesktopConfig(configPath: string): DesktopConfig {
   }
 }
 
-function saveDesktopConfig(configPath: string, cfg: DesktopConfig): void {
+// saveDesktopConfig writes the config with its tokens and credentials sealed by the OS keychain (the box), so a copy of
+// the file, a backup or another local user's read does not hold a usable refresh token. Where there is no keychain the
+// box is null and the file stays plaintext, readable by its owner only (0600).
+function saveDesktopConfig(configPath: string, cfg: DesktopConfig, box: SecretBox | null): void {
   if (!configPath) return;
   fs.mkdirSync(path.dirname(configPath), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  const tmp = `${configPath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(sealConfig(cfg, box), null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, configPath);
 }
 
 export class DesktopApp {
@@ -114,17 +123,39 @@ export class DesktopApp {
   private configPath = '';
   private localInfo: LocalHubInfo | null = null;
   private oidcSess: OIDCAuthSession | null = null;
+  private readonly secrets: SecretBox | null;
+  // Both are keyed by the hub's canonical address (see canonicalHub), the one SaveRemote and AddUserLink are given.
   private completedOIDC = new Map<string, OIDCTokens>();
   private lastOIDC = new Map<string, OIDCTokens>();
+  // The address a hub was asked at -> the canonical one its discovery named, for hubs that redirect.
+  private movedHubs = new Map<string, string>();
   private pendingConnectURI = '';
   private recovery: boolean;
   private userLinkStates = new Map<string, UserLinkEvent>();
   private refreshInFlight = new Map<string, Promise<string>>();
 
-  constructor(flags: CLIFlags = {}, opts: { fetch?: typeof globalThis.fetch } = {}) {
+  constructor(flags: CLIFlags = {}, opts: { fetch?: typeof globalThis.fetch; secrets?: SecretBox | null } = {}) {
     this.flags = flags;
     this.recovery = Boolean(flags.recovery);
     this.fetchFn = opts.fetch;
+    this.secrets = opts.secrets ?? null;
+  }
+
+  private saveConfig(): void {
+    saveDesktopConfig(this.configPath, this.cfg, this.secrets);
+  }
+
+  // canonicalHub is the address a hub is saved under: the one its discovery redirected to, when it did.
+  private canonicalHub(baseURL: string): string {
+    const base = normalizeBaseURL(baseURL);
+    return this.movedHubs.get(base) ?? base;
+  }
+
+  // forgetOIDC drops the sign-in kept in memory for a hub, so a later save cannot attach it again.
+  private forgetOIDC(baseURL: string): void {
+    const base = this.canonicalHub(baseURL);
+    this.completedOIDC.delete(base);
+    this.lastOIDC.delete(base);
   }
 
   setShell(shell: ShellCallbacks): void {
@@ -138,7 +169,16 @@ export class DesktopApp {
   // loadConfig reads desktop config and applies ephemeral CLI overrides before starting the sidecar.
   prepareConfig(): DesktopConfig {
     this.configPath = this.flags.configPath ?? '';
-    const cfg = loadDesktopConfig(this.configPath);
+    this.removeLegacyOIDCTokens();
+    const cfg = loadDesktopConfig(this.configPath, this.secrets);
+    // Rewrite a config that predates sealing, so its tokens leave the disk in plaintext now, not at the next change.
+    if (this.secrets && this.configPath && fs.existsSync(this.configPath)) {
+      try {
+        saveDesktopConfig(this.configPath, cfg, this.secrets);
+      } catch (err) {
+        console.warn('could not seal the desktop config:', err);
+      }
+    }
 
     if (this.flags.connectUri) {
       try {
@@ -189,18 +229,13 @@ export class DesktopApp {
     return out.length > 0 ? out : ['direct'];
   }
 
-  private oidcTokenStorePath(): string {
-    if (!this.configPath) return '';
-    return path.join(path.dirname(this.configPath), 'oidc-tokens.json');
-  }
-
-  private removeOIDCTokens(): void {
-    const p = this.oidcTokenStorePath();
-    if (p) {
-      try {
-        fs.rmSync(p, { force: true });
-      } catch {}
-    }
+  // removeLegacyOIDCTokens deletes oidc-tokens.json, a plaintext copy of the last sign-in that older versions wrote and
+  // nothing read back: the tokens that count are the saved profile's, sealed in the config.
+  private removeLegacyOIDCTokens(): void {
+    if (!this.configPath) return;
+    try {
+      fs.rmSync(path.join(path.dirname(this.configPath), 'oidc-tokens.json'), { force: true });
+    } catch {}
   }
 
   private scopedKeys(): ScopedKeys[] {
@@ -335,19 +370,23 @@ export class DesktopApp {
   }
 
   async StartOIDCLogin(baseURL: string, mode = '', returnURL = ''): Promise<OIDCLoginResult> {
-    const base = normalizeBaseURL(baseURL);
-    if (!base) {
+    const asked = normalizeBaseURL(baseURL);
+    if (!asked) {
       throw new Error('hub baseUrl is required');
     }
-    const disc = await discoverHubAuth(base, this.fetchFn);
+    const disc = await discoverHubAuth(asked, this.fetchFn);
     if (!disc.oidc?.issuer || !disc.oidc?.clientId) {
       throw new Error('hub does not advertise OIDC authentication');
     }
+    // The hub may sit elsewhere than it was asked at (http to https, a name sent on to its port). SaveRemote and
+    // AddUserLink are given that address, so the sign-in is kept under it, and under the asked one as an alias.
+    const base = disc.url ? normalizeBaseURL(disc.url) : asked;
+    if (base !== asked) this.movedHubs.set(asked, base);
 
     const effectiveMode = mode || this.cfg.oidcBrowser || 'system';
     const cbPort = this.cfg.oidcCallbackPort || 0;
-    const tokenPath = this.oidcTokenStorePath();
-    const prompt = (this.cfg.signedOut ?? []).includes(base) ? 'login' : undefined;
+    const signedOut = this.cfg.signedOut ?? [];
+    const prompt = signedOut.includes(base) || signedOut.includes(asked) ? 'login' : undefined;
 
     if (this.oidcSess) {
       this.oidcSess.cancel();
@@ -366,7 +405,6 @@ export class DesktopApp {
       mode: effectiveMode,
       openURL: effectiveMode === 'system' ? (u) => this.shell?.openURL(u) : undefined,
       localDoneURL: returnURL.trim(),
-      tokenStorePath: tokenPath,
       prompt,
       fetch: this.fetchFn,
       onComplete: (toks, err) => {
@@ -377,12 +415,14 @@ export class DesktopApp {
           }
           this.completedOIDC.set(base, toks);
           this.lastOIDC.set(base, toks);
-          if (this.cfg.signedOut?.includes(base)) {
-            this.cfg.signedOut = this.cfg.signedOut.filter((u) => u !== base);
-            saveDesktopConfig(this.configPath, this.cfg);
+          if (this.cfg.signedOut?.some((u) => u === base || u === asked)) {
+            this.cfg.signedOut = this.cfg.signedOut.filter((u) => u !== base && u !== asked);
+            this.saveConfig();
           }
         }
-        if (effectiveMode === 'local') {
+        // A failed sign-in in the app's own window stays on the callback page, which shows the error and a way back;
+        // reloading would wipe it and leave the person with no idea why they are not signed in.
+        if (effectiveMode === 'local' && !err) {
           setTimeout(() => this.shell?.reloadApp(), 50).unref?.();
         }
       },
@@ -390,7 +430,7 @@ export class DesktopApp {
 
     this.oidcSess = sess;
     this.cfg.oidcBrowser = effectiveMode;
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
 
     if (effectiveMode === 'local') {
       return { mode: 'local', authUrl: sess.authUrl, pending: true };
@@ -398,6 +438,18 @@ export class DesktopApp {
 
     const toks = await sess.wait(5 * 60 * 1000);
     return { mode: 'system', authUrl: sess.authUrl, tokens: toks };
+  }
+
+  // isOIDCAuthURL tells whether url is the page of the sign-in that is waiting, so the shell opens only that one in its
+  // sign-in window.
+  isOIDCAuthURL(url: string): boolean {
+    const want = this.oidcSess?.authUrl;
+    if (!want) return false;
+    try {
+      return new URL(url).href === new URL(want).href;
+    } catch {
+      return false;
+    }
   }
 
   CancelOIDCLogin(): void {
@@ -422,7 +474,7 @@ export class DesktopApp {
   }
 
   ConsumeOIDCToken(baseURL: string): OIDCTokens | null {
-    const base = normalizeBaseURL(baseURL);
+    const base = this.canonicalHub(baseURL);
     const toks = this.completedOIDC.get(base) ?? null;
     this.completedOIDC.delete(base);
     return toks;
@@ -481,7 +533,7 @@ export class DesktopApp {
       token: tok,
     };
     this.keepTrust(prof, keys);
-    const last = this.lastOIDC.get(base);
+    const last = this.lastOIDC.get(this.canonicalHub(base));
     if (last && last.accessToken === tok) {
       prof.refreshToken = last.refreshToken;
       prof.tokenExpiry = last.expiresAt;
@@ -490,14 +542,14 @@ export class DesktopApp {
     }
     this.cfg.savedProfiles = upsertProfile(this.cfg.savedProfiles ?? [], prof);
     this.cfg.activeProfileId = profID;
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     return this.HubConfig();
   }
 
   ClearRemote(): BootConfig {
     delete this.cfg.remote;
     delete this.cfg.activeProfileId;
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     return this.HubConfig();
   }
 
@@ -525,7 +577,7 @@ export class DesktopApp {
     this.cfg.oidcBrowser = s.oidcBrowser;
     this.cfg.oidcCallbackPort = s.oidcCallbackPort;
     this.cfg.rootKeys = keys;
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     return this.HubConfig();
   }
 
@@ -547,7 +599,7 @@ export class DesktopApp {
     if (this.cfg.remote?.baseUrl && `direct:${this.cfg.remote.baseUrl}` === id) {
       this.cfg.remote.name = trimmed;
     }
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     return this.HubConfig();
   }
 
@@ -560,7 +612,7 @@ export class DesktopApp {
       await this.sidecar.removePeer(trimmed);
     }
     this.cfg.peers = (this.cfg.peers ?? []).filter((p) => p.id !== trimmed);
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     return this.HubConfig();
   }
 
@@ -573,7 +625,7 @@ export class DesktopApp {
     this.cfg.activeProfileId = found.id;
     if (found.kind === 'user-link') {
       delete this.cfg.remote;
-      saveDesktopConfig(this.configPath, this.cfg);
+      this.saveConfig();
       if (!found.token) {
         throw new Error('sign in to this hub again');
       }
@@ -590,7 +642,7 @@ export class DesktopApp {
     } else {
       delete this.cfg.remote;
     }
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     if (found.kind === 'peer') {
       throw new Error('hubs linked by invite are no longer supported: forget this one and add the hub by its address');
     }
@@ -614,6 +666,7 @@ export class DesktopApp {
         delete p.tokenExpiry;
         found = true;
         this.markSignedOut(profileBaseURL(p));
+        this.forgetOIDC(profileBaseURL(p));
         if (p.kind === 'user-link' && p.linkId) {
           linkId = p.linkId;
         }
@@ -624,10 +677,10 @@ export class DesktopApp {
     }
     if (this.cfg.remote?.baseUrl && `direct:${this.cfg.remote.baseUrl}` === targetId) {
       this.markSignedOut(this.cfg.remote.baseUrl);
+      this.forgetOIDC(this.cfg.remote.baseUrl);
     }
     this.leaveRemote(targetId);
-    this.removeOIDCTokens();
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     if (linkId) {
       await this.stopUserLink(linkId);
     }
@@ -645,6 +698,7 @@ export class DesktopApp {
         continue;
       }
       this.markSignedOut(profileBaseURL(p));
+      this.forgetOIDC(profileBaseURL(p));
       if (p.kind === 'peer' && p.peer) {
         peerId = p.peer.id;
       } else if (p.kind === 'user-link' && p.linkId) {
@@ -653,8 +707,7 @@ export class DesktopApp {
     }
     this.cfg.savedProfiles = kept;
     this.leaveRemote(targetId);
-    this.removeOIDCTokens();
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
 
     if (linkId) {
       await this.stopUserLink(linkId);
@@ -693,7 +746,7 @@ export class DesktopApp {
         delete p.pendingKeys;
       }
     }
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     return this.HubConfig();
   }
 
@@ -718,7 +771,7 @@ export class DesktopApp {
       token: tok,
       linkId: existing?.linkId || this.freeLinkID(base),
     };
-    const last = this.lastOIDC.get(base);
+    const last = this.lastOIDC.get(this.canonicalHub(base));
     if (last && last.accessToken === tok) {
       prof.refreshToken = last.refreshToken;
       prof.tokenExpiry = last.expiresAt;
@@ -736,7 +789,7 @@ export class DesktopApp {
     this.cfg.savedProfiles = upsertProfile(this.cfg.savedProfiles ?? [], prof);
     this.cfg.activeProfileId = profID;
     delete this.cfg.remote;
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
 
     if (moved?.linkId) await this.stopUserLink(moved.linkId);
     await this.startUserLink(prof);
@@ -757,13 +810,15 @@ export class DesktopApp {
     return out;
   }
 
-  async AccessToken(baseURL: string): Promise<string> {
+  // AccessToken is the token for a direct hub, renewed first when it is about to run out. The page passes force after
+  // the hub refused the token it had (a revocation, a clock that is off), which renews it whatever its expiry says.
+  async AccessToken(baseURL: string, force = false): Promise<string> {
     const base = normalizeBaseURL(baseURL);
     const prof = (this.cfg.savedProfiles ?? []).find((p) => p.kind === 'direct' && p.baseUrl === base);
     if (!prof) {
       return this.cfg.remote?.baseUrl === base ? (this.cfg.remote.token ?? '') : '';
     }
-    return this.profileToken(prof.id, false);
+    return this.profileToken(prof.id, Boolean(force));
   }
 
   EnterRecovery(): void {
@@ -865,7 +920,7 @@ export class DesktopApp {
             this.cfg.remote.token = refreshed.accessToken;
           }
           try {
-            saveDesktopConfig(this.configPath, this.cfg);
+            this.saveConfig();
           } catch (err) {
             console.warn('could not save renewed token:', err);
           }
@@ -950,7 +1005,7 @@ export class DesktopApp {
       delete p.rootKeys;
       p.pendingKeys = [...adv];
     }
-    saveDesktopConfig(this.configPath, this.cfg);
+    this.saveConfig();
     if (changed) {
       console.warn(`a hub's module publisher changed; asking before trusting it (${p.name})`);
       const ev: TrustEvent = {

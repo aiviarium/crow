@@ -12,12 +12,14 @@ import {
   ipcMain,
   Menu,
   type MenuItemConstructorOptions,
+  safeStorage,
   session,
   shell,
   type WebContents,
 } from 'electron';
 import { DesktopApp, HOST_METHODS, type HostMethod } from './app';
 import { registerProtocol } from './protocol';
+import { safeStorageBox } from './secrets';
 import { Sidecar } from './sidecar';
 import type { CLIFlags } from './types';
 import { startUpdates } from './updates';
@@ -151,6 +153,7 @@ function run(): void {
   let win: BrowserWindow | null = null;
   let signinWin: BrowserWindow | null = null;
   let quitting = false;
+  const programmaticClose = new WeakSet<BrowserWindow>();
 
   const isAppURL = (u: string) => {
     try {
@@ -180,9 +183,15 @@ function run(): void {
     win.focus();
   }
 
+  // closeSignin closes the sign-in window on the app's own account (a sign-in that ended, a reload). A window the
+  // person closes themselves ends the sign-in instead, see openSignin.
   function closeSignin(): void {
-    if (signinWin && !signinWin.isDestroyed()) signinWin.close();
+    const w = signinWin;
     signinWin = null;
+    if (w && !w.isDestroyed()) {
+      programmaticClose.add(w);
+      w.close();
+    }
   }
 
   function reloadApp(): void {
@@ -220,6 +229,8 @@ function run(): void {
       if (isAppURL(target)) {
         event.preventDefault();
         reloadApp();
+      } else if (!isWebURL(target)) {
+        event.preventDefault();
       }
     };
     signinWin.webContents.on('will-navigate', back);
@@ -229,10 +240,16 @@ function run(): void {
       openExternal(u);
       return { action: 'deny' };
     });
-    signinWin.on('closed', () => {
-      signinWin = null;
+    const w = signinWin;
+    w.on('closed', () => {
+      if (signinWin === w) signinWin = null;
+      if (programmaticClose.has(w) || quitting) return;
+      // The person closed the window: the sign-in is over, so its callback server stops and the app comes back from
+      // the sign-in it was waiting on.
+      desktopApp?.CancelOIDCLogin();
+      if (win && !win.isDestroyed()) void win.loadURL(appURL);
     });
-    void signinWin.loadURL(url);
+    void w.loadURL(url);
   }
 
   function contextMenu(wc: WebContents, params: Electron.ContextMenuParams): void {
@@ -315,7 +332,10 @@ function run(): void {
     wc.on('will-navigate', (event, target) => {
       if (isAppURL(target)) return;
       event.preventDefault();
-      if (isWebURL(target)) openSignin(target);
+      // Only the sign-in the app started opens in the sign-in window; any other link leaves for the system browser,
+      // not into a window that keeps the identity provider's cookies.
+      if (desktopApp?.isOIDCAuthURL(target)) openSignin(target);
+      else openExternal(target);
     });
     wc.on('will-redirect', (event, target) => {
       if (!isAppURL(target)) event.preventDefault();
@@ -392,7 +412,7 @@ function run(): void {
     startUpdates({ app, env: process.env, platform: process.platform, enabled: settings.autoUpdate });
 
     const flags = parseCLIFlags(process.argv.slice(1), pendingOpenURL);
-    desktopApp = new DesktopApp(flags);
+    desktopApp = new DesktopApp(flags, { secrets: safeStorageBox(safeStorage) });
     desktopApp.setShell({
       openURL: openExternal,
       emit: (name, data) => {

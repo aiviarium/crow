@@ -1,8 +1,6 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 import type { AuthDiscovery, OIDCTokens } from './types';
 
 export const ERR_SIGN_IN_CANCELLED = 'sign-in cancelled';
@@ -26,7 +24,6 @@ export interface OIDCLoginOptions {
   localDoneURL?: string;
   onComplete?: (tokens: OIDCTokens | null, err: Error | null) => void;
   fetch?: typeof globalThis.fetch;
-  tokenStorePath?: string;
   prompt?: string;
 }
 
@@ -195,16 +192,6 @@ export async function refreshOIDCToken(
   return postTokenForm(f, meta.token_endpoint, issuer, clientId, form, refreshToken);
 }
 
-export function saveOIDCTokens(filePath: string, tokens: OIDCTokens | null | undefined): void {
-  if (!filePath || !tokens) return;
-  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(filePath, JSON.stringify(tokens, null, 2), { mode: 0o600 });
-}
-
-export function loadOIDCTokens(filePath: string): OIDCTokens {
-  return JSON.parse(fs.readFileSync(filePath, 'utf8')) as OIDCTokens;
-}
-
 function writeOIDCCallbackPage(
   res: http.ServerResponse,
   ok: boolean,
@@ -218,14 +205,19 @@ function writeOIDCCallbackPage(
     return;
   }
   const heading = ok ? 'Signed in to Crow' : 'Sign-in failed';
+  // A failed sign-in in the app's own window has no page to go back to by itself: link to the app, which stays where it was.
+  const back =
+    !ok && mode === 'local' && (localDoneURL.startsWith('http://') || localDoneURL.startsWith('https://'))
+      ? `<a href="${escapeHTML(localDoneURL)}">Back to Crow</a>`
+      : '';
   const autoClose = ok
     ? `<script>try{window.opener&&window.opener.postMessage({type:'sparrow-oidc-done'},'*');}catch(e){} setTimeout(function(){window.close();},400);</script>`
     : '';
   const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Crow sign-in</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0c0c;color:#ededed;font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;}
 .card{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:420px;padding:28px 32px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:#111;text-align:center;}
-h1{margin:0;font-size:17px;font-weight:600;}p{margin:0;color:#a8a8a8;}.failed h1{color:#ff6369;}</style></head>
-<body><div class="card${ok ? '' : ' failed'}">${crowIconSVG}<h1>${heading}</h1><p>${escapeHTML(message)}</p></div>${autoClose}</body></html>`;
+h1{margin:0;font-size:17px;font-weight:600;}p{margin:0;color:#a8a8a8;}.failed h1{color:#ff6369;}a{color:#ededed;}</style></head>
+<body><div class="card${ok ? '' : ' failed'}">${crowIconSVG}<h1>${heading}</h1><p>${escapeHTML(message)}</p>${back}</div>${autoClose}</body></html>`;
   res.writeHead(ok ? 200 : 400, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -317,11 +309,6 @@ export async function startOIDCLogin(opts: OIDCLoginOptions): Promise<OIDCAuthSe
         code_verifier: verifier,
       });
       const toks = await postTokenForm(f, meta.token_endpoint, issuer, clientId, form);
-      if (opts.tokenStorePath) {
-        try {
-          saveOIDCTokens(opts.tokenStorePath, toks);
-        } catch {}
-      }
       opts.onComplete?.(toks, null);
       writeOIDCCallbackPage(res, true, 'Signed in to Crow. You may close this window.', localDoneURL, mode);
       finish(toks, null);
