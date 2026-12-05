@@ -313,6 +313,25 @@ describe("what the composer sends", () => {
     await until(() => !view.el.querySelector("[data-part=composer-attachments]"), "the attachments gone")
   })
 
+  it("sends an image alone, without any text, and clears it", async () => {
+    const { a, ui } = await setup({})
+    const sent = spy(a)
+    const { view } = await chat(a, ui)
+    await until(() => !!view.el.querySelector('[aria-label="Attach"]'), "the Attach button")
+    paste(view.el.querySelector<HTMLElement>("[data-part=composer-input]")!, [
+      new File([new Uint8Array([4, 5])], "only.png", { type: "image/png" }),
+    ])
+    await until(() => !!view.el.querySelector("[data-part=composer-attachments]"), "the attachment")
+    // No text: Send is there all the same.
+    await until(() => !view.el.querySelector<HTMLButtonElement>("button[aria-label=Send]")?.disabled, "Send enabled")
+    act(() => view.el.querySelector<HTMLButtonElement>("button[aria-label=Send]")!.click())
+    await until(() => sent.length === 1, "the prompt")
+    const prompt = (sent[0] as { prompt: { text: string; attachments: { name: string }[] } }).prompt
+    expect(prompt.text).toBe("")
+    expect(prompt.attachments.map((x) => x.name)).toEqual(["only.png"])
+    await until(() => !view.el.querySelector("[data-part=composer-attachments]"), "the attachment gone")
+  })
+
   it("refuses files that are too much for one message", async () => {
     const { a, ui, toasts } = await setup({})
     const { view } = await chat(a, ui)
