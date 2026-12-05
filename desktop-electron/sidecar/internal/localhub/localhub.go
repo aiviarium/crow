@@ -127,7 +127,9 @@ type peerWebTarget struct {
 	baseURL    string
 	authHeader string
 	authFn     func() string // the current header, for a user link whose token changes
-	client     *http.Client
+	// extFor says what extension the remote hub's schema gives a file, when it is known.
+	extFor func(hash []byte) (string, bool)
+	client *http.Client
 }
 
 // peerModuleStore implements web.ModuleSource: serves from local ModulesDir
@@ -165,6 +167,19 @@ func (s *peerModuleStore) removePeer(id string) {
 	s.mu.Unlock()
 }
 
+// Timeouts of asking the peers for a file: each request, and the whole lookup, which the page's load waits for.
+// Every peer is asked at once, so one that cannot be reached costs the lookup its own request's time, not the sum.
+var (
+	peerRequestTimeout = 10 * time.Second
+	peerLookupTimeout  = 15 * time.Second
+)
+
+// unknownExts are tried for a file whose peer has not said what extension it has, for a peer that is not a user
+// link (those learn it from the remote schema, see UserLink.FileExt). The remote hub serves a file only under the
+// extension its schema gives it, so a short list leaves out the files of other types.
+var unknownExts = []string{"js", "mjs", "css", "json", "wasm", "svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "ico",
+	"woff", "woff2", "ttf", "otf", "txt", "md", "map", "html", "bin"}
+
 func (s *peerModuleStore) Open(hash []byte) ([]byte, bool) {
 	if s.local != nil {
 		if b, ok := s.local.Open(hash); ok {
@@ -180,44 +195,89 @@ func (s *peerModuleStore) Open(hash []byte) ([]byte, bool) {
 	s.mu.RLock()
 	peers := append([]peerWebTarget(nil), s.peers...)
 	s.mu.RUnlock()
+	if len(peers) == 0 {
+		return nil, false
+	}
 
-	// Try fetching from peer hubs via web.FileName(hash, ext) (which includes web.ModsPath).
+	// Ask every peer at once; the first verified answer wins and the others are cut off.
+	ctx, cancel := context.WithTimeout(context.Background(), peerLookupTimeout)
+	defer cancel()
+	found := make(chan []byte, len(peers))
+	var wg sync.WaitGroup
 	for _, peer := range peers {
-		for _, ext := range []string{"js", "css", "json", "wasm", "svg", "bin"} {
-			u := peer.baseURL + web.FileName(hash, ext)
-			req, err := http.NewRequest(http.MethodGet, u, nil)
-			if err != nil {
-				continue
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if body, ok := peer.fetch(ctx, hash); ok {
+				found <- body
+				cancel()
 			}
-			auth := peer.authHeader
-			if peer.authFn != nil {
-				auth = peer.authFn()
-			}
-			if auth != "" {
-				req.Header.Set("Authorization", auth)
-			}
-			resp, err := peer.client.Do(req)
-			if err != nil {
-				continue
-			}
-			if resp.StatusCode != http.StatusOK {
-				_ = resp.Body.Close()
-				continue
-			}
-			body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-			_ = resp.Body.Close()
-			if err != nil {
-				continue
-			}
-			if !bytes.Equal(websign.FileHash(body), hash) {
-				continue
-			}
-			_ = os.MkdirAll(s.cacheDir, 0o700)
-			_ = os.WriteFile(cachePath, body, 0o600)
+		}()
+	}
+	wg.Wait()
+	select {
+	case body := <-found:
+		_ = os.MkdirAll(s.cacheDir, 0o700)
+		_ = os.WriteFile(cachePath, body, 0o600)
+		return body, true
+	default:
+		return nil, false
+	}
+}
+
+// fetch asks one peer for the file by its hash, under the extension its remote schema names, or else each of
+// unknownExts. An answer that does not match the hash is not taken. A peer that cannot be reached is not asked
+// again under another extension: the answer would be the same.
+func (p peerWebTarget) fetch(ctx context.Context, hash []byte) ([]byte, bool) {
+	exts := unknownExts
+	if p.extFor != nil {
+		if ext, ok := p.extFor(hash); ok {
+			exts = []string{ext}
+		}
+	}
+	for _, ext := range exts {
+		body, reachable := p.fetchAs(ctx, hash, ext)
+		if body != nil {
 			return body, true
+		}
+		if !reachable || ctx.Err() != nil {
+			return nil, false
 		}
 	}
 	return nil, false
+}
+
+// fetchAs is one request. reachable is false when the peer did not answer.
+func (p peerWebTarget) fetchAs(ctx context.Context, hash []byte, ext string) (body []byte, reachable bool) {
+	rctx, cancel := context.WithTimeout(ctx, peerRequestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(rctx, http.MethodGet, p.baseURL+web.FileName(hash, ext), nil)
+	if err != nil {
+		return nil, true
+	}
+	auth := p.authHeader
+	if p.authFn != nil {
+		auth = p.authFn()
+	}
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, true
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, false
+	}
+	if !bytes.Equal(websign.FileHash(b), hash) {
+		return nil, true
+	}
+	return b, true
 }
 
 // Start launches an in-process Sparrow hub listening on 127.0.0.1 with both

@@ -57,6 +57,12 @@
       let activeHull = null;
       let activeCfg = null;
       let transport = 'OFFLINE';
+      // Set when the hub refused the connection's token; the next token the page asks for is then renewed, not reused.
+      let tokenRefused = false;
+      // The token the page last handed out came from a forced renewal. If the hub refuses that one too, a further
+      // renewal would only spend the rotating refresh token, so the page shows the sign-in instead.
+      let handedRenewed = false;
+      let signInShown = false;
       let moduleErrors = [];
       let trustNotice = null;
       let lastError = '';
@@ -281,7 +287,11 @@
           authorize: useRemote && App()?.AccessToken
             ? async ({ headers }) => {
                 let t = token;
-                try { t = (await App().AccessToken(cfg.remote.baseUrl)) || token; } catch (e) { console.warn('token renewal failed:', e); }
+                // After the hub refused the token (401/403), ask for a renewal whatever its expiry says.
+                const force = tokenRefused;
+                tokenRefused = false;
+                handedRenewed = force;
+                try { t = (await App().AccessToken(cfg.remote.baseUrl, force)) || token; } catch (e) { console.warn('token renewal failed:', e); }
                 if (t) headers.Authorization = 'Bearer ' + t;
               }
             : token ? ({ headers }) => { headers.Authorization = 'Bearer ' + token; } : undefined,
@@ -291,6 +301,20 @@
           },
           onModulesRejected: () => trustNotice?.refresh(),
           onConnectionChange: (st) => {
+            if (st.status === 'connected') {
+              handedRenewed = false;
+              signInShown = false;
+            } else if (isAuthError(st.error)) {
+              if (!handedRenewed) tokenRefused = true;
+              else if (!signInShown && isRemote()) {
+                signInShown = true;
+                ui.openSignIn(context, {
+                  hub: { url: cfg.remote.baseUrl, name: cfg.remote.name || hostOf(cfg.remote.baseUrl), rootKey: cfg.rootKeys?.[0] || '' },
+                  reason: 'expired',
+                  route: 'direct',
+                });
+              }
+            }
             transport = transportLabel(st.binding, bridged);
             workspace?.refresh();
           },

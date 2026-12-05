@@ -92,7 +92,8 @@ type UserLink struct {
 	ids      map[string]uint64 // "<name>@<major>" -> downstream facet ID, stable for the link's life
 	names    map[uint64]string // downstream facet ID -> facet name
 	nextID   uint64
-	ready    chan struct{} // closed once the first remote schema is known
+	files    map[string]string // the remote schema's files: hash -> extension
+	ready    chan struct{}     // closed once the first remote schema is known
 	readyOne sync.Once
 }
 
@@ -196,6 +197,14 @@ func (l *UserLink) State() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.state
+}
+
+// FileExt is the extension the remote hub's schema gives the file with this hash, if the schema lists it.
+func (l *UserLink) FileExt(hash []byte) (string, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ext, ok := l.files[string(hash)]
+	return ext, ok && ext != ""
 }
 
 // AuthHeader is the Authorization value for fetching the remote hub's web modules, from the current token.
@@ -406,6 +415,16 @@ func upEnd(sess *session.Session) error {
 // document the local hub holds stays, so integrations mounted for the interface (parrot.agents) find the facet; the
 // local hub checks it again. Other claims go, since the local hub would refuse the schema over them.
 func (l *UserLink) publish(remote *schema.Schema) {
+	// The remote hub serves a module or asset only under the extension its schema names, so keep what the schema
+	// says for the module store to ask for.
+	entries, _ := web.SchemaEntries(remote)
+	files := map[string]string{}
+	for _, f := range web.Files(entries) {
+		files[string(f.Hash)] = f.Ext
+	}
+	l.mu.Lock()
+	l.files = files
+	l.mu.Unlock()
 	sc := emptySchema()
 	l.mu.Lock()
 	for i := range remote.Facets {
@@ -580,7 +599,7 @@ func (i *Instance) AddUserLink(ctx context.Context, cfg UserLinkConfig) (*UserLi
 		Peer: &peerFlag,
 	}
 	base := strings.TrimRight(cfg.BaseURL, "/")
-	i.modStore.addPeer(peerWebTarget{id: cfg.ID, baseURL: base, authFn: l.AuthHeader, client: &http.Client{Timeout: 15 * time.Second}})
+	i.modStore.addPeer(peerWebTarget{id: cfg.ID, baseURL: base, authFn: l.AuthHeader, extFor: l.FileExt, client: &http.Client{Timeout: 15 * time.Second}})
 	if err := i.commitLocked(ctx); err != nil {
 		delete(i.doc.Nodes, cfg.ID)
 		i.modStore.removePeer(cfg.ID)
