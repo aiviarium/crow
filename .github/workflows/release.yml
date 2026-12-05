@@ -1,22 +1,61 @@
 name: release
-# The desktop app for every system, with Crow's web client bundled, and the web client alone as crow-web-X.Y.Z.tar.gz
-# with its checksum, which a Rookery hub names as its web source. A tag vX.Y.Z publishes them as release X.Y.Z, where
-# the Electron app's updater finds them. Every build says its version in version.json.
+# The desktop app for every system, with Crow's web client bundled, the web client alone as crow-web-X.Y.Z.tar.gz with
+# its checksum, which a Rookery hub names as its web source, and release.json: what this release provides and requires,
+# in the format of Sparrow's compat. A tag vX.Y.Z or vX.Y.Z-rc.N publishes them as release X.Y.Z, where the Electron
+# app's updater finds them. The tag is the version: the build stamps it in, and the web build serves the manifest as
+# version.json. Run by hand (gh workflow run release.yml --ref BRANCH) it is a rehearsal: it builds everything as
+# 0.0.0-rehearsal and uploads it as workflow artifacts, and creates no release.
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # Installers plus the latest*.yml files electron-updater reads from the release.
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "version=0.0.0-rehearsal" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # vX.Y.Z or vX.Y.Z-rc.N, no leading zeros
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.(0|[1-9][0-9]*))?$'
+          [[ "$TAG" =~ $re ]] || fail "tag $TAG is not vX.Y.Z or vX.Y.Z-rc.N"
+          if [ -n "${BASH_REMATCH[4]}" ]; then pre=true; else pre=false; fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "$TAG isn't on main"
+
+  # Installers plus the latest*.yml files electron-updater reads from the release (rc*.yml for a release candidate).
   # TODO(release secrets): builds are unsigned. Add CSC_LINK and CSC_KEY_PASSWORD (Windows and macOS) and
   # APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (notarization), drop CSC_IDENTITY_AUTO_DISCOVERY and
   # mac.identity: null in desktop-electron/package.json, and turn macOS updates on in desktop-electron/src/updates.ts.
   electron:
     name: electron ${{ matrix.os }}
+    needs: [verify]
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -29,13 +68,12 @@ jobs:
         working-directory: desktop-electron
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CROW_VERSION: ${{ needs.verify.outputs.version }}
+      CROW_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      - name: The release's version
-        shell: bash
-        run: echo "CROW_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - uses: ./.github/actions/web
       - uses: actions/setup-go@v5
         with:
@@ -48,15 +86,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y rpm
       - name: Build
         shell: bash
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
           npm ci
-          npm version --no-git-tag-version --allow-same-version "${TAG#v}"
+          npm version --no-git-tag-version --allow-same-version "$CROW_VERSION"
           npm run ${{ matrix.script }} -- --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: electron-${{ runner.os }}
+          if-no-files-found: error
           path: |
             desktop-electron/dist/*.AppImage
             desktop-electron/dist/*.deb
@@ -65,32 +102,50 @@ jobs:
             desktop-electron/dist/*.exe
             desktop-electron/dist/*.blockmap
             desktop-electron/dist/latest*.yml
+            desktop-electron/dist/rc*.yml
 
-  # The web client by itself: what a hub serves, with the checksum that says it is the one released.
+  # The web client by itself: what a hub serves, with the checksum that says it is the one released, and the manifest
+  # the build serves as version.json, published as release.json.
   web:
     name: web client
+    needs: [verify]
     runs-on: ubuntu-latest
+    env:
+      CROW_VERSION: ${{ needs.verify.outputs.version }}
+      CROW_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      - name: The release's version
-        run: echo "CROW_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - uses: ./.github/actions/web
       - name: Pack
         run: |
+          fail() { echo "::error::$*"; exit 1; }
           mkdir out
           node packages/web/pack.mjs "$CROW_VERSION" --out out
+          cp packages/web/dist/version.json out/release.json
+          [ "$(jq -r .version out/release.json)" = "$CROW_VERSION" ] || fail "release.json is not of version $CROW_VERSION"
+          [ "$(jq -r .commit out/release.json)" = "$CROW_COMMIT" ] || fail "release.json is not of commit $CROW_COMMIT"
+          cat out/release.json
       - uses: actions/upload-artifact@v4
         with:
           name: web
+          if-no-files-found: error
           path: |
             out/crow-web-*.tar.gz
             out/crow-web-*.tar.gz.sha256
+            out/release.json
 
   publish:
-    needs: [electron, web]
+    name: publish
+    # Only a tag publishes. The rehearsal stops at the artifacts above.
+    if: github.event_name == 'push'
+    needs: [verify, electron, web]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -99,8 +154,34 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - name: Notes header
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "Crow $TAG."
+            echo
+            echo "The desktop app for Linux, macOS and Windows, and the web client by itself as \`crow-web-X.Y.Z.tar.gz\`, which a Rookery hub names as its web source with the checksum beside it. \`SHA256SUMS\` covers every asset, and \`release.json\` lists what this release provides and requires."
+            echo
+            echo "Provides:"
+            jq -r '.provides | to_entries[] | "- `\(.key)` \(.value)"' dist/release.json
+            echo
+            echo "Requires:"
+            jq -r '.requires | to_entries[] | "- `\(.key)` \(.value)"' dist/release.json
+            echo
+            echo "Verify a download with \`sha256sum -c SHA256SUMS\`, or with \`gh attestation verify FILE --repo $GITHUB_REPOSITORY\`."
+          } > notes-header.md
+          cat notes-header.md
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --verify-tag \
+            --generate-notes --notes-file notes-header.md "${flags[@]}"

@@ -54,6 +54,13 @@ console.log(`dist/agents.js: ${code.length} bytes, version ${pkg.version}`)
 // to it and pass the claim on.
 writeFileSync(join(out, "interface.cbor"), agentsDocument())
 
+// What the agents need of a hub, for Crow's release manifest: the interface they are built against, from that version
+// up to the end of its major version.
+writeFileSync(
+  join(out, "requires.json"),
+  `${JSON.stringify({ [agentsInterface.name]: `^${agentsInterface.version}` }, null, 2)}\n`,
+)
+
 // Mounted once while any facet implements parrot.agents@1 (the interface's hash), under parrot.agents as its namespace.
 writeFileSync(
   join(out, "index.js"),
