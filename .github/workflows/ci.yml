@@ -31,6 +31,18 @@ concurrency:
 # Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours;
 # the system packages come from apt only when Chromium lacks a library, since the runners' mirror stalls now and then.
 jobs:
+  # The tree in index.heron: Crow's spec at the commit heron.lock pins,
+  # checked with heron.
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: bash scripts/spec-check.sh
   # Plans go into the spec (aiviarium/specs) or an issue, never here.
   # And which areas the change touches.
   changes:
