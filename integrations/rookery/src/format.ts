@@ -6,8 +6,6 @@ import type { ConsoleHostState, HostInfo, HostState, Invite, JobState, Level, Sy
 export const PERMISSIONS: Record<string, string> = {
   "machines:apply": "run its features as root on the hosts whose profiles list them",
   data: "keep rows in its own collections",
-  sql: "run SQL in its own database schema",
-  "sql:direct": "hand out database credentials for its own schema",
   storage: "keep values in its own storage",
   jobs: "run jobs of its own kinds",
   webhooks: "take webhook deliveries from outside",

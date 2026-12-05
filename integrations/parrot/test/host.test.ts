@@ -12,7 +12,7 @@ import {
   takes,
   withinLimit,
 } from "../src/composer"
-import { hostAccess, hostNodeOf, type Wire } from "../src/host"
+import { hostAccess, hostNodeOf, statusWord, type Wire } from "../src/host"
 import { RATE_SAMPLES, Rate } from "../src/rate"
 import { foldSide, SIDE_MIN_WIDTH } from "../src/widgets"
 import { FakeVcs, hostOf, repo } from "./hosts"
@@ -275,4 +275,15 @@ describe("what a prompt carries", () => {
       attachments: [a!],
     })
   })
+})
+
+it("a terminal's program status is a word", () => {
+  expect(statusWord({ state: "blocked", blockedOn: "permission" })).toBe("needs permission")
+  expect(statusWord({ state: "blocked", blockedOn: "question" })).toBe("has a question")
+  expect(statusWord({ state: "blocked", blockedOn: "auth" })).toBe("needs sign-in")
+  expect(statusWord({ state: "blocked" })).toBe("blocked")
+  expect(statusWord({ state: "working" })).toBe("working")
+  expect(statusWord({ state: "done" })).toBe("done")
+  expect(statusWord({ state: "error" })).toBe("error")
+  expect(statusWord({ state: "unknown" })).toBe("idle")
 })
