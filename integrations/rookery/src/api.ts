@@ -186,7 +186,6 @@ export type FeatureDefinition = plugins.FeatureDefinition
 export type PluginInfo = plugins.PluginInfo
 export type PluginReview = plugins.PluginReview
 export type AcceptedPlugin = plugins.AcceptedPlugin
-export type Webhook = plugins.Webhook
 
 export type Profile = profiles.Profile
 export type ProfileDraft = profiles.ProfileDraft
@@ -652,9 +651,6 @@ export class Api {
     install: (source: string, plugins: AcceptedPlugin[]) => this.call("rookery.plugins", "Plugins.install", { source, plugins }),
     uninstall: (id: string) => this.call("rookery.plugins", "Plugins.uninstall", id),
     setEnabled: (plugin: string, enabled: boolean) => this.call("rookery.plugins", "Plugins.setEnabled", { plugin, enabled }),
-    webhooks: () => this.call("rookery.plugins", "Webhooks.list", null),
-    setWebhookSecret: (plugin: string, name: string, secret: Uint8Array) =>
-      this.call("rookery.plugins", "Webhooks.setSecret", { plugin, name, secret }),
   }
 
   readonly provisioners = {

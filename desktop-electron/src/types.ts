@@ -162,8 +162,6 @@ export interface ShellCallbacks {
 export interface HubSidecarInitConfig {
   dataDir?: string;
   modulesDir?: string;
-  /** A folder of interface documents (*.cbor) the local hub holds, to check facets' claims against. */
-  interfacesDir?: string;
   principal?: string;
   rootKeys?: string[];
   peers?: PeerConfig[];

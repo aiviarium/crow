@@ -5,6 +5,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,16 +32,17 @@ type inMsg struct {
 	ReqID      int64                 `json:"reqId,omitempty"`
 	DataDir    string                `json:"dataDir,omitempty"`
 	ModulesDir string                `json:"modulesDir,omitempty"`
-	Interfaces string                `json:"interfacesDir,omitempty"`
 	Principal  string                `json:"principal,omitempty"`
 	RootKeys   []string              `json:"rootKeys,omitempty"`
 	Peers      []localhub.PeerConfig `json:"peers,omitempty"`
 	Publish    bool                  `json:"publish,omitempty"`
 	LinkID     string                `json:"linkId,omitempty"`
 	BaseURL    string                `json:"baseUrl,omitempty"`
-	PeerID     string                `json:"peerId,omitempty"`
-	Token      string                `json:"token,omitempty"`
-	Error      string                `json:"error,omitempty"`
+	// Pin is the hex SHA-256 of a linked hub's SubjectPublicKeyInfo, for a hub whose certificate no CA signs.
+	Pin    string `json:"pin,omitempty"`
+	PeerID string `json:"peerId,omitempty"`
+	Token  string `json:"token,omitempty"`
+	Error  string `json:"error,omitempty"`
 	// SignedOut says that a token request failed because the sign-in is over, not because it could not be
 	// renewed right now.
 	SignedOut bool `json:"signedOut,omitempty"`
@@ -119,15 +122,14 @@ func (d *daemon) handleInit(m inMsg) {
 		return
 	}
 	inst, err := localhub.Start(d.ctx, localhub.Config{
-		DataDir:       m.DataDir,
-		ModulesDir:    m.ModulesDir,
-		InterfacesDir: m.Interfaces,
-		Principal:     m.Principal,
-		RootKeys:      m.RootKeys,
-		Peers:         m.Peers,
-		Logger:        d.log,
-		Publish:       m.Publish,
-		PublishAs:     "electron",
+		DataDir:    m.DataDir,
+		ModulesDir: m.ModulesDir,
+		Principal:  m.Principal,
+		RootKeys:   m.RootKeys,
+		Peers:      m.Peers,
+		Logger:     d.log,
+		Publish:    m.Publish,
+		PublishAs:  "electron",
 	})
 	if err != nil {
 		d.replyResult(m.ID, nil, err)
@@ -208,10 +210,17 @@ func (d *daemon) handleAddUserLink(m inMsg) {
 		return
 	}
 	linkID := m.LinkID
-	baseURL := m.BaseURL
+	var pin []byte
+	if m.Pin != "" {
+		if pin, err = hex.DecodeString(m.Pin); err != nil || len(pin) != sha256.Size {
+			d.replyResult(m.ID, nil, errors.New("sidecar: pin must be 64 hex characters"))
+			return
+		}
+	}
 	_, err = inst.AddUserLink(d.ctx, localhub.UserLinkConfig{
 		ID:      linkID,
-		BaseURL: baseURL,
+		BaseURL: m.BaseURL,
+		Pin:     pin,
 		Token: func(ctx context.Context, force bool) (string, error) {
 			return d.requestToken(ctx, linkID, force)
 		},

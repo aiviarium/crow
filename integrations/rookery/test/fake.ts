@@ -27,7 +27,6 @@ import type {
   Session,
   Setting,
   User,
-  Webhook,
 } from "../src/api"
 import { hashOf, implementsIface } from "../src/api"
 import type { Call, CallOptions, Rpc } from "../src/rpc"
@@ -120,7 +119,6 @@ export interface World {
   audit: AuditEntry[]
   sources: PluginSource[]
   plugins: PluginInfo[]
-  webhooks: Webhook[]
   settings: Setting[]
   sessions: Session[]
   provisioners: ProvisionerInfo[]
@@ -242,12 +240,12 @@ export function world(): World {
             },
           ],
           collections: [],
-          webhooks: [{ name: "events", job: "incus.events", verify: { scheme: "hmac" } }],
+          webhooks: [],
           migrates: false,
           types: facetBytes(incusTypes),
           settings: "Settings",
           connections: [],
-          schedules: [{ name: "prune", job: "incus.prune", cron: "0 3 * * *", params: {} }],
+          schedules: [],
           spaceKinds: [],
           migratesData: false,
         },
@@ -256,7 +254,6 @@ export function world(): World {
         updatedAt: t0,
       },
     ],
-    webhooks: [{ plugin: "incus", name: "events", path: "/hooks/incus/events", ready: false, hasSecret: false, deliveries: [] }],
     settings: [
       {
         namespace: "incus",
@@ -845,13 +842,6 @@ export class FakeRpc implements Rpc {
       const p = w.plugins.find((x) => x.id === r.plugin)!
       p.state = r.enabled ? "active" : "disabled"
       return p
-    })
-    this.on("rookery.plugins", "Webhooks.list", () => w.webhooks)
-    this.on("rookery.plugins", "Webhooks.setSecret", (r: { plugin: string; name: string }) => {
-      const h = w.webhooks.find((x) => x.plugin === r.plugin && x.name === r.name)!
-      h.hasSecret = true
-      h.ready = true
-      return null
     })
     this.on("rookery.provisioners", "Provisioners.list", () => w.provisioners)
     this.on("rookery.provisioners", "Provisioners.check", () => ({

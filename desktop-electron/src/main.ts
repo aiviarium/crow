@@ -464,8 +464,6 @@ function run(): void {
       const local = await sidecar.start({
         dataDir: cfg.dataDir,
         modulesDir: cfg.modulesDir,
-        // The interface documents the web build ships, so the local hub passes on the claims of remote facets.
-        interfacesDir: path.join(webDir, 'interfaces'),
         principal: cfg.principal,
         rootKeys: cfg.rootKeys,
         peers: cfg.peers,
