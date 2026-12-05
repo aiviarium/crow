@@ -99,7 +99,7 @@ Monaco through `@codingame/monaco-vscode-api`: VS Code's own services (models, l
 | `grammars.ts` | The languages, as VS Code's default extensions |
 | `lsp.ts` | Language servers: `attachLanguageServer` runs monaco-languageclient on an `LspChannel` (one JSON-RPC message per frame, as a WebSocket carries it), `webSocketChannel(url)` opens one |
 | `workers.ts`, `*.worker.ts` | Monaco's workers, built into the module as text and started from Blobs |
-| `views/fileeditor.tsx` | `FileEditor`: a host file in `CodeEditor` with save (`Files.write` with `ifMatch`), conflicts, a watch on the file, and its language server |
+| `views/fileeditor.tsx` | `FileEditor`: a host file in `CodeEditor` with save (`Files.write` with `ifMatch`, the digest the host sent with the read, else one this page hashes; with neither, the save reads the file from the host and writes only if it is what the editor started from, and never writes unchecked), conflicts, a watch on the file (one look at a time, none in a hidden tab), and its language server |
 | `views/code.tsx` | `CodeEditor` for views: a text area until the module loads (and where it can't), the kit's `ContextMenu` around the editor; `view` makes it read-only and quiet and `maxHeight` sizes it to its text. `CodeDiff`: two texts compared (side by side or inline, read-only), a code block where Monaco can't load |
 
 Rules:

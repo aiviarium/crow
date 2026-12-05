@@ -674,7 +674,7 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
 
   // What the last file views read, so a file shown again (its tab, or the tree) draws at once while it is read again.
   // A few files and their hosts' roots, the oldest dropped first.
-  type Read = { info: FileInfo; data: Uint8Array; text: boolean }
+  type Read = { info: FileInfo; data: Uint8Array; sha256?: Uint8Array; text: boolean }
   const reads = new Map<string, Read>()
   const rootsSeen = new Map<string, FileRoot[]>()
   const remember = <V,>(m: Map<string, V>, key: string, v: V, max = 16) => {
@@ -716,8 +716,8 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     const key = `${host}|${account ?? ""}|${path}`
     const file = useLoad(
       async () => {
-        const { info, data } = await h.read(path, undefined, account)
-        return remember(reads, key, { info, data, text: looksLikeText(data) })
+        const { info, data, sha256 } = await h.read(path, undefined, account)
+        return remember(reads, key, { info, data, sha256, text: looksLikeText(data) })
       },
       [host, path, account],
       reads.get(key),
