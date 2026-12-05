@@ -1,8 +1,9 @@
 // A host's file in the editor: saving with the read SHA-256, conflicts and watched changes. It runs on the text area
 // fallback; Monaco itself is in e2e/code.ts.
 
-import { expect, describe as group, test } from "bun:test"
+import { afterEach, beforeEach, expect, describe as group, jest, test } from "bun:test"
 import { createHash } from "node:crypto"
+import { act } from "react"
 import type { FileInfo } from "../src/api"
 import { RpcError } from "../src/rpc"
 import { FileEditor, type FileStore, sha256 } from "../src/views/fileeditor"
@@ -230,8 +231,36 @@ group("FileEditor, saving without a checksum from the host", () => {
 })
 
 group("FileEditor, watching the file", () => {
+  // The watch runs on fake timers, so what it does in seconds takes no time and no test waits on a clock.
   const hide = (hidden: boolean) => Object.defineProperty(document, "hidden", { value: hidden, configurable: true })
+  const unhide = () => {
+    delete (document as { hidden?: boolean }).hidden
+  }
   const look = () => document.dispatchEvent(new Event("visibilitychange"))
+  /** Lets what is on its way land: promises, and what React draws for them. */
+  const pump = async (n = 10) => {
+    for (let i = 0; i < n; i++) await act(async () => {})
+  }
+  /** Moves the clock in steps, letting what each step started land before the next. */
+  const advance = async (ms: number, step: number) => {
+    for (let t = 0; t < ms; t += step) {
+      await act(async () => {
+        jest.advanceTimersByTime(step)
+      })
+      await pump(3)
+    }
+  }
+  const opened = async (el: HTMLElement) => {
+    await pump()
+    expect(el.querySelector("textarea")).not.toBeNull()
+  }
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+    unhide()
+  })
 
   test("a hidden tab doesn't look at the file, and one that comes back looks at once", async () => {
     const h = host("one")
@@ -242,28 +271,29 @@ group("FileEditor, watching the file", () => {
       return stat()
     }
     hide(true)
-    try {
-      const d = draw((ctx) => () => <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={20} />)
-      await until(() => d.el.querySelector("textarea") !== null, "the editor")
-      await new Promise((r) => setTimeout(r, 120))
-      expect(stats).toBe(0)
-      h.f.text = "two"
-      h.f.at++
-      hide(false)
+    const d = draw((ctx) => () => <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={20} />)
+    await opened(d.el)
+    await advance(120, 20)
+    expect(stats).toBe(0)
+    h.f.text = "two"
+    h.f.at++
+    hide(false)
+    await act(async () => {
       look()
-      await until(() => area(d.el).value === "two", "the reload when shown")
-      d.dispose()
-    } finally {
-      hide(false)
-    }
+    })
+    await pump()
+    expect(area(d.el).value).toBe("two")
+    d.dispose()
   })
 
   test("a look that hasn't been answered is not followed by another", async () => {
     const h = host("one")
     let open = 0
     let most = 0
+    let stats = 0
     const stat = h.store.stat
     h.store.stat = async () => {
+      stats++
       open++
       most = Math.max(most, open)
       await new Promise((r) => setTimeout(r, 60))
@@ -271,9 +301,30 @@ group("FileEditor, watching the file", () => {
       return stat()
     }
     const d = draw((ctx) => () => <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={10} />)
-    await until(() => d.el.querySelector("textarea") !== null, "the editor")
-    await new Promise((r) => setTimeout(r, 250))
+    await opened(d.el)
+    await advance(250, 10)
+    expect(stats).toBeGreaterThanOrEqual(2)
     expect(most).toBe(1)
+    d.dispose()
+  })
+
+  test("a look the host never answers is given up, and the watch goes on", async () => {
+    const h = host("one")
+    let stats = 0
+    const stat = h.store.stat
+    h.store.stat = () => {
+      stats++
+      return stats === 1 ? new Promise<never>(() => {}) : stat()
+    }
+    const d = draw((ctx) => () => <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={1000} />)
+    await opened(d.el)
+    h.f.text = "two"
+    h.f.at++
+    await advance(25_000, 1000)
+    expect(stats).toBe(1)
+    await advance(10_000, 1000)
+    expect(stats).toBeGreaterThanOrEqual(2)
+    expect(area(d.el).value).toBe("two")
     d.dispose()
   })
 })

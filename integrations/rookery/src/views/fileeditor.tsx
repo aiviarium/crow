@@ -37,6 +37,9 @@ export async function sha256(data: Uint8Array): Promise<Uint8Array | undefined> 
   }
 }
 
+/** Past the 20 s an Rpc call takes to time out, for a store that has no deadline of its own. */
+const LOOK_DEADLINE_MS = 30_000
+
 const same = (a: FileInfo | null, b: FileInfo) => !!a && a.size === b.size && +a.modifiedAt === +b.modifiedAt
 
 export interface FileEditorProps {
@@ -213,19 +216,27 @@ export function FileEditor(p: FileEditorProps): ReactNode {
   useEffect(() => {
     if (every <= 0) return
     // A look that hasn't been answered yet is not followed by another, and a hidden tab doesn't look at all.
+    // One that never is gives up after LOOK_DEADLINE_MS, so a host that went quiet does not stop the watch for good.
     let looking = false
     const check = async () => {
       const s = stateRef.current
       if (!s || busyRef.current || looking || document.hidden) return
       looking = true
+      let deadline: ReturnType<typeof setTimeout> | undefined
       try {
-        const now = await storeRef.current.stat()
+        const now = await Promise.race([
+          storeRef.current.stat(),
+          new Promise<never>((_, reject) => {
+            deadline = setTimeout(() => reject(new Error("the host did not answer")), LOOK_DEADLINE_MS)
+          }),
+        ])
         if (!now || same(now, s.info)) return
         if (dirtyRef.current) setChanged(true)
         else await open()
       } catch {
         // A host that doesn't answer is shown by the next save, not by the watch.
       } finally {
+        clearTimeout(deadline)
         looking = false
       }
     }
