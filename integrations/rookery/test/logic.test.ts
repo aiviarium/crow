@@ -417,7 +417,7 @@ group("permissions", () => {
     const block = go.slice(go.indexOf("var Permissions = map[string]string{"))
     const want: Record<string, string> = {}
     for (const m of block.slice(0, block.indexOf("\n}")).matchAll(/"([^"]+)":\s*"([^"]+)"/g)) want[m[1]!] = m[2]!
-    expect(Object.keys(want).length).toBeGreaterThan(5)
+    expect(Object.keys(want).length).toBeGreaterThan(2)
     expect(PERMISSIONS).toEqual(want)
     expect(permissionText("machines:apply")).toContain("as root")
   })

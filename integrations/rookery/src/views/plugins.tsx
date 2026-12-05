@@ -18,17 +18,14 @@ import {
   useVersion,
 } from "@crow/kit"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
-import type { JobRef, NewSource, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting } from "../api"
+import type { JobRef, NewSource, PluginDefinition, PluginInfo, PluginReview, PluginSource } from "../api"
 import { ago, jobDone, when } from "../format"
 import { load, useLoad } from "../load"
-import { describe, orNone } from "../rpc"
-import { decodeFacet, type FormSchema, formOf } from "../schema"
-import { fromValue, show, toValue } from "../value"
+import { describe } from "../rpc"
 import { type Ctx, createAction, kinds, Loading, Page, Section, useNotifyCollection } from "./common"
 import { Definition, Permissions } from "./definition"
 import { JobProgress, useFollowJob } from "./flows"
 import { redrawHead, thingCell } from "./head"
-import { SchemaForm } from "./schemaform"
 
 const stateTone = (s: PluginInfo["state"]) =>
   s === "active" ? "ok" : s === "failed" ? "danger" : s === "installing" ? "info" : "neutral"
@@ -40,7 +37,7 @@ const provides = (id: string, d: PluginDefinition) => [
 ]
 
 /** A plugin's review: its manifest's identity and permissions with what its definition contributes. */
-function Review(p: { r: PluginReview }) {
+export function Review(p: { r: PluginReview }) {
   const r = p.r
   return (
     <div className="rk-stack">
@@ -69,16 +66,6 @@ function Review(p: { r: PluginReview }) {
       <Definition plugin={r.plugin} definition={r.definition} />
     </div>
   )
-}
-
-/** The form of a plugin's settings, from the struct its definition names, or undefined. */
-export function settingsForm(d: PluginDefinition): FormSchema | undefined {
-  if (!d.settings || !d.types?.length) return undefined
-  try {
-    return formOf(decodeFacet(d.types), d.settings)
-  } catch {
-    return undefined
-  }
 }
 
 /** Where a source is: the release it is at when it follows releases, else its commit. */
@@ -682,13 +669,6 @@ export function pluginView(ctx: Ctx) {
   function PluginView(p: { target: Ref }) {
     const id = p.target.id
     const info = useLoad(async () => (await ctx.api.plugins.list()).find((x) => x.id === id), [id])
-    const settings = useLoad(
-      () =>
-        ctx.api.has("rookery.settings")
-          ? orNone<Setting[] | undefined>(ctx.api.settings.list(id), undefined)
-          : Promise.resolve(undefined),
-      [id],
-    )
     const kept = shown.use(id)
     const piVal = info.value()
     // What the page loads is what its actions read; their answers come back the other way.
@@ -698,13 +678,6 @@ export function pluginView(ctx: Ctx) {
     useEffect(() => {
       if (kept && piVal && kept !== piVal) info.set(kept)
     }, [kept, piVal, info])
-    const current = (list: Setting[]) => {
-      const out: Record<string, unknown> = {}
-      // A plugin's setting is <plugin>.<field> of its definition's settings struct.
-      for (const s of list) if (s.value) out[s.key.startsWith(`${id}.`) ? s.key.slice(id.length + 1) : s.key] = fromValue(s.value)
-      return out
-    }
-    const form = piVal ? settingsForm(piVal.definition) : undefined
     return (
       <Page label="Plugin">
         <Loading data={info} what="the plugin">
@@ -735,33 +708,6 @@ export function pluginView(ctx: Ctx) {
             )
           }
         </Loading>
-        <Section title="Settings" sub={<span className="sp-mono">{id}</span>}>
-          <Loading data={settings} what="the settings">
-            {(list) =>
-              form && list ? (
-                <SchemaForm
-                  key={id}
-                  schema={form}
-                  value={current(list)}
-                  submit="Save"
-                  onSubmit={async (v) => {
-                    const was = current(list)
-                    for (const f of form.fields) {
-                      const x = v[f.key]
-                      if (show(x) === show(was[f.key])) continue
-                      if (x === undefined || x === "") await ctx.api.settings.reset(id, `${id}.${f.key}`)
-                      else await ctx.api.settings.set(id, `${id}.${f.key}`, toValue(x))
-                    }
-                    ctx.ui.toast({ title: "Saved", tone: "ok" })
-                    await settings.reload()
-                  }}
-                />
-              ) : (
-                <Empty title="No settings" />
-              )
-            }
-          </Loading>
-        </Section>
       </Page>
     )
   }

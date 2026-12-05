@@ -15,7 +15,7 @@ import { machinesPlace, provisionersPlace } from "../src/views/machines"
 import { meshInvitesPlace, meshMembersPlace, meshPlace } from "../src/views/mesh"
 import { FacetMethods } from "../src/views/methods"
 import { overviewPlace } from "../src/views/overview"
-import { pluginsPlace, pluginView } from "../src/views/plugins"
+import { pluginsPlace, pluginView, Review } from "../src/views/plugins"
 import { profileView } from "../src/views/profile"
 import { projectsPlace, spaceResource } from "../src/views/projects"
 import { ProcessOutput, sessionPage } from "../src/views/session"
@@ -515,30 +515,6 @@ group("plugins", () => {
     await until(() => text(d.el).includes("What it brings"), "the plugin")
     expect(view!.actions(target).map((a) => a.label)).toEqual(["Disable", "Uninstall"])
   })
-  test("a plugin's settings", async () => {
-    const fake = new FakeRpc()
-    const d = keep(draw((c) => pluginView(c).render, { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }, fake))
-    await until(() => text(d.el).includes("Storage pool"), "the settings")
-    expect(text(d.el)).not.toContain("Webhooks")
-    fill(d.el, "Storage pool", "fast")
-    submit(d.el, "Storage pool")
-    await until(() => fake.called("Settings.set").length === 1, "the setting saved")
-    expect(fake.called("Settings.set")[0]?.input).toMatchObject({
-      namespace: "incus",
-      key: "incus.pool",
-      value: { variant: "text", value: "fast" },
-    })
-  })
-  test("a plugin that declares no settings shows an empty state, not an error", async () => {
-    const fake = new FakeRpc()
-    fake.on("rookery.settings", "Settings.list", () => {
-      throw new RpcError(Code.notFound, "incus declares no settings")
-    })
-    const d = keep(draw((c) => pluginView(c).render, { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }, fake))
-    await until(() => text(d.el).includes("No settings"), "the empty settings")
-    expect(text(d.el)).not.toContain("Could not load the settings")
-    expect(text(d.el)).not.toContain("declares no settings")
-  })
 })
 
 group("host", () => {
@@ -944,9 +920,24 @@ group("plugin definition", () => {
     const def = new FakeRpc().w.plugins[0]!.definition
     const r = keep(draw(() => () => <Definition plugin="caddy" definition={def} />))
     expect(text(r.el)).toContain("caddy/server")
-    const p = keep(draw(() => () => <Permissions permissions={["machines:apply", "webhooks"]} />))
+    const p = keep(draw(() => () => <Permissions permissions={["machines:apply", "data"]} />))
     expect(text(p.el)).toContain("run its features as root")
     expect(text(p.el)).toContain("a permission this console does not know")
+  })
+  test("a review refused for platform parts shows the reason", () => {
+    const fake = new FakeRpc()
+    const r = {
+      plugin: "ledger",
+      label: "Ledger",
+      version: "1.0.0",
+      permissions: ["machines:apply"],
+      requires: { rookery: "^2.0.0" },
+      definition: fake.w.plugins[0]!.definition,
+      digest: new Uint8Array(32),
+      refused: "it declares collections, migrateData, which Rookery no longer keeps for plugins (plugins.platform_parts)",
+    }
+    const d = keep(draw(() => () => <Review r={r} />))
+    expect(text(d.el)).toContain("plugins.platform_parts")
   })
 })
 
