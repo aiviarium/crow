@@ -17,8 +17,9 @@ import (
 var urlSchemes = map[string]bool{"http": true, "https": true, "mailto": true}
 
 // fileTypes are the extensions of the files that Desktop.forward writes and opens: documents and media that a
-// viewer shows, and the connection files of remote desktop clients (the reason the field exists: an .rdp file with
-// the forwarded address). Anything the system could run, such as .desktop, .sh, .bat, .exe, .lnk, .jar, .app or
+// viewer shows, and the connection files of remote desktop clients (the reason the field exists). The sidecar writes
+// .rdp and .vnc files itself, from the forwarded address and a few harmless settings of the caller's content
+// (connectionFile), so a crafted file can't name another server or turn on redirection. Anything the system could run, such as .desktop, .sh, .bat, .exe, .lnk, .jar, .app or
 // .html and .svg, which run scripts, is refused. The file is written as text and never made executable.
 var fileTypes = map[string]bool{
 	".txt": true, ".md": true, ".csv": true, ".pdf": true, ".png": true, ".jpg": true, ".jpeg": true, ".gif": true,
