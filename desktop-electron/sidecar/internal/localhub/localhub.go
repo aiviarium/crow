@@ -6,7 +6,6 @@ package localhub
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -358,14 +357,14 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 	baseURL := "http://" + httpAddr
 	wsURL := "ws://" + httpAddr + "/sparrow/ws"
 
-	_, ticketKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
+	ticketSeed := make([]byte, 32)
+	if _, err := rand.Read(ticketSeed); err != nil {
 		_ = udpConn.Close()
 		_ = httpLn.Close()
 		return nil, fmt.Errorf("localhub: ticket key: %w", err)
 	}
 	tickets := &web.Tickets{
-		Key:      ticketKey,
+		Secret:   web.TicketSecret(ticketSeed),
 		Audience: wtURL,
 		Lifetime: 60 * time.Second,
 	}

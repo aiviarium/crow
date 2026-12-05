@@ -24,6 +24,7 @@ import (
 	"github.com/aiviarium/sparrow/go/adminiface"
 	"github.com/aiviarium/sparrow/go/cbor"
 	"github.com/aiviarium/sparrow/go/hub"
+	"github.com/aiviarium/sparrow/go/keyauth"
 	nd "github.com/aiviarium/sparrow/go/node"
 	"github.com/aiviarium/sparrow/go/session"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
@@ -386,5 +387,35 @@ func TestPeerModuleStoreGivesUpOnAPeerThatDoesNotAnswer(t *testing.T) {
 	// One request timed out; the peer was not asked again under each of the other extensions.
 	if n := calls.Load(); n != 1 || time.Since(start) > 5*time.Second {
 		t.Fatalf("%d requests in %v", n, time.Since(start))
+	}
+}
+
+// A program signs in to the local hub with a key of either type, through KeyAudiences: a hybrid
+// mldsa65-ed25519 key as an Ed25519 one (mono#153).
+func TestLocalHubAcceptsHybridKeys(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	inst, err := Start(ctx, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+
+	for _, typ := range []keyauth.KeyType{keyauth.Ed25519, keyauth.MLDSA65Ed25519} {
+		key, err := keyauth.GenerateType(typ)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, endpoint := range map[string]string{"websocket": inst.Info.WebSocket, "webtransport": inst.Info.WebTransport} {
+			cli := nd.New(nd.Options{Auth: key.Auth(keyauth.Audience(endpoint), time.Now())})
+			opts := nd.DialOptions{}
+			if name == "webtransport" {
+				opts.CertHashes = [][]byte{mustHex(inst.Info.CertHash)}
+			}
+			if err := cli.Dial(ctx, endpoint, opts); err != nil {
+				t.Fatalf("%v key over %s: %v", typ, name, err)
+			}
+			cli.Close()
+		}
 	}
 }
