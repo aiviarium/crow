@@ -635,7 +635,7 @@ export function HubsScreen(props: ScreenProps): ReactNode {
   );
 }
 
-/** How this app signs in to hubs and whose plugins it trusts. They save together. */
+/** How this app signs in to hubs. */
 export function SignInScreen(props: ScreenProps): ReactNode {
   const { view, reload } = useAppLoad(props);
   return (
@@ -746,33 +746,24 @@ function ConnectionSettings(p: { ctx: ScreenProps['ctx']; reload: () => void }):
   const conn = p.ctx.connections!;
   const browser0 = conn.oidcBrowser ?? 'system';
   const port0 = conn.oidcCallbackPort ? String(conn.oidcCallbackPort) : '';
-  const keys0 = [...(conn.rootKeys ?? [])];
-  const nextRef = useRef(0);
-  const keyRow = (value: string) => ({ key: nextRef.current++, value });
 
   const [mode, setMode] = useState<'system' | 'local'>(browser0);
   const [port, setPort] = useState(port0);
-  const [keys, setKeys] = useState(() => keys0.map(keyRow));
   const [error, setError] = useState('');
   const [badPort, setBadPort] = useState(false);
-  const [badKeys, setBadKeys] = useState<Set<number>>(new Set());
 
-  const state = JSON.stringify([mode, port.trim(), keys.map((k) => k.value.trim().toLowerCase())]);
-  const original = JSON.stringify([browser0, port0, keys0.map((k) => k.trim().toLowerCase())]);
-  const keysChanged = JSON.stringify(keys.map((k) => k.value.trim().toLowerCase()).filter(Boolean)) !== JSON.stringify(keys0.map((k) => k.trim().toLowerCase()));
+  const state = JSON.stringify([mode, port.trim()]);
+  const original = JSON.stringify([browser0, port0]);
 
   const save = async () => {
     setError('');
     const text = port.trim();
     const num = text ? Number(text) : 0;
     const portBad = !Number.isInteger(num) || num < 0 || num > 65535 || (num > 0 && num < 1024);
-    const wrong = new Set(keys.filter((k) => k.value.trim() && !/^[0-9a-fA-F]{64}$/.test(k.value.trim())).map((k) => k.key));
     setBadPort(portBad);
-    setBadKeys(wrong);
     if (portBad) return setError('The callback port must be empty or between 1024 and 65535.');
-    if (wrong.size) return setError('A publisher key is 64 hex characters.');
     try {
-      await conn.updateSettings!({ oidcBrowser: mode, oidcCallbackPort: num, rootKeys: keys.map((k) => k.value.trim().toLowerCase()).filter(Boolean) });
+      await conn.updateSettings!({ oidcBrowser: mode, oidcCallbackPort: num });
       p.reload();
     } catch (e) {
       setError(errText(e));
@@ -798,39 +789,9 @@ function ConnectionSettings(p: { ctx: ScreenProps['ctx']; reload: () => void }):
           </Field>
         </div>
       </Section>
-      <Section
-        title="Trusted publishers"
-        count={keys.length}
-        end={
-          <Button variant="ghost" size="sm" icon="plus" onClick={() => setKeys([...keys, keyRow('')])}>
-            Add key
-          </Button>
-        }
-      >
-        <div className="sp-list">
-          {keys.length ? (
-            keys.map((k) => (
-              <div key={k.key} className="sp-list__row">
-                <TextField
-                  value={k.value}
-                  onChange={(v) => setKeys((prev) => prev.map((x) => (x.key === k.key ? { ...x, value: v } : x)))}
-                  label="Publisher key"
-                  placeholder="64 hex characters"
-                  mono
-                  invalid={badKeys.has(k.key)}
-                  autoComplete="off"
-                />
-                <IconButton icon="trash" size="sm" label="Remove key" onClick={() => setKeys(keys.filter((x) => x.key !== k.key))} />
-              </div>
-            ))
-          ) : (
-            <div className="sp-pad sp-muted sp-small">No keys</div>
-          )}
-        </div>
-      </Section>
       {state !== original || error ? (
         <div className="sp-savebar">
-          <span className="sp-muted">{keysChanged ? 'Unsaved; applies after a restart' : 'Unsaved changes'}</span>
+          <span className="sp-muted">Unsaved changes</span>
           {error ? <Callout tone="danger">{error}</Callout> : null}
           <Button size="sm" onClick={() => p.reload()}>
             Discard

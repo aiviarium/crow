@@ -413,27 +413,6 @@ async function run(browser: Browser, info: Info) {
   await ctx.close()
 }
 
-/** The same page trusting another root: the console is the page's own, not a module the hub serves, so it stays. */
-async function otherRoot(browser: Browser, info: Info) {
-  const ctx = await browser.newContext()
-  await hostFor(ctx, info, { rootKeys: ["ab".repeat(32)] })
-  await ctx.addInitScript(() => localStorage.setItem("sparrow.ui.mode", "console"))
-  const page = await ctx.newPage()
-  await step(page, "under another root key the console is still there", async () => {
-    await page.goto(info.url)
-    // The console's own places are in the views: Machines, in Mesh, is Rookery's. The inbox leads the views, so Mesh
-    // is picked once the activity bar has it.
-    await page.locator('.sp-bench__activity [aria-label="Mesh"]').waitFor()
-    await reveal(page, "Mesh")
-    await sideRow(page, "Machines").waitFor()
-    const loaded = await page.evaluate(
-      () => (window as any).__sparrowHull.loadedModules().filter((m: { source: string }) => m.source === "hub").length,
-    )
-    if (loaded !== 0) throw new Error(`${loaded} hub modules loaded under a root the page doesn't trust`)
-  })
-  await ctx.close()
-}
-
 const bin = await build(out, log)
 const server = await start(bin)
 let code = 0
@@ -441,7 +420,6 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 const tb = Date.now()
 try {
   await run(browser, server.info)
-  await otherRoot(browser, server.info)
   log(`\nall ${results.length} steps passed; the browser part took ${since(tb)}, everything ${since(t0)}`)
 } catch {
   code = 1

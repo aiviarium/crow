@@ -29,7 +29,6 @@ import (
 	"github.com/aiviarium/sparrow/go/session"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
 	"github.com/aiviarium/sparrow/go/web"
-	"github.com/aiviarium/sparrow/go/websign"
 	"github.com/aiviarium/sparrow/go/wire"
 )
 
@@ -120,7 +119,7 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 	remoteMods := filepath.Join(remoteDir, "mods")
 	_ = os.MkdirAll(remoteMods, 0o700)
 	modBytes := []byte("export default function register() { return 'remote-mod'; }\n")
-	modHash := websign.FileHash(modBytes)
+	modHash := web.FileHash(modBytes)
 	_ = os.WriteFile(filepath.Join(remoteMods, "remote.js"), modBytes, 0o600)
 
 	remoteStore, err := admin.OpenStore(filepath.Join(remoteDir, "store"))
@@ -208,29 +207,8 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Dial remote "svc" into remote hub, advertising a signed web.modules entry for svc.ui.
-	pubKey, privKey, _ := ed25519.GenerateKey(rand.Reader)
-	modRec := websign.Module{
-		ID:      "svc.ui",
-		Version: "1.0.0",
-		Hash:    modHash,
-		Fields: map[string]cbor.Raw{
-			"id":      cbor.AppendText(nil, "svc.ui"),
-			"version": cbor.AppendText(nil, "1.0.0"),
-			"hash":    cbor.AppendBytes(nil, modHash),
-			"url":     cbor.AppendText(nil, web.FileName(modHash, "js")),
-			"deps":    cbor.AppendArrayHead(nil, 0),
-			"hostApi": cbor.AppendText(nil, "^3.1"),
-		},
-	}
-	if err := websign.SignModule(&modRec, privKey); err != nil {
-		t.Fatal(err)
-	}
-	modEnc, err := modRec.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	modsRaw := append(cbor.AppendArrayHead(nil, 1), modEnc...)
+	// Dial remote "svc" into remote hub, advertising a web.modules entry for svc.ui.
+	modsRaw := append(cbor.AppendArrayHead(nil, 1), moduleEntry("svc.ui", modHash)...)
 	svcNode := nd.New(nd.Options{Auth: &wire.Auth{Scheme: "link", Credentials: cbor.AppendText(nil, "svc-cred")}})
 	sb := nd.NewFacet("svc", "1.0.0")
 	sb.Service("Svc").Method("hello", nd.String, nd.String, func(ctx context.Context, c *session.ServerCall) (any, error) {
@@ -249,7 +227,6 @@ func TestLocalHubFederationAndPeerModuleProxyCache(t *testing.T) {
 
 	// Start the embedded local hub federated with the remote hub over WebTransport.
 	localInst, err := Start(ctx, Config{
-		RootKeys: []string{hex.EncodeToString(pubKey)},
 		Peers: []PeerConfig{{
 			ID:            "remote",
 			URL:           remoteWT,
@@ -331,7 +308,7 @@ func TestPeerModuleStoreAsksEveryPeerAtOnce(t *testing.T) {
 	peerRequestTimeout, peerLookupTimeout = 5*time.Second, 5*time.Second
 	defer func() { peerRequestTimeout, peerLookupTimeout = old1, old2 }()
 	body := []byte("file contents")
-	hash := websign.FileHash(body)
+	hash := web.FileHash(body)
 	var stuckCalls, goodCalls atomic.Int32
 	release := make(chan struct{})
 	stuck := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -381,7 +358,7 @@ func TestPeerModuleStoreGivesUpOnAPeerThatDoesNotAnswer(t *testing.T) {
 	s := &peerModuleStore{cacheDir: t.TempDir()}
 	s.addPeer(peerWebTarget{id: "stuck", baseURL: stuck.URL, client: &http.Client{}})
 	start := time.Now()
-	if _, ok := s.Open(websign.FileHash([]byte("x"))); ok {
+	if _, ok := s.Open(web.FileHash([]byte("x"))); ok {
 		t.Fatal("found a file nobody has")
 	}
 	// One request timed out; the peer was not asked again under each of the other extensions.
@@ -418,4 +395,16 @@ func TestLocalHubAcceptsHybridKeys(t *testing.T) {
 			cli.Close()
 		}
 	}
+}
+
+// moduleEntry is a web.modules entry of a single-file module, in canonical key order.
+func moduleEntry(id string, hash []byte) []byte {
+	b := cbor.AppendMapHead(nil, 6)
+	b = cbor.AppendText(cbor.AppendText(b, "id"), id)
+	b = cbor.AppendText(cbor.AppendText(b, "url"), web.FileName(hash, "js"))
+	b = cbor.AppendArrayHead(cbor.AppendText(b, "deps"), 0)
+	b = cbor.AppendBytes(cbor.AppendText(b, "hash"), hash)
+	b = cbor.AppendText(cbor.AppendText(b, "hostApi"), "^3.1")
+	b = cbor.AppendText(cbor.AppendText(b, "version"), "1.0.0")
+	return b
 }

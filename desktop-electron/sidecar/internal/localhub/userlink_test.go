@@ -3,11 +3,9 @@ package localhub
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -31,7 +29,6 @@ import (
 	"github.com/aiviarium/sparrow/go/session"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
 	"github.com/aiviarium/sparrow/go/web"
-	"github.com/aiviarium/sparrow/go/websign"
 	"github.com/aiviarium/sparrow/go/wire"
 )
 
@@ -47,7 +44,6 @@ type remoteHub struct {
 	// The echo facet's signed web module, served by the remote hub alone.
 	modBytes []byte
 	modHash  []byte
-	rootKey  ed25519.PublicKey
 	modAuth  atomic.Value // the Authorization header of the last module request
 	stopHTTP func()
 	// The key exchange of every TLS and QUIC handshake the hub completed.
@@ -119,33 +115,14 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 	}
 	r.closers = append(r.closers, func() { h.Close(time.Second) })
 
-	// The echo facet's web module, signed by a root key the local hub trusts.
+	// The echo facet's web module.
 	modsDir := t.TempDir()
 	r.modBytes = []byte("export default function register() { return 'echo-ui'; }\n")
-	r.modHash = websign.FileHash(r.modBytes)
+	r.modHash = web.FileHash(r.modBytes)
 	if err := os.WriteFile(filepath.Join(modsDir, "echo.js"), r.modBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	r.rootKey = pub
-	mod := websign.Module{
-		ID: "echo.ui", Version: "1.0.0", Hash: r.modHash,
-		Fields: map[string]cbor.Raw{
-			"id":      cbor.AppendText(nil, "echo.ui"),
-			"version": cbor.AppendText(nil, "1.0.0"),
-			"hash":    cbor.AppendBytes(nil, r.modHash),
-			"url":     cbor.AppendText(nil, web.FileName(r.modHash, "js")),
-			"deps":    cbor.AppendArrayHead(nil, 0),
-			"hostApi": cbor.AppendText(nil, "^3.1"),
-		},
-	}
-	if err := websign.SignModule(&mod, priv); err != nil {
-		t.Fatal(err)
-	}
-	modEnc, err := mod.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
+	modEnc := moduleEntry("echo.ui", r.modHash)
 
 	webSrv, err := web.NewServer(web.ServerOptions{
 		Tickets:        tickets,
@@ -359,7 +336,7 @@ func TestUserLinkServesMountedModules(t *testing.T) {
 	defer cancel()
 	remote := startRemoteHub(t, ctx, time.Hour)
 	defer remote.close()
-	inst, err := Start(ctx, Config{RootKeys: []string{hex.EncodeToString(remote.rootKey)}})
+	inst, err := Start(ctx, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

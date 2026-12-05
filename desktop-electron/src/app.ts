@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { appendUnique, formatConnectURI, isHex64, parseConnectURI, parseKeys } from './connect-uri';
+import { formatConnectURI, parseConnectURI } from './connect-uri';
 import {
   discoverHubAuth,
   type OIDCAuthSession,
@@ -11,7 +11,6 @@ import {
   startOIDCLogin,
 } from './oidc';
 import { openConfig, type SecretBox, sealConfig } from './secrets';
-import { keyID, sameKeys } from './trust';
 import type {
   AppSettings,
   AuthDiscovery,
@@ -24,9 +23,7 @@ import type {
   OIDCLoginResult,
   OIDCTokens,
   SavedProfile,
-  ScopedKeys,
   ShellCallbacks,
-  TrustEvent,
   UserLinkEvent,
 } from './types';
 
@@ -49,7 +46,6 @@ export const HOST_METHODS = [
   'SelectProfile',
   'SignOut',
   'DeleteProfile',
-  'TrustHubKeys',
   'AddUserLink',
   'UserLinkState',
   'UserLinkStates',
@@ -200,9 +196,6 @@ export class DesktopApp {
       }
     }
 
-    if (this.flags.rootKey) {
-      cfg.rootKeys = appendUnique(cfg.rootKeys ?? [], this.flags.rootKey.trim().toLowerCase());
-    }
     if (this.flags.hubUrl) {
       cfg.remote = {
         baseUrl: normalizeBaseURL(this.flags.hubUrl),
@@ -220,7 +213,6 @@ export class DesktopApp {
 
   async startBackgroundTasks(): Promise<void> {
     await this.startSavedUserLinks();
-    void this.checkPublishers();
   }
 
   shutdown(): void {
@@ -247,47 +239,6 @@ export class DesktopApp {
     try {
       fs.rmSync(path.join(path.dirname(this.configPath), 'oidc-tokens.json'), { force: true });
     } catch {}
-  }
-
-  private scopedKeys(): ScopedKeys[] {
-    const out: ScopedKeys[] = [];
-    for (const p of this.cfg.savedProfiles ?? []) {
-      if (!p.rootKeys?.length) continue;
-      if (p.kind === 'user-link' && p.linkId) {
-        out.push({
-          prefix: `${p.linkId}/`,
-          profileId: p.id,
-          name: p.name,
-          keys: [...p.rootKeys],
-        });
-      } else if (
-        p.kind === 'direct' &&
-        this.cfg.remote?.baseUrl &&
-        p.id === `direct:${this.cfg.remote.baseUrl}`
-      ) {
-        out.push({
-          prefix: '',
-          profileId: p.id,
-          name: p.name,
-          keys: [...p.rootKeys],
-        });
-      }
-    }
-    return out;
-  }
-
-  private keepTrust(p: SavedProfile, keys: string[]): void {
-    for (const old of this.cfg.savedProfiles ?? []) {
-      if (old.id === p.id) {
-        if (old.rootKeys) p.rootKeys = [...old.rootKeys];
-        if (old.pendingKeys) p.pendingKeys = [...old.pendingKeys];
-        if (old.publisher) p.publisher = old.publisher;
-      }
-    }
-    if (keys.length > 0) {
-      p.rootKeys = keys;
-      delete p.pendingKeys;
-    }
   }
 
   private markSignedOut(baseURL: string): void {
@@ -349,7 +300,6 @@ export class DesktopApp {
       websocket: '',
       certHash: '',
       token: '',
-      rootKeys: [],
       principal: '',
     };
     const remote = this.cfg.remote?.baseUrl ? { ...this.cfg.remote } : undefined;
@@ -358,12 +308,9 @@ export class DesktopApp {
       const { refreshToken: _rt, ...rest } = p;
       return { ...rest };
     });
-    const rootKeys = [...(this.cfg.rootKeys ?? [])];
     const out: BootConfig = {
       local,
       peers,
-      rootKeys,
-      scopedKeys: this.scopedKeys(),
       savedProfiles,
       oidcBrowser: this.cfg.oidcBrowser || 'system',
       configPath: this.configPath,
@@ -507,7 +454,6 @@ export class DesktopApp {
         kind: 'connect',
         url: this.cfg.remote.baseUrl,
         name: this.cfg.remote.name,
-        rootKeys: this.cfg.rootKeys,
         auth: this.cfg.remote.auth,
       });
     }
@@ -516,20 +462,18 @@ export class DesktopApp {
         kind: 'connect',
         url: this.localInfo.baseUrl,
         name: 'Local Sparrow Hub',
-        rootKeys: this.cfg.rootKeys,
       });
     }
     throw new Error('no active hub to share');
   }
 
-  SaveRemote(name: string, baseURL: string, token: string, rootKey: string): BootConfig {
+  SaveRemote(name: string, baseURL: string, token: string): BootConfig {
     let trimmedName = name.trim();
     const base = normalizeBaseURL(baseURL);
     const tok = token.trim();
     if (!base) {
       throw new Error('hub baseUrl is required');
     }
-    const keys = parseKeys(rootKey);
     if (!trimmedName) {
       trimmedName = defaultProfileName(base);
     }
@@ -543,7 +487,6 @@ export class DesktopApp {
       baseUrl: base,
       token: tok,
     };
-    this.keepTrust(prof, keys);
     const last = this.lastOIDC.get(this.canonicalHub(base));
     if (last && last.accessToken === tok) {
       prof.refreshToken = last.refreshToken;
@@ -576,18 +519,8 @@ export class DesktopApp {
     ) {
       throw new Error('callback port must be 0 (any free port) or between 1024 and 65535');
     }
-    let keys: string[] = [];
-    for (const raw of s.rootKeys ?? []) {
-      const k = raw.trim().toLowerCase();
-      if (!k) continue;
-      if (!isHex64(k)) {
-        throw new Error(`publisher key ${JSON.stringify(k)} is not 64 hex characters`);
-      }
-      keys = appendUnique(keys, k);
-    }
     this.cfg.oidcBrowser = s.oidcBrowser;
     this.cfg.oidcCallbackPort = s.oidcCallbackPort;
-    this.cfg.rootKeys = keys;
     this.saveConfig();
     return this.HubConfig();
   }
@@ -729,47 +662,14 @@ export class DesktopApp {
     return this.HubConfig();
   }
 
-  TrustHubKeys(profileID: string, keys: string, expectedKeyID = ''): BootConfig {
-    const ks = parseKeys(keys);
-    if (ks.length === 0) {
-      throw new Error('no key to trust');
-    }
-    const wantID = expectedKeyID.trim().toLowerCase();
-    if (wantID && !ks.some((k) => keyID(k) === wantID)) {
-      throw new Error('that key does not sign these modules');
-    }
-    if (!profileID) {
-      let rk = [...(this.cfg.rootKeys ?? [])];
-      for (const k of ks) rk = appendUnique(rk, k);
-      this.cfg.rootKeys = rk;
-    } else {
-      const p = (this.cfg.savedProfiles ?? []).find((q) => q.id === profileID);
-      if (!p) {
-        throw new Error(`profile ${JSON.stringify(profileID)} not found`);
-      }
-      let rk = [...(p.rootKeys ?? [])];
-      for (const k of ks) rk = appendUnique(rk, k);
-      p.rootKeys = rk;
-      const remaining = (p.pendingKeys ?? []).filter((k) => !ks.includes(k));
-      if (remaining.length > 0) {
-        p.pendingKeys = remaining;
-      } else {
-        delete p.pendingKeys;
-      }
-    }
-    this.saveConfig();
-    return this.HubConfig();
-  }
-
-  // replaces is the address the hub was linked at before it moved (its name now redirects to base): that link goes, and
-  // its trust carries over, so one hub is never linked twice (its modules would mount twice under one namespace).
-  async AddUserLink(name: string, baseURL: string, token: string, rootKey: string, replaces = ''): Promise<BootConfig> {
+  // replaces is the address the hub was linked at before it moved (its name now redirects to base): that link goes, so
+  // one hub is never linked twice (its modules would mount twice under one namespace).
+  async AddUserLink(name: string, baseURL: string, token: string, replaces = ''): Promise<BootConfig> {
     const base = normalizeBaseURL(baseURL);
     const tok = token.trim();
     if (!base) {
       throw new Error('hub baseUrl is required');
     }
-    const keys = parseKeys(rootKey);
     const trimmedName = name.trim() || defaultProfileName(base);
     const profID = `user:${base}`;
 
@@ -789,12 +689,9 @@ export class DesktopApp {
       prof.issuer = last.issuer;
       prof.clientId = last.clientId;
     }
-    this.keepTrust(prof, keys);
     const old = replaces ? normalizeBaseURL(replaces) : '';
     const moved = old && old !== base ? (this.cfg.savedProfiles ?? []).find((p) => p.kind === 'user-link' && p.baseUrl === old) : undefined;
     if (moved) {
-      if (!prof.rootKeys?.length && moved.rootKeys?.length) prof.rootKeys = [...moved.rootKeys];
-      if (!prof.publisher && moved.publisher) prof.publisher = moved.publisher;
       this.cfg.savedProfiles = (this.cfg.savedProfiles ?? []).filter((p) => p.id !== moved.id);
     }
     this.cfg.savedProfiles = upsertProfile(this.cfg.savedProfiles ?? [], prof);
@@ -997,48 +894,6 @@ export class DesktopApp {
     }
     if (this.sidecar) {
       await this.sidecar.removeUserLink(linkId);
-    }
-  }
-
-  async checkPublishers(): Promise<void> {
-    const todo = (this.cfg.savedProfiles ?? [])
-      .filter((p) => (p.rootKeys?.length ?? 0) > 0 && Boolean(p.baseUrl))
-      .map((p) => ({ id: p.id, baseUrl: p.baseUrl! }));
-    for (const item of todo) {
-      try {
-        const disc = await discoverHubAuth(item.baseUrl, this.fetchFn);
-        const keysRaw = disc.modules?.keys;
-        if (!keysRaw?.length) continue;
-        const adv = parseKeys(keysRaw.join(','));
-        if (adv.length === 0) continue;
-        this.applyAdvertised(item.id, disc.modules?.publisher ?? '', adv);
-      } catch {}
-    }
-  }
-
-  applyAdvertised(profileID: string, publisher: string, adv: string[]): void {
-    const p = (this.cfg.savedProfiles ?? []).find((q) => q.id === profileID);
-    if (!p) return;
-    if (publisher) {
-      p.publisher = publisher;
-    } else {
-      delete p.publisher;
-    }
-    const changed = !sameKeys(p.rootKeys, adv);
-    if (changed) {
-      delete p.rootKeys;
-      p.pendingKeys = [...adv];
-    }
-    this.saveConfig();
-    if (changed) {
-      console.warn(`a hub's module publisher changed; asking before trusting it (${p.name})`);
-      const ev: TrustEvent = {
-        profileId: p.id,
-        name: p.name,
-        keys: [...adv],
-      };
-      if (publisher) ev.publisher = publisher;
-      this.shell?.emit('sparrow:trust', ev);
     }
   }
 

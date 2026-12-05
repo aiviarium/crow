@@ -75,7 +75,6 @@ const connections = {
   peers: [],
   oidcBrowser: 'system',
   oidcCallbackPort: 0,
-  rootKeys: ['3f9a0c1d2e4b5a6978c0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6'],
   // Sign-in can be walked end to end: a host with "sso" in its name signs in with OIDC (it waits a moment, as the
   // browser would), any other asks for an access key, and every key but "wrong" works.
   parse: async (raw: string) => {
@@ -109,7 +108,7 @@ const connections = {
     const p = connections.profiles.find((x) => x.id === id);
     if (p) p.name = name;
   },
-  updateSettings: async (v: { oidcBrowser: 'system' | 'local'; oidcCallbackPort: number; rootKeys: string[] }) => {
+  updateSettings: async (v: { oidcBrowser: 'system' | 'local'; oidcCallbackPort: number }) => {
     Object.assign(connections, v);
   },
 } as unknown as Connections & { profiles: SavedHub[] };

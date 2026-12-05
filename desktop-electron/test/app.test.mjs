@@ -8,13 +8,11 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { parseConnectURI, formatConnectURI } = require('../build/app/connect-uri.js');
-const { keyID } = require('../build/app/trust.js');
 const { DesktopApp } = require('../build/app/app.js');
 const { Sidecar } = require('../build/app/sidecar.js');
 const { SignedOutError } = require('../build/app/oidc.js');
 
 const KEY_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const KEY_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 function makeApp(t, flags = {}, opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crow-app-test-'));
@@ -41,13 +39,12 @@ function makeApp(t, flags = {}, opts = {}) {
 
 test('parseConnectURI and formatConnectURI handle valid, legacy peer, and invalid URIs', () => {
   const parsed = parseConnectURI(
-    `sparrow://connect?url=https%3A%2F%2Fhub.example.com%2F&rk=${KEY_A.toUpperCase()}&rk=${KEY_B}&name=Prod&auth=oidc&tok=t1`,
+    `sparrow://connect?url=https%3A%2F%2Fhub.example.com%2F&rk=${KEY_A}&name=Prod&auth=oidc&tok=t1`,
   );
   assert.deepEqual(parsed, {
     kind: 'connect',
     url: 'https://hub.example.com',
     name: 'Prod',
-    rootKeys: [KEY_A, KEY_B],
     auth: 'oidc',
     token: 't1',
   });
@@ -58,89 +55,8 @@ test('parseConnectURI and formatConnectURI handle valid, legacy peer, and invali
 
   assert.throws(() => parseConnectURI('https://hub.example.com'), /start with sparrow:\/\//);
   assert.throws(() => parseConnectURI('sparrow://connect?url=ftp://bad'), /http:\/\/ or https:\/\//);
-  assert.throws(() => parseConnectURI('sparrow://connect?url=https://h&rk=abc'), /64 hex chars/);
   assert.throws(() => parseConnectURI('sparrow://peer?url=wss://x'), /no longer used/);
   assert.throws(() => parseConnectURI('sparrow://other?url=https://x'), /unknown sparrow:\/\/ target/);
-});
-
-test('link trust is scoped to the hub and checks keyID', (t) => {
-  const { app, configPath } = makeApp(t);
-
-  let cfg = app.SaveRemote('Prod', 'https://hub.example.com', 'tok', KEY_A);
-  assert.equal(cfg.rootKeys.length, 0);
-  assert.equal(cfg.scopedKeys.length, 1);
-  assert.equal(cfg.scopedKeys[0].prefix, '');
-  assert.equal(cfg.scopedKeys[0].keys[0], KEY_A);
-
-  // Signing in again without a key keeps the trust.
-  cfg = app.SaveRemote('Prod', 'https://hub.example.com', 'tok2', '');
-  assert.equal(cfg.scopedKeys.length, 1);
-
-  // On the local hub, a direct hub's keys do not apply.
-  cfg = app.ClearRemote();
-  assert.equal(cfg.scopedKeys.length, 0);
-
-  // Invalid key rejected.
-  assert.throws(() => app.SaveRemote('x', 'https://x.example', '', 'abc'), /64 hex characters/);
-
-  // TrustHubKeys checks keyID.
-  app.SaveRemote('Prod', 'https://hub.example.com', 'tok', '');
-  const id = 'direct:https://hub.example.com';
-  assert.throws(() => app.TrustHubKeys(id, KEY_B, keyID(KEY_A)), /does not sign/);
-  cfg = app.TrustHubKeys(id, KEY_A, keyID(KEY_A));
-  assert.equal(cfg.scopedKeys.length, 1);
-  assert.equal(cfg.scopedKeys[0].keys[0], KEY_A);
-  assert.equal(cfg.rootKeys.length, 0);
-
-  // Empty profileId adds to global settings rootKeys.
-  cfg = app.TrustHubKeys('', KEY_B, '');
-  assert.equal(cfg.rootKeys.length, 1);
-  assert.equal(cfg.rootKeys[0], KEY_B);
-
-  assert.throws(() => app.TrustHubKeys('nope', KEY_A, ''), /not found/);
-  assert.ok(fs.existsSync(configPath));
-});
-
-test('changed publisher drops old trust and emits sparrow:trust', async (t) => {
-  let advKeys = [KEY_A];
-  const srv = http.createServer((_req, res) => {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        modes: ['bearer'],
-        modules: { publisher: 'Acme', keys: advKeys },
-      }),
-    );
-  });
-  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
-  t.after(() => srv.close());
-  const hubURL = `http://127.0.0.1:${srv.address().port}`;
-
-  const { app, events } = makeApp(t);
-  app.SaveRemote('Acme', hubURL, 'tok', KEY_A);
-
-  await app.checkPublishers();
-  let cfg = app.HubConfig();
-  assert.equal(cfg.scopedKeys.length, 1);
-  assert.equal(cfg.savedProfiles[0].publisher, 'Acme');
-  assert.equal(events.length, 0);
-
-  advKeys = [KEY_B];
-  await app.checkPublishers();
-  cfg = app.HubConfig();
-  const p = cfg.savedProfiles[0];
-  assert.equal(p.rootKeys, undefined);
-  assert.deepEqual(p.pendingKeys, [KEY_B]);
-  assert.equal(cfg.scopedKeys.length, 0);
-  assert.equal(events.length, 1);
-  assert.equal(events[0].name, 'sparrow:trust');
-  assert.deepEqual(events[0].data.keys, [KEY_B]);
-
-  // Accepting the new key trusts it and clears pendingKeys.
-  cfg = app.TrustHubKeys(p.id, KEY_B, '');
-  assert.equal(cfg.savedProfiles[0].pendingKeys, undefined);
-  assert.equal(cfg.scopedKeys.length, 1);
-  assert.equal(cfg.scopedKeys[0].keys[0], KEY_B);
 });
 
 test('PendingConnectURI is taken once and openLink validates, emits, and shows window', (t) => {
@@ -169,7 +85,7 @@ test('CancelOIDCLogin and ReopenOIDCLogin without sign-in', (t) => {
 
 test('SignOut keeps hub, clears tokens, and marks signedOut', async (t) => {
   const { app } = makeApp(t);
-  app.SaveRemote('Prod', 'https://hub.example.com/', 'tok', '');
+  app.SaveRemote('Prod', 'https://hub.example.com/', 'tok');
 
   const cfg = await app.SignOut('');
   assert.equal(cfg.remote, undefined);
@@ -202,25 +118,18 @@ test('routes, recovery mode, and EscapeHotkey', (t) => {
 
 test('UpdateSettings validation and RenameProfile', (t) => {
   const { app } = makeApp(t);
-  const key = '8A88E3DD7409F195FD52DB2D3CBA5D72CA6709BF1D94121BF3748801B40F6F5C';
-  let cfg = app.UpdateSettings({
-    oidcBrowser: 'local',
-    oidcCallbackPort: 8765,
-    rootKeys: [key, ' ', key.toLowerCase()],
-  });
+  let cfg = app.UpdateSettings({ oidcBrowser: 'local', oidcCallbackPort: 8765 });
   assert.equal(cfg.oidcBrowser, 'local');
   assert.equal(cfg.oidcCallbackPort, 8765);
-  assert.deepEqual(cfg.rootKeys, [key.toLowerCase()]);
 
   for (const bad of [
-    { oidcBrowser: 'chrome', oidcCallbackPort: 0, rootKeys: [] },
-    { oidcBrowser: 'system', oidcCallbackPort: 80, rootKeys: [] },
-    { oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: ['abc'] },
+    { oidcBrowser: 'chrome', oidcCallbackPort: 0 },
+    { oidcBrowser: 'system', oidcCallbackPort: 80 },
   ]) {
     assert.throws(() => app.UpdateSettings(bad));
   }
 
-  app.SaveRemote('Prod', 'https://hub.example.com', 'tok', '');
+  app.SaveRemote('Prod', 'https://hub.example.com', 'tok');
   cfg = app.RenameProfile('direct:https://hub.example.com', '  Production ');
   assert.equal(cfg.savedProfiles[0].name, 'Production');
   assert.equal(cfg.remote.name, 'Production');
@@ -247,14 +156,13 @@ test('AddUserLink, userLinkStates, handleTokenRequest, and SignOut stops link', 
 
   // Without a local hub running, AddUserLink persists the profile and fails.
   await assert.rejects(
-    () => app.AddUserLink('Acme', 'https://hub.example.com', 'at', KEY_A),
+    () => app.AddUserLink('Acme', 'https://hub.example.com', 'at'),
     /local hub is not running/,
   );
   let cfg = app.HubConfig();
   assert.equal(cfg.savedProfiles.length, 1);
   const linkId = cfg.savedProfiles[0].linkId;
   assert.ok(linkId);
-  assert.equal(cfg.scopedKeys[0].prefix, `${linkId}/`);
 
   // With sidecar + local hub ready, AddUserLink registers the link and handles token requests & state events.
   app.setLocalHubInfo({
@@ -263,12 +171,11 @@ test('AddUserLink, userLinkStates, handleTokenRequest, and SignOut stops link', 
     websocket: 'ws://127.0.0.1:1234/sparrow/ws',
     certHash: '00'.repeat(32),
     token: 'local-tok',
-    rootKeys: [],
     principal: 'user:local',
   });
   app.setSidecar(fakeSidecar);
 
-  cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'at-2', '');
+  cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'at-2');
   assert.equal(added.length, 1);
   assert.equal(added[0].linkId, linkId);
   assert.equal(await app.handleTokenRequest(linkId, false), 'at-2');
@@ -284,7 +191,7 @@ test('AddUserLink, userLinkStates, handleTokenRequest, and SignOut stops link', 
   await assert.rejects(() => app.handleTokenRequest(linkId, false), /signed out/);
 });
 
-test('AddUserLink at the address a hub moved to replaces the old link and keeps its trust', async (t) => {
+test('AddUserLink at the address a hub moved to replaces the old link', async (t) => {
   const { app } = makeApp(t);
   const added = [];
   const removed = [];
@@ -294,7 +201,6 @@ test('AddUserLink at the address a hub moved to replaces the old link and keeps 
     websocket: 'ws://127.0.0.1:1234/sparrow/ws',
     certHash: '00'.repeat(32),
     token: 'local-tok',
-    rootKeys: [],
     principal: 'user:local',
   });
   app.setSidecar({
@@ -310,11 +216,10 @@ test('AddUserLink at the address a hub moved to replaces the old link and keeps 
     async reauthorizeUserLink() {},
     async removePeer() {},
   });
-  let cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'at', KEY_A);
+  let cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'at');
   const oldLink = cfg.savedProfiles[0].linkId;
-  cfg = await app.AddUserLink('Acme', 'https://hub.example.com:7443', 'at-2', '', 'https://hub.example.com');
+  cfg = await app.AddUserLink('Acme', 'https://hub.example.com:7443', 'at-2', 'https://hub.example.com');
   assert.deepEqual(cfg.savedProfiles.map((p) => p.id), ['user:https://hub.example.com:7443']);
-  assert.deepEqual(cfg.savedProfiles[0].rootKeys, [KEY_A]);
   assert.deepEqual(removed, [oldLink]);
   assert.equal(added.at(-1).baseUrl, 'https://hub.example.com:7443');
 });
@@ -412,7 +317,7 @@ test('a sign-in through a redirect is kept under the hub address it redirected t
   const res = await app.StartOIDCLogin(asked, 'system');
   assert.equal(res.tokens.accessToken, 'access-1');
   // The page saves the hub under the address its discovery named, and may ask for the sign-in under either one.
-  const cfg = app.SaveRemote('Hub', landed, res.tokens.accessToken, '');
+  const cfg = app.SaveRemote('Hub', landed, res.tokens.accessToken);
   assert.ok(cfg.savedProfiles.some((p) => p.id === `direct:${landed}`));
   const prof = onDisk(configPath).savedProfiles.find((p) => p.id === `direct:${landed}`);
   assert.equal(prof.refreshToken, 'refresh-1');
@@ -424,7 +329,7 @@ test('a sign-in through a redirect is kept under the hub address it redirected t
 
 test('tokens and credentials are sealed in the config file, and read back', async (t) => {
   const { app, configPath } = makeApp(t, {}, { secrets: fakeBox });
-  app.SaveRemote('Hub', 'https://hub.example.com', 'access-secret', '');
+  app.SaveRemote('Hub', 'https://hub.example.com', 'access-secret');
   const text = fs.readFileSync(configPath, 'utf8');
   assert.ok(!text.includes('access-secret'), 'no token in the clear on disk');
   assert.ok(text.includes('safe:v1:'));
@@ -477,7 +382,7 @@ test('sealed sign-ins survive a start and a save without a keychain, and open on
   locked.prepareConfig();
   assert.equal(locked.keychainLocked(), 3);
   assert.equal(locked.HubConfig().savedProfiles[0].token, undefined, 'a sealed value is not used as a token');
-  locked.SaveRemote('Other', 'https://c.example', 'tok-c', '');
+  locked.SaveRemote('Other', 'https://c.example', 'tok-c');
   const [b] = JSON.parse(fs.readFileSync(configPath, 'utf8')).savedProfiles.filter((p) => p.baseUrl === 'https://b.example');
   assert.equal(b.token, sealed.token);
   assert.equal(b.refreshToken, sealed.refreshToken);
@@ -486,14 +391,14 @@ test('sealed sign-ins survive a start and a save without a keychain, and open on
   back.prepareConfig();
   const opened = back.HubConfig().savedProfiles.find((p) => p.baseUrl === 'https://b.example');
   assert.equal(opened.token, 'tok-b');
-  back.SaveRemote('Again', 'https://d.example', 'tok-d', '');
+  back.SaveRemote('Again', 'https://d.example', 'tok-d');
   const kept = onDisk(configPath).savedProfiles.find((p) => p.baseUrl === 'https://b.example');
   assert.equal(kept.refreshToken, 'ref-b', 'opened, and written back sealed');
 });
 
 test('without a keychain the config stays readable to its owner only', (t) => {
   const { app, configPath } = makeApp(t);
-  app.SaveRemote('Hub', 'https://hub.example.com', 'tok-plain', '');
+  app.SaveRemote('Hub', 'https://hub.example.com', 'tok-plain');
   assert.equal(fs.statSync(configPath).mode & 0o777, 0o600);
   assert.ok(fs.readFileSync(configPath, 'utf8').includes('tok-plain'));
 });
@@ -642,7 +547,6 @@ async function linkWithRefreshToken(t, tokenAnswer, expiresInMs) {
     websocket: 'ws://127.0.0.1:1234/sparrow/ws',
     certHash: '00'.repeat(32),
     token: 'local-tok',
-    rootKeys: [],
     principal: 'user:local',
   });
   app.setSidecar({
@@ -652,7 +556,7 @@ async function linkWithRefreshToken(t, tokenAnswer, expiresInMs) {
     async reauthorizeUserLink() {},
     async removePeer() {},
   });
-  const cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'old-access', '');
+  const cfg = await app.AddUserLink('Acme', 'https://hub.example.com', 'old-access');
   const prof = app.cfg.savedProfiles[0];
   prof.refreshToken = 'refresh-1';
   prof.issuer = 'https://idp.example.com';

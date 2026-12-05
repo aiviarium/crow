@@ -1,6 +1,6 @@
 # Crow Desktop (Electron)
 
-Crow's desktop app. It shows the web client in Chromium, runs all app/desktop logic (config, saved hubs, OIDC sign-in, publisher trust, recovery, static web serving, `sparrow://` links) in TypeScript in the Electron main process (`src/`), and uses a minimal Go sidecar (`sidecar/`) solely for the embedded local Sparrow hub daemon (`localhub`, `userlink`, and the built-in `desktop` node).
+Crow's desktop app. It shows the web client in Chromium, runs all app/desktop logic (config, saved hubs, OIDC sign-in, recovery, static web serving, `sparrow://` links) in TypeScript in the Electron main process (`src/`), and uses a minimal Go sidecar (`sidecar/`) solely for the embedded local Sparrow hub daemon (`localhub`, `userlink`, and the built-in `desktop` node).
 
 - Electron **45.5.0** (Chromium **156.0.8078.109**, Node 24), pinned in `package.json`.
 - TypeScript main/preload sources live in `src/` and compile to `build/app/`.
@@ -17,7 +17,7 @@ cd desktop-electron && npm ci && npm start
 
 `npm start` compiles `src/` into `build/app/`, builds the Go sidecar into `build/`, and launches Electron serving `../packages/web/dist`. `npm ci` downloads the Electron binary: Electron's install script is approved in `package.json` under `allowScripts`, and `scripts/ensure-electron.mjs` (on postinstall and before `start` and `dev`) downloads it when npm skipped that script, as it does when a user-level `allow-scripts` setting replaces the approval. To see a client change live, use `npm run dev`.
 
-Options: `--recovery`, `--no-publish`, `--hub=<url>`, `--token=<token>`, `--root-key=<hex>` and a `sparrow://` link, passed after `npm start --`. `CROW_ELECTRON_USER_DATA` moves the data directory.
+Options: `--recovery`, `--no-publish`, `--hub=<url>`, `--token=<token>` and a `sparrow://` link, passed after `npm start --`. `CROW_ELECTRON_USER_DATA` moves the data directory.
 
 ### Working on the web client
 
@@ -63,13 +63,13 @@ page ── window.sparrowHost (/host.js served by src/web.ts)
           └─ Sidecar (src/sidecar.ts) ↔ NDJSON stdin/stdout ↔ Go sidecar (localhub + userlinks + desktop node)
 ```
 
-- **App logic in TypeScript:** `src/app.ts` owns config (`~/.config/crow-desktop-electron/sparrow/config.json`), saved profiles, OIDC PKCE + loopback callback + token refresh (`src/oidc.ts`), publisher trust, `sparrow://` URI parsing, and recovery mode.
+- **App logic in TypeScript:** `src/app.ts` owns config (`~/.config/crow-desktop-electron/sparrow/config.json`), saved profiles, OIDC PKCE + loopback callback + token refresh (`src/oidc.ts`), `sparrow://` URI parsing, and recovery mode.
 - **Slim Go sidecar:** `sidecar/main.go` speaks a minimal NDJSON protocol (`init`, `addUserLink`, `removeUserLink`, `reauthorizeUserLink`, `removePeer`, `tokenRequest`/`tokenResponse`, `userLinkState`, `shutdown`). A `tokenResponse` error carries `signedOut` when the sign-in is over (no token, or the provider refused the refresh token for good); any other failure leaves a user link signed in, offline, and retried with backoff. It embeds only the local Sparrow hub (`127.0.0.1` WebTransport + WebSocket + module proxy/cache), user links (each a login mount of the remote hub, signed in with the user's token, which the sidecar asks the main process for), and the built-in `desktop` node (`Desktop.info` and `Desktop.forward`). `Desktop.forward` opens only `http`, `https` and `mailto` URLs, and only files of document, media and remote desktop types (`internal/forward/open.go`); a program or script it is asked to open is refused.
 - **Errors and events:** errors thrown by `DesktopApp` reach the page as `new Error(<message>)` unchanged (the UI checks exact error messages such as `sign-in cancelled`). Events (`sparrow:link`, `sparrow:userlink`, `sparrow:trust`) go from `DesktopApp` to `win.webContents.send('sparrow:event')` and `sparrowHost.on`.
 
 ### Lifecycle
 
-`src/main.ts` starts the local static HTTP server (`src/web.ts`), spawns the Go sidecar and sends `init`, starts saved user links and background publisher checks, and opens the window at the web server's URL. On quit it shuts down in-flight OIDC flows, closes the web server, and stops the sidecar (closing stdin, escalating after 5 s). The page's port is kept in `electron-state.json` and reused when free so origin storage persists across launches.
+`src/main.ts` starts the local static HTTP server (`src/web.ts`), spawns the Go sidecar and sends `init`, starts saved user links, and opens the window at the web server's URL. On quit it shuts down in-flight OIDC flows, closes the web server, and stops the sidecar (closing stdin, escalating after 5 s). The page's port is kept in `electron-state.json` and reused when free so origin storage persists across launches.
 
 ## Platform details
 

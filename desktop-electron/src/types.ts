@@ -4,7 +4,6 @@ export interface LocalHubInfo {
   websocket: string;
   certHash: string;
   token: string;
-  rootKeys: string[];
   principal: string;
 }
 
@@ -31,10 +30,7 @@ export interface SavedProfile {
   baseUrl?: string;
   token?: string;
   auth?: string;
-  rootKeys?: string[];
   peer?: PeerConfig;
-  publisher?: string;
-  pendingKeys?: string[];
   linkId?: string;
   refreshToken?: string;
   tokenExpiry?: string;
@@ -46,7 +42,6 @@ export interface DesktopConfig {
   dataDir?: string;
   modulesDir?: string;
   principal?: string;
-  rootKeys?: string[];
   remote?: RemoteConfig;
   peers?: PeerConfig[];
   savedProfiles?: SavedProfile[];
@@ -56,19 +51,10 @@ export interface DesktopConfig {
   signedOut?: string[];
 }
 
-export interface ScopedKeys {
-  prefix: string;
-  profileId: string;
-  name: string;
-  keys: string[];
-}
-
 export interface BootConfig {
   local: LocalHubInfo;
   remote?: RemoteConfig;
   peers: PeerConfig[];
-  rootKeys: string[];
-  scopedKeys: ScopedKeys[];
   savedProfiles: SavedProfile[];
   activeProfileId?: string;
   oidcBrowser: string;
@@ -81,7 +67,6 @@ export interface BootConfig {
 export interface AppSettings {
   oidcBrowser: string;
   oidcCallbackPort: number;
-  rootKeys: string[];
 }
 
 export interface AuthDiscovery {
@@ -92,10 +77,6 @@ export interface AuthDiscovery {
     issuer: string;
     clientId: string;
     scopes?: string[];
-  };
-  modules?: {
-    publisher?: string;
-    keys?: string[];
   };
 }
 
@@ -115,13 +96,6 @@ export interface OIDCLoginResult {
   tokens?: OIDCTokens;
 }
 
-export interface TrustEvent {
-  profileId: string;
-  name: string;
-  publisher?: string;
-  keys: string[];
-}
-
 export interface UserLinkEvent {
   profileId: string;
   linkId: string;
@@ -136,7 +110,6 @@ export interface ConnectTarget {
   kind: string;
   url: string;
   name?: string;
-  rootKeys?: string[];
   auth?: string;
   token?: string;
 }
@@ -145,7 +118,6 @@ export interface CLIFlags {
   configPath?: string;
   hubUrl?: string;
   token?: string;
-  rootKey?: string;
   connectUri?: string;
   recovery?: boolean;
   noPublish?: boolean;
@@ -163,7 +135,6 @@ export interface HubSidecarInitConfig {
   dataDir?: string;
   modulesDir?: string;
   principal?: string;
-  rootKeys?: string[];
   peers?: PeerConfig[];
   publish: boolean;
 }

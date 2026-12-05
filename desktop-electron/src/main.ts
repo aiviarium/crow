@@ -121,7 +121,6 @@ function parseCLIFlags(argv: string[], initialLink: string): CLIFlags {
     if (a === '--no-publish' || a === '-no-publish') flags.noPublish = true;
     if (a.startsWith('--hub=')) flags.hubUrl = a.slice('--hub='.length);
     if (a.startsWith('--token=')) flags.token = a.slice('--token='.length);
-    if (a.startsWith('--root-key=')) flags.rootKey = a.slice('--root-key='.length);
   }
   return flags;
 }
@@ -464,7 +463,6 @@ function run(): void {
         dataDir: cfg.dataDir,
         modulesDir: cfg.modulesDir,
         principal: cfg.principal,
-        rootKeys: cfg.rootKeys,
         peers: cfg.peers,
         publish: !flags.noPublish,
       });

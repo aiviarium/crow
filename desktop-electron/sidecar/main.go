@@ -34,7 +34,6 @@ type inMsg struct {
 	DataDir    string                `json:"dataDir,omitempty"`
 	ModulesDir string                `json:"modulesDir,omitempty"`
 	Principal  string                `json:"principal,omitempty"`
-	RootKeys   []string              `json:"rootKeys,omitempty"`
 	Peers      []localhub.PeerConfig `json:"peers,omitempty"`
 	Publish    bool                  `json:"publish,omitempty"`
 	LinkID     string                `json:"linkId,omitempty"`
@@ -129,7 +128,6 @@ func (d *daemon) handleInit(m inMsg) {
 		DataDir:    m.DataDir,
 		ModulesDir: m.ModulesDir,
 		Principal:  m.Principal,
-		RootKeys:   m.RootKeys,
 		Peers:      m.Peers,
 		Logger:     d.log,
 		Publish:    m.Publish,

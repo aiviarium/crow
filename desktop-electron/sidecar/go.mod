@@ -2,7 +2,7 @@ module github.com/aiviarium/crow/desktop-electron/sidecar
 
 go 1.27.0
 
-require github.com/aiviarium/sparrow/go v0.3.0
+require github.com/aiviarium/sparrow/go v0.4.0
 
 require (
 	github.com/coder/websocket v1.8.14 // indirect

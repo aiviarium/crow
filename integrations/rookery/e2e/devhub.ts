@@ -20,7 +20,6 @@ export interface Info {
   url: string
   owner: string
   member: string
-  rootKey: string
   host: string
   root: string
   plugins: string
@@ -90,7 +89,7 @@ export async function start(bin: string, args: string[] = [], startMs = 30_000) 
 /**
  * Gives the context's pages a window.sparrowHost for this hub, as a desktop app's Go side would: every call that
  * would change the saved hubs returns the same configuration, and sign-in and the WebTransport bridge are absent,
- * so the page connects straight to the hub. `override` changes the configuration, such as its root keys.
+ * so the page connects straight to the hub. `override` changes the configuration.
  */
 export async function hostFor(ctx: BrowserContext, info: Info, override: Record<string, unknown> = {}) {
   await ctx.addInitScript((cfg: Record<string, unknown>) => {

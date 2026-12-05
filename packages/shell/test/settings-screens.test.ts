@@ -102,7 +102,7 @@ describe('settings screens', () => {
   it('saves this app’s settings from the save bar', async () => {
     const updateSettings = vi.fn(async () => {});
     const el = mounted();
-    await settled(() => renderAppSettings(el, ctx(null, { updateSettings, oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: [], profiles: [{ id: 'a', name: 'cloud', kind: 'direct', baseUrl: 'https://c' }] as never })));
+    await settled(() => renderAppSettings(el, ctx(null, { updateSettings, oidcBrowser: 'system', oidcCallbackPort: 0, profiles: [{ id: 'a', name: 'cloud', kind: 'direct', baseUrl: 'https://c' }] as never })));
     expect(el.textContent).toContain('Show performance');
     expect(el.textContent).toContain('cloud');
     expect(button(el, 'Save')).toBeUndefined();
@@ -112,14 +112,14 @@ describe('settings screens', () => {
     expect(el.textContent).toContain('between 1024 and 65535');
     type(port, '8123');
     run(() => button(el, 'Save')!.click());
-    await until(() => expect(updateSettings).toHaveBeenCalledWith({ oidcBrowser: 'system', oidcCallbackPort: 8123, rootKeys: [] }));
+    await until(() => expect(updateSettings).toHaveBeenCalledWith({ oidcBrowser: 'system', oidcCallbackPort: 8123 }));
     run(() => unmountScreen(el));
     el.remove();
   });
 
   it('offers spelling settings in the desktop app only', async () => {
     const el = mounted();
-    await settled(() => renderAppSettings(el, ctx(null, { updateSettings: vi.fn(async () => {}), oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: [], profiles: [] as never })));
+    await settled(() => renderAppSettings(el, ctx(null, { updateSettings: vi.fn(async () => {}), oidcBrowser: 'system', oidcCallbackPort: 0, profiles: [] as never })));
     expect(el.textContent).not.toContain('Spelling');
     run(() => unmountScreen(el));
     el.remove();
@@ -132,7 +132,7 @@ describe('settings screens', () => {
     (window as { sparrowElectron?: object }).sparrowElectron = { spelling: { misspelled: () => false, suggest: () => [], add: async () => true, state: async () => state, set } };
     try {
       const desk = mounted();
-      await settled(() => renderAppSettings(desk, ctx(null, { updateSettings: vi.fn(async () => {}), oidcBrowser: 'system', oidcCallbackPort: 0, rootKeys: [], profiles: [] as never })));
+      await settled(() => renderAppSettings(desk, ctx(null, { updateSettings: vi.fn(async () => {}), oidcBrowser: 'system', oidcCallbackPort: 0, profiles: [] as never })));
       await until(() => expect(desk.textContent).toContain('Spelling'));
       expect(desk.textContent).toContain('Following the system');
       const toggle = desk.querySelector<HTMLElement>('#sp-spell-toggle')!;

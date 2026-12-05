@@ -163,8 +163,7 @@ export async function start(bin: string): Promise<Hub> {
     const config = {
       local: { baseUrl: origin, principal: "user:local" },
       remote: { baseUrl: origin, token: PERSON, name: "parrot e2e", auth: "bearer" },
-      rootKeys: [],
-      savedProfiles: [{ id: "e2e", name: "parrot e2e", kind: "direct", baseUrl: origin, token: PERSON, auth: "bearer", rootKeys: [] }],
+      savedProfiles: [{ id: "e2e", name: "parrot e2e", kind: "direct", baseUrl: origin, token: PERSON, auth: "bearer" }],
       peers: [],
       routes: ["direct"],
       activeProfileId: "e2e",
