@@ -38,6 +38,34 @@ async function shot(page: Page, name: string) {
   if (process.argv.includes("--shots")) await page.screenshot({ path: join(out, `at-${name}.png`) })
 }
 
+/** Opens the hub's About page from the palette and checks that its web modules list the integration, from this app. */
+async function aboutLists(page: Page, name: string) {
+  await page.keyboard.press("Control+Shift+P")
+  const input = page.locator('[data-part="command-palette"] input')
+  await input.waitFor()
+  await input.fill("About")
+  await page.keyboard.press("Enter")
+  const about = page.locator('[data-screen="overview"]')
+  await about.waitFor()
+  // A table row on a desktop, a list row on a phone.
+  const row = about
+    .getByText("parrot.agents.web", { exact: true })
+    .first()
+    .locator("xpath=ancestor::*[self::tr or @role='row' or @role='listitem'][1]")
+  await row.waitFor()
+  const text = (await row.textContent()) ?? ""
+  if (!text.includes("This app") || !/parrot\.agents \^\d/.test(text)) throw new Error(`the module's row: ${text}`)
+  if (await about.getByText("No web modules").count()) throw new Error("About says there are no web modules")
+  for (const scheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme)
+    await row.scrollIntoViewIfNeeded()
+    await shot(page, `${name}-about-${scheme}`)
+  }
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"))
+  await page.keyboard.press("Escape")
+}
+
 /** The Agents view's row for a session, by its title. */
 const sessionRow = (page: Page, title: string) =>
   page.locator(".sp-side__open", { has: page.locator(".sp-side__label", { hasText: title }) }).first()
@@ -78,6 +106,10 @@ async function desktop(browser: Browser, hub: Hub) {
     )
     if (!local.includes("parrot.agents.web parrot.agents")) throw new Error(`mounted: ${local}`)
     await page.locator(".sp-bench__side").getByText(/^No (agent )?sessions/).first().waitFor()
+  })
+
+  await step(page, "the hub's About lists the integration with the interface it mounts on, from this app", async () => {
+    await aboutLists(page, "desktop")
   })
 
   const first = await hub.parrot.call("Sessions.start", {
@@ -308,6 +340,11 @@ async function phone(browser: Browser, hub: Hub) {
           if (a.x < c.right - 1 && c.x < a.right - 1) throw new Error(`${scheme}: ${a.name} and ${c.name} overlap: ${JSON.stringify(boxes)}`)
         }
     }
+  })
+  await step(page, "on a phone too, About lists the integration", async () => {
+    await aboutLists(page, "phone")
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    if (wide) throw new Error("the page scrolls sideways")
   })
   await ctx.close()
 }

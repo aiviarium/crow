@@ -23,6 +23,42 @@ const ctx = (sess: HubSession | null): HubContext => ({
 });
 
 describe('hub screens', () => {
+  it("lists every module the page runs, the hub's and this app's, with what each mounts on", async () => {
+    const el = document.createElement('div');
+    const sess: HubSession = {
+      ...session([]),
+      peerSchema: {
+      facets: [
+        { name: 'sparrow.web', version: '1.0.0' },
+        { name: 'acme.notes', version: '1.0.0', implements: Uint8Array.of(0x0a, 0x0b) },
+      ],
+        annotations: { 'sparrow.interfaces': new Map([[Uint8Array.of(0x0a, 0x0b), ['acme.notes', '1.2.0']]]) },
+      } as HubSession['peerSchema'],
+    };
+    const none = new Uint8Array();
+    const c: HubContext = {
+      ...ctx(sess),
+      modules: {
+        loaded: [
+          { id: 'acme.notes.ui', version: '1.2.0', facet: 'acme.notes', hash: Uint8Array.of(1), load: 'eager', source: 'hub' },
+          { id: 'rookery.console.web', version: '0.4.0', facet: 'rookery.console', hash: none, load: 'eager', source: 'local' },
+          { id: 'parrot.agents.web', version: '0.4.0', facet: 'parrot.agents', hash: none, load: 'eager', source: 'local', mounts: 'parrot.agents ^1.7.0' },
+        ],
+        errors: [],
+      },
+    };
+    await settled(() => renderOverview(el, c));
+    const rows = [...el.querySelectorAll('[data-screen="overview"] table')].at(-1)!.querySelectorAll('tbody tr');
+    const cells = [...rows].map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent?.trim()));
+    expect(cells).toEqual([
+      ['acme.notes.ui', '1.2.0', 'Hub', 'acme.notes@1.2.0 (acme.notes)', 'loaded'],
+      ['rookery.console.web', '0.4.0', 'This app', 'rookery.console', 'loaded'],
+      ['parrot.agents.web', '0.4.0', 'This app', 'parrot.agents ^1.7.0', 'loaded'],
+    ]);
+    expect(el.textContent).not.toContain('No web modules');
+    run(() => unmountScreen(el));
+  });
+
   it('draws the overview, and loads again in place when drawn again', async () => {
     const el = document.createElement('div');
     const c = ctx(session([]));

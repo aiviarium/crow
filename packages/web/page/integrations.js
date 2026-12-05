@@ -27,8 +27,21 @@ export function hasInterface(schema, iface) {
 }
 
 /**
+ * The modules the page runs, the hub's and its integrations' (hull.loadedModules()), each integration that names an
+ * interface with it as `mounts` ("parrot.agents ^1.7.0"), for the hub's overview.
+ */
+export function listModules(loaded, integrations) {
+  const byId = new Map(integrations.map((m) => [m.id, m]));
+  return loaded.map((m) => {
+    const i = m.source === 'local' ? byId.get(m.id) : undefined;
+    return i?.interface ? { ...m, mounts: `${i.interface.name} ${i.interface.range}` } : m;
+  });
+}
+
+/**
  * Keeps the integrations mounted for the hull's facets: now, and after every schema. Returns a function that
- * unmounts them all and stops following the schema. onError gets an integration that failed to mount or unmount.
+ * unmounts them all and stops following the schema, with `ready` (the first sync) and `idle()` (every sync so far).
+ * onError gets an integration that failed to mount or unmount.
  */
 export function followIntegrations(hull, integrations, onError = (err) => console.error(err)) {
   const mounted = new Map();
@@ -74,5 +87,7 @@ export function followIntegrations(hull, integrations, onError = (err) => consol
     await sync();
   };
   stop.ready = ready;
+  // Settles once every sync asked for so far has run: what the hull's schema wants is mounted.
+  stop.idle = () => chain;
   return stop;
 }

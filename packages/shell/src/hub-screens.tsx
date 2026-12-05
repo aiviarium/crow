@@ -115,6 +115,9 @@ interface ModRow {
   id: string;
   version: string;
   ok: boolean;
+  /** Where it came from: the hub, or this app's own build. */
+  from?: string;
+  /** What it mounts on (an interface, else a facet), or why it was refused. */
   details: string;
 }
 
@@ -144,7 +147,12 @@ export function OverviewScreen(props: ScreenProps): ReactNode {
       return { name: f.name, version: f.version ?? '', impl, implName: ifaceNames.get(impl), anns: Object.entries(f.annotations ?? {}).map(([k, v]) => `${k}=${annotationText(v)}`) };
     });
     const mods: ModRow[] = [
-      ...(ctx.modules?.loaded ?? []).map((m) => ({ id: m.id, version: m.version, ok: true, details: m.facet })),
+      ...(ctx.modules?.loaded ?? []).map((m) => {
+        // An integration for an interface names it; a module of a facet that implements one reads as that interface.
+        const facet = sess?.peerSchema?.facets?.find((f) => f.name === m.facet);
+        const impl = facet?.implements ? ifaceNames.get(cbor.toHex(facet.implements)) : undefined;
+        return { id: m.id, version: m.version, ok: true, from: m.source === 'local' ? 'This app' : 'Hub', details: m.mounts ?? (impl ? `${impl} (${m.facet})` : m.facet) };
+      }),
       ...(ctx.modules?.errors ?? []).map((e) => ({ id: e.id, version: e.version, ok: false, details: e.reason ?? errText(e.error) })),
     ];
     const remote = Boolean(ctx.hub?.remote);
@@ -209,8 +217,9 @@ export function OverviewScreen(props: ScreenProps): ReactNode {
   const modCols: Column<ModRow>[] = [
     { key: 'id', title: 'Module', render: (m) => <span className="sp-mono">{m.id}</span> },
     { key: 'version', title: 'Version', render: (m) => <span className="sp-mono sp-muted">{m.version}</span> },
+    { key: 'from', title: 'From', render: (m) => <span className="sp-muted">{m.from ?? ''}</span> },
+    { key: 'details', title: 'Mounts on', render: (m) => <span className={cx('sp-muted', { 'sp-mono': m.ok })}>{m.details}</span> },
     { key: 'state', title: 'State', render: (m) => <Badge tone={m.ok ? 'ok' : 'danger'}>{m.ok ? 'loaded' : 'rejected'}</Badge> },
-    { key: 'details', title: 'Details', render: (m) => <span className={cx('sp-muted', { 'sp-mono': !m.ok })}>{m.details}</span> },
   ];
 
   const d = view.data;
@@ -279,7 +288,7 @@ export function OverviewScreen(props: ScreenProps): ReactNode {
         <Table label="Facets" rows={d.facets} rowKey={(f) => f.name} columns={facetCols} empty={<Empty title="No facets yet" />} />
       </Section>
       <Section title="Web modules" count={d.mods.length}>
-        <Table label="Web modules" rows={d.mods} rowKey={(m) => `${m.ok ? 'ok' : 'no'}:${m.id}`} columns={modCols} empty={<Empty title="No web modules" />} />
+        <Table label="Web modules" rows={d.mods} rowKey={(m) => `${m.ok ? 'ok' : 'no'}:${m.id}:${m.details}`} columns={modCols} empty={<Empty title="No web modules" />} />
       </Section>
     </div>
   );
