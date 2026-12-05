@@ -383,6 +383,13 @@ export const NavItem = def('sparrow.nav-item@1', (p) => {
             <span className="sp-imm-tile__sub" ref={subEl}>
               {sub}
             </span>
+            {/* The phone's tile has no subtitle, so a status with a word shows it, in its tone. */}
+            {it.status?.label && it.status.tone !== 'neutral' ? (
+              <span className="sp-imm-tile__status" data-tone={it.status.tone}>
+                <span className={cx('sp-dot', DOT[it.status.tone])} />
+                {it.status.label}
+              </span>
+            ) : null}
           </button>
         )}
       </Tooltip>

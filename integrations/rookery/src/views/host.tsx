@@ -247,7 +247,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
       id: s.id,
       label: sessionTitle(s),
       icon: s.kind === "process" ? "activity" : "terminal",
-      meta: s.agent?.app ? `${s.agent.app} · ${st.word}` : st.word,
+      meta: s.agent?.app ? `${st.word} · ${s.agent.app}` : st.word,
       ...(st.tone === "warn" || st.tone === "danger" ? { status: { tone: st.tone, label: st.word } } : {}),
       ref: sessionRef(host, s),
       menu: sessionActions(ctx, ctx.api.host(host), s, sessionAct, {

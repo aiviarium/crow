@@ -114,6 +114,7 @@
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile) > .sp-imm-mark { width: 48px; height: 48px; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__label) { font-size: var(--sp-phone-fs-secondary); }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__sub) { display: none; }
+  :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-tile__status) { display: inline-flex; margin-top: -2px; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-omni__box) { height: var(--sp-input-lg); }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-col) { padding-top: 0; }
   :where(.sp-ui) :where(.sp-imm--phone) :where(.sp-imm-view) { padding: 12px var(--sp-phone-gutter) 24px; }

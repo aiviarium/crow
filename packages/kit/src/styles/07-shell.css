@@ -433,6 +433,8 @@
   :where(.sp-ui) :where(.sp-imm-tile:focus-visible) { background: var(--sp-hover); box-shadow: var(--sp-focus); }
   :where(.sp-ui) :where(.sp-imm-tile:focus-visible > .sp-imm-mark, .sp-imm-tile:hover > .sp-imm-mark) { background: var(--sp-layer-2); color: var(--sp-text); }
   :where(.sp-ui) :where(.sp-imm-tile__label) { max-width: 100%; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :where(.sp-ui) :where(.sp-imm-tile__status) { display: none; max-width: 100%; align-items: baseline; justify-content: center; gap: 4px; color: var(--sp-text-3); font-size: var(--sp-fs-meta); line-height: 1.25; }
+  :where(.sp-ui) :where(.sp-imm-tile__status .sp-dot) { align-self: center; }
   :where(.sp-ui) :where(.sp-imm-tile__sub) { max-width: 100%; color: var(--sp-text-4); font-size: var(--sp-fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :where(.sp-ui) :where(.sp-imm-chips) { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   :where(.sp-ui) :where(.sp-imm-chip) { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--sp-radius-full); background: transparent; color: var(--sp-text-3); cursor: pointer; transition: background-color 100ms; }
