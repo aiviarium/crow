@@ -3,7 +3,7 @@
 
 import type { Api } from "./api"
 import type { SyncConnection } from "./editor/api"
-import { asRpcError, Code } from "./rpc"
+import { asRpcError, Code, RpcError } from "./rpc"
 
 /** The largest message the facet takes or sends. */
 const MAX_MESSAGE = 16 << 20
@@ -70,15 +70,26 @@ export const syncRefused = (e: unknown) => {
 /** The output token the replica's messages come on (the facet's syncToken). */
 const SYNC_TOKEN = 1
 
+/** How long the replica has to open the document, from the call: its first message. */
+export const FIRST_MESSAGE_MS = 15_000
+
+export interface DocConnectionOptions {
+  /** How long the replica has for its first message before the connection fails. Default FIRST_MESSAGE_MS. */
+  firstMessageMs?: number
+}
+
 /**
  * Opens one connection to a document's replica. A call whose output carries a byte token resolves its result only
  * when it ends, so the connection is ready at the replica's first message; a viewer learns so from the auth message
- * that comes first.
+ * that comes first. A replica that says nothing in time fails the connection, and so does a message that can't be
+ * sent: the provider ends the connection and tries again after a wait, instead of sitting on one that is not working.
  */
-export function docConnection(api: Api, id: string): SyncConnection {
+export function docConnection(api: Api, id: string, opts: DocConnectionOptions = {}): SyncConnection {
   const call = api.documents.sync(id)
   let sending: Promise<unknown> = Promise.resolve()
   let closed = false
+  /** Why the connection was ended from here, which `messages` throws in place of the cancellation. */
+  let broken: unknown
   let opened!: (v: { readOnly: boolean }) => void
   let refused!: (e: unknown) => void
   const ready = new Promise<{ readOnly: boolean }>((ok, fail) => {
@@ -87,33 +98,50 @@ export function docConnection(api: Api, id: string): SyncConnection {
   })
   // Not left unhandled when nobody waits for it.
   ready.catch(() => {})
+  const breakWith = (e: unknown) => {
+    if (broken !== undefined || closed) return
+    broken = e
+    refused(e)
+    call.cancel()
+  }
+  const limit = opts.firstMessageMs ?? FIRST_MESSAGE_MS
+  const firstMessage = setTimeout(
+    () => breakWith(new RpcError(Code.deadlineExceeded, `No answer in time: the document did not open within ${limit} ms`)),
+    limit,
+  )
   async function* messages(): AsyncGenerator<Uint8Array> {
     const reader = new Unframer()
     try {
       for await (const chunk of call.byteChunks(SYNC_TOKEN)) {
+        clearTimeout(firstMessage)
         opened({ readOnly: false })
         for (const m of reader.push(chunk)) yield m
       }
       // The call's own end says why: a refusal (gone, not allowed) is its error.
       await call.result()
     } catch (e) {
-      const err = asRpcError(e)
+      clearTimeout(firstMessage)
+      const err = broken !== undefined ? asRpcError(broken) : asRpcError(e)
       refused(err)
       throw err
     }
+    clearTimeout(firstMessage)
     refused(new Error("the document's connection ended"))
   }
   return {
     ready,
     messages: messages(),
     send(msg) {
-      if (closed) return
+      if (closed || broken !== undefined) return
       const bytes = frame(msg)
-      sending = sending.then(() => call.sendBytes(1, bytes, false)).catch(() => {})
+      // A message that can't go leaves the replica without it: the connection ends, so the provider starts a new
+      // one and asks for what each side lacks.
+      sending = sending.then(() => call.sendBytes(1, bytes, false)).catch((e) => breakWith(e))
     },
     close() {
       if (closed) return
       closed = true
+      clearTimeout(firstMessage)
       // What is queued goes first, then the end of our half; a call that won't end is cancelled.
       void sending
         .then(() => call.sendBytes(1, new Uint8Array(0), true))

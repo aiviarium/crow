@@ -25,7 +25,7 @@ import {
   useCell,
   useVersion,
 } from "@crow/kit"
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { DocumentInfo, DocumentVersion, Reference, SearchHit } from "../api"
 import { docConnection, syncRefused } from "../docsync"
 import type { DocProvider, Field, Heading, MentionSource, SyncState } from "../editor/api"
@@ -35,6 +35,7 @@ import { describe } from "../rpc"
 import { toValue } from "../value"
 import { type Ctx, kinds, Loading, Page, spaceResource, usePeople } from "./common"
 import { imageSource } from "./images"
+import { pageTree } from "./pagetree"
 import { peopleSource } from "./people"
 import { RichText } from "./richtext"
 
@@ -600,16 +601,7 @@ export function documentsPlace(ctx: Ctx, store: DocumentsStore) {
 
   /** The tree of a parent's pages for the kit's tree: a page whose subpages aren't read yet is a branch to open. */
   const treeOf = (parent: string): TreeNode[] =>
-    (store.children(parent) ?? []).map((d) => {
-      const kids = store.children(d.uri)
-      return {
-        id: d.id,
-        label: titleOf(d),
-        icon: "file-text",
-        meta: ago(d.updatedAt),
-        ...(kids === undefined ? { children: [] } : kids.length ? { children: treeOf(d.uri) } : {}),
-      }
-    })
+    pageTree<DocumentInfo>((uri) => store.children(uri), parent, { label: titleOf, meta: (d) => ago(d.updatedAt) })
 
   /** A list of marked pages (favourites, recent) that open them. */
   function Marks(p: { title: string; marks: readonly PageMark[]; label: string }) {
@@ -1167,25 +1159,27 @@ function documentPage(
     }, [p.doc.id])
 
     const presenceKey = useRef<{ key: string; list: Presence[] }>({ key: "", list: [] })
-    const state = useSyncExternalStore(
-      (cb) => session?.provider.subscribe(cb) ?? (() => {}),
-      () => session?.provider.state(),
-    )
-    const presence = useSyncExternalStore(
-      (cb) => {
+    // These functions change only with the session: new ones every render would make React detach and attach again.
+    const subscribeState = useCallback((cb: () => void) => session?.provider.subscribe(cb) ?? (() => {}), [session])
+    const readState = useCallback(() => session?.provider.state(), [session])
+    const state = useSyncExternalStore(subscribeState, readState)
+    const subscribePresence = useCallback(
+      (cb: () => void) => {
         const a = session?.provider.awareness
         if (!a) return () => {}
         a.on("change", cb)
         return () => a.off("change", cb)
       },
-      () => {
-        // A new list only when someone came, went or was renamed, so React draws it only then.
-        const now = session ? presenceOf(session.provider) : []
-        const key = now.map((x) => `${x.client}:${x.name}:${x.color}`).join("|")
-        if (key !== presenceKey.current.key) presenceKey.current = { key, list: now }
-        return presenceKey.current.list
-      },
+      [session],
     )
+    const readPresence = useCallback(() => {
+      // A new list only when someone came, went or was renamed, so React draws it only then.
+      const now = session ? presenceOf(session.provider) : []
+      const key = now.map((x) => `${x.client}:${x.name}:${x.color}`).join("|")
+      if (key !== presenceKey.current.key) presenceKey.current = { key, list: now }
+      return presenceKey.current.list
+    }, [session])
+    const presence = useSyncExternalStore(subscribePresence, readPresence)
     // The title in the tree follows the first line once the hub has indexed it: read the record again a while after
     // the edits are confirmed.
     const wasSaving = useRef(false)
@@ -1298,6 +1292,17 @@ function documentPage(
     useVersion(store.hub)
     const versions = useCell(versionsOpen)
     const d = info.value()
+    // The title follows the first line: the record is read quietly and set in place, so the page, its live editor and
+    // its connection stay as they are.
+    const retitle = useCallback(() => {
+      ctx.api.documents
+        .get(id)
+        .then((next) => {
+          store.learn(next)
+          info.set(next)
+        })
+        .catch(() => {})
+    }, [id, info])
     useEffect(() => {
       if (!d) return
       store.learn(d)
@@ -1311,7 +1316,7 @@ function documentPage(
         {(doc) => (
           <Page label={titleOf(doc)} fill>
             <div className={cx("rk-doc", { "rk-doc--versions": versions === doc.id })}>
-              <Editor key={doc.id} doc={doc} onRetitle={() => void info.reload()} />
+              <Editor key={doc.id} doc={doc} onRetitle={retitle} />
               {versions === doc.id ? <Versions doc={doc} onClose={() => versionsOpen.set(undefined)} /> : null}
             </div>
           </Page>

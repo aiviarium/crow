@@ -57,6 +57,28 @@ const kitItems = (
     run: m.items ? () => open({ ...at, items: kitItems(m.items!, at, back, open), back }) : () => m.run?.(),
   }))
 
+/**
+ * Draws `children` once its place is near the viewport, and keeps drawing them; until then `fallback` holds the place.
+ * A long thread of read-only comments would otherwise make an editor view for each, all at once.
+ */
+export function WhenNear(p: { children?: ReactNode; fallback: ReactNode; margin?: number }): ReactNode {
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined")
+  const at = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = at.current
+    if (near || !el) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true)
+      },
+      { rootMargin: `${p.margin ?? 400}px` },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near, p.margin])
+  return near ? p.children : <div ref={at}>{p.fallback}</div>
+}
+
 export function RichText(p: RichTextProps): ReactNode {
   // Made again when the features change: the schema and the plugins are the field's from its start.
   return <RichTextField key={JSON.stringify(p.features ?? {})} {...p} />
