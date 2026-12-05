@@ -24,6 +24,7 @@ export function hostVolumesPlace(ctx: Ctx) {
   const data = perThing(async (host) => {
     const [volumes, services] = await Promise.all([
       ctx.api.volumes.list(host, sizes.peek().has(host)),
+      // Only names the services that use a volume: without them the column shows their ids, and the volumes still list.
       ctx.api.services.list({ host }).catch(() => [] as Service[]),
     ])
     return { volumes, services }

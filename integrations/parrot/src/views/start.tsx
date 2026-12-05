@@ -11,6 +11,7 @@ import {
   Dialog,
   Field,
   type HubPrefs,
+  LoadState,
   type Ref,
   Select,
   StoreHub,
@@ -374,9 +375,7 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
         </Callout>
       ) : null}
       {entry?.error && !entry.list ? (
-        <Callout tone="danger" title="The agents could not be listed">
-          {entry.error}
-        </Callout>
+        <LoadState what="the agents" error={entry.error} retry={machine ? () => void ctx.providers.reload(machine) : undefined} />
       ) : entry?.list && !ready.length ? (
         <Callout tone="warn" title="No agent can start here" actions={fixAgents}>
           {(entry.list ?? []).map((x) => `${x.label}: ${notReady(x)}`).join("\n") || "None is installed."}

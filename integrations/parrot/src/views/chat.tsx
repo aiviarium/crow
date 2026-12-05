@@ -7,8 +7,8 @@ import {
   createWidgetBoard,
   Empty,
   Icon,
-  IconButton,
   keepWidgetLayout,
+  LoadState,
   type MenuItem,
   PageHead,
   type Ref,
@@ -327,13 +327,7 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
         {conv.errorCode === "not_found" ? (
           <Empty title="Session not found" icon="message-square" />
         ) : (
-          <Callout
-            tone="danger"
-            title="The session could not be loaded"
-            actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => conv.retry()} />}
-          >
-            {conv.error}
-          </Callout>
+          <LoadState what="the session" error={conv.error} retry={() => conv.retry()} />
         )}
       </div>
     )
@@ -365,10 +359,8 @@ function Chat(p: { ctx: AgentsCtx; facet: string; id: string }): ReactNode {
         <div className="pa-chat__stage">
           <div className="pa-chat__scroll" ref={scroller}>
             <div className="pa-chat__column" ref={content}>
-              {conv.error && !conv.synced ? (
-                <Callout tone="danger" title="The conversation could not be loaded">
-                  {conv.error}
-                </Callout>
+              {!conv.synced && items.length === 0 ? (
+                <LoadState what="the conversation" loading={!conv.error} error={conv.error} retry={() => conv.retry()} />
               ) : null}
               {conv.synced && items.length === 0 ? <Empty title="No messages yet" icon="message-square" /> : null}
               <Transcript items={items} />
