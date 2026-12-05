@@ -804,6 +804,9 @@ export class Api {
       }),
     removeSource: (id: string) => this.call("rookery.plugins", "Sources.remove", id),
     trust: (source: string, keys: string[]) => this.call("rookery.plugins", "Sources.trust", { source, keys }),
+    /** Switch a git source between a ref and its releases in place; its plugins stay until the commit it finds is accepted. */
+    setSource: (source: string, follow: { ref?: string; releases?: boolean; releaseUrl?: string }) =>
+      this.call("rookery.plugins", "Sources.set", { source, ...follow }),
     check: (source?: string) => this.call("rookery.plugins", "Sources.check", { source }),
     accept: (source: string, commit: string, plugins: AcceptedPlugin[]) =>
       this.call("rookery.plugins", "Sources.accept", { source, commit, plugins }),

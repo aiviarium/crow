@@ -31,7 +31,7 @@
     "@crow/console": "workspace:*",
     "@crow/kit": "workspace:*",
     "@crow/ui": "workspace:*",
-    "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.0/rookery-api-0.2.0.tgz",
+    "@rookery/api": "https://github.com/aiviarium/rookery/releases/download/v0.2.1/rookery-api-0.2.1.tgz",
     "markdown-it": "15.0.3",
     "prosemirror-commands": "1.7.2",
     "prosemirror-gapcursor": "1.3.2",

@@ -466,6 +466,28 @@ export function pluginsPlace(ctx: Ctx) {
       "Saved",
     )
   }
+  // Switching what a git source follows keeps its plugins, their features and config: the read that follows finds the
+  // commit to move to, which Accept then takes, as with any newer commit.
+  const follow = async (s: PluginSource) => {
+    let releaseUrl: string | undefined
+    if (!s.releases && !/^https:\/\/github\.com\/[^/]+\/[^/]+?(\.git)?\/?$/.test(s.location)) {
+      releaseUrl = await ctx.ui.prompt<string>({
+        title: `Releases of ${s.location}`,
+        field: { key: "url", kind: "text", title: "Release address", mono: true, placeholder: "https://releases.example/plugin" },
+        value: "",
+        confirm: "Follow releases",
+      })
+      if (!releaseUrl) return
+    }
+    await act.run(s.releases ? "Following the default branch" : "Following releases", async () => {
+      startedJob(
+        ctx,
+        `Reading ${s.location}`,
+        await ctx.api.plugins.setSource(s.id, s.releases ? {} : { releases: true, ...(releaseUrl ? { releaseUrl } : {}) }),
+      )
+      await sources.reload()
+    })
+  }
   const removeSource = async (s: PluginSource) => {
     const ok = await ctx.ui.confirm({
       title: `Remove the source ${s.location}?`,
@@ -512,6 +534,9 @@ export function pluginsPlace(ctx: Ctx) {
               plugins: (plugins.value() ?? []).filter((p) => p.source === s.id).map((p) => p.id),
             }),
         },
+        ...(s.kind === "git"
+          ? [{ label: s.releases ? "Follow the default branch" : "Follow releases", run: () => void follow(s) }]
+          : []),
         { label: "Trusted keys", disabled: s.kind === "builtin", run: () => void trust(s) },
         { label: "Remove", danger: true, disabled: s.kind === "builtin", run: () => void removeSource(s) },
       ],
