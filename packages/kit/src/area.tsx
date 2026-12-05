@@ -1,16 +1,19 @@
 /// <reference lib="dom" />
 // The stage: what the location shows, the layers on its path, the side segment, an open panel and status items.
 
-import { Component, createElement, type ComponentType, type ReactNode } from 'react';
+import { createElement, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { cx } from './common.js';
-import { Callout, Empty, Icon, IconButton, Outlet } from './kit.js';
+import { Empty, Icon, IconButton, Outlet } from './kit.js';
+import { Guarded } from './guard.js';
 import { refKey, useCollection, type CollectionState, type Panel, type Ref, type Segment, type Shown } from './nav.js';
 import { formFor, type CollectionForm, type CollectionPlace } from './collection.js';
 import { Collection } from './nav-parts.js';
 import { Tabs } from './tabs.js';
 import { root, useContributions, useNav, useRailEnd } from './root.js';
+
+export { Guarded };
 
 const nav = root.nav;
 const c = root.contributions;
@@ -18,46 +21,6 @@ const c = root.contributions;
 function labelOf(seg: Segment): string {
   if (!seg.ref) return c.nodes.get(seg.node)?.label ?? seg.node;
   return seg.ref.label ?? seg.ref.id;
-}
-
-class ErrorBoundary extends Component<{ what: string; resetKey?: unknown; children: ReactNode }, { error: unknown }> {
-  override state: { error: unknown } = { error: null };
-
-  static getDerivedStateFromError(error: unknown) {
-    return { error };
-  }
-
-  override componentDidUpdate(prevProps: { resetKey?: unknown }) {
-    if (this.state.error !== null && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ error: null });
-    }
-  }
-
-  override render() {
-    if (this.state.error !== null) {
-      const err = this.state.error;
-      return (
-        <Callout
-          tone="danger"
-          title={`${this.props.what} failed`}
-          actions={<IconButton icon="refresh" label="Try again" size="sm" onClick={() => this.setState({ error: null })} />}
-        >
-          {String(err instanceof Error ? err.message : err)}
-        </Callout>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-/** Draws something a module registered, so that its failure stays inside its own box. */
-export function Guarded<P extends Record<string, any>>(props: { component: ComponentType<P>; props: P; what: string }): ReactNode {
-  const C = props.component;
-  return (
-    <ErrorBoundary what={props.what} resetKey={C}>
-      <C {...props.props} />
-    </ErrorBoundary>
-  );
 }
 
 /**

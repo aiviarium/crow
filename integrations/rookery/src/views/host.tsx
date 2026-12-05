@@ -627,6 +627,7 @@ export function hostViews(ctx: Ctx, places: { hosts: string }) {
         value: () => journal.value(id),
         loading: () => journal.loading(id),
         error: () => journal.error(id),
+        refreshError: () => undefined,
         reload: () => journal.reload(id),
         set: () => {},
         subscribe: journal.subscribe,

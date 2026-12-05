@@ -80,6 +80,8 @@ export function hostsStore(ctx: Ctx): Loaded<HostInfo[]> & { byId: (id: string) 
     value: () => val.get(),
     loading: () => wait.get(),
     error: () => err.get(),
+    // The last list stays while the watch starts again, so there is no refresh to fail.
+    refreshError: () => undefined,
     reload: async () => {
       if (retry) clearTimeout(retry)
       retry = undefined

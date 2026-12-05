@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The workbench layout: screens, the navigation, the head, the hubs in Settings and the pill.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
 import { run, tick, type, until } from './react.js';
 import { forcePhone, mountShell, mountSwitcher, root } from '../src/hub-ui.js';
 import { FAKE_CONTEXT, machinesLayerDrawn, registerFakeHub } from '../src/playground/fake-hub.js';
@@ -549,6 +550,28 @@ describe('workbench', () => {
     const hubs = win.querySelector('[data-screen="settings"]')!;
     expect(hubs.textContent).toContain('cloud');
     expect(win.textContent).toContain('Add a hub');
+  });
+
+  it('a status item that throws fails in its own place, with a retry, and the rest of the bar stays', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let broken = true;
+    const Item = () => {
+      if (broken) throw new Error('no reading');
+      return createElement('span', { 'data-status': 'fine' }, 'reading');
+    };
+    cleanups.push(root.contributions.status.add({ id: 'test.reading', render: Item }));
+    cleanups.push(root.contributions.status.add({ id: 'test.other', render: () => createElement('span', { 'data-status': 'other' }, 'other') }));
+    const { el } = mounted();
+    await tick();
+    expect(appBar(el).textContent).toContain('test.reading failed');
+    expect(appBar(el).querySelector('[data-status=other]')).not.toBeNull();
+    expect(el.querySelector('.sp-bench__side')).not.toBeNull();
+    broken = false;
+    run(() => appBar(el).querySelector<HTMLButtonElement>('[data-part=guard] button[aria-label="Try again"]')!.click());
+    await tick();
+    expect(appBar(el).querySelector('[data-status=fine]')).not.toBeNull();
+    expect(appBar(el).querySelector('[data-part=guard]')).toBeNull();
+    quiet.mockRestore();
   });
 
   it('opens the palette with Ctrl+K and goes where it is told', async () => {

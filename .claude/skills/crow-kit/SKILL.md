@@ -54,6 +54,8 @@ behaviour of overlays and controls comes from Base UI (`@base-ui/react`); the pa
 | A short status | `State` (a dot and a word); a count or kind: `Badge` |
 | A message about the view | `Callout` |
 | Nothing to show | `Empty`: a title, one short line at most, and the action that starts it |
+| Data a view fetches | `useLoad` (or `load` outside React) with `Loading`: loading, the failure with a retry, `isEmpty`/`empty` for nothing, and the content. A refresh that fails keeps the content up and shows its own retry above it (`refreshError`); never a per-view loading line, error box or `catch` that blanks the view. Something that may not exist is an empty value, not a failure |
+| Something a module draws that may throw | `Guarded` (a box with a retry; `look="inline"` for a bar item or chip). The shell wraps pages, panels, layers, every widget and every status bar item in it; a view needs it only around a part it hosts that is not one of those |
 | A figure | `Stat` |
 | A live summary for a dashboard | A widget contributed with `ui.widget`, drawn with `WidgetCard`, `Sparkline`, `Gauge`, `Ring`, `Uptime`, `Meters` |
 | A log | `LogViewer`; when it is all the pane shows (a side bar's Logs), `fill`: it fills the pane and its Wrap and Copy go to the pane's head |

@@ -4,6 +4,7 @@ import { act } from "react"
 import { Api } from "../src/api"
 import { registerConsole } from "../src/app"
 import { principalLabel } from "../src/format"
+import { Code, RpcError } from "../src/rpc"
 import { accessPlace, GrantsEditor } from "../src/views/access"
 import { Definition, Permissions } from "../src/views/definition"
 import { hostViews } from "../src/views/host"
@@ -498,6 +499,16 @@ group("plugins", () => {
       key: "incus.pool",
       value: { variant: "text", value: "fast" },
     })
+  })
+  test("a plugin that declares no settings shows an empty state, not an error", async () => {
+    const fake = new FakeRpc()
+    fake.on("rookery.settings", "Settings.list", () => {
+      throw new RpcError(Code.notFound, "incus declares no settings")
+    })
+    const d = keep(draw((c) => pluginView(c).render, { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }, fake))
+    await until(() => text(d.el).includes("No settings"), "the empty settings")
+    expect(text(d.el)).not.toContain("Could not load the settings")
+    expect(text(d.el)).not.toContain("declares no settings")
   })
 })
 

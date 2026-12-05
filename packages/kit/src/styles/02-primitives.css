@@ -53,6 +53,8 @@
   :where(.sp-ui) :where(.sp-dot--error) { background: var(--sp-danger); }
   :where(.sp-ui) :where(.sp-dot--idle) { background: transparent; box-shadow: inset 0 0 0 1.5px var(--sp-text-4); }
   :where(.sp-ui) :where(.sp-state) { display: inline-flex; align-items: center; gap: 6px; color: var(--sp-text-2); font-size: var(--sp-fs-label); white-space: nowrap; }
+  /* A failure in a place with no room for a box: a status bar item, a chip. */
+  :where(.sp-ui) :where(.sp-guard) { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 
   :where(.sp-ui) :where(.sp-note) { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: var(--sp-radius); background: var(--sp-info-soft); font-size: var(--sp-fs-small); line-height: 18px; }
   :where(.sp-ui) :where(.sp-note > .sp-icon) { margin-top: 2px; color: var(--sp-info); }
