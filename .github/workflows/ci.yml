@@ -26,29 +26,72 @@ concurrency:
   group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# A pull request's CI keeps under 5 minutes from push to result: each job runs only for the paths it covers (the
+# changes job; on main, nightly and by hand all of them), and the jobs run side by side.
 # Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours;
 # the system packages come from apt only when Chromium lacks a library, since the runners' mirror stalls now and then.
 jobs:
   # Plans go into the spec (aiviarium/specs) or an issue, never here.
-  plans:
-    name: no plan files
+  # And which areas the change touches.
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      web: ${{ github.event_name != 'pull_request' || steps.f.outputs.web == 'true' }}
+      rookery: ${{ github.event_name != 'pull_request' || steps.f.outputs.rookery == 'true' }}
+      parrot: ${{ github.event_name != 'pull_request' || steps.f.outputs.parrot == 'true' }}
+      electron: ${{ github.event_name != 'pull_request' || steps.f.outputs.electron == 'true' }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: No plan files
+        run: |
           plans=$(git ls-files | grep -iE '(^|/)(plans|roadmap)/|(^|/)(plan|roadmap)[^/]*\.md$|(^|/)status\.md$' || true)
           if [ -n "$plans" ]; then
             echo "::error::Plan files: write what they decide into the spec in aiviarium/specs, and open work as an issue"
             echo "$plans"
             exit 1
           fi
+      - uses: dorny/paths-filter@v3
+        if: github.event_name == 'pull_request'
+        id: f
+        with:
+          filters: |
+            common: &common
+              - 'packages/**'
+              - 'deps/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'bunfig.toml'
+              - '.github/actions/**'
+              - '.github/scripts/**'
+              - '.github/workflows/ci.yml'
+            # biome lints every JSON file.
+            web:
+              - *common
+              - 'integrations/**'
+              - 'biome.json'
+              - '**/*.json'
+            rookery:
+              - *common
+              - 'integrations/rookery/**'
+            parrot:
+              - *common
+              - 'integrations/parrot/**'
+            electron:
+              - *common
+              - 'integrations/**'
+              - 'desktop-electron/**'
 
-  # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests,
-  # then the kit's playground and @crow/ui's pages in headless Chromium.
+  # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests.
   packages:
-    name: packages (lint, typecheck, tests, playground in Chromium)
+    name: packages (lint, typecheck, tests)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +100,19 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run test
+
+  # The kit's playground and @crow/ui's pages in headless Chromium, beside the packages job.
+  playground:
+    name: playground (the kit and Crow's parts in Chromium)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/web
       # @playwright/test 1.63 drives the playground's tests, playwright-core 1.65 @crow/ui's: each has its Chromium.
       - name: Chromium
         timeout-minutes: 6
@@ -74,6 +130,8 @@ jobs:
   # The Rookery integration against Rookery's dev hub, built from the deps/rookery submodule.
   rookery:
     name: rookery (the console against Rookery's dev hub)
+    needs: changes
+    if: needs.changes.outputs.rookery == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -118,6 +176,8 @@ jobs:
   # The Parrot integration against `parrot serve --fake` (deps/parrot) on Sparrow's reference hub (deps/sparrow).
   parrot:
     name: parrot (the agents against a hub with Parrot's fake agent)
+    needs: changes
+    if: needs.changes.outputs.parrot == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -139,10 +199,14 @@ jobs:
         run: timeout 300 bun run e2e
 
   # The desktop app. Linux runs typecheck, the Go sidecar tests, the Electron unit and smoke tests (the window,
-  # the sidecar, native WebTransport, single instance) and builds the packages; macOS and Windows build theirs,
-  # only when the platforms run (see on:). All unsigned.
+  # the sidecar, native WebTransport, single instance) and the smoke test on the packaged app; macOS and Windows
+  # build theirs, only when the platforms run (see on:). All unsigned. On a pull request Linux packages the app
+  # unpacked, which the smoke test runs; the AppImage, deb and rpm, about three minutes more, are built on main,
+  # nightly, by hand and with the platforms label.
   electron:
     name: electron (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.electron == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 12 || 40 }}
     strategy:
@@ -154,6 +218,7 @@ jobs:
         working-directory: desktop-electron
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      PACKAGES: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'platforms') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -177,12 +242,16 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb rpm
           CROW_SMOKE_DISPLAY=1 xvfb-run -a npm run test:smoke
-      - name: Linux packages (AppImage, deb, rpm), and the smoke test on the packaged build
+      - name: Linux packages (AppImage, deb, rpm, or unpacked on a pull request), and the smoke test on the packaged build
         if: runner.os == 'Linux'
         run: |
           npm run build:main
           node scripts/build-sidecar.mjs linux x64
-          npx electron-builder --linux --x64 --publish never
+          if [ "$PACKAGES" = true ]; then
+            npx electron-builder --linux --x64 --publish never
+          else
+            npx electron-builder --linux dir --x64 --publish never
+          fi
           CROW_SMOKE_DISPLAY=1 CROW_SMOKE_APP="$PWD/dist/linux-unpacked/crow-desktop-electron" xvfb-run -a node --test test/smoke.test.mjs
       - name: macOS dmg
         if: runner.os == 'macOS'
@@ -191,6 +260,7 @@ jobs:
         if: runner.os == 'Windows'
         run: npm run dist:win -- --publish never
       - uses: actions/upload-artifact@v4
+        if: env.PACKAGES == 'true'
         with:
           name: electron-${{ runner.os }}
           path: |
@@ -201,3 +271,19 @@ jobs:
             desktop-electron/dist/*.exe
           if-no-files-found: error
           retention-days: 7
+
+  # One status to require: it fails when a job that ran failed, and passes when the paths skipped them.
+  ci:
+    if: always()
+    needs: [changes, packages, playground, rookery, parrot, electron]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: The jobs' results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do
+            case $r in success|skipped) ;; *) exit 1 ;; esac
+          done
