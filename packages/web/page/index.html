@@ -57,6 +57,9 @@
       const rootEl = document.getElementById('sparrow-root');
 
       let activeHull = null;
+      // The developer page's record of the calls made on the hub's session and of the schema's changes.
+      const devtools = ui.createRecorder();
+      let instrumented = null;
       let activeCfg = null;
       let transport = 'OFFLINE';
       // Set when the hub refused the connection's token; the next token the page asks for is then renewed, not reused.
@@ -191,6 +194,7 @@
         get configPath() { return activeCfg?.configPath || '(in memory)'; },
         // Every module the page runs, the hub's and Crow's integrations', with where each came from.
         get modules() { return { loaded: listModules(activeHull?.loadedModules?.() || [], integrations), errors: moduleErrors }; },
+        devtools,
         connections,
         // A hub's own settings view, when one of its web modules offers it (sparrow.app.settings.view).
         get appSettingsView() {
@@ -308,6 +312,11 @@
             const mismatch = versionMessage(st.error, crow, crow.hostApi);
             if (mismatch) lastError = mismatch;
             if (st.status === 'connected') {
+              // Each session the hull connects is recorded from then on.
+              if (hull.session && hull.session !== instrumented) {
+                instrumented = hull.session;
+                devtools.instrument(hull.session);
+              }
               handedRenewed = false;
               signInShown = false;
               lastError = '';
@@ -326,6 +335,7 @@
             workspace?.refresh();
           },
           onSchemaChange: () => {
+            devtools.noteSchema((hull.schema?.facets || []).map((f) => f.name));
             workspace?.refresh({ data: true });
           },
         });

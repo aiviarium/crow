@@ -18,6 +18,9 @@ import { Shell as ShellView } from './frame.js';
 import { layoutOf, type LayoutId } from './layouts.js';
 import { useHubNodes, type HubScreen } from './hub-nodes.js';
 import { NodesScreen, OverviewScreen, SecretsScreen, mountScreen, type ScreenComponent } from './hub-screens.js';
+import type { Recorder } from './devtools.js';
+import { DeveloperScreen } from './devtools-screen.js';
+export { createRecorder, type CallRecord, type Recorder, type SchemaChange } from './devtools.js';
 import { AccessScreen, AppearanceScreen, HubsScreen, SignInScreen } from './settings-screens.js';
 import { openConnect } from './connect-dialog.js';
 import { SwitcherPill } from './pill.js';
@@ -101,6 +104,8 @@ export interface HubContext {
   readonly local?: { baseUrl?: string; webtransport?: string; websocket?: string };
   readonly configPath?: string;
   readonly modules?: { loaded: ReadonlyArray<ModuleInfo>; errors: ReadonlyArray<ModuleRejection> };
+  /** What the developer page shows: the calls made on the session and the schema's changes. */
+  readonly devtools?: Recorder;
   /** Saved hubs and how to switch them. Without it the connect dialog and the hub list are not offered. */
   readonly connections?: Connections;
   /** Opens the hub's own settings view, where a hub's web module shows this app's settings too. */
@@ -352,7 +357,7 @@ export function openConnectDialog(ctx: HubContext, opts: ConnectDialogOptions = 
 // Workspace and switcher
 // -------------------------------------------------------------------------------------------------------------
 
-type ViewId = 'overview' | 'nodes' | 'secrets' | 'settings' | 'hubs' | 'signin';
+type ViewId = 'overview' | 'developer' | 'nodes' | 'secrets' | 'settings' | 'hubs' | 'signin';
 /** The headings of Settings' pages: this app's own, then the hub's (where modules add theirs). */
 export const APP_GROUP = 'This app';
 export const HUB_GROUP = 'Hub';
@@ -406,6 +411,7 @@ const VIEWS: Record<ViewId, View> = {
   hubs: { title: 'Hubs', icon: 'globe', sub: 'Hubs this app connects to', under: 'settings', order: 1, group: APP_GROUP, keywords: ['hub', 'connect', 'switch', 'add a hub', 'address', 'sign out', 'forget'], view: HubsScreen, app: true },
   signin: { title: 'Sign-in', icon: 'log-in', sub: 'Sign-in and trusted publishers', under: 'settings', order: 2, group: APP_GROUP, keywords: ['sign in', 'browser', 'callback port', 'publisher', 'keys', 'trust'], view: SignInScreen, app: true, saves: true },
   overview: { title: 'About', icon: 'info', sub: 'Status, facets and apps', under: 'settings', order: 90, group: HUB_GROUP, keywords: ['status', 'facets', 'modules', 'version', 'transport'], view: OverviewScreen },
+  developer: { title: 'Developer', icon: 'bug', sub: 'Session, calls, errors and schema changes', under: 'settings', order: 91, group: HUB_GROUP, keywords: ['devtools', 'debug', 'calls', 'errors', 'schema', 'session', 'inspect'], view: DeveloperScreen },
 };
 
 /** The hub views the person may open: access only for an admin, hubs and sign-in only where hubs can be switched. */
