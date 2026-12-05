@@ -539,6 +539,7 @@ export function registerConsole(
     group: TEAM,
     order: 5,
     noun: "person",
+    when: acc.people.has,
     show: "own",
     layout: "table",
     search: { placeholder: "Find someone" },

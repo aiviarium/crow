@@ -6,7 +6,7 @@ import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { connectWebSocket, Session } from "@aiviarium/sparrow"
-import type { BrowserContext } from "playwright-core"
+import type { BrowserContext, Page } from "playwright-core"
 import { buildIsStale } from "../../../packages/web/lib.mjs"
 import { rookeryDir, webDir } from "../tools/shared"
 
@@ -144,3 +144,35 @@ export async function connect(info: Info, token: string, name: string) {
     auth: { scheme: "bearer", credentials: ticket },
   })
 }
+
+/**
+ * Every place the console offers: the views of its activity bar, and each view's entries in the side bar. The dev hub
+ * runs none of the platform's parts until mono#136, so the views that need their facets are not among them.
+ */
+export async function offeredPlaces(page: Page): Promise<string[]> {
+  const act = ".sp-bench__activity:not(.sp-bench__activity--right) .sp-bench__act"
+  const views = (await page.locator(act).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""))).filter((n) => n && n !== "Settings")
+  const places = [...views]
+  for (const v of views) {
+    await page.locator(`${act}[aria-label="${v}"]`).first().click()
+    places.push(...(await page.locator(".sp-bench__side .sp-side__label").allTextContents()).map((t) => t.trim()))
+  }
+  return places
+}
+
+/** What the platform's facets would add to the console: its places, which a hub without them does not offer. */
+export const PLATFORM_PLACES = [
+  "Team",
+  "People",
+  "Groups",
+  "You",
+  "Projects",
+  "Documents",
+  "My issues",
+  "Issues",
+  "Messages",
+  "Channels",
+  "Inbox",
+  "Notifications",
+  "Sources",
+]

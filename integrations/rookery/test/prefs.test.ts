@@ -82,6 +82,21 @@ describe("the person's settings for the client", () => {
     expect(offered).toBe(false)
   })
 
+  test("offers nothing, and asks nothing, on a hub that has no rookery.settings facet", async () => {
+    const fake = new FakeRpc()
+    const ctx: Ctx = { api: new Api(fake), ui: testUi().ui, ns: NS }
+    let offered = false
+    const p = provideHubPrefs(ctx, () => {
+      offered = true
+      return () => {}
+    })
+    await settled()
+    p.refresh()
+    await settled()
+    expect(offered).toBe(false)
+    p.dispose()
+  })
+
   test("keeps a person's value in a space and the space's shared one, and takes the person's away", async () => {
     const { ctx, kept } = hub()
     let prefs: HubPrefs | undefined

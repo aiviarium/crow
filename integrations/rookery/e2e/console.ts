@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { type Browser, chromium, type Page } from "playwright-core"
 import { webDir } from "../tools/shared"
-import { build, hostFor, type Info, start } from "./devhub"
+import { build, hostFor, type Info, offeredPlaces, PLATFORM_PLACES, start } from "./devhub"
 
 const out = join(webDir, "e2e", "out")
 mkdirSync(out, { recursive: true })
@@ -156,6 +156,8 @@ async function run(browser: Browser, info: Info) {
   const page = await ctx.newPage()
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
+  // webdev does not serve the editor's icon font; that 404 is not what this checks.
+  page.on("console", (m) => m.type() === "error" && !m.location().url.endsWith("/codicon.ttf") && errors.push(`console: ${m.text().slice(0, 300)}`))
   if (process.env.E2E_LOG) page.on("console", (m) => log(`page ${m.type()}: ${m.text().slice(0, 400)}`))
   page.setDefaultTimeout(STEP_MS)
 
@@ -167,8 +169,7 @@ async function run(browser: Browser, info: Info) {
       (window as any).__sparrowHull.localModules().map((m: { id: string; facet: string }) => `${m.id} ${m.facet}`),
     )
     if (!local.includes("rookery.console.web rookery.console")) throw new Error(`mounted: ${local}`)
-    // Projects needs rookery.spaces, which the in-memory platform doesn't offer.
-    for (const p of ["Machines", "People", "Groups", "Jobs", "Audit"]) {
+    for (const p of ["Machines", "Jobs", "Audit"]) {
       const at = (await reveal(page, p))!
       await at.waitFor()
       if ((await at.getAttribute("role")) === "menuitem") await page.keyboard.press("Escape")
@@ -328,11 +329,15 @@ async function run(browser: Browser, info: Info) {
     await sees(page, area, "db-2", "pending")
   })
 
-  await step(page, "access: people and groups", async () => {
-    await place(page, "People")
-    await sees(page, area, "ada")
-    await place(page, "Groups")
-    await sees(page, area, "Groups")
+  // `rookery serve` runs none of the platform's parts until mono#136, so the platform views (people, groups, projects,
+  // documents, issues, messages, notifications, sources) find their facets missing and the console hides them. Their
+  // journeys come back here against Magpie under #136; the views' unit tests stay.
+  await step(page, "the platform's views are not offered: no nav entry, no error", async () => {
+    await reveal(page, "Machines")
+    const places = await offeredPlaces(page)
+    const shown = PLATFORM_PLACES.filter((p) => places.includes(p))
+    if (shown.length) throw new Error(`views of facets the hub lacks are offered: ${shown}; the console offers ${places}`)
+    await page.screenshot({ path: join(out, "nav.png") })
   })
 
   await step(page, "the mesh: a person's invite", async () => {
