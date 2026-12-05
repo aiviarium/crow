@@ -1,6 +1,7 @@
 // Facet documents for the tests: struct types with rookery.ui.* annotations and an Actions service.
 
 import { schema } from "@aiviarium/sparrow"
+import { featureHash } from "../src/api"
 
 const { T } = schema
 
@@ -59,6 +60,11 @@ export function facetOf(name: string, structs: Record<string, FieldIn[]>, method
   return { id: 16, name, version: "1.0.0", types, services, sigils: [], implements: null, retired: [], annotations: {} }
 }
 
+/** A facet that implements rookery.feature, as every feature's facet does. */
+export function asFeature(f: schema.Facet): schema.Facet {
+  return { ...f, implements: featureHash }
+}
+
 export const facetBytes = (f: schema.Facet) => schema.encodeFacet(f)
 
 /** incus/server's facet: its Config and one action. */
@@ -109,13 +115,15 @@ export const incusTypes = facetOf("incus", {
 })
 
 /** docker/engine's facet as a host publishes it once applied: one action. */
-export const dockerEngine = facetOf("docker.engine", { Config: [] }, [
-  {
-    name: "status",
-    input: "unit",
-    ann: { "rookery.ui.label": "Docker", "rookery.ui.help": "The version of the Docker engine." },
-  },
-])
+export const dockerEngine = asFeature(
+  facetOf("docker.engine", { Config: [] }, [
+    {
+      name: "status",
+      input: "unit",
+      ann: { "rookery.ui.label": "Docker", "rookery.ui.help": "The version of the Docker engine." },
+    },
+  ]),
+)
 
 /** parrot/agents' facet: one switch per agent CLI. */
 export const parrotAgents = facetOf("parrot.agents", {

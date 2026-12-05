@@ -489,7 +489,7 @@ export class FakeRpc implements Rpc {
         },
       }
     }
-    if (facet.includes(".f.") || this.w.liveFacets.some((f) => f.name === facet)) {
+    if (this.w.schemas[facet]?.implements || this.w.liveFacets.some((f) => f.name === facet)) {
       // A live facet's stream method: two lines that name its input.
       this.calls.push({ facet, method, input })
       return doneCall(Promise.resolve(`ran ${method}`), [`ran ${method}`, JSON.stringify(input)])

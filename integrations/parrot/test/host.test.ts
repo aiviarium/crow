@@ -22,6 +22,9 @@ describe("a machine's host", () => {
   it("is the node a Parrot facet runs under, with a linked hub's prefix", () => {
     expect(hostNodeOf("host.web-1.parrot")).toBe("host.web-1")
     expect(hostNodeOf("lab/host.web-1.parrot")).toBe("lab/host.web-1")
+    // A feature's facet, under either name form a hub uses.
+    expect(hostNodeOf("host.web-1.f.parrot.agents")).toBe("host.web-1")
+    expect(hostNodeOf("lab/host.web-1.f2.parrot.agents")).toBe("lab/host.web-1")
     expect(hostNodeOf("host.web-1.f.parrot.agents")).toBe("host.web-1")
     expect(hostNodeOf("parrot.studio")).toBeUndefined()
   })
