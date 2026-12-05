@@ -1,5 +1,6 @@
-// Package localhub runs a Sparrow hub in-process on 127.0.0.1 for the desktop app. It federates remote hubs and
-// proxies their web modules so the window loads every module through one origin.
+// Package localhub runs a Sparrow hub in-process on 127.0.0.1 for the desktop app. It mounts remote hubs as the
+// signed-in user, federates with peer hubs, and serves their web modules so the window loads every module through
+// one origin.
 package localhub
 
 import (
@@ -31,7 +32,6 @@ import (
 	"github.com/aiviarium/sparrow/go/hub"
 	"github.com/aiviarium/sparrow/go/keyauth"
 	nd "github.com/aiviarium/sparrow/go/node"
-	"github.com/aiviarium/sparrow/go/schema"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
 	"github.com/aiviarium/sparrow/go/web"
 	"github.com/aiviarium/sparrow/go/websign"
@@ -63,9 +63,6 @@ type Config struct {
 	DataDir string
 	// ModulesDir serves locally installed signed web modules (optional).
 	ModulesDir string
-	// InterfacesDir holds interface documents (*.cbor) the hub keeps, so a facet a user link passes on from a remote
-	// hub keeps its claim to one of them (optional; the web build's interfaces/).
-	InterfacesDir string
 	// Principal is the local desktop user principal (default "user:local").
 	Principal string
 	// Groups are optional policy groups for the local desktop user.
@@ -100,47 +97,52 @@ type ClientInfo struct {
 
 // Instance is a running embedded local Sparrow hub.
 type Instance struct {
-	Hub       *hub.Hub
-	Info      ClientInfo
-	Pin       []byte // SPKI SHA-256 of the local WebTransport listener
-	adminTok  string
-	adminNode *nd.Node
-	adminCli  *admin.Client
-	dataDir   string
-	tempDir   bool
-	modStore  *peerModuleStore
-	wtSrv     *webtransport.Server
-	httpSrv   *http.Server
-	mu        sync.Mutex
-	doc       admin.Config
-	gen       uint64
-	closers   []func()
-	closed    bool
+	Hub        *hub.Hub
+	Info       ClientInfo
+	Pin        []byte // SPKI SHA-256 of the local WebTransport listener
+	adminTok   string
+	adminNode  *nd.Node
+	adminCli   *admin.Client
+	dataDir    string
+	tempDir    bool
+	modStore   *peerModuleStore
+	wtSrv      *webtransport.Server
+	httpSrv    *http.Server
+	mu         sync.Mutex
+	doc        admin.Config
+	gen        uint64
+	closers    []func()
+	closed     bool
+	callers    []string                   // local nodes that may call the hub's facets
+	nodeStates map[string]admin.NodeEvent // the last event of each node, from the admin watch
+
+	linkMu    sync.Mutex // guards userLinks apart from mu: the hub asks for a link's token while mu is held
 	userLinks map[string]*UserLink
-	callers   []string        // local nodes that may call the hub's facets
-	ifaces    [][]byte        // encoded interface documents, in the hub document
-	ifaceSet  map[string]bool // their hashes
 }
 
 type peerWebTarget struct {
 	id         string
 	baseURL    string
 	authHeader string
-	authFn     func() string // the current header, for a user link whose token changes
-	// extFor says what extension the remote hub's schema gives a file, when it is known.
-	extFor func(hash []byte) (string, bool)
-	client *http.Client
+	client     *http.Client
 }
 
-// peerModuleStore implements web.ModuleSource: serves from local ModulesDir
-// first, then local disk cache, then fetches and hash-verifies from configured
-// peer hubs' HTTP module endpoints (caching on disk for offline reloads).
+// peerModuleStore implements web.ModuleSource: serves from local ModulesDir first, then the local disk cache, then
+// remote, which serves the files of mounted facets from the hubs they are mounted from and passes the rest on to
+// the configured peer hubs' HTTP module endpoints. What comes from a hub is hash-verified and cached on disk for
+// offline reloads.
 type peerModuleStore struct {
 	local    *web.ModuleDir
 	cacheDir string
+	remote   web.ModuleSource
 	mu       sync.RWMutex
 	peers    []peerWebTarget
 }
+
+// peerFiles asks the peer hubs for a file.
+type peerFiles struct{ s *peerModuleStore }
+
+func (p peerFiles) Open(hash []byte) ([]byte, bool) { return p.s.fromPeers(hash) }
 
 func (s *peerModuleStore) addPeer(t peerWebTarget) {
 	s.mu.Lock()
@@ -174,9 +176,8 @@ var (
 	peerLookupTimeout  = 15 * time.Second
 )
 
-// unknownExts are tried for a file whose peer has not said what extension it has, for a peer that is not a user
-// link (those learn it from the remote schema, see UserLink.FileExt). The remote hub serves a file only under the
-// extension its schema gives it, so a short list leaves out the files of other types.
+// unknownExts are tried for a file from a peer, which does not say what extension it has. The remote hub serves a
+// file only under the extension its schema gives it, so a short list leaves out the files of other types.
 var unknownExts = []string{"js", "mjs", "css", "json", "wasm", "svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "ico",
 	"woff", "woff2", "ttf", "otf", "txt", "md", "map", "html", "bin"}
 
@@ -192,6 +193,20 @@ func (s *peerModuleStore) Open(hash []byte) ([]byte, bool) {
 			return b, true
 		}
 	}
+	var remote web.ModuleSource = peerFiles{s}
+	if s.remote != nil {
+		remote = s.remote
+	}
+	b, ok := remote.Open(hash)
+	if ok {
+		_ = os.MkdirAll(s.cacheDir, 0o700)
+		_ = os.WriteFile(cachePath, b, 0o600)
+	}
+	return b, ok
+}
+
+// fromPeers asks every peer hub for the file at once.
+func (s *peerModuleStore) fromPeers(hash []byte) ([]byte, bool) {
 	s.mu.RLock()
 	peers := append([]peerWebTarget(nil), s.peers...)
 	s.mu.RUnlock()
@@ -217,25 +232,16 @@ func (s *peerModuleStore) Open(hash []byte) ([]byte, bool) {
 	wg.Wait()
 	select {
 	case body := <-found:
-		_ = os.MkdirAll(s.cacheDir, 0o700)
-		_ = os.WriteFile(cachePath, body, 0o600)
 		return body, true
 	default:
 		return nil, false
 	}
 }
 
-// fetch asks one peer for the file by its hash, under the extension its remote schema names, or else each of
-// unknownExts. An answer that does not match the hash is not taken. A peer that cannot be reached is not asked
-// again under another extension: the answer would be the same.
+// fetch asks one peer for the file by its hash, under each of unknownExts. An answer that does not match the hash is
+// not taken. A peer that cannot be reached is not asked again under another extension: the answer would be the same.
 func (p peerWebTarget) fetch(ctx context.Context, hash []byte) ([]byte, bool) {
-	exts := unknownExts
-	if p.extFor != nil {
-		if ext, ok := p.extFor(hash); ok {
-			exts = []string{ext}
-		}
-	}
-	for _, ext := range exts {
+	for _, ext := range unknownExts {
 		body, reachable := p.fetchAs(ctx, hash, ext)
 		if body != nil {
 			return body, true
@@ -255,12 +261,8 @@ func (p peerWebTarget) fetchAs(ctx context.Context, hash []byte, ext string) (bo
 	if err != nil {
 		return nil, true
 	}
-	auth := p.authHeader
-	if p.authFn != nil {
-		auth = p.authFn()
-	}
-	if auth != "" {
-		req.Header.Set("Authorization", auth)
+	if p.authHeader != "" {
+		req.Header.Set("Authorization", p.authHeader)
 	}
 	resp, err := p.client.Do(req)
 	if err != nil {
@@ -291,11 +293,6 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
-	}
-
-	ifaces, ifaceSet, err := loadInterfaces(cfg.InterfacesDir, cfg.Logger)
-	if err != nil {
-		return nil, err
 	}
 
 	tempDir := false
@@ -396,9 +393,16 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 		Tokens: []hub.Credential{
 			{Token: userTok, Principal: cfg.Principal, Groups: cfg.Groups},
 		},
-		Web:            true,
-		WebRoots:       rootKeys,
-		Authenticate:   hub.TicketAuth(tickets),
+		Web:          true,
+		WebRoots:     rootKeys,
+		Authenticate: hub.TicketAuth(tickets),
+		// A user link's mount takes its token from the link; the hub asks only once the instance exists.
+		CredentialSources: func(name string) (client.TokenSource, bool) {
+			if inst == nil {
+				return nil, false
+			}
+			return inst.credentialSource(name)
+		},
 		Logger:         cfg.Logger,
 		ConnectTimeout: 5 * time.Second,
 	})
@@ -412,6 +416,7 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 		local:    &web.ModuleDir{Dir: modsDir},
 		cacheDir: cacheDir,
 	}
+	modStore.remote = h.ModuleSource(peerFiles{modStore})
 
 	webSrv, err := web.NewServer(web.ServerOptions{
 		Tickets:        tickets,
@@ -489,8 +494,8 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 		doc: admin.Config{
 			Nodes: map[string]*admin.NodeConfig{},
 		},
-		ifaces:   ifaces,
-		ifaceSet: ifaceSet,
+		nodeStates: map[string]admin.NodeEvent{},
+		userLinks:  map[string]*UserLink{},
 		Info: ClientInfo{
 			BaseURL:      baseURL,
 			WebTransport: wtURL,
@@ -501,6 +506,10 @@ func Start(ctx context.Context, cfg Config) (*Instance, error) {
 			Principal:    cfg.Principal,
 		},
 	}
+
+	watchCtx, stopWatch := context.WithCancel(context.Background())
+	inst.closers = append(inst.closers, stopWatch)
+	go inst.watchNodes(watchCtx)
 
 	for id, sec := range h.EnrolledNodes() {
 		inst.doc.Nodes[id] = &admin.NodeConfig{Link: admin.DialIn(sec)}
@@ -649,9 +658,11 @@ func (i *Instance) Close() {
 	}
 	i.closed = true
 	closers := append([]func(){}, i.closers...)
-	links := i.userLinks
-	i.userLinks = nil
 	i.mu.Unlock()
+	i.linkMu.Lock()
+	links := i.userLinks
+	i.userLinks = map[string]*UserLink{}
+	i.linkMu.Unlock()
 
 	for _, l := range links {
 		l.Close()
@@ -677,7 +688,6 @@ func (i *Instance) Close() {
 func (i *Instance) commitLocked(ctx context.Context) error {
 	doc := i.doc
 	doc.Grants = i.grantsLocked()
-	doc.Interfaces = i.ifaces
 	gen, err := i.adminCli.Commit(ctx, i.gen, &doc, 0)
 	if err != nil {
 		return err
@@ -731,41 +741,4 @@ func mustHex(s string) []byte {
 // MarshalInfoJSON returns ClientInfo serialized as JSON.
 func (i *Instance) MarshalInfoJSON() ([]byte, error) {
 	return json.Marshal(i.Info)
-}
-
-// loadInterfaces reads the interface documents in dir (*.cbor), skipping any that don't decode. A missing dir holds
-// none.
-func loadInterfaces(dir string, log *slog.Logger) ([][]byte, map[string]bool, error) {
-	set := map[string]bool{}
-	if dir == "" {
-		return nil, set, nil
-	}
-	paths, err := filepath.Glob(filepath.Join(dir, "*.cbor"))
-	if err != nil {
-		return nil, nil, fmt.Errorf("localhub: interfaces: %w", err)
-	}
-	var out [][]byte
-	for _, p := range paths {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil, nil, fmt.Errorf("localhub: interfaces: %w", err)
-		}
-		iface, err := schema.DecodeInterface(b)
-		if err == nil {
-			err = iface.Validate()
-		}
-		var h []byte
-		if err == nil {
-			h, err = iface.Hash()
-		}
-		if err != nil {
-			log.Warn("localhub: interface document skipped", "path", p, "err", err)
-			continue
-		}
-		if !set[string(h)] {
-			set[string(h)] = true
-			out = append(out, b)
-		}
-	}
-	return out, set, nil
 }

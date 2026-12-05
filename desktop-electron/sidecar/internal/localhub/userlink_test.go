@@ -6,12 +6,13 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
-	"encoding/json"
+	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,8 +20,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/coder/websocket"
 
 	"github.com/aiviarium/sparrow/go/admin"
 	"github.com/aiviarium/sparrow/go/adminiface"
@@ -32,18 +31,25 @@ import (
 	"github.com/aiviarium/sparrow/go/session"
 	"github.com/aiviarium/sparrow/go/transport/webtransport"
 	"github.com/aiviarium/sparrow/go/web"
+	"github.com/aiviarium/sparrow/go/websign"
 	"github.com/aiviarium/sparrow/go/wire"
 )
 
-// remoteHub is a hub with the web profile and an "echo" node, reached by user tokens only: no link credential
-// for this computer exists on it.
+// remoteHub is a hub with the web profile over HTTPS and an "echo" node, reached by user tokens only: no link
+// credential for this computer exists on it.
 type remoteHub struct {
-	httpBase string
-	userTok  string
-	closers  []func()
-	// With claim: the echo facet implements an interface the remote hub holds the document of.
-	ifaceDoc  []byte
+	origin  string // https://127.0.0.1:<port>
+	pin     []byte // its certificate's SPKI pin, since no CA signs it
+	userTok string
+	closers []func()
+	// With claim: the echo facet implements an interface whose document only the echo node holds.
 	ifaceHash []byte
+	// The echo facet's signed web module, served by the remote hub alone.
+	modBytes []byte
+	modHash  []byte
+	rootKey  ed25519.PublicKey
+	modAuth  atomic.Value // the Authorization header of the last module request
+	stopHTTP func()
 }
 
 func (r *remoteHub) close() {
@@ -64,16 +70,18 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 	if err != nil {
 		t.Fatal(err)
 	}
+	leaf, _ := x509.ParseCertificate(cert.Certificate[0])
+	r.pin = hub.PinFor(leaf)
 	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	wtURL := fmt.Sprintf("https://127.0.0.1:%d/sparrow/wt", udp.LocalAddr().(*net.UDPAddr).Port)
-	httpLn, err := net.Listen("tcp", "127.0.0.1:0")
+	httpLn, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.httpBase = "http://" + httpLn.Addr().String()
+	r.origin = "https://" + httpLn.Addr().String()
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	tickets := &web.Tickets{Key: key, Audience: wtURL, Lifetime: 60 * time.Second}
 	store, err := admin.OpenStore(t.TempDir())
@@ -91,6 +99,35 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 		t.Fatal(err)
 	}
 	r.closers = append(r.closers, func() { h.Close(time.Second) })
+
+	// The echo facet's web module, signed by a root key the local hub trusts.
+	modsDir := t.TempDir()
+	r.modBytes = []byte("export default function register() { return 'echo-ui'; }\n")
+	r.modHash = websign.FileHash(r.modBytes)
+	if err := os.WriteFile(filepath.Join(modsDir, "echo.js"), r.modBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	r.rootKey = pub
+	mod := websign.Module{
+		ID: "echo.ui", Version: "1.0.0", Hash: r.modHash,
+		Fields: map[string]cbor.Raw{
+			"id":      cbor.AppendText(nil, "echo.ui"),
+			"version": cbor.AppendText(nil, "1.0.0"),
+			"hash":    cbor.AppendBytes(nil, r.modHash),
+			"url":     cbor.AppendText(nil, web.FileName(r.modHash, "js")),
+			"deps":    cbor.AppendArrayHead(nil, 0),
+			"hostApi": cbor.AppendText(nil, "^3.1"),
+		},
+	}
+	if err := websign.SignModule(&mod, priv); err != nil {
+		t.Fatal(err)
+	}
+	modEnc, err := mod.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	webSrv, err := web.NewServer(web.ServerOptions{
 		Tickets:        tickets,
 		Host:           h,
@@ -98,6 +135,7 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 		MinHostAPI:     "3.0.0",
 		Endpoints:      web.Endpoints{WebTransport: wtURL},
 		CertHashes:     [][]byte{certHash},
+		Modules:        &web.ModuleDir{Dir: modsDir},
 		Auth: &web.StaticTokens{
 			SessionLifetime: sessionLifetime,
 			Tokens:          []web.StaticToken{{Token: r.userTok, Principal: "user:alice"}},
@@ -117,9 +155,18 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 	r.closers = append(r.closers, func() { _ = wtSrv.Close() })
 	httpMux := http.NewServeMux()
 	webSrv.Mount(httpMux)
-	httpSrv := &http.Server{Handler: httpMux, ReadHeaderTimeout: 5 * time.Second}
+	httpSrv := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if strings.HasPrefix(req.URL.Path, "/sparrow/mods/") {
+				r.modAuth.Store(req.Header.Get("Authorization"))
+			}
+			httpMux.ServeHTTP(w, req)
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	go func() { _ = httpSrv.Serve(httpLn) }()
-	r.closers = append(r.closers, func() { _ = httpSrv.Close() })
+	r.stopHTTP = func() { _ = httpSrv.Close() }
+	r.closers = append(r.closers, r.stopHTTP)
 
 	adminNode := nd.New(nd.Options{Auth: &wire.Auth{Scheme: "bearer", Credentials: cbor.AppendText(nil, "remote-admin")}})
 	if err := adminNode.Dial(ctx, wtURL, nd.DialOptions{CertHashes: [][]byte{certHash}}); err != nil {
@@ -137,6 +184,9 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 		Nodes:  map[string]*admin.NodeConfig{"echo": {Link: admin.DialIn("echo-cred")}},
 		Grants: []admin.Grant{{Principal: "user:alice", Target: "*", Level: admin.LevelManage}},
 	}
+	if _, err := adminCli.Commit(ctx, 0, doc, 0); err != nil {
+		t.Fatal(err)
+	}
 	fb := nd.NewFacet("echo", "1.0.0")
 	fb.Service("Echo").Method("ping", nd.String, nd.String, func(ctx context.Context, c *session.ServerCall) (any, error) {
 		in, _ := c.Input()
@@ -148,21 +198,18 @@ func startRemoteHubWith(t *testing.T, ctx context.Context, sessionLifetime time.
 		return "managed:" + in.(string), nil
 	}, nd.Annotate(adminiface.LevelAnnotation, cbor.AppendText(nil, "manage")))
 	ef := fb.MustBuild()
+	ef.Def.Annotations["web.modules"] = append(cbor.AppendArrayHead(nil, 1), modEnc...)
+	var docs []*schema.Interface
 	if claim {
+		// The node brings the document in-band; neither hub holds it otherwise.
 		iface := &schema.Interface{Name: "acme.echo", Version: "1.0.0", Types: ef.Def.Types, Services: ef.Def.Services, Sigils: ef.Def.Sigils}
-		if r.ifaceDoc, err = iface.Encode(); err != nil {
-			t.Fatal(err)
-		}
 		if r.ifaceHash, err = iface.Hash(); err != nil {
 			t.Fatal(err)
 		}
 		ef.Def.Implements = r.ifaceHash
-		doc.Interfaces = [][]byte{r.ifaceDoc}
+		docs = []*schema.Interface{iface}
 	}
-	if _, err := adminCli.Commit(ctx, 0, doc, 0); err != nil {
-		t.Fatal(err)
-	}
-	echo := nd.New(nd.Options{ID: "echo", Auth: &wire.Auth{Scheme: "link", Credentials: cbor.AppendText(nil, "echo-secret")}})
+	echo := nd.New(nd.Options{ID: "echo", Auth: &wire.Auth{Scheme: "link", Credentials: cbor.AppendText(nil, "echo-secret")}, Interfaces: docs})
 	if _, err := echo.Add(ctx, ef); err != nil {
 		t.Fatal(err)
 	}
@@ -194,31 +241,55 @@ func waitFacet(t *testing.T, cli *nd.Node, name string) {
 	t.Fatalf("facet %s did not appear on the local hub", name)
 }
 
+// linkTo adds a user link to the remote hub on a new local hub.
+func linkTo(t *testing.T, ctx context.Context, r *remoteHub, cfg UserLinkConfig) (*Instance, *UserLink) {
+	t.Helper()
+	inst, err := Start(ctx, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(inst.Close)
+	cfg.ID, cfg.BaseURL, cfg.Pin = "acme", r.origin, r.pin
+	l, err := inst.AddUserLink(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inst, l
+}
+
+func waitLinkState(t *testing.T, l *UserLink, want string) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) && l.State() != want {
+		time.Sleep(25 * time.Millisecond)
+	}
+	if l.State() != want {
+		t.Fatalf("state %q, want %q", l.State(), want)
+	}
+}
+
 func TestUserLinkCallsRemoteAsTheUser(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	remote := startRemoteHub(t, ctx, time.Hour)
 	defer remote.close()
 
-	inst, err := Start(ctx, Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer inst.Close()
-
 	var states []string
 	var mu sync.Mutex
-	link, err := inst.AddUserLink(ctx, UserLinkConfig{
-		ID:      "acme",
-		BaseURL: remote.httpBase,
+	inst, link := linkTo(t, ctx, remote, UserLinkConfig{
 		Token:   func(context.Context, bool) (string, error) { return remote.userTok, nil },
 		OnState: func(s string, _ error) { mu.Lock(); states = append(states, s); mu.Unlock() },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if inst.UserLink("acme") != link {
 		t.Fatal("UserLink lookup")
+	}
+	// The remote hub is a login mount of the local hub's document, with no secret and no peer flag.
+	inst.mu.Lock()
+	nc := inst.doc.Nodes["acme"]
+	inst.mu.Unlock()
+	if nc == nil || nc.Link.Mount == nil || nc.Link.Mount.Login == nil || nc.Peer != nil ||
+		nc.Link.Mount.Login.Origin != remote.origin || nc.Link.Mount.Login.Source != "user-link.acme" {
+		t.Fatalf("node config %+v", nc)
 	}
 
 	cli := localClient(t, ctx, inst)
@@ -237,15 +308,16 @@ func TestUserLinkCallsRemoteAsTheUser(t *testing.T) {
 	if res, err := cli.Call(ctx, "acme/echo", "guarded", "x"); err != nil || res != "managed:x" {
 		t.Fatalf("acme/echo.guarded = %v, %v", res, err)
 	}
-	if link.State() != UserLinkConnected {
-		t.Fatalf("state %q", link.State())
-	}
-	if got := link.AuthHeader(); got != "Bearer "+remote.userTok {
-		t.Fatalf("auth header %q", got)
+	waitLinkState(t, link, UserLinkConnected)
+	if tr := link.Transport(); tr != "WebTransport" {
+		t.Fatalf("transport %q", tr)
 	}
 
 	if err := inst.RemoveUserLink(ctx, "acme"); err != nil {
 		t.Fatal(err)
+	}
+	if inst.UserLink("acme") != nil {
+		t.Fatal("the link is still registered")
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && cli.Session().PeerFacet("acme/echo") != nil {
@@ -261,9 +333,52 @@ func TestUserLinkCallsRemoteAsTheUser(t *testing.T) {
 	}
 }
 
-// A link that fails to be added is closed while AddUserLink holds the instance's lock. Its OnState asks the
-// instance for the link, which takes that lock, so a link that already ran would deadlock the two. It must not
-// connect, nor report a state, before it is in place.
+// The local hub serves the web module of a mounted facet, fetched from the remote hub with the user's token, and
+// keeps it on disk for a reload while the remote hub is down.
+func TestUserLinkServesMountedModules(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	remote := startRemoteHub(t, ctx, time.Hour)
+	defer remote.close()
+	inst, err := Start(ctx, Config{RootKeys: []string{hex.EncodeToString(remote.rootKey)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	if _, err := inst.AddUserLink(ctx, UserLinkConfig{
+		ID: "acme", BaseURL: remote.origin, Pin: remote.pin,
+		Token: func(context.Context, bool) (string, error) { return remote.userTok, nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cli := localClient(t, ctx, inst)
+	defer cli.Close()
+	waitFacet(t, cli, "acme/echo")
+
+	fetch := func() (int, []byte) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, inst.Info.BaseURL+web.FileName(remote.modHash, "js"), nil)
+		req.Header.Set("Authorization", "Bearer "+inst.Info.Token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, b
+	}
+	if code, b := fetch(); code != http.StatusOK || !bytes.Equal(b, remote.modBytes) {
+		t.Fatalf("module: %d %q", code, b)
+	}
+	if got, _ := remote.modAuth.Load().(string); got != "Bearer "+remote.userTok {
+		t.Fatalf("the remote hub was asked with %q", got)
+	}
+	remote.stopHTTP()
+	if code, b := fetch(); code != http.StatusOK || !bytes.Equal(b, remote.modBytes) {
+		t.Fatalf("module with the remote hub down: %d %q", code, b)
+	}
+}
+
+// A link that fails to be added does not stay registered and reports no state.
 func TestAddUserLinkFailureDoesNotHang(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -275,12 +390,12 @@ func TestAddUserLinkFailureDoesNotHang(t *testing.T) {
 	for n := range 20 {
 		var reported atomic.Int32
 		failed, stop := context.WithCancel(ctx)
-		stop() // writing the credential fails
+		stop() // the commit fails
 		done := make(chan error, 1)
 		go func() {
 			_, err := inst.AddUserLink(failed, UserLinkConfig{
 				ID:      "acme",
-				BaseURL: "http://127.0.0.1:1",
+				BaseURL: "https://127.0.0.1:1",
 				Token:   func(context.Context, bool) (string, error) { return "alice-token", nil },
 				OnState: func(string, error) { reported.Add(1); _ = inst.UserLink("acme") },
 			})
@@ -303,6 +418,31 @@ func TestAddUserLinkFailureDoesNotHang(t *testing.T) {
 	}
 }
 
+// A login mount takes an https origin only, as Sparrow's hub document requires.
+func TestUserLinkNeedsAnHTTPSOrigin(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	inst, err := Start(ctx, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	for _, base := range []string{"http://127.0.0.1:8080", "https://hub.example.com/path", "hub.example.com"} {
+		if _, err := inst.AddUserLink(ctx, UserLinkConfig{
+			ID: "acme", BaseURL: base,
+			Token: func(context.Context, bool) (string, error) { return "t", nil },
+		}); err == nil {
+			t.Fatalf("%s was taken", base)
+		}
+	}
+	if _, err := inst.AddUserLink(ctx, UserLinkConfig{
+		ID: "acme", BaseURL: "https://hub.example.com/",
+		Token: func(context.Context, bool) (string, error) { return "t", nil },
+	}); err != nil {
+		t.Fatalf("an origin with a trailing slash: %v", err)
+	}
+}
+
 func TestUserLinkRenewsRefusedToken(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -310,9 +450,7 @@ func TestUserLinkRenewsRefusedToken(t *testing.T) {
 	defer remote.close()
 
 	var forced atomic.Int32
-	l, err := StartUserLink(UserLinkConfig{
-		ID:      "acme",
-		BaseURL: remote.httpBase,
+	_, l := linkTo(t, ctx, remote, UserLinkConfig{
 		Token: func(_ context.Context, force bool) (string, error) {
 			if force {
 				forced.Add(1)
@@ -321,16 +459,9 @@ func TestUserLinkRenewsRefusedToken(t *testing.T) {
 			return "expired-token", nil
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && l.State() != UserLinkConnected {
-		time.Sleep(25 * time.Millisecond)
-	}
-	if l.State() != UserLinkConnected || forced.Load() != 1 {
-		t.Fatalf("state %q after %d forced renewals", l.State(), forced.Load())
+	waitLinkState(t, l, UserLinkConnected)
+	if forced.Load() != 1 {
+		t.Fatalf("%d forced renewals", forced.Load())
 	}
 }
 
@@ -341,11 +472,11 @@ func TestUserLinkSignedOutUntilReauthorized(t *testing.T) {
 	defer remote.close()
 
 	var good atomic.Bool
+	var asked atomic.Int32
 	signedOut := make(chan error, 4)
-	l, err := StartUserLink(UserLinkConfig{
-		ID:      "acme",
-		BaseURL: remote.httpBase,
+	_, l := linkTo(t, ctx, remote, UserLinkConfig{
 		Token: func(context.Context, bool) (string, error) {
+			asked.Add(1)
 			if good.Load() {
 				return remote.userTok, nil
 			}
@@ -357,10 +488,6 @@ func TestUserLinkSignedOutUntilReauthorized(t *testing.T) {
 			}
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
 	select {
 	case err := <-signedOut:
 		if !errors.Is(err, ErrUserLinkAuth) {
@@ -369,15 +496,16 @@ func TestUserLinkSignedOutUntilReauthorized(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("never signed out")
 	}
+	// Signed out, the link answers the hub's redials itself rather than asking the app again.
+	n := asked.Load()
+	l.inst.Hub.Redial("acme")
+	time.Sleep(200 * time.Millisecond)
+	if asked.Load() != n {
+		t.Fatalf("the app was asked for a token %d more times while signed out", asked.Load()-n)
+	}
 	good.Store(true)
 	l.Reauthorize()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && l.State() != UserLinkConnected {
-		time.Sleep(25 * time.Millisecond)
-	}
-	if l.State() != UserLinkConnected {
-		t.Fatalf("state %q after Reauthorize", l.State())
-	}
+	waitLinkState(t, l, UserLinkConnected)
 }
 
 // waitState waits until the link reports state, from a channel OnState feeds.
@@ -406,10 +534,8 @@ func TestUserLinkTransientTokenFailureStaysSignedIn(t *testing.T) {
 	var failing atomic.Bool
 	failing.Store(true)
 	var seen sync.Map // states reported, to see that signed-out never was
-	states := make(chan string, 32)
-	l, err := StartUserLink(UserLinkConfig{
-		ID:      "acme",
-		BaseURL: remote.httpBase,
+	states := make(chan string, 64)
+	_, l := linkTo(t, ctx, remote, UserLinkConfig{
 		Token: func(context.Context, bool) (string, error) {
 			if failing.Load() {
 				return "", &net.OpError{Op: "dial", Err: errors.New("network is unreachable")}
@@ -418,10 +544,6 @@ func TestUserLinkTransientTokenFailureStaysSignedIn(t *testing.T) {
 		},
 		OnState: func(s string, _ error) { seen.Store(s, true); states <- s },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
 	waitState(t, ctx, states, UserLinkOffline)
 	// A second failure, as after a longer outage, and still not signed out.
 	l.Reauthorize()
@@ -438,7 +560,8 @@ func TestUserLinkTransientTokenFailureStaysSignedIn(t *testing.T) {
 func TestUserLinkTokenRequestHasADeadline(t *testing.T) {
 	old := tokenTimeout
 	tokenTimeout = 100 * time.Millisecond
-	defer func() { tokenTimeout = old }()
+	// Restored after the local hub has closed, which the cleanup of linkTo does.
+	t.Cleanup(func() { tokenTimeout = old })
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	remote := startRemoteHub(t, ctx, time.Hour)
@@ -446,11 +569,9 @@ func TestUserLinkTokenRequestHasADeadline(t *testing.T) {
 
 	var hang atomic.Bool
 	hang.Store(true)
-	states := make(chan string, 32)
+	states := make(chan string, 64)
 	var gotErr atomic.Value
-	l, err := StartUserLink(UserLinkConfig{
-		ID:      "acme",
-		BaseURL: remote.httpBase,
+	_, l := linkTo(t, ctx, remote, UserLinkConfig{
 		Token: func(ctx context.Context, _ bool) (string, error) {
 			if hang.Load() {
 				<-ctx.Done()
@@ -465,92 +586,25 @@ func TestUserLinkTokenRequestHasADeadline(t *testing.T) {
 			states <- s
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
 	waitState(t, ctx, states, UserLinkOffline)
-	if err, _ := gotErr.Load().(error); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrUserLinkAuth) {
-		t.Fatalf("offline with %v, want the token deadline, not an auth error", err)
+	if err, _ := gotErr.Load().(error); err == nil || !strings.Contains(err.Error(), "fetching the token") {
+		t.Fatalf("offline with %v, want the token deadline", err)
 	}
 	hang.Store(false)
 	l.Reauthorize()
 	waitState(t, ctx, states, UserLinkConnected)
 }
 
-// A hub that takes the connection and never welcomes the session is given up on after the deadline, and its
-// connection is closed rather than kept.
-func TestUserLinkWelcomeHasADeadline(t *testing.T) {
-	old := welcomeTimeout
-	welcomeTimeout = 200 * time.Millisecond
-	defer func() { welcomeTimeout = old }()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	released := make(chan struct{}, 4)
-	idle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := websocket.Accept(w, r, nil)
-		if err != nil {
-			return
-		}
-		defer c.CloseNow()
-		for { // reads, and says nothing: the client's side ends when it closes
-			if _, _, err := c.Read(r.Context()); err != nil {
-				released <- struct{}{}
-				return
-			}
-		}
-	}))
-	defer idle.Close()
-	mux := http.NewServeMux()
-	hubSrv := httptest.NewServer(mux)
-	defer hubSrv.Close()
-	mux.HandleFunc(web.ConnectPath, func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(web.ConnectResponse{
-			Ticket:           "t",
-			SessionExpiresAt: time.Now().Add(time.Hour).Format(time.RFC3339),
-			Endpoints:        web.Endpoints{WebSocket: "ws" + strings.TrimPrefix(idle.URL, "http")},
-		})
-	})
-
-	states := make(chan string, 32)
-	l, err := StartUserLink(UserLinkConfig{
-		ID:      "acme",
-		BaseURL: hubSrv.URL,
-		Token:   func(context.Context, bool) (string, error) { return "alice-token", nil },
-		OnState: func(s string, _ error) { states <- s },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	waitState(t, ctx, states, UserLinkOffline)
-	select {
-	case <-released:
-	case <-ctx.Done():
-		t.Fatal("the connection to the silent hub was never closed")
-	}
-}
-
 func TestUserLinkRefreshesTicketBeforeExpiry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	// Sessions last 7 s; the link refreshes at 4/5 of that (minimum 5 s), so a call after 9 s needs a refresh.
+	// Sessions last 7 s; the mount refreshes at 4/5 of that (minimum 5 s), so a call after 9 s needs a refresh.
 	remote := startRemoteHub(t, ctx, 7*time.Second)
 	defer remote.close()
-	inst, err := Start(ctx, Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer inst.Close()
 	var tokens atomic.Int32
-	if _, err := inst.AddUserLink(ctx, UserLinkConfig{
-		ID:      "acme",
-		BaseURL: remote.httpBase,
-		Token:   func(context.Context, bool) (string, error) { tokens.Add(1); return remote.userTok, nil },
-	}); err != nil {
-		t.Fatal(err)
-	}
+	inst, _ := linkTo(t, ctx, remote, UserLinkConfig{
+		Token: func(context.Context, bool) (string, error) { tokens.Add(1); return remote.userTok, nil },
+	})
 	cli := localClient(t, ctx, inst)
 	defer cli.Close()
 	waitFacet(t, cli, "acme/echo")
@@ -564,8 +618,8 @@ func TestUserLinkRefreshesTicketBeforeExpiry(t *testing.T) {
 	}
 }
 
-// Signing out and in again links the same hub again: the old credential is gone once the config no longer names
-// it, and a new link stores its own.
+// Signing in again links the same hub again: the new link takes over the mount, says how it is, and serves its
+// tokens. Nothing is left in the hub's secrets.
 func TestUserLinkCanBeAddedAgain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -577,93 +631,61 @@ func TestUserLinkCanBeAddedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer inst.Close()
-	add := func() {
+	var asked [3]atomic.Int32
+	add := func(n int) *UserLink {
 		t.Helper()
-		if _, err := inst.AddUserLink(ctx, UserLinkConfig{
-			ID:      "acme",
-			BaseURL: remote.httpBase,
-			Token:   func(context.Context, bool) (string, error) { return remote.userTok, nil },
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	secrets := func() []string {
-		t.Helper()
-		names, err := inst.adminCli.ListSecrets(ctx)
+		l, err := inst.AddUserLink(ctx, UserLinkConfig{
+			ID: "acme", BaseURL: remote.origin, Pin: remote.pin,
+			Token: func(context.Context, bool) (string, error) { asked[n].Add(1); return remote.userTok, nil },
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out []string
-		for _, n := range names {
-			if strings.HasPrefix(n, "user-link-acme") {
-				out = append(out, n)
-			}
-		}
-		return out
+		return l
 	}
-	add()
-	add() // signed in again without signing out
-	if s := secrets(); len(s) != 1 {
-		t.Fatalf("secrets after linking twice: %v", s)
-	}
+	first := add(0)
+	waitLinkState(t, first, UserLinkConnected)
+	second := add(1) // signed in again without signing out
+	waitLinkState(t, second, UserLinkConnected)
+	cli := localClient(t, ctx, inst)
+	defer cli.Close()
+	waitFacet(t, cli, "acme/echo")
 	if err := inst.RemoveUserLink(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	if s := secrets(); len(s) != 0 {
-		t.Fatalf("secrets after signing out: %v", s)
+	third := add(2)
+	waitLinkState(t, third, UserLinkConnected)
+	if asked[2].Load() == 0 {
+		t.Fatal("the link added last served no token")
 	}
-	add()
-	if s := secrets(); len(s) != 1 {
-		t.Fatalf("secrets after linking again: %v", s)
+	names, err := inst.adminCli.ListSecrets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if strings.Contains(n, "link") {
+			t.Fatalf("secret %q", n)
+		}
 	}
 }
 
-// A remote facet's claim to an interface reaches the page through the user link when the local hub holds the
-// interface's document (the web build's interfaces/), so integrations mounted for the interface find the facet. Without
-// the document the facet still comes through, without the claim, rather than the local hub refusing the schema.
-func TestUserLinkPassesInterfaceClaims(t *testing.T) {
+// A remote facet's claim to an interface reaches the page through the user link, though neither hub had its
+// document beforehand: the remote node brings it in-band, and the local hub fetches it from the remote hub.
+func TestUserLinkKeepsInterfaceClaims(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	remote := startRemoteHubWith(t, ctx, time.Hour, true)
 	defer remote.close()
-
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "echo.cbor"), remote.ifaceDoc, 0o644); err != nil {
-		t.Fatal(err)
+	inst, _ := linkTo(t, ctx, remote, UserLinkConfig{
+		Token: func(context.Context, bool) (string, error) { return remote.userTok, nil },
+	})
+	cli := localClient(t, ctx, inst)
+	defer cli.Close()
+	waitFacet(t, cli, "acme/echo")
+	if got := cli.Session().PeerFacet("acme/echo").Implements; !bytes.Equal(got, remote.ifaceHash) {
+		t.Fatalf("acme/echo implements %x, want %x", got, remote.ifaceHash)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "broken.cbor"), []byte("not an interface"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name string
-		dir  string
-		want []byte
-	}{
-		{"with the document", dir, remote.ifaceHash},
-		{"without it", "", nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			inst, err := Start(ctx, Config{InterfacesDir: tc.dir})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer inst.Close()
-			if _, err := inst.AddUserLink(ctx, UserLinkConfig{
-				ID:      "acme",
-				BaseURL: remote.httpBase,
-				Token:   func(context.Context, bool) (string, error) { return remote.userTok, nil },
-			}); err != nil {
-				t.Fatal(err)
-			}
-			cli := localClient(t, ctx, inst)
-			defer cli.Close()
-			waitFacet(t, cli, "acme/echo")
-			if got := cli.Session().PeerFacet("acme/echo").Implements; !bytes.Equal(got, tc.want) {
-				t.Fatalf("acme/echo implements %x, want %x", got, tc.want)
-			}
-			if res, err := cli.Call(ctx, "acme/echo", "ping", "hi"); err != nil || res != "user:alice:hi" {
-				t.Fatalf("acme/echo.ping = %v, %v", res, err)
-			}
-		})
+	if res, err := cli.Call(ctx, "acme/echo", "ping", "hi"); err != nil || res != "user:alice:hi" {
+		t.Fatalf("acme/echo.ping = %v, %v", res, err)
 	}
 }

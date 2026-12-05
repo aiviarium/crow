@@ -6,6 +6,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,23 +26,26 @@ import (
 	"github.com/aiviarium/sparrow/go/web"
 )
 
-func startTestRemoteHub(t *testing.T, ctx context.Context) (httpBase string, userTok string, closeFn func()) {
+// startTestRemoteHub starts a hub with the web profile over HTTPS, with a self-signed certificate of the given pin.
+func startTestRemoteHub(t *testing.T, ctx context.Context) (origin string, pin []byte, userTok string, closeFn func()) {
 	t.Helper()
 	userTok = "alice-token"
 	cert, certHash, err := webtransport.SelfSigned("127.0.0.1")
 	if err != nil {
 		t.Fatal(err)
 	}
+	leaf, _ := x509.ParseCertificate(cert.Certificate[0])
+	pin = hub.PinFor(leaf)
 	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	wtURL := fmt.Sprintf("https://127.0.0.1:%d/sparrow/wt", udp.LocalAddr().(*net.UDPAddr).Port)
-	httpLn, err := net.Listen("tcp", "127.0.0.1:0")
+	httpLn, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	httpBase = "http://" + httpLn.Addr().String()
+	origin = "https://" + httpLn.Addr().String()
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	tickets := &web.Tickets{Key: key, Audience: wtURL, Lifetime: 60 * time.Second}
 	store, err := admin.OpenStore(t.TempDir())
@@ -86,7 +91,7 @@ func startTestRemoteHub(t *testing.T, ctx context.Context) (httpBase string, use
 	httpSrv := &http.Server{Handler: httpMux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = httpSrv.Serve(httpLn) }()
 
-	return httpBase, userTok, func() {
+	return origin, pin, userTok, func() {
 		_ = httpSrv.Close()
 		_ = wtSrv.Close()
 		h.Close(time.Second)
@@ -108,7 +113,7 @@ func TestSidecarProtocol(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 
-	remoteBase, remoteTok, closeRemote := startTestRemoteHub(t, ctx)
+	remoteBase, remotePin, remoteTok, closeRemote := startTestRemoteHub(t, ctx)
 	defer closeRemote()
 
 	cmd := exec.Command(bin)
@@ -184,6 +189,7 @@ func TestSidecarProtocol(t *testing.T) {
 		"id":      2,
 		"linkId":  "acme",
 		"baseUrl": remoteBase,
+		"pin":     hex.EncodeToString(remotePin),
 	})
 	sawAddResult := false
 	sawConnected := false

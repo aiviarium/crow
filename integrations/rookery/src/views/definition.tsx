@@ -65,8 +65,6 @@ export function Permissions(p: { permissions: readonly string[] }) {
 /** The definition: each feature, then the plugin-wide parts. */
 export function Definition(p: { plugin: string; definition: PluginDefinition }) {
   const d = p.definition
-  const schedule = (s: PluginDefinition["schedules"][number]) =>
-    `${s.name} (${s.cron ? `cron ${s.cron}` : s.everySecs ? `every ${s.everySecs} s` : "never"}, job ${s.job})`
   return (
     <div className="rk-stack">
       {d.features.map((f) => {
@@ -106,9 +104,6 @@ export function Definition(p: { plugin: string; definition: PluginDefinition }) 
               ),
             ),
           },
-          { label: "Webhooks", value: list(d.webhooks.map((w) => `${w.name} (job ${w.job}, checked by ${w.verify.scheme})`)) },
-          { label: "Schedules", value: list(d.schedules.map(schedule)) },
-          { label: "Connections", value: list(d.connections.map((c) => `${c.label} (${c.name})`)) },
           { label: "Space kinds", value: list(d.spaceKinds.map((s) => s.label)) },
           {
             label: "Upgrades",

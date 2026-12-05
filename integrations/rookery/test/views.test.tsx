@@ -488,10 +488,11 @@ group("plugins", () => {
     await until(() => text(d.el).includes("What it brings"), "the plugin")
     expect(view!.actions(target).map((a) => a.label)).toEqual(["Disable", "Uninstall"])
   })
-  test("a plugin's settings and webhook", async () => {
+  test("a plugin's settings", async () => {
     const fake = new FakeRpc()
     const d = keep(draw((c) => pluginView(c).render, { target: { kind: `${NS}.plugin`, id: "incus", label: "Incus" } }, fake))
-    await until(() => text(d.el).includes("Storage pool") && text(d.el).includes("needs a secret"), "settings and webhooks")
+    await until(() => text(d.el).includes("Storage pool"), "the settings")
+    expect(text(d.el)).not.toContain("Webhooks")
     fill(d.el, "Storage pool", "fast")
     submit(d.el, "Storage pool")
     await until(() => fake.called("Settings.set").length === 1, "the setting saved")
@@ -911,15 +912,14 @@ group("plugin definition", () => {
     expect(t).toContain("incus/server")
     expect(t).toContain("Storage driver, Pool size, Cluster token")
     expect(t).toContain("Restore a snapshot")
-    expect(t).toContain("prune (cron 0 3 * * *, job incus.prune)")
-    expect(t).toContain("events (job incus.events, checked by hmac)")
   })
   test("the install review draws the same parts", () => {
     const def = new FakeRpc().w.plugins[0]!.definition
     const r = keep(draw(() => () => <Definition plugin="caddy" definition={def} />))
     expect(text(r.el)).toContain("caddy/server")
     const p = keep(draw(() => () => <Permissions permissions={["machines:apply", "webhooks"]} />))
-    expect(text(p.el)).toContain("take webhook deliveries from outside")
+    expect(text(p.el)).toContain("run its features as root")
+    expect(text(p.el)).toContain("a permission this console does not know")
   })
 })
 

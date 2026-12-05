@@ -1,4 +1,4 @@
-// Plugins: their sources, the installed plugins, their settings and their webhooks.
+// Plugins: their sources, the installed plugins and their settings.
 
 import type { Column, Filter, Item, MenuItem, Ref } from "@crow/kit"
 import {
@@ -19,7 +19,7 @@ import {
   useVersion,
 } from "@crow/kit"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
-import type { JobRef, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting, Webhook } from "../api"
+import type { JobRef, PluginDefinition, PluginInfo, PluginReview, PluginSource, Setting } from "../api"
 import { ago, jobDone, when } from "../format"
 import { load, useLoad } from "../load"
 import { describe, orNone } from "../rpc"
@@ -579,8 +579,8 @@ export function pluginsPlace(ctx: Ctx) {
 }
 
 /**
- * A plugin: what it is, its settings from rookery.settings under its namespace, and its webhooks. Enabling,
- * disabling and uninstalling it are the page's actions, which the shell draws.
+ * A plugin: what it is and its settings from rookery.settings under its namespace. Enabling, disabling and
+ * uninstalling it are the page's actions, which the shell draws.
  */
 export function pluginView(ctx: Ctx) {
   const shown = thingCell<PluginInfo>()
@@ -627,8 +627,6 @@ export function pluginView(ctx: Ctx) {
           : Promise.resolve(undefined),
       [id],
     )
-    const hooks = useLoad(async () => (await ctx.api.plugins.webhooks()).filter((w) => w.plugin === id), [id])
-    const [secretFor, setSecretFor] = useState<Webhook | undefined>()
     const kept = shown.use(id)
     const piVal = info.value()
     // What the page loads is what its actions read; their answers come back the other way.
@@ -702,58 +700,6 @@ export function pluginView(ctx: Ctx) {
             }
           </Loading>
         </Section>
-        <Section title="Webhooks">
-          <Loading data={hooks} what="the webhooks">
-            {(list) => (
-              <Table
-                rows={list}
-                rowKey={(w: Webhook) => w.name}
-                columns={[
-                  { key: "name", title: "Webhook" },
-                  { key: "path", title: "Address", render: (w: Webhook) => <span className="sp-mono">{w.path}</span> },
-                  {
-                    key: "ready",
-                    title: "",
-                    render: (w: Webhook) =>
-                      w.ready ? (
-                        <Badge tone="ok">ready</Badge>
-                      ) : (
-                        <Badge tone="warn">{w.hasSecret ? "not ready" : "needs a secret"}</Badge>
-                      ),
-                  },
-                  {
-                    key: "deliveries",
-                    title: "Last call",
-                    value: (w: Webhook) => (w.deliveries[0] ? `${w.deliveries[0].status}, ${ago(w.deliveries[0].at)}` : "never"),
-                  },
-                ]}
-                menu={(w: Webhook) => [
-                  { label: w.hasSecret ? "Change the secret" : "Set the secret", run: () => setSecretFor(w) },
-                ]}
-                empty={<Empty title="No webhooks" />}
-              />
-            )}
-          </Loading>
-        </Section>
-        <Dialog open={!!secretFor} onClose={() => setSecretFor(undefined)} title={`The secret for ${secretFor?.name ?? ""}`}>
-          <Form
-            fields={[{ key: "secret", kind: "secret", title: "Secret", required: true }]}
-            submit="Set"
-            onSubmit={async (v) => {
-              const w = secretFor
-              if (!w) return
-              await act.run(
-                "Setting the secret",
-                async () => {
-                  await ctx.api.plugins.setWebhookSecret(w.plugin, w.name, new TextEncoder().encode(String(v.secret)))
-                  setSecretFor(undefined)
-                  await hooks.reload()
-                },
-                "Saved",
-              )
-            }}
-          />
-        </Dialog>
       </Page>
     )
   }

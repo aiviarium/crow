@@ -8,7 +8,6 @@ export const PERMISSIONS: Record<string, string> = {
   data: "keep rows in its own collections",
   storage: "keep values in its own storage",
   jobs: "run jobs of its own kinds",
-  webhooks: "take webhook deliveries from outside",
   "secrets:read": "read the secrets it is given",
   "hosts:view": "see the hosts and their state",
   "people:view": "see the installation's people and groups",

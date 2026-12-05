@@ -388,22 +388,3 @@ func TestPeerModuleStoreGivesUpOnAPeerThatDoesNotAnswer(t *testing.T) {
 		t.Fatalf("%d requests in %v", n, time.Since(start))
 	}
 }
-
-func TestPeerModuleStoreUsesTheExtensionTheSchemaNames(t *testing.T) {
-	body := []byte("a file of a type no list names")
-	hash := websign.FileHash(body)
-	var calls atomic.Int32
-	peer := peerFile(t, hash, "qoi", body, &calls)
-	s := &peerModuleStore{cacheDir: t.TempDir()}
-	s.addPeer(peerWebTarget{id: "p", baseURL: peer.URL, client: &http.Client{}})
-	if _, ok := s.Open(hash); ok {
-		t.Fatal("found a file under an extension nobody said")
-	}
-	s2 := &peerModuleStore{cacheDir: t.TempDir()}
-	calls.Store(0)
-	s2.addPeer(peerWebTarget{id: "p", baseURL: peer.URL, client: &http.Client{},
-		extFor: func(h []byte) (string, bool) { return "qoi", bytes.Equal(h, hash) }})
-	if b, ok := s2.Open(hash); !ok || !bytes.Equal(b, body) || calls.Load() != 1 {
-		t.Fatalf("Open = %q, %v after %d requests", b, ok, calls.Load())
-	}
-}
