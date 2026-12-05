@@ -6,6 +6,7 @@ import { MonacoVscodeApiWrapper } from "monaco-languageclient/vscodeApiWrapper"
 import type { CodeEditor, CodeMenuItem, CodeOptions, DiffEditor, DiffOptions } from "./api"
 import { reservedKeys } from "./keys"
 import { darkSurface, themeConfiguration } from "./theme"
+import { watchTheme } from "./theme-watch"
 import { workerFactory } from "./workers"
 
 let pixel: CanvasRenderingContext2D | null | undefined
@@ -81,7 +82,7 @@ function start(at: HTMLElement): Promise<void> {
     await wrapper.start({ caller: "rookery.console.code" })
     await import("./grammars")
     reserveKeys()
-    watchTheme()
+    themeOnChange()
   })()
   starting.catch(() => {
     starting = undefined
@@ -96,20 +97,16 @@ function reserveKeys() {
   )
 }
 
-/** Themes Monaco again when the page's theme or tokens change (data-theme, the accent, a hub's style). */
-function watchTheme() {
-  let queued = false
-  const apply = () => {
-    queued = false
-    const at = [...mounts][0]
-    if (at) void updateUserConfiguration(configurationFor(at))
-  }
-  new MutationObserver(() => {
-    if (!queued) {
-      queued = true
-      requestAnimationFrame(apply)
-    }
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style", "class"], subtree: true })
+/** Themes Monaco again when the page's theme changes. */
+function themeOnChange() {
+  watchTheme({
+    root: document.documentElement,
+    read: () => {
+      const at = [...mounts][0]
+      return at ? configurationFor(at) : undefined
+    },
+    apply: (configuration) => void updateUserConfiguration(configuration),
+  })
 }
 
 let anonymous = 0

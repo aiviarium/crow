@@ -27,7 +27,7 @@ import {
   useCell,
   useVersion,
 } from "@crow/kit"
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { Issue, IssueActivity, IssueComment, IssuePriority, IssueRelationKind, StateCategory } from "../api"
 import { docConnection, syncRefused } from "../docsync"
 import type { DocProvider } from "../editor/api"
@@ -48,7 +48,7 @@ import {
   type SpaceIssues,
 } from "./issues-store"
 import { peopleSource } from "./people"
-import { RichText } from "./richtext"
+import { RichText, WhenNear } from "./richtext"
 
 /** The folders of a list of issues, by what their states mean. */
 const FOLDERS: readonly { id: string; label: string; categories?: StateCategory[] }[] = [
@@ -576,10 +576,10 @@ export function issuesPlace(ctx: Ctx, store: IssuesStore) {
         setShown(false)
       }
     }, [id])
-    const state = useSyncExternalStore(
-      (cb) => session?.provider.subscribe(cb) ?? (() => {}),
-      () => session?.provider.state(),
-    )
+    // Made again only for another session: inline functions would make React attach and detach on every render.
+    const subscribe = useCallback((cb: () => void) => session?.provider.subscribe(cb) ?? (() => {}), [session])
+    const snapshot = useCallback(() => session?.provider.state(), [session])
+    const state = useSyncExternalStore(subscribe, snapshot)
     const collab = useMemo(
       () =>
         session
@@ -804,14 +804,17 @@ export function issuesPlace(ctx: Ctx, store: IssuesStore) {
 
   function CommentBody(p: { comment: IssueComment }) {
     return (
-      <RichText
-        key={`${p.comment.id}:${p.comment.editedAt?.getTime() ?? 0}`}
-        ctx={ctx}
-        label={`Comment by ${name(p.comment.createdBy)}`}
-        value={p.comment.body}
-        readOnly
-        features={{ formatting: true, markdown: true, mentions: true, code: true }}
-      />
+      // The editor view of a comment is made as it comes near the screen; the text holds its place until then.
+      <WhenNear fallback={<div className="sp-pre sp-muted">{p.comment.body}</div>}>
+        <RichText
+          key={`${p.comment.id}:${p.comment.editedAt?.getTime() ?? 0}`}
+          ctx={ctx}
+          label={`Comment by ${name(p.comment.createdBy)}`}
+          value={p.comment.body}
+          readOnly
+          features={{ formatting: true, markdown: true, mentions: true, code: true }}
+        />
+      </WhenNear>
     )
   }
 
