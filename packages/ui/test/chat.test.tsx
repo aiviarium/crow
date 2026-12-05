@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { root } from "@crow/kit"
+import { forcePhone, root } from "@crow/kit"
 import { EffortMenu } from "../src"
 import { mount, press, tick } from "./util"
 
@@ -30,4 +30,19 @@ describe("crow.effort-menu@1", () => {
     expect(picked).toEqual(["max"])
     m.dispose()
   })
+
+  for (const phone of [false, true]) {
+    test(`its menu is a ${phone ? "sheet on a phone" : "popover on a desktop"}`, async () => {
+      forcePhone(phone)
+      const m = mount(() => <EffortMenu value="medium" />)
+      try {
+        press(m.el.querySelector("[data-part=effort-menu]"))
+        await tick()
+        expect(document.querySelector(".cr-choice")?.getAttribute("data-presentation")).toBe(phone ? "sheet" : "popover")
+      } finally {
+        m.dispose()
+        forcePhone(null)
+      }
+    })
+  }
 })
