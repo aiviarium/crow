@@ -451,6 +451,78 @@ describe("signing an agent in", () => {
     button(d.el, "Sign in").click()
     await until(() => text(document.body).includes("Claude account"), "the methods")
   })
+  const ownedByAda = () => {
+    const fake = withSignIn()
+    fake.handlers.set("host Providers.list", () => [
+      {
+        ...provider("claude", "ready"),
+        credential: "account",
+        owner: "user:ada",
+        signInMethods: [{ id: "account", label: "Claude account" }],
+      },
+    ])
+    return fake
+  }
+  test("a ready agent on an account names the person whose it is", async () => {
+    const d = keep(draw((c) => agentsView(c), target, ownedByAda()))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    expect(text(d.el)).toContain("Account of Ada")
+  })
+  test("a sign-in over another person's account fails as written, and a manager may sign in anyway", async () => {
+    const fake = ownedByAda()
+    const refused = scripted()
+    refused.fail(
+      new RpcError(Code.failedPrecondition, "claude is signed in to the subscription of user:ada: they sign out first"),
+    )
+    const again = scripted()
+    const calls = [refused.call, again.call]
+    fake.serverStreams.set("host Providers.signIn", () => calls.shift() ?? again.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    button(d.el, "Sign in").click()
+    await until(() => text(document.body).includes("Claude account"), "the methods")
+    button(document.body, "Claude account").click()
+    await until(() => text(document.body).includes("The sign-in failed"), "the refusal")
+    expect(text(document.body)).toContain("they sign out first")
+    expect(fake.called("Providers.signIn")[0]?.input).toEqual({ provider: "claude", method: "account" })
+    button(document.body, "Sign in anyway").click()
+    await until(() => fake.called("Providers.signIn").length === 2, "the second sign-in")
+    expect(fake.called("Providers.signIn")[1]?.input).toEqual({ provider: "claude", method: "account", replace: true })
+    again.push(step({ expectsCode: false }))
+    await until(() => text(document.body).includes("FAKE-1234"), "the step of the second sign-in")
+    expect(text(document.body)).not.toContain("The sign-in failed")
+  })
+  test("no Sign in anyway for another refusal, or when no one owns the account", async () => {
+    const fake = ownedByAda()
+    const s = scripted()
+    s.fail(new RpcError(Code.unavailable, "the host is gone"))
+    fake.serverStreams.set("host Providers.signIn", () => s.call)
+    const d = keep(draw((c) => agentsView(c), target, fake))
+    await until(() => text(d.el).includes("Ready"), "the page")
+    button(d.el, "Sign in").click()
+    await until(() => text(document.body).includes("Claude account"), "the methods")
+    button(document.body, "Claude account").click()
+    await until(() => text(document.body).includes("The sign-in failed"), "the failure")
+    expect(() => button(document.body, "Sign in anyway")).toThrow()
+
+    const unowned = withSignIn()
+    unowned.handlers.set("host Providers.list", () => [
+      { ...provider("claude", "ready"), credential: "account", signInMethods: [{ id: "account", label: "Claude account" }] },
+    ])
+    const t = scripted()
+    t.fail(new RpcError(Code.failedPrecondition, "claude is signed in elsewhere"))
+    unowned.serverStreams.set("host Providers.signIn", () => t.call)
+    const d2 = keep(draw((c) => agentsView(c), target, unowned))
+    await until(() => text(d2.el).includes("Ready"), "the second page")
+    button(d2.el, "Sign in").click()
+    await until(
+      () => document.body.querySelectorAll(".sp-dialog").length > 1 || text(document.body).includes("Claude account"),
+      "the methods",
+    )
+    button(document.body, "Claude account").click()
+    await until(() => text(document.body).includes("signed in elsewhere"), "the failure")
+    expect(() => button(document.body, "Sign in anyway")).toThrow()
+  })
   test("a ready agent can be signed out after a confirmation", async () => {
     const fake = withSignIn()
     fake.handlers.set("host Providers.list", () => [provider("claude", "ready")])

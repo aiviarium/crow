@@ -4,7 +4,9 @@ import type { Session, SessionState } from "@aiviarium/parrot-api"
 import type { Tone } from "@crow/kit"
 
 /** A state worth marking, with its tone and word; the quiet ones (idle, stopped) have none. */
-export function stateMark(s: Pick<Session, "state" | "error">): { tone: Tone; label: string } | undefined {
+export function stateMark(s: Pick<Session, "state" | "error" | "waiting">): { tone: Tone; label: string } | undefined {
+  // Its prompt waits for a free turn on the provider's account: nothing runs yet, and it starts when another ends.
+  if (s.waiting && s.state !== "waiting") return { tone: "info", label: "Waiting for a free turn" }
   switch (s.state as SessionState | number) {
     case "starting":
       return { tone: "info", label: "Starting" }

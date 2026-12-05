@@ -5,9 +5,9 @@
 
 import { Button, Callout, Control, Dialog, Field, Icon } from "@crow/kit"
 import { useEffect, useRef, useState } from "react"
-import { describe } from "../rpc"
+import { asRpcError, Code, describe } from "../rpc"
 import { copyText } from "./clipboard"
-import { type Ctx, useAction } from "./common"
+import { type Ctx, useAction, usePeople } from "./common"
 import { Choice } from "./flows"
 
 /** A step of a sign-in, as Parrot sends it. */
@@ -45,6 +45,8 @@ export interface SignInState {
   /** The agent's status once the sign-in ended well or not. */
   finished?: { status: string; detail?: string }
   error?: string
+  /** The status of that error, as `Code` names it. */
+  errorCode?: number
   /** A pasted code is on its way to the service. */
   answering: boolean
 }
@@ -148,6 +150,11 @@ export function SignInDialog(p: {
   label: string
   /** The ways the agent signs in, when it has several: the person picks one before the first step. */
   methods?: { id: string; label: string; help?: string }[]
+  /**
+   * Who signed in to the account the agent runs on now. The dialog is only offered to managers, so when the service
+   * refuses to sign in over that person it offers to do so anyway.
+   */
+  owner?: string
   onDone: () => void
   onClose: () => void
 }) {
@@ -156,6 +163,9 @@ export function SignInDialog(p: {
   // Without a choice to make, the sign-in starts at once.
   const [method, setMethod] = useState<string | undefined>(choices.length ? undefined : "")
   const started = method !== undefined
+  // A sign-in that replaces the account of another person, which a manager chose after the service refused.
+  const [replace, setReplace] = useState(false)
+  const person = usePeople(p.ctx)
   const act = useAction(p.ctx)
   const callRef = useRef<{ cancel(): void } | undefined>(undefined)
   const onDone = useRef(p.onDone)
@@ -165,7 +175,11 @@ export function SignInDialog(p: {
   useEffect(() => {
     if (!started) return
     let live = true
-    const call = p.ctx.api.rpc.open(p.facet, "Providers.signIn", { provider: p.provider, ...(method ? { method } : {}) })
+    const call = p.ctx.api.rpc.open(p.facet, "Providers.signIn", {
+      provider: p.provider,
+      ...(method ? { method } : {}),
+      ...(replace ? { replace: true } : {}),
+    })
     callRef.current = call
     void (async () => {
       try {
@@ -179,14 +193,14 @@ export function SignInDialog(p: {
             s.finished || s.error ? s : { ...s, steps: [], step: undefined, error: "The sign-in ended before it finished." },
           )
       } catch (e) {
-        if (live) setState((s) => ({ ...s, steps: [], step: undefined, error: describe(e) }))
+        if (live) setState((s) => ({ ...s, steps: [], step: undefined, error: describe(e), errorCode: asRpcError(e).code }))
       }
     })()
     return () => {
       live = false
       call.cancel()
     }
-  }, [started])
+  }, [started, replace])
 
   const answer = (code: string) =>
     act.run("Sending the code", async () => {
@@ -215,7 +229,25 @@ export function SignInDialog(p: {
       }
     >
       {state.error ? (
-        <Callout tone="danger" title="The sign-in failed">
+        <Callout
+          tone="danger"
+          title="The sign-in failed"
+          actions={
+            // The service says why, naming the person whose account it is; a manager may sign in over it.
+            state.errorCode === Code.failedPrecondition && p.owner && !replace ? (
+              <Button
+                size="sm"
+                title={`Replaces the account of ${person(p.owner)} on this machine`}
+                onClick={() => {
+                  setState({ steps: [], answering: false })
+                  setReplace(true)
+                }}
+              >
+                Sign in anyway
+              </Button>
+            ) : undefined
+          }
+        >
           {state.error}
         </Callout>
       ) : done ? (

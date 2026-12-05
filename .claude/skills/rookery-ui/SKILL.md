@@ -183,6 +183,10 @@ The person's choices the shell keeps on the hub (the navigation's arrangement, H
 - The fakes in `test/vcsfake.ts` (`loreLike`, `gitLike`, and `SourcesRpc`) stand for a provider each; a view is tested against both when it depends on abilities.
 - `e2e/sources.ts` makes a git checkout in web-1's files root (webdev's host serves `vcs` with git on the PATH) and registers it from the project's Sources.
 
+## Agents on a host
+
+A host's Agents page (`views/agents.tsx`) lists the agent CLIs of the host's Parrot with their status, and signs one in through `Providers.signIn` (`views/signin.tsx`). A ready agent that runs on a person's account says whose (`Provider.owner`, by name through `usePeople`). A sign-in over another person's account fails with `failed_precondition`, and the dialog, which only managers reach, then offers Sign in anyway, which sends `replace: true`. The console and the Parrot integration reach each other through capabilities (`src/agentcaps.ts`, exported as `@crow/rookery/agents`): `OPEN_AGENTS` opens the page, `MANAGES_HOST` says whether the person manages a host (read from the host's access level when asked), and `PERSON_NAME` names a principal.
+
 ## Lazy modules
 
 A heavy part ships as a lazy module next to the console's. `tools/bundle.ts` builds each entry into `dist/` and writes `dist/index.js`, the module the page mounts, whose `lazy` table names them. The console loads it with `host.loadLazy(id)`; the module provides its API on the capability bus with `host.provide`.

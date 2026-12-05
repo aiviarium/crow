@@ -4,6 +4,7 @@ import type { CollectionNode, NavNode, PageNode, Ref, Ui } from "@crow/kit"
 import { uiFor } from "@crow/kit"
 import { act, type ComponentType, createElement } from "react"
 import { createRoot } from "react-dom/client"
+import type { Bus } from "../src/app"
 
 export const NS = "parrot.agents"
 
@@ -16,7 +17,7 @@ export function testUi(answers: { confirm?: boolean; prompt?: unknown } = {}) {
     onDispose: (f: () => void) => disposers.push(f),
   } as never
   const ui = uiFor(host) as Ui
-  const toasts: { title: string; description?: string; tone?: string }[] = []
+  const toasts: { title: string; description?: string; tone?: string; action?: { label: string; run: () => void } }[] = []
   const asked: string[] = []
   // What the integration opens, in place of moving the page's navigation.
   const opened: { ref: Ref; from?: string }[] = []
@@ -38,7 +39,7 @@ export function testUi(answers: { confirm?: boolean; prompt?: unknown } = {}) {
       asked.push(o.title)
       return answers.prompt
     },
-    toast: (o: { title: string; tone?: string }) => {
+    toast: (o: { title: string; tone?: string; description?: string; action?: { label: string; run: () => void } }) => {
       toasts.push(o)
       return toasts.length
     },
@@ -150,4 +151,17 @@ export async function choose(el: ParentNode, label: string, option: string): Pro
   if (!item) throw new Error(`no option "${option}" in ${label}`)
   act(() => item.click())
   await flush()
+}
+
+/** A bus of capabilities as the client host has it: what a module offers is there for the others. */
+export function testBus(): Bus & { offered: Map<string, unknown> } {
+  const offered = new Map<string, unknown>()
+  return {
+    offered,
+    get: <T>(key: string) => offered.get(key) as T | undefined,
+    provide: <T>(key: string, v: T) => {
+      offered.set(key, v)
+      return () => offered.delete(key)
+    },
+  }
 }

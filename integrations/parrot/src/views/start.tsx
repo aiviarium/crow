@@ -15,15 +15,17 @@ import {
   type Ref,
   Select,
   StoreHub,
+  Switch,
   TextArea,
   TextField,
   useCell,
   useVersion,
 } from "@crow/kit"
 import { type ReactNode, useEffect, useId, useState } from "react"
+import { accountOf, automationFor, automationTerms, ownerOf } from "../accounts"
 import { type Checkouts, hasAbility } from "../checkout"
 import { busy as working } from "../format"
-import { describe } from "../hub"
+import { asParrotError, describe } from "../hub"
 import { folderName, PROJECT_LABEL, sessionRef } from "../names"
 import { effortsFor, type Providers, pick } from "../providers"
 import type { SessionsCtx } from "./sessions"
@@ -47,6 +49,10 @@ export interface AgentsCtx extends SessionsCtx {
   drawn: Drawn
   /** Opens the machine's host page where its agents are fixed, when the console that has it is on the page. */
   openAgents(machine: string): (() => void) | undefined
+  /** The person's principal, once the console that knows them is on the page. */
+  me(): string | undefined
+  /** A person's name from their principal, as far as it is known. */
+  person(principal: string): string
 }
 
 export const startCell = () => cell<StartAsk | undefined>(undefined)
@@ -199,6 +205,40 @@ export function StartDialog(p: { ctx: AgentsCtx; from: string; project?: Ref }):
   )
 }
 
+/** What a manager does to fix an account that is another person's: the Agents page of the machine, where a key is set up. */
+function useFixAccount(ctx: AgentsCtx, machine: string, wanted: boolean): (() => void) | undefined {
+  const [fix, setFix] = useState<(() => void) | undefined>()
+  useEffect(() => {
+    setFix(undefined)
+    if (!wanted || !machine || !ctx.fixAccount) return
+    let live = true
+    ctx
+      .fixAccount(machine)
+      .then((f) => live && setFix(() => f))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [ctx, machine, wanted])
+  return fix
+}
+
+/** The button that closes the dialog and opens where an API key is set up, for a manager. */
+function keyButton(ctx: AgentsCtx, fix: (() => void) | undefined): ReactNode {
+  if (!fix) return undefined
+  return (
+    <Button
+      size="sm"
+      onClick={() => {
+        ctx.starting.set(undefined)
+        fix()
+      }}
+    >
+      Set up an API key
+    </Button>
+  )
+}
+
 function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   const { ctx, ask } = p
   useVersion(ctx.directory)
@@ -216,6 +256,11 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   })
   const [message, setMessage] = useState("")
   const [problem, setProblem] = useState<string>()
+  // What fixes a refusal that comes from the account: set when a manager may open the Agents page for it.
+  const [denied, setDenied] = useState(false)
+  // No one watches the session; on a subscription that its owner may choose to use, they say so.
+  const [unattended, setUnattended] = useState(false)
+  const [chosen, setChosen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [branch, setBranch] = useState<"current" | "new" | "worktree">("current")
   const [branchName, setBranchName] = useState("")
@@ -240,6 +285,12 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
   ) : undefined
   const provider = ready.find((x) => x.id === want.provider) ?? ready[0]
   const settings = provider ? settingsFor(provider, want) : {}
+  const owner = ownerOf(provider)
+  const me = ctx.me()
+  const automation = unattended ? automationFor(provider, me) : "free"
+  // A start that the terms or the account rule out is not offered: the service would refuse it.
+  const blocked = automation === "blocked" || (automation === "choice" && !chosen)
+  const fixKey = useFixAccount(ctx, machine, denied || automation === "blocked")
   const folders = machine ? knownFolders(ctx, machine, ask.project) : []
   const folderBad = folder.trim() !== "" && !folder.trim().startsWith("/")
   // Only a checkout a session worked in is asked about: a folder typed on the way is not read for each key.
@@ -272,6 +323,7 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
     }
     setBusy(true)
     setProblem(undefined)
+    setDenied(false)
     try {
       // A worktree is a checkout of its own: the session works there, and the folder it was made from is left as it is.
       let where = cwd
@@ -296,12 +348,16 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
         mode: settings.mode,
         labels: ask.project ? { [PROJECT_LABEL]: ask.project.id } : undefined,
         prompt: message.trim() ? { text: message.trim() } : undefined,
+        ...(unattended ? { unattended: true, ...(automation === "choice" && chosen ? { accountChosen: true } : {}) } : {}),
       })
       writeLast({ ...settings, machine, folders: { ...last.folders, [folderKey(machine, ask.project)]: cwd } })
       ctx.starting.set(undefined)
       ctx.ui.nav.open(sessionRef(ctx.ns, machine, s), { from: ask.from })
     } catch (e) {
-      setProblem(describe(e))
+      const err = asParrotError(e)
+      // An account that is another person's is refused in the service's words, which name whose it is.
+      setProblem(err.code === "permission_denied" ? err.message : describe(e))
+      setDenied(err.code === "permission_denied")
     } finally {
       setBusy(false)
     }
@@ -385,14 +441,22 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
           {waiting.map((x) => `${x.label}: ${notReady(x)}`).join("\n")}
         </Callout>
       ) : null}
-      {ready.length > 1 ? (
-        <Field label="Agent" for={`${id}-agent`}>
-          <Select
-            id={`${id}-agent`}
-            value={provider?.id ?? ""}
-            onChange={(v) => setWant({ ...want, provider: v })}
-            options={ready.map((x) => ({ value: x.id, label: x.label }))}
-          />
+      {provider && (ready.length > 1 || owner) ? (
+        <Field
+          label="Agent"
+          for={`${id}-agent`}
+          help={owner ? `Runs on ${accountOf(owner, me, ctx.person)}. Only they run sessions on it.` : undefined}
+        >
+          {ready.length > 1 ? (
+            <Select
+              id={`${id}-agent`}
+              value={provider.id}
+              onChange={(v) => setWant({ ...want, provider: v })}
+              options={ready.map((x) => ({ value: x.id, label: x.label }))}
+            />
+          ) : (
+            <span id={`${id}-agent`}>{provider.label}</span>
+          )}
         </Field>
       ) : null}
       {provider ? (
@@ -429,6 +493,29 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
           ) : null}
         </div>
       ) : null}
+      {provider ? (
+        <Switch
+          id={`${id}-unattended`}
+          checked={unattended}
+          onChange={(v) => {
+            setUnattended(v)
+            setChosen(false)
+          }}
+          label="Unattended: no one watches it, and it runs on an API key"
+        />
+      ) : null}
+      {provider && automation !== "free" ? (
+        <Callout
+          tone="warn"
+          title={automation === "choice" ? `Run on your ${provider.label} subscription?` : "Unattended needs an API key here"}
+          actions={automation === "blocked" ? keyButton(ctx, fixKey) : undefined}
+        >
+          {automationTerms(provider)}
+        </Callout>
+      ) : null}
+      {automation === "choice" ? (
+        <Switch id={`${id}-chosen`} checked={chosen} onChange={setChosen} label="Run it on my subscription" />
+      ) : null}
       <Field label="First message" for={`${id}-message`}>
         <TextArea
           id={`${id}-message`}
@@ -441,13 +528,13 @@ function StartForm(p: { ctx: AgentsCtx; ask: StartAsk }): ReactNode {
         />
       </Field>
       {problem ? (
-        <Callout tone="danger" title="The session did not start">
+        <Callout tone="danger" title="The session did not start" actions={denied ? keyButton(ctx, fixKey) : undefined}>
           {problem}
         </Callout>
       ) : null}
       <div className="pa-start__actions">
         <Button onClick={() => ctx.starting.set(undefined)}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={busy || !provider || !folder.trim()}>
+        <Button type="submit" variant="primary" disabled={busy || !provider || !folder.trim() || blocked}>
           {busy ? "Starting…" : "Start"}
         </Button>
       </div>

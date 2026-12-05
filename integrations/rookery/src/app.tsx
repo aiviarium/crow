@@ -1,11 +1,12 @@
 // Registers the console's pages, collections and panels in the hub's navigation tree, under its facet's namespace.
 
 import type { CollectionNode, Purpose, Ui } from "@crow/kit"
-import { OPEN_AGENTS, type OpenAgents } from "./agentcaps"
+import { MANAGES_HOST, type ManagesHost, OPEN_AGENTS, type OpenAgents, PERSON_NAME, type PersonName } from "./agentcaps"
 import type { Api } from "./api"
 import { avatarUrl } from "./avatar"
 import type { CodeModule } from "./code/api"
 import type { CollabModule, EditorModule } from "./editor/api"
+import { atLeast } from "./format"
 import { accessPlace } from "./views/access"
 import { agentsView } from "./views/agents"
 import { type Caps, type Ctx, kinds, peopleOf } from "./views/common"
@@ -742,6 +743,19 @@ export function registerConsole(
     ui.nav.open({ kind: k.host, id }, { from: `${ns}.hosts`, page: `${ns}.host.agents` })
   })
 
+  // Parrot offers to set up an API key only to those who may: the person's level on the host, read when it is asked.
+  const stopManages = caps?.provide<ManagesHost>(MANAGES_HOST, async (hex) => {
+    const id = hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
+    try {
+      return atLeast((await api.hosts.get(id)).level, "manage")
+    } catch {
+      return false
+    }
+  })
+
+  // Parrot names the owner of an account with it.
+  const stopPersonName = caps?.provide<PersonName>(PERSON_NAME, peopleOf(ctx))
+
   // What a link's tab is called before its page is known: a notification opening a conversation or a host.
   for (const r of refLabels({
     api,
@@ -1038,6 +1052,8 @@ export function registerConsole(
   if (api.has("rookery.services")) void services.reload()
   return () => {
     stopOpenAgents?.()
+    stopManages?.()
+    stopPersonName?.()
     stopFollowing()
     unwatchDocs()
     unwatchIssues()

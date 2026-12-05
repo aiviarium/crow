@@ -11,7 +11,7 @@ import { atLeast } from "../format"
 import { useLoad } from "../load"
 import type { FormSchema } from "../schema"
 import { fromValueMap } from "../value"
-import { type Ctx, Loading, Missing, Page, pluginsIfAny, Section, useAction } from "./common"
+import { type Ctx, Loading, Missing, Page, pluginsIfAny, Section, useAction, usePeople } from "./common"
 import { featureDraft, featureForm } from "./features"
 import { ApplyDialog } from "./profile"
 import { SignInDialog } from "./signin"
@@ -73,6 +73,8 @@ export interface AgentStatus {
   detail?: string
   /** What a ready agent is signed in with, when the service says: an account or an API key. */
   credential?: string
+  /** The principal who signed in to the account a ready agent runs on; only they run sessions on it. */
+  owner?: string
   /** The ways to sign in, when the agent has more than one to pick from. */
   signInMethods?: { id: string; label: string; help?: string }[]
 }
@@ -124,6 +126,7 @@ async function statuses(ctx: Ctx, host: string): Promise<Found | undefined> {
       version?: string
       detail?: string
       credential?: unknown
+      owner?: string
       signInMethods?: { id: string; label: string; help?: string }[]
     }[]
     return {
@@ -136,6 +139,7 @@ async function statuses(ctx: Ctx, host: string): Promise<Found | undefined> {
         version: p.version,
         detail: p.detail,
         credential: typeof p.credential === "string" ? p.credential : undefined,
+        owner: p.owner || undefined,
         signInMethods: p.signInMethods?.length ? p.signInMethods : undefined,
       })),
     }
@@ -195,6 +199,7 @@ function AgentsList(p: {
 }) {
   const { ctx, data } = p
   const act = useAction(ctx)
+  const person = usePeople(ctx)
   const [applying, setApplying] = useState<number | undefined>()
   const [signingIn, setSigningIn] = useState<AgentRow | undefined>()
   const form = featureForm(data.catalogue, data.plugins, AGENTS_FEATURE)
@@ -318,6 +323,11 @@ function AgentsList(p: {
                     {r.status.status === "ready" && r.status.credential === "apiKey" ? (
                       <span className="sp-muted">API key</span>
                     ) : null}
+                    {r.status.status === "ready" && r.status.owner ? (
+                      <span className="sp-muted" data-tip="Only they run sessions on this account">
+                        Account of {person(r.status.owner)}
+                      </span>
+                    ) : null}
                   </span>
                 ) : (
                   <State tone="neutral">{p.found ? "Not reported" : "Installs on apply"}</State>
@@ -344,6 +354,7 @@ function AgentsList(p: {
           provider={signingIn.id}
           label={signingIn.title}
           methods={signingIn.status?.signInMethods}
+          owner={signingIn.status?.owner}
           onDone={p.reloadFound}
           onClose={() => setSigningIn(undefined)}
         />
