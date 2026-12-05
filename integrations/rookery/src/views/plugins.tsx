@@ -13,7 +13,6 @@ import {
   Flow,
   Form,
   Props,
-  Table,
   useCell,
   useSteps,
   useVersion,
