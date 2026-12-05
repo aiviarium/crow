@@ -29,6 +29,20 @@ concurrency:
 # Every job and its browser downloads are bounded, so a hung download fails in minutes, not in GitHub's 6 hours;
 # the system packages come from apt only when Chromium lacks a library, since the runners' mirror stalls now and then.
 jobs:
+  # Plans go into the spec (aiviarium/specs) or an issue, never here.
+  plans:
+    name: no plan files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          plans=$(git ls-files | grep -iE '(^|/)(plans|roadmap)/|(^|/)(plan|roadmap)[^/]*\.md$|(^|/)status\.md$' || true)
+          if [ -n "$plans" ]; then
+            echo "::error::Plan files: write what they decide into the spec in aiviarium/specs, and open work as an issue"
+            echo "$plans"
+            exit 1
+          fi
+
   # The kit, the shell, @crow/ui, the integrations and the page: biome, the token lint, tsc and the unit tests,
   # then the kit's playground and @crow/ui's pages in headless Chromium.
   packages:
