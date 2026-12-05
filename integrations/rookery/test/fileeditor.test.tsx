@@ -2,12 +2,26 @@
 // fallback; Monaco itself is in e2e/code.ts.
 
 import { expect, describe as group, test } from "bun:test"
+import { createHash } from "node:crypto"
 import type { FileInfo } from "../src/api"
 import { RpcError } from "../src/rpc"
 import { FileEditor, type FileStore, sha256 } from "../src/views/fileeditor"
 import { draw, setValue, until } from "./render"
 
 const enc = new TextEncoder()
+/** The host's own digest of a file: it has one whether or not this page can hash. */
+const hostSha = (data: Uint8Array) => new Uint8Array(createHash("sha256").update(data).digest())
+
+/** A page that can't hash, as on an origin without crypto.subtle, until `restore`. */
+function noHashing(): () => void {
+  const was = crypto.subtle.digest
+  crypto.subtle.digest = (async () => {
+    throw new Error("no crypto.subtle here")
+  }) as typeof crypto.subtle.digest
+  return () => {
+    crypto.subtle.digest = was
+  }
+}
 const info = (n: number, at = 1): FileInfo => ({
   path: "/srv/a.txt",
   kind: "file",
@@ -22,11 +36,11 @@ function host(initial: string) {
   const store: FileStore = {
     read: async () => {
       const data = enc.encode(f.text)
-      return { info: info(data.length, f.at), sha256: (await sha256(data))!, data }
+      return { info: info(data.length, f.at), sha256: hostSha(data), data }
     },
     stat: async () => info(enc.encode(f.text).length, f.at),
     write: async (data, ifMatch) => {
-      const now = (await sha256(enc.encode(f.text)))!
+      const now = hostSha(enc.encode(f.text))
       if (ifMatch && Buffer.compare(ifMatch, now) !== 0) throw new RpcError(10, "a.txt changed since it was read")
       f.text = new TextDecoder().decode(data)
       f.at++
@@ -115,5 +129,151 @@ group("FileEditor", () => {
     await until(() => e.el.textContent?.includes("Read-only") ?? false, "the notice")
     expect(button(e.el, "Save")).toBeUndefined()
     e.dispose()
+  })
+})
+
+group("FileEditor, saving without a checksum from the host", () => {
+  const given = (h: ReturnType<typeof host>, text: string) => ({
+    info: info(enc.encode(text).length, h.f.at),
+    data: enc.encode(text),
+  })
+
+  test("a file given with the host's digest saves against it, without hashing it again", async () => {
+    const h = host("one")
+    const sum = new Uint8Array(32).fill(7)
+    // The host's digest is used as it is: a write is checked against it, not against one this page worked out.
+    h.store.write = async (data, ifMatch) => {
+      h.f.writes.push({ text: new TextDecoder().decode(data), ifMatch })
+      return info(data.length, h.f.at)
+    }
+    const d = draw((ctx) => () => (
+      <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={0} initial={{ ...given(h, "one"), sha256: sum }} />
+    ))
+    await until(() => d.el.querySelector("textarea") !== null, "the editor")
+    type(d.el, "two")
+    await until(() => d.el.querySelector("[data-file=dirty]") !== null, "dirty")
+    button(d.el, "Save")!.click()
+    await until(() => h.f.writes.length === 1, "the write")
+    expect(h.f.writes[0]!.ifMatch).toEqual(sum)
+    d.dispose()
+  })
+
+  test("without any digest, a save asks the host what the file is, and goes on only if it is what was read", async () => {
+    const h = host("one")
+    // A page that can't hash (no crypto.subtle) and a file given without the host's digest.
+    const restore = noHashing()
+    try {
+      const d = draw((ctx) => () => (
+        <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={0} initial={given(h, "one")} />
+      ))
+      await until(() => d.el.querySelector("textarea") !== null, "the editor")
+      type(d.el, "two")
+      // Someone else wrote meanwhile: the save must not overwrite it.
+      h.f.text = "theirs"
+      h.f.at++
+      await until(() => button(d.el, "Save") !== undefined, "Save")
+      button(d.el, "Save")!.click()
+      await until(() => button(d.el, "Overwrite") !== undefined, "the conflict")
+      expect(h.f.writes).toEqual([])
+      expect(h.f.text).toBe("theirs")
+      d.dispose()
+    } finally {
+      restore()
+    }
+  })
+
+  test("no digest anywhere is no unchecked write", async () => {
+    const h = host("one")
+    const restore = noHashing()
+    try {
+      // The host sends no digest either.
+      h.store.read = async () => ({ info: info(3, h.f.at), sha256: new Uint8Array(0), data: enc.encode(h.f.text) })
+      const d = draw((ctx) => () => (
+        <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={0} initial={given(h, "one")} />
+      ))
+      await until(() => d.el.querySelector("textarea") !== null, "the editor")
+      type(d.el, "two")
+      await until(() => button(d.el, "Save") !== undefined, "Save")
+      button(d.el, "Save")!.click()
+      await until(() => d.el.textContent?.includes("can't be saved safely") ?? false, "the refusal")
+      expect(h.f.writes).toEqual([])
+      d.dispose()
+    } finally {
+      restore()
+    }
+  })
+
+  test("the same file is saved with the host's digest once the save asked for it", async () => {
+    const h = host("one")
+    const restore = noHashing()
+    try {
+      const sum = new Uint8Array(32).fill(3)
+      h.store.read = async () => ({ info: info(3, h.f.at), sha256: sum, data: enc.encode(h.f.text) })
+      h.store.write = async (data, ifMatch) => {
+        h.f.writes.push({ text: new TextDecoder().decode(data), ifMatch })
+        return info(data.length, h.f.at)
+      }
+      const d = draw((ctx) => () => (
+        <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={0} initial={given(h, "one")} />
+      ))
+      await until(() => d.el.querySelector("textarea") !== null, "the editor")
+      type(d.el, "two")
+      await until(() => button(d.el, "Save") !== undefined, "Save")
+      button(d.el, "Save")!.click()
+      await until(() => h.f.writes.length === 1, "the write")
+      expect(h.f.writes[0]!.ifMatch).toEqual(sum)
+      d.dispose()
+    } finally {
+      restore()
+    }
+  })
+})
+
+group("FileEditor, watching the file", () => {
+  const hide = (hidden: boolean) => Object.defineProperty(document, "hidden", { value: hidden, configurable: true })
+  const look = () => document.dispatchEvent(new Event("visibilitychange"))
+
+  test("a hidden tab doesn't look at the file, and one that comes back looks at once", async () => {
+    const h = host("one")
+    let stats = 0
+    const stat = h.store.stat
+    h.store.stat = async () => {
+      stats++
+      return stat()
+    }
+    hide(true)
+    try {
+      const d = draw((ctx) => () => <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={20} />)
+      await until(() => d.el.querySelector("textarea") !== null, "the editor")
+      await new Promise((r) => setTimeout(r, 120))
+      expect(stats).toBe(0)
+      h.f.text = "two"
+      h.f.at++
+      hide(false)
+      look()
+      await until(() => area(d.el).value === "two", "the reload when shown")
+      d.dispose()
+    } finally {
+      hide(false)
+    }
+  })
+
+  test("a look that hasn't been answered is not followed by another", async () => {
+    const h = host("one")
+    let open = 0
+    let most = 0
+    const stat = h.store.stat
+    h.store.stat = async () => {
+      open++
+      most = Math.max(most, open)
+      await new Promise((r) => setTimeout(r, 60))
+      open--
+      return stat()
+    }
+    const d = draw((ctx) => () => <FileEditor ctx={ctx} store={h.store} path="/srv/a.txt" writable watch={10} />)
+    await until(() => d.el.querySelector("textarea") !== null, "the editor")
+    await new Promise((r) => setTimeout(r, 250))
+    expect(most).toBe(1)
+    d.dispose()
   })
 })

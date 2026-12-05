@@ -716,8 +716,8 @@ export function filesViews(ctx: Ctx, deps: FilesDeps) {
     const key = `${host}|${account ?? ""}|${path}`
     const file = useLoad(
       async () => {
-        const { info, data } = await h.read(path, undefined, account)
-        return remember(reads, key, { info, data, text: looksLikeText(data) })
+        const { info, data, sha256 } = await h.read(path, undefined, account)
+        return remember(reads, key, { info, data, sha256, text: looksLikeText(data) })
       },
       [host, path, account],
       reads.get(key),

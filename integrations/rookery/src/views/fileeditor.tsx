@@ -24,6 +24,11 @@ export interface FileStore {
 /** Whether a write was refused because the file changed since it was read (status Aborted). */
 export const isConflict = (e: unknown) => (e as { code?: number } | undefined)?.code === Code.aborted
 
+/** The host's digest of a file when it sent one, else the one this page can compute; nothing when neither is there. */
+export async function digestOf(sha: Uint8Array | undefined, data: Uint8Array): Promise<Uint8Array | undefined> {
+  return sha?.length ? sha : await sha256(data)
+}
+
 export async function sha256(data: Uint8Array): Promise<Uint8Array | undefined> {
   try {
     return new Uint8Array(await crypto.subtle.digest("SHA-256", data as BufferSource))
@@ -49,7 +54,7 @@ export interface FileEditorProps {
   /** Called when the file has been read or saved, for the view's size and date. */
   onInfo?: (info: FileInfo) => void
   /** The file as the caller has just read it, so the editor draws at once instead of reading it again. */
-  initial?: { info: FileInfo; data: Uint8Array }
+  initial?: { info: FileInfo; data: Uint8Array; sha256?: Uint8Array }
   /**
    * Names the file across editors: unsaved changes are kept under it while the editor is away (another tab shown)
    * and come back with the next editor of the same file.
@@ -107,7 +112,7 @@ export function FileEditor(p: FileEditorProps): ReactNode {
   onInfoRef.current = p.onInfo
 
   const adopt = useCallback(async (info: FileInfo, data: Uint8Array, sha?: Uint8Array) => {
-    const sum = sha ?? (await sha256(data))
+    const sum = await digestOf(sha, data)
     if (goneRef.current) return
     const next = stateOf(info, data, sum)
     setState(next)
@@ -127,14 +132,17 @@ export function FileEditor(p: FileEditorProps): ReactNode {
     }
   }, [adopt])
 
-  // The file as given is drawn already: it only needs its SHA-256 for the first save. Otherwise it is read now.
+  // The file as given is drawn already: it needs its SHA-256 for the first save, which the host sent with it or this page
+  // works out. Otherwise it is read now.
   const initialRef = useRef(p.initial)
   useEffect(() => {
     goneRef.current = false
     const given = initialRef.current
     if (given)
-      void sha256(given.data).then((sum) => {
-        if (!goneRef.current) setState((s) => (s && !s.sha && s.info === given.info ? { ...s, sha: sum } : s))
+      void digestOf(given.sha256, given.data).then((sum) => {
+        if (goneRef.current) return
+        // A page that can't hash and a host that sent nothing: the save asks the host when it comes to it.
+        setState((s) => (s && !s.sha && s.info === given.info ? { ...s, sha: sum } : s))
       })
     else void open()
     return () => {
@@ -165,7 +173,24 @@ export function FileEditor(p: FileEditorProps): ReactNode {
     try {
       const t = textRef.current
       const data = enc.encode(t)
-      const info = await storeRef.current.write(data, force ? undefined : s.sha)
+      let sha = s.sha
+      if (!force && !sha) {
+        // Without the digest of what the editor read there is nothing to check a save against: it is never written
+        // over whatever is there. The host is asked what the file is now, and a save goes on only when it is what the
+        // editor started from.
+        const now = await storeRef.current.read()
+        if (goneRef.current) return
+        if (new TextDecoder().decode(now.data) !== s.saved) {
+          setConflict(true)
+          return
+        }
+        sha = await digestOf(now.sha256, now.data)
+        if (!sha) {
+          setError("This file can't be saved safely: neither the host nor this page can tell a checksum of it.")
+          return
+        }
+      }
+      const info = await storeRef.current.write(data, force ? undefined : sha)
       const nextSha = await sha256(data)
       if (goneRef.current) return
       setState({ ...s, saved: t, sha: nextSha, info })
@@ -187,9 +212,12 @@ export function FileEditor(p: FileEditorProps): ReactNode {
   const every = p.watch ?? 5000
   useEffect(() => {
     if (every <= 0) return
+    // A look that hasn't been answered yet is not followed by another, and a hidden tab doesn't look at all.
+    let looking = false
     const check = async () => {
       const s = stateRef.current
-      if (!s || busyRef.current) return
+      if (!s || busyRef.current || looking || document.hidden) return
+      looking = true
       try {
         const now = await storeRef.current.stat()
         if (!now || same(now, s.info)) return
@@ -197,12 +225,20 @@ export function FileEditor(p: FileEditorProps): ReactNode {
         else await open()
       } catch {
         // A host that doesn't answer is shown by the next save, not by the watch.
+      } finally {
+        looking = false
       }
     }
     // A file given from before may have changed since: looked at once now.
     if (initialRef.current) void check()
     const timer = setInterval(check, every)
-    return () => clearInterval(timer)
+    // A tab that comes back looks at once, not at the next tick.
+    const shown = () => void check()
+    document.addEventListener("visibilitychange", shown)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", shown)
+    }
   }, [every, open])
 
   const toggleWrap = () => {
